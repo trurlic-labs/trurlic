@@ -13,6 +13,7 @@ use super::history::HistoryItem;
 use super::issues::IssueItem;
 use super::lint::LintItem;
 use super::part::Part;
+use super::queue::QueueItem;
 
 /// What `status` answers.
 pub(crate) struct Report {
@@ -29,6 +30,7 @@ pub(crate) struct Report {
     pub(crate) components: Option<Part<ComponentItem>>,
     pub(crate) lint: Option<Part<LintItem>>,
     pub(crate) anchors: Option<Part<AnchorItem>>,
+    pub(crate) queue: Option<Part<QueueItem>>,
 }
 
 pub(in crate::tools) const PLACEMENT: Tag<Placement> = Tag {
@@ -91,4 +93,10 @@ fn declare_sections(fields: &mut Shown<'_, Report>) {
                    decision, anchor.";
     let kind = Nested::<Part<AnchorItem>>::new();
     fields.optional("anchors", anchors, &kind, |report| report.anchors.as_ref());
+    let queue = "The proposed decisions in the order the owner answers them: those that ask \
+                 first, then the revisions of accepted decisions, then by how many decisions \
+                 depend on each directly, the most first, then the oldest `created` first, \
+                 then by name.";
+    let kind = Nested::<Part<QueueItem>>::new();
+    fields.optional("queue", queue, &kind, |report| report.queue.as_ref());
 }

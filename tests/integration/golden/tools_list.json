@@ -504,7 +504,7 @@
             "type": "array"
           },
           "origin": {
-            "description": "The task or plan row behind the batch: stored on each decision it records and named in the graph's history.",
+            "description": "The change the batch belongs to, named as the owner would name it (`export to csv`), the same for every batch of that change: the owner's queue groups the proposals by it. Stored on each decision the batch records and named in the graph's history.",
             "maxLength": 200,
             "type": "string"
           }
@@ -807,13 +807,13 @@
         "readOnlyHint": true,
         "title": "Status"
       },
-      "description": "The decision graph at a glance: its counts, the write rules `[quality]` in project.toml adds to the built-in ones (counted), the validation issues it holds, what a shared graph's history lacks, the decisions of each component, and `lint`: each rule of the quality bar a stored decision breaks, the decisions whose anchors all name a file and no symbol, and the best pairs of likely duplicate decisions (a TF-IDF cosine of choice and reason of 0.5 or more), counted by kind. The call judges the bar's limits and compares no pair. `section: \"lint\"` compares the pairs too, by decision name within a bound on the work: past it `counts.lint.pairs` says how many decisions it compared, and `origin` narrows it. It also judges the bar's patterns, a `warn` pattern's included, over the decisions by name within a bound on the bytes they read: `counts.lint.patterns` says how many decisions they read and names in `next` the first left unread, and the same call with `from` set to it reads the quality findings on from there, comparing no pair. Each section fits the result budget; one that leaves items out gives `omitted` and `more`, which says where the rest is. `section` returns one section with the whole budget. `origin` narrows the counts and the findings to the decisions recorded under it. `section: \"anchors\"` alone reads the code tree: the anchors that do not resolve here (unresolved: stale or pending, which `trurlic check` tells apart), are malformed, ambiguous, of a file no resolver reads (unverified), or are one name, not the whole path of what it names, that ten or more files define (weak). Where the graph sits in the project's git is reported by `trurlic check`.",
+      "description": "The decision graph at a glance: its counts, the write rules `[quality]` in project.toml adds to the built-in ones (counted), the validation issues it holds, what a shared graph's history lacks, the decisions of each component, and `lint`: each rule of the quality bar a stored decision breaks, the decisions whose anchors all name a file and no symbol, and the best pairs of likely duplicate decisions (a TF-IDF cosine of choice and reason of 0.5 or more), counted by kind. The call judges the bar's limits and compares no pair. `section: \"lint\"` compares the pairs too, by decision name within a bound on the work: past it `counts.lint.pairs` says how many decisions it compared, and `origin` narrows it. It also judges the bar's patterns, a `warn` pattern's included, over the decisions by name within a bound on the bytes they read: `counts.lint.patterns` says how many decisions they read and names in `next` the first left unread, and the same call with `from` set to it reads the quality findings on from there, comparing no pair. Each section fits the result budget; one that leaves items out gives `omitted` and `more`, which says where the rest is. `section` returns one section with the whole budget. `origin` narrows the counts and the findings to the decisions recorded under it. `section: \"anchors\"` alone reads the code tree: the anchors that do not resolve here (unresolved: stale or pending, which `trurlic check` tells apart), are malformed, ambiguous, of a file no resolver reads (unverified), or are one name, not the whole path of what it names, that ten or more files define (weak). `section: \"queue\"` alone: the proposed decisions in the order the owner answers them, with their totals by flag and origin, paged by `from`. Where the graph sits in the project's git is reported by `trurlic check`.",
       "inputSchema": {
         "additionalProperties": false,
         "properties": {
           "from": {
-            "description": "With `section: \"lint\"`: the quality findings of the decisions named this or after, the `[quality]` patterns reading on from here: a previous call's `counts.lint.patterns.next`. A call with it compares no likely duplicate pair.",
-            "maxLength": 128,
+            "description": "With `section: \"lint\"`: the quality findings of the decisions named this or after, the `[quality]` patterns reading on from here: a previous call's `counts.lint.patterns.next`. A call with it compares no likely duplicate pair. With `section: \"queue\"`: the queue from this decision on, a previous call's `counts.queue.next`.",
+            "maxLength": 1020,
             "type": "string"
           },
           "origin": {
@@ -828,7 +828,8 @@
               "history",
               "components",
               "lint",
-              "anchors"
+              "anchors",
+              "queue"
             ],
             "type": "string"
           }
@@ -1201,6 +1202,60 @@
                 "description": "Of them, the proposed.",
                 "minimum": 0,
                 "type": "integer"
+              },
+              "queue": {
+                "additionalProperties": false,
+                "description": "The queue's totals under `origin` when given, when the report has the `queue` section.",
+                "properties": {
+                  "accepted": {
+                    "description": "Of `counts.decisions`, the accepted: the rest is the queue.",
+                    "minimum": 0,
+                    "type": "integer"
+                  },
+                  "asks_first": {
+                    "description": "Of the queue, those that ask the owner first.",
+                    "minimum": 0,
+                    "type": "integer"
+                  },
+                  "next": {
+                    "description": "The first decision after the page: `from` lists from it.",
+                    "type": "string"
+                  },
+                  "origins": {
+                    "description": "Each `origin` the page's items carry, by origin, those under none first, with the whole queue's decisions recorded under it.",
+                    "items": {
+                      "additionalProperties": false,
+                      "properties": {
+                        "origin": {
+                          "description": "The origin; absent for the decisions recorded under none.",
+                          "type": "string"
+                        },
+                        "proposed": {
+                          "description": "The queue's decisions recorded under it.",
+                          "minimum": 0,
+                          "type": "integer"
+                        }
+                      },
+                      "required": [
+                        "proposed"
+                      ],
+                      "type": "object"
+                    },
+                    "type": "array"
+                  },
+                  "revised": {
+                    "description": "Of the queue, the revisions of accepted decisions; one that also asks first is counted under each.",
+                    "minimum": 0,
+                    "type": "integer"
+                  }
+                },
+                "required": [
+                  "accepted",
+                  "asks_first",
+                  "revised",
+                  "origins"
+                ],
+                "type": "object"
               }
             },
             "required": [
@@ -1490,6 +1545,87 @@
               "limits",
               "refusing",
               "warning"
+            ],
+            "type": "object"
+          },
+          "queue": {
+            "additionalProperties": false,
+            "description": "The proposed decisions in the order the owner answers them: those that ask first, then the revisions of accepted decisions, then by how many decisions depend on each directly, the most first, then the oldest `created` first, then by name.",
+            "properties": {
+              "items": {
+                "description": "The items that fit, in order.",
+                "items": {
+                  "additionalProperties": false,
+                  "properties": {
+                    "accepted_choice": {
+                      "description": "On a revision of an accepted decision: the choice the owner accepted, kept beside the proposed one until the owner answers.",
+                      "type": "string"
+                    },
+                    "asks_first": {
+                      "description": "Whether it asks the owner first: its component is one `[ownership] ask_first` lists.",
+                      "type": "boolean"
+                    },
+                    "choice": {
+                      "description": "The proposed choice.",
+                      "type": "string"
+                    },
+                    "component": {
+                      "description": "Its component, or `project`.",
+                      "type": "string"
+                    },
+                    "created": {
+                      "description": "When it was first recorded, RFC 3339 in UTC; a revision keeps it.",
+                      "type": "string"
+                    },
+                    "decision": {
+                      "description": "The decision.",
+                      "type": "string"
+                    },
+                    "dependent_count": {
+                      "description": "How many decisions name it in `depends_on`, directly.",
+                      "minimum": 0,
+                      "type": "integer"
+                    },
+                    "origin": {
+                      "description": "The change that recorded it, as `apply` was given it.",
+                      "type": "string"
+                    },
+                    "revised": {
+                      "description": "Whether it is a revision of an accepted decision.",
+                      "type": "boolean"
+                    }
+                  },
+                  "required": [
+                    "decision",
+                    "component",
+                    "choice",
+                    "asks_first",
+                    "revised",
+                    "dependent_count",
+                    "created"
+                  ],
+                  "type": "object"
+                },
+                "type": "array"
+              },
+              "more": {
+                "description": "Where the items left out are.",
+                "type": "string"
+              },
+              "omitted": {
+                "description": "The items left out.",
+                "minimum": 0,
+                "type": "integer"
+              },
+              "total": {
+                "description": "The section's items.",
+                "minimum": 0,
+                "type": "integer"
+              }
+            },
+            "required": [
+              "total",
+              "items"
             ],
             "type": "object"
           },

@@ -1,0 +1,22 @@
+component = "tools"
+choice = "A queue page lists from from on while it fits, names the next decision in counts.queue.next, and counts.queue.origins holds only the origins of its own items"
+reason = "The queue can be longer than one result, and its order is its own. So from names the decision a page starts at, and each page names the first it leaves out in next. A page is read from the graph's files as they are at its call, as every paged result of this binary is. A walk from next to next lists each decision once over a graph no write changed between its calls. A write between them can skip or repeat one, and the UI's change stamp says when to read again. A from that is no proposed decision of the queue is refused, naming it. from takes a name as long as a load can list one, and the page keeps room for the longest name next can be. The owner answers a change whole, so each group shows its total. A graph can hold hundreds of long origins, so the counts list only the origins the page's items carry, each with the whole queue's total. The fitting charges an item its origin's count when it is the first of that origin on the page."
+alternatives = [
+    "A fingerprint of the graph in each page, refusing a cursor from another: rejected because every paged result is a function of the files at its call, and the UI's change stamp says when to read again",
+    "Every origin's total in each page's counts: rejected because hundreds of long origins pass the budget before any item is listed",
+    "The origin's total on each item: rejected because the totals belong to the report's counts, and an origin's items would each repeat it",
+]
+status = "proposed"
+origin = "the queue of proposed decisions"
+created = "2026-11-30T22:06:19.383811788Z"
+anchors = [
+    { file = "src/store/model/limits.rs", symbol = "MAX_LISTED_NAME_BYTES" },
+    { file = "src/tools/status/queue.rs", symbol = "Entry::bytes" },
+    { file = "src/tools/status/queue.rs", symbol = "Queue::page" },
+    { file = "src/tools/status/queue.rs", symbol = "start" },
+    { file = "tests/integration/status.rs", symbol = "the_queue_pages_to_completion_with_each_decision_once" },
+]
+depends_on = [
+    "a-status-section-that-leaves-items-out-says-how-many-and-where-the-rest-is",
+    "the-queue-lists-the-proposed-decisions-in-the-order-the-owner-answers-them",
+]

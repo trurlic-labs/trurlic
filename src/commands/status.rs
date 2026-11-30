@@ -5,8 +5,8 @@ use serde_json::{Map, Value};
 use crate::Result;
 use crate::console::out;
 use crate::tools::{
-    AnchorCounts, Cut, LintItem, PairCounts, Part, PatternCounts, QualityCounts, Report, STATUS,
-    ToolError,
+    AnchorCounts, Cut, LintItem, OriginCount, PairCounts, Part, PatternCounts, QualityCounts,
+    QueueCounts, QueueItem, Report, STATUS, ToolError,
 };
 
 use super::{Format, answer};
@@ -78,7 +78,81 @@ fn print(report: &Report, origin: Option<&str>) -> Result<()> {
         out!("history: {}", finding.message)?;
     }
     lint(report)?;
-    anchors(report)
+    anchors(report)?;
+    queue(report, origin)
+}
+
+/// The queue, its totals, then a line each, when the report has the
+/// section: the totals even with none waiting. The command that reads on
+/// keeps the call's `origin`.
+fn queue(report: &Report, origin: Option<&str>) -> Result<()> {
+    let (Some(section), Some(counts)) = (&report.queue, &report.counts.queue) else {
+        return Ok(());
+    };
+    let QueueCounts {
+        accepted,
+        asks_first,
+        revised,
+        origins,
+        next,
+    } = counts;
+    out!(
+        "queue: {} proposed ({asks_first} ask first, {revised} revised); {accepted} of {} \
+         decision(s) accepted",
+        section.total,
+        report.counts.decisions
+    )?;
+    for item in &section.items {
+        queued(item)?;
+    }
+    if !origins.is_empty() {
+        let origins: Vec<String> = origins.iter().map(origin_count).collect();
+        out!("  by origin: {}", origins.join(", "))?;
+    }
+    omitted(section)?;
+    let Some(next) = next else {
+        return Ok(());
+    };
+    let under = origin.map_or_else(String::new, |origin| {
+        format!(" --origin '{}'", origin.replace('\'', r"'\''"))
+    });
+    out!("  `trurlic status --section queue{under} --from {next}` lists on from `{next}`")
+}
+
+/// One decision of the queue: its flags, name, component, when it was
+/// recorded, how many depend on it and its origin, then its choice, and beside a
+/// revision the accepted choice.
+fn queued(item: &QueueItem) -> Result<()> {
+    let flag = match (item.asks_first, item.revised) {
+        (true, true) => "ask first, revised",
+        (true, false) => "ask first",
+        (false, true) => "revised",
+        (false, false) => "proposed",
+    };
+    let origin = item
+        .origin
+        .as_ref()
+        .map_or_else(String::new, |origin| format!(", origin `{origin}`"));
+    out!(
+        "  {flag} `{}` ({}, {}, {} dependent(s){origin}): {}",
+        item.decision,
+        item.component,
+        item.created,
+        item.dependent_count,
+        item.choice
+    )?;
+    match &item.accepted_choice {
+        Some(accepted) => out!("    accepted: {accepted}"),
+        None => Ok(()),
+    }
+}
+
+/// An origin and how many of the queue it holds.
+fn origin_count(count: &OriginCount) -> String {
+    match &count.origin {
+        Some(origin) => format!("`{origin}` {}", count.proposed),
+        None => format!("no origin {}", count.proposed),
+    }
 }
 
 /// The anchor findings, counted by kind, then a line each, when the

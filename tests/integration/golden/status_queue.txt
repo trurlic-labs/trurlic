@@ -1,0 +1,14 @@
+project: review (tracked)
+components: 1
+decisions: 8 (2 project-wide, 6 proposed)
+edges: 1
+quality: the built-in rules
+queue: 6 proposed (1 ask first, 1 revised); 2 of 8 decision(s) accepted
+  ask first `a` (project, 2026-06-01T00:00:00Z, 0 dependent(s), origin `change one`): Choice of a
+  revised `b` (store, 2026-06-01T00:00:00Z, 0 dependent(s), origin `change two`): Choice of b
+    accepted: The accepted choice
+  proposed `c` (store, 2026-06-01T00:00:00Z, 1 dependent(s), origin `change one`): Choice of c
+  proposed `e` (store, 2026-01-01T00:00:00Z, 0 dependent(s)): Choice of e
+  proposed `d` (store, 2026-06-01T00:00:00Z, 0 dependent(s), origin `change two`): Choice of d
+  proposed `f` (store, 2026-06-01T00:00:00Z, 0 dependent(s)): Choice of f
+  by origin: no origin 2, `change one` 2, `change two` 2

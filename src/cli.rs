@@ -115,7 +115,8 @@ enum ToolCommand {
         json: bool,
     },
 
-    /// Show the graph at a glance: counts, issues, history, components.
+    /// Show the graph at a glance: counts, issues, history, components;
+    /// asked for, the anchor findings or the queue of proposed decisions.
     Status {
         /// Show this section alone, with the whole result budget.
         #[arg(long, value_parser = PossibleValuesParser::new(tools::section_names()))]
@@ -127,7 +128,8 @@ enum ToolCommand {
 
         /// With `--section lint`: the quality findings of the decisions
         /// named this or after, where a call whose page ended said to read
-        /// on; such a call compares no likely duplicate pair.
+        /// on; such a call compares no likely duplicate pair. With
+        /// `--section queue`: the queue from this decision on.
         #[arg(long)]
         from: Option<String>,
 

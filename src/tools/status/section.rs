@@ -9,6 +9,7 @@ pub(super) enum Section {
     Components,
     Lint,
     Anchors,
+    Queue,
 }
 
 /// What the `lint` section says of what it leaves out, true of each kind.
@@ -29,6 +30,7 @@ impl Section {
             Self::Components => "components",
             Self::Lint => "lint",
             Self::Anchors => "anchors",
+            Self::Queue => "queue",
         }
     }
 
@@ -42,16 +44,21 @@ impl Section {
             Self::Components => "the files under .trurlic/components/ and .trurlic/decisions/",
             Self::Lint => LINT_MORE,
             Self::Anchors => "`trurlic check` lists every finding",
+            Self::Queue => {
+                "`counts.queue.next` names the first decision left out: the same call with \
+                 `from` set to it lists on from there"
+            }
         }
     }
 }
 
-pub(super) const SECTIONS: [(&str, Section); 5] = [
+pub(super) const SECTIONS: [(&str, Section); 6] = [
     (Section::Issues.as_str(), Section::Issues),
     (Section::History.as_str(), Section::History),
     (Section::Components.as_str(), Section::Components),
     (Section::Lint.as_str(), Section::Lint),
     (Section::Anchors.as_str(), Section::Anchors),
+    (Section::Queue.as_str(), Section::Queue),
 ];
 
 /// The names `section` takes, in the order the schema lists them.

@@ -72,8 +72,10 @@ impl Args for ApplyArgs {
             ops: fields.required("ops", "The changes, applied in order.", &OPS),
             origin: fields.optional(
                 "origin",
-                "The task or plan row behind the batch: stored on each decision it records \
-                 and named in the graph's history.",
+                "The change the batch belongs to, named as the owner would name it (`export \
+                 to csv`), the same for every batch of that change: the owner's queue groups \
+                 the proposals by it. Stored on each decision the batch records and named in \
+                 the graph's history.",
                 &Text {
                     max_bytes: MAX_TRAILER_BYTES,
                 },

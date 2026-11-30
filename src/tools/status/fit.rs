@@ -1,7 +1,8 @@
 //! The fitting of a `status` report to the result budget: the report is
 //! measured with no item shown, then each section keeps the leading items
 //! that fit beside the rest of it, a kind of the `lint` section each
-//! fitted on its own, and counts what it leaves out.
+//! fitted on its own, and counts what it leaves out. The queue, a section
+//! asked alone, is paged as a `map` list is, by [`Queue::page`].
 
 use crate::budget::{self, MAX_TOOL_RESULT_BYTES, Shrinkable};
 use crate::store::{ProjectState, Store};
@@ -15,6 +16,7 @@ use super::history::HistoryItem;
 use super::issues::IssueItem;
 use super::lint::{self, LintItem, LintItems, LintKind};
 use super::part::{Listed, Part};
+use super::queue::Queue;
 use super::report::Report;
 use super::section::Section;
 
@@ -32,6 +34,8 @@ pub(super) struct Items<'s> {
     pub(super) components: Option<Listed<ComponentItem>>,
     pub(super) lint: Option<LintItems<'s>>,
     pub(super) anchors: Option<Listed<AnchorItem>>,
+    /// Asked alone, and paged in the room the report leaves.
+    pub(super) queue: Option<Queue>,
 }
 
 /// The report of `items` with no item shown: what [`fill`] measures.
@@ -55,6 +59,7 @@ pub(super) fn frame(
         components: items.components.as_ref().map(Listed::frame),
         lint: items.lint.as_ref().map(|lint| lint_frame(&lint.kinds)),
         anchors: items.anchors.as_ref().map(Listed::frame),
+        queue: items.queue.as_ref().map(Queue::frame),
     }
 }
 
@@ -78,14 +83,20 @@ pub(super) fn fill(report: &mut Report, items: Items<'_>) {
         components,
         lint,
         anchors,
+        queue,
     } = items;
-    let reserve = lint.as_ref().map_or(0, LintItems::reserve);
+    let reserve =
+        lint.as_ref().map_or(0, LintItems::reserve) + queue.as_ref().map_or(0, Queue::reserve);
     let fixed = json_len(&to_value(&*report)) + NOTICE_BYTES + reserve;
     let level = budget::level(&sizes, fixed, MAX_TOOL_RESULT_BYTES).unwrap_or(0);
     report.issues = issues.map(|items| Sizes::part(&sizes, Slot::Issues, items, level));
     report.history = history.map(|items| Sizes::part(&sizes, Slot::History, items, level));
     report.components = components.map(|items| Sizes::part(&sizes, Slot::Components, items, level));
     report.anchors = anchors.map(|items| Sizes::part(&sizes, Slot::Anchors, items, level));
+    report.queue = queue.map(|queue| {
+        let room = MAX_TOOL_RESULT_BYTES.saturating_sub(fixed + note(Section::Queue));
+        queue.page(room, report.counts.queue.as_mut())
+    });
     report.lint = lint.map(|lint| {
         let fit = |kind, listed| Sizes::part(&sizes, Slot::Lint(kind), listed, level);
         lint::fitted(lint, fit, report.counts.lint.as_mut())
@@ -134,6 +145,12 @@ impl Slot {
     }
 }
 
+/// The bytes of the note of what a part of `section` leaves out:
+/// `,"omitted":N,"more":"..."`, N at most 20 digits.
+fn note(section: Section) -> usize {
+    41 + section.more().len()
+}
+
 /// The sizes of a section's items as JSON: what [`budget::level`] cuts.
 struct Sizes {
     slot: Slot,
@@ -163,21 +180,15 @@ impl Sizes {
 
     /// The items of `slot` kept at `level`, with the count of the rest.
     fn part<T>(all: &[Self], slot: Slot, listed: Listed<T>, level: usize) -> Part<T> {
-        let Listed { total, mut items } = listed;
-        let limit = all
-            .iter()
+        listed.cut(Self::kept(all, slot, level), slot.section().more())
+    }
+
+    /// How many of `slot`'s items `level` keeps; `None` when it keeps
+    /// every one.
+    fn kept(all: &[Self], slot: Slot, level: usize) -> Option<usize> {
+        all.iter()
             .find(|sizes| sizes.slot == slot)
-            .and_then(|sizes| budget::limit(sizes, level).map(|limit| sizes.count_within(limit)));
-        if let Some(keep) = limit {
-            items.truncate(keep);
-        }
-        let omitted = total.saturating_sub(items.len());
-        Part {
-            total,
-            items,
-            omitted,
-            more: (omitted > 0).then(|| slot.section().more()),
-        }
+            .and_then(|sizes| budget::limit(sizes, level).map(|limit| sizes.count_within(limit)))
     }
 
     fn count_within(&self, limit: usize) -> usize {
@@ -196,8 +207,7 @@ impl Shrinkable for Sizes {
     }
 
     fn note(&self) -> usize {
-        // `,"omitted":N,"more":"..."`, N at most 20 digits.
-        41 + self.slot.section().more().len()
+        note(self.slot.section())
     }
 
     fn kept(&self, limit: usize) -> usize {

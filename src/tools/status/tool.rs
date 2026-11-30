@@ -2,20 +2,22 @@
 //! each section asked for from the graph and fits the report to the
 //! budget.
 
-use crate::store::limits::{MAX_NAME_BYTES, MAX_TRAILER_BYTES};
+use crate::store::limits::{MAX_LISTED_NAME_BYTES, MAX_TRAILER_BYTES};
 use crate::store::{ProjectState, Store};
+use crate::tools::result::ToolError;
 use crate::tools::spec::kinds::{Choice, Text};
 use crate::tools::spec::tool::{Access, Destructive, Outcome, ToolSpec};
 use crate::tools::spec::{Args, Fields};
 
 use super::anchors::anchor_section;
 use super::components::component_items;
-use super::counts::counts;
+use super::counts::{Counts, counts};
 use super::fit::{Items, fill, frame};
 use super::history::history_item;
 use super::issues::issue_item;
 use super::lint::{self, Patterns};
 use super::part::Listed;
+use super::queue::queue;
 use super::report::Report;
 use super::section::{SECTIONS, Section};
 
@@ -46,6 +48,8 @@ recorded under it. `section: \"anchors\"` alone reads the code tree: the anchors
 not resolve here (unresolved: stale or pending, which `trurlic check` tells apart), are \
 malformed, ambiguous, of a file no resolver reads (unverified), or are one name, not the \
 whole path of what it names, that ten or more files define (weak). \
+`section: \"queue\"` alone: the proposed decisions in the order the owner answers them, \
+with their totals by flag and origin, paged by `from`. \
 Where the graph sits in the project's git is reported by `trurlic check`.";
 
 /// The arguments of `status`, and the flags of `trurlic status`.
@@ -72,9 +76,11 @@ impl Args for StatusArgs {
                 "from",
                 "With `section: \"lint\"`: the quality findings of the decisions named this \
                  or after, the `[quality]` patterns reading on from here: a previous call's \
-                 `counts.lint.patterns.next`. A call with it compares no likely duplicate pair.",
+                 `counts.lint.patterns.next`. A call with it compares no likely duplicate pair. \
+                 With `section: \"queue\"`: the queue from this decision on, a previous call's \
+                 `counts.queue.next`.",
                 &Text {
-                    max_bytes: MAX_NAME_BYTES,
+                    max_bytes: MAX_LISTED_NAME_BYTES,
                 },
             ),
         }
@@ -86,14 +92,11 @@ pub(super) fn status(
     state: &ProjectState,
     arguments: StatusArgs,
 ) -> Outcome<Report> {
-    let StatusArgs {
-        section,
-        origin,
-        from,
-    } = arguments;
-    let patterns = Patterns::of(section, from.as_deref())?;
+    let section = arguments.section;
+    check_cursor(section, arguments.from.as_deref())?;
+    let patterns = Patterns::of(section, arguments.from.as_deref());
     let shown = |shown| section.is_none_or(|asked| asked == shown);
-    let origin = origin.as_deref();
+    let origin = arguments.origin.as_deref();
     let issues = state.validate();
     let issue_count = issues.len();
     let issue_items =
@@ -110,20 +113,82 @@ pub(super) fn status(
         counts.lint = Some(gathered.counts);
         gathered.items
     });
-    // Asked for alone: it reads every source file of the tree.
-    let anchor_items = (section == Some(Section::Anchors)).then(|| {
-        let (items, anchor_counts) = anchor_section(store, state, origin);
-        counts.anchors = Some(anchor_counts);
-        Listed::all(items)
-    });
-    let items = Items {
+    let mut items = Items {
         issues: issue_items,
         history: history_items,
         components: component_items,
         lint: lint_items,
-        anchors: anchor_items,
+        anchors: None,
+        queue: None,
     };
+    alone(store, state, &arguments, &mut items, &mut counts)?;
     let mut report = frame(store, state, counts, &items);
     fill(&mut report, items);
     Ok(report)
+}
+
+/// Refuse `from` beside a section that does not page by it: only `lint`
+/// and `queue` read on from a decision.
+fn check_cursor(section: Option<Section>, from: Option<&str>) -> Outcome<()> {
+    match (section, from) {
+        (Some(Section::Lint | Section::Queue), _) | (_, None) => Ok(()),
+        (
+            Some(Section::Issues | Section::History | Section::Components | Section::Anchors)
+            | None,
+            Some(_),
+        ) => Err(ToolError::invalid(
+            "from",
+            "`from` reads on from a decision, which only `section: \"lint\"` and `section: \
+             \"queue\"` page: give it with one of them",
+        )),
+    }
+}
+
+/// Put into `items` and `counts` the section `arguments` asks for when it
+/// is one no other call holds: `anchors`, which reads every source file
+/// of the tree, and `queue`, which pages from `from`.
+fn alone(
+    store: &Store,
+    state: &ProjectState,
+    arguments: &StatusArgs,
+    items: &mut Items<'_>,
+    counts: &mut Counts,
+) -> Outcome<()> {
+    let origin = arguments.origin.as_deref();
+    match arguments.section {
+        Some(Section::Anchors) => {
+            let (found, anchor_counts) = anchor_section(store, state, origin);
+            counts.anchors = Some(anchor_counts);
+            items.anchors = Some(Listed::all(found));
+        }
+        Some(Section::Queue) => {
+            let (listed, queue_counts) = queue(state, origin, arguments.from.as_deref())?;
+            counts.queue = Some(queue_counts);
+            items.queue = Some(listed);
+        }
+        // Every other section is part of the default report.
+        Some(Section::Issues | Section::History | Section::Components | Section::Lint) | None => {}
+    }
+    Ok(())
+}
+
+#[cfg(test)]
+mod tests {
+    use serde_json::Value;
+
+    use super::*;
+    use crate::tools::result::ToolResult;
+
+    #[test]
+    fn from_is_refused_beside_any_section_but_lint_and_queue() {
+        for section in [None, Some(Section::Issues), Some(Section::Anchors)] {
+            let refused = check_cursor(section, Some("d1")).unwrap_err();
+
+            let text: Value = serde_json::from_str(ToolResult::refusal(&refused).text()).unwrap();
+            assert_eq!(text["error"]["field"], "from", "{text}");
+        }
+        for section in [Section::Lint, Section::Queue] {
+            assert!(check_cursor(Some(section), Some("d1")).is_ok());
+        }
+    }
 }

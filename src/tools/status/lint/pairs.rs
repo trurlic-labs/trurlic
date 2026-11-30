@@ -95,7 +95,7 @@ pub(super) fn compared(
 }
 
 /// Whether `decision` is recorded under `origin`: every one when `None`.
-pub(super) fn is_under(origin: Option<&str>, decision: &Decision) -> bool {
+pub(in crate::tools::status) fn is_under(origin: Option<&str>, decision: &Decision) -> bool {
     origin.is_none_or(|origin| decision.origin.as_deref() == Some(origin))
 }
 

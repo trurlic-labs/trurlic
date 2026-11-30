@@ -28,6 +28,23 @@ impl<T> Listed<T> {
         }
     }
 
+    /// The section of the first `keep` items, every one when `None`, with
+    /// the count of the rest and `more`, where they are, when it leaves
+    /// any out.
+    pub(super) fn cut(self, keep: Option<usize>, more: &'static str) -> Part<T> {
+        let Self { total, mut items } = self;
+        if let Some(keep) = keep {
+            items.truncate(keep);
+        }
+        let omitted = total.saturating_sub(items.len());
+        Part {
+            total,
+            items,
+            omitted,
+            more: (omitted > 0).then_some(more),
+        }
+    }
+
     /// The section with none of its items shown: what a report measures
     /// before it is filled.
     pub(super) const fn frame(&self) -> Part<T> {

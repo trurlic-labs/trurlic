@@ -1,8 +1,8 @@
 //! The reads the MCP tools and `trurlic query` make of a loaded graph:
-//! a component's decisions, a decision's dependencies, and the decisions
-//! anchored in a path. Each answer is in a fixed order.
+//! a component's decisions, a decision's dependencies and dependents, and
+//! the decisions anchored in a path. Each answer is in a fixed order.
 
-use std::collections::{BTreeSet, VecDeque};
+use std::collections::{BTreeMap, BTreeSet, VecDeque};
 
 use super::state::ProjectState;
 use crate::store::model::{Anchor, AnchorFault, Decision, PROJECT_COMPONENT};
@@ -62,6 +62,21 @@ impl ProjectState {
             }
         }
         found
+    }
+
+    /// The decisions that depend on each decision directly, by name: each
+    /// name a `depends_on` holds, a missing decision's included, with the
+    /// decisions whose `depends_on` holds it, by name. A decision no edge
+    /// names is absent.
+    #[must_use]
+    pub(crate) fn dependents(&self) -> BTreeMap<&str, Vec<&str>> {
+        let mut dependents: BTreeMap<&str, Vec<&str>> = BTreeMap::new();
+        for (name, decision) in &self.decisions {
+            for target in &decision.depends_on {
+                dependents.entry(target).or_default().push(name);
+            }
+        }
+        dependents
     }
 
     /// The decisions with an anchor that overlaps `path`, a file or a
@@ -149,6 +164,16 @@ mod tests {
         assert_eq!(names(&state.dependencies(&["a"], 1)), ["b", "e"]);
         assert_eq!(names(&state.dependencies(&["a"], 3)), ["b", "e", "c", "d"]);
         assert_eq!(names(&state.dependencies(&["a", "b"], 1)), ["e", "c"]);
+    }
+
+    #[test]
+    fn a_decision_s_dependents_are_those_naming_it_directly() {
+        let state = depends_on_state(&[("b", "a"), ("c", "b"), ("d", "a"), ("d", "gone")]);
+
+        let dependents = state.dependents();
+
+        let expected = [("a", vec!["b", "d"]), ("b", vec!["c"]), ("gone", vec!["d"])];
+        assert_eq!(dependents, BTreeMap::from(expected));
     }
 
     #[test]

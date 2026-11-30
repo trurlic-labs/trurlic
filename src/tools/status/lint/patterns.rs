@@ -11,7 +11,6 @@ use crate::store::{Bar, Decision, ProjectState, Shortfall};
 use crate::tools::spec::output::{Count, Nested, Str, Tag};
 use crate::tools::spec::{Output, Shown};
 
-use crate::tools::result::ToolError;
 use crate::tools::status::section::Section;
 
 /// The decisions the `[quality]` patterns read, why they read no more, and
@@ -131,29 +130,21 @@ pub(in crate::tools::status) enum Patterns<'a> {
 
 impl<'a> Patterns<'a> {
     /// What a call for `section` judges: the patterns, from `from` on, for
-    /// the `lint` section alone, else the limits alone. `from` beside any
-    /// other section is refused, since only the patterns read the
-    /// decisions a page at a time.
-    pub(in crate::tools::status) fn of(
+    /// the `lint` section alone, else the limits alone.
+    pub(in crate::tools::status) const fn of(
         section: Option<Section>,
         from: Option<&'a str>,
-    ) -> Result<Self, ToolError> {
-        match (section, from) {
-            (Some(Section::Lint), from) => Ok(Self::Judged { from }),
-            (
-                Some(Section::Issues | Section::History | Section::Components | Section::Anchors)
-                | None,
-                None,
-            ) => Ok(Self::NotAsked),
-            (
-                Some(Section::Issues | Section::History | Section::Components | Section::Anchors)
-                | None,
-                Some(_),
-            ) => Err(ToolError::invalid(
-                "from",
-                "`from` reads the `[quality]` patterns on from a decision, which only \
-                     `section: \"lint\"` judges: give it with that section",
-            )),
+    ) -> Self {
+        match section {
+            Some(Section::Lint) => Self::Judged { from },
+            Some(
+                Section::Issues
+                | Section::History
+                | Section::Components
+                | Section::Anchors
+                | Section::Queue,
+            )
+            | None => Self::NotAsked,
         }
     }
 
@@ -358,7 +349,6 @@ mod tests {
     use crate::store::corpus::Corpus;
     use crate::store::limits::{MAX_QUALITY_PATTERNS, MAX_TEXT_FIELD_BYTES};
     use crate::store::testing::OUTGROWS_ITS_CACHE;
-    use crate::tools::result::ToolResult;
     use crate::tools::spec::to_value;
     use crate::tools::status::tool::{StatusArgs, status};
 
@@ -493,16 +483,15 @@ mod tests {
 
     /// `from` pages the patterns, which only the lint section judges.
     #[test]
-    fn from_is_refused_beside_any_section_but_lint() {
-        let judged = Patterns::of(Some(Section::Lint), Some("d1")).unwrap();
+    fn the_lint_section_alone_judges_the_patterns_from_from_on() {
+        let judged = Patterns::of(Some(Section::Lint), Some("d1"));
         assert_eq!(judged, Patterns::Judged { from: Some("d1") });
         assert!(judged.reads("d1") && judged.reads("d2") && !judged.reads("d0"));
-        assert_eq!(Patterns::of(None, None).unwrap(), Patterns::NotAsked);
-        for section in [None, Some(Section::Issues), Some(Section::Components)] {
-            let refused = Patterns::of(section, Some("d1")).unwrap_err();
-            let text: Value = serde_json::from_str(ToolResult::refusal(&refused).text()).unwrap();
-            assert_eq!(text["error"]["field"], "from", "{text}");
-        }
+        assert_eq!(Patterns::of(None, None), Patterns::NotAsked);
+        assert_eq!(
+            Patterns::of(Some(Section::Queue), Some("d1")),
+            Patterns::NotAsked
+        );
     }
 
     /// `[quality]` at its bounds: every limit set, and the most patterns,

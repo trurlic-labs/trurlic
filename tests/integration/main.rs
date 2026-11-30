@@ -31,4 +31,5 @@ mod placement;
 mod repair;
 #[cfg(feature = "failpoints")]
 mod server_failpoints;
+mod status;
 mod stdio;

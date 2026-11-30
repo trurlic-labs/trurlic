@@ -280,6 +280,7 @@ src/tools/status/lint/pairs.rs: . src > tools::status::lint::pairs
 src/tools/status/lint/patterns.rs: . src > tools::status::lint::patterns
 src/tools/status/mod.rs: . src > tools::status
 src/tools/status/part.rs: . src > tools::status::part
+src/tools/status/queue.rs: . src > tools::status::queue
 src/tools/status/report.rs: . src > tools::status::report
 src/tools/status/section.rs: . src > tools::status::section
 src/tools/status/tool.rs: . src > tools::status::tool
@@ -308,5 +309,6 @@ tests/integration/output.rs: . tests/integration > output
 tests/integration/placement.rs: . tests/integration > placement
 tests/integration/repair.rs: . tests/integration > repair
 tests/integration/server_failpoints.rs: . tests/integration > server_failpoints
+tests/integration/status.rs: . tests/integration > status
 tests/integration/stdio.rs: . tests/integration > stdio
 tests/lints.rs: . tests > 

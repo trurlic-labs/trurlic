@@ -1,10 +1,31 @@
 //! One order of items cut into pages within the result budget: what a page
-//! takes of the items from its first on ([`fill`]), and where a page that
-//! a position names starts ([`position`]). A level of the code tree, a
-//! file's frame, a search and `check`'s verdict page through them.
+//! takes of the items from its first on ([`fill`]), where a page that a
+//! position names starts ([`position`]), and how an item's text is cut so
+//! a page holds it ([`cut`]). A level of the code tree, a file's frame, a
+//! search, `check`'s verdict and `status`'s queue page through them.
 
 use crate::tools::result::ToolError;
 use crate::tools::spec::tool::Outcome;
+
+/// How a cut text ends: `... [N bytes cut]`, `N` the bytes left out.
+const CUT_MARKER: &str = "... [";
+
+/// The most bytes the end of a cut text takes: the marker, a count of 20
+/// digits and ` bytes cut]`.
+const MAX_CUT_END_BYTES: usize = CUT_MARKER.len() + 20 + " bytes cut]".len();
+
+/// Cut `text` so its JSON takes at least `over` bytes less, ending it in
+/// the marker that counts the bytes left out; all of it but the marker
+/// when it is too short for that.
+pub(super) fn cut(text: &mut String, over: usize) {
+    let mut keep = text.len().saturating_sub(over + MAX_CUT_END_BYTES);
+    while !text.is_char_boundary(keep) {
+        keep -= 1;
+    }
+    let omitted = text.len() - keep;
+    text.truncate(keep);
+    text.push_str(&format!("{CUT_MARKER}{omitted} bytes cut]"));
+}
 
 /// What a page lists of the items a walk offers it.
 pub(super) struct Filled<T> {

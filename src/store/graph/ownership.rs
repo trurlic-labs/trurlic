@@ -9,14 +9,6 @@ impl ProjectState {
     /// Whether `decision` asks the owner first: its component is one
     /// `[ownership] ask_first` lists, `project` for a project-wide rule.
     #[must_use]
-    #[cfg_attr(
-        not(test),
-        expect(
-            dead_code,
-            reason = "no surface shows or gates the owner's level until the queue of `status` \
-                      orders by it"
-        )
-    )]
     pub(crate) fn asks_first(&self, decision: &Decision) -> bool {
         self.project
             .ownership

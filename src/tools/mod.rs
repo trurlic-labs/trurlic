@@ -26,6 +26,6 @@ pub(crate) use registry::{TOOLS, Tool};
 pub(crate) use result::{ResultKind, ToolError, ToolResult};
 pub(crate) use spec::{Destructive, Output, to_value};
 pub(crate) use status::{
-    AnchorCounts, Cut, LintItem, PAIRS_MORE, PairCounts, Part, PatternCounts, QualityCounts,
-    Report, STATUS, section_names,
+    AnchorCounts, Cut, LintItem, OriginCount, PAIRS_MORE, PairCounts, Part, PatternCounts,
+    QualityCounts, QueueCounts, QueueItem, Report, STATUS, section_names,
 };

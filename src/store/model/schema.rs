@@ -77,9 +77,9 @@ pub struct Decision {
     pub(crate) reason: String,
     pub(crate) alternatives: Vec<String>,
     pub(crate) status: Status,
-    /// The task or plan row that recorded the decision, as its writer named it.
+    /// The change that recorded the decision, as its writer named it.
     pub(crate) origin: Option<String>,
-    pub(in crate::store) created: Timestamp,
+    pub(crate) created: Timestamp,
     pub anchors: BTreeSet<Anchor>,
     pub(crate) depends_on: BTreeSet<String>,
 }
@@ -107,6 +107,16 @@ impl Status {
     #[must_use]
     pub(crate) const fn name(&self) -> &'static str {
         self.kind().as_str()
+    }
+
+    /// Whether the decision is a proposed revision of an accepted one,
+    /// which keeps the text the owner accepted.
+    #[must_use]
+    pub(crate) const fn is_revision(&self) -> bool {
+        match self {
+            Self::Proposed { accepted_text } => accepted_text.is_some(),
+            Self::Accepted { .. } => false,
+        }
     }
 
     /// Whether the owner accepted the decision once: an accepted one, or a

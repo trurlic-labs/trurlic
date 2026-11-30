@@ -41,6 +41,12 @@ pub(crate) const MAX_TRAILER_BYTES: usize = 200;
 /// stages a file it cannot rename into place.
 pub(crate) const MAX_NAME_BYTES: usize = 128;
 
+/// Maximum byte length of a node's name as a load lists it: a file name of
+/// 255 characters, each up to 4 bytes of UTF-8, the most a file system
+/// holds. A name past [`MAX_NAME_BYTES`] loads with a validation issue,
+/// so an argument that names a node to read takes one up to this.
+pub(crate) const MAX_LISTED_NAME_BYTES: usize = 255 * 4;
+
 /// Maximum ops in one `apply` batch: a result names each op, and fifty of
 /// them fit one tool result whatever their names.
 pub(crate) const MAX_BATCH_OPS: usize = 50;

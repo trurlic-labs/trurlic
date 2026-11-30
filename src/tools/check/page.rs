@@ -8,7 +8,7 @@
 //!
 //! No item is too large for a page. One that passes a page's room alone
 //! has its longest texts cut until it fits, each ending in
-//! [`CUT_MARKER`]'s words, its other fields whole: those are bounded, a
+//! the marker [`cut`] writes, its other fields whole: those are bounded, a
 //! name by the file system, an anchor and a repair by the anchor's limits,
 //! a kind and a severity by their names.
 
@@ -16,7 +16,7 @@ use std::cmp::Reverse;
 
 use crate::budget::MAX_TOOL_RESULT_BYTES;
 use crate::store::Placement;
-use crate::tools::paging::{fill, position};
+use crate::tools::paging::{cut, fill, position};
 use crate::tools::result::ToolError;
 use crate::tools::spec::output::{Count, Items, Nested, Str};
 use crate::tools::spec::{Output, Shown, to_value};
@@ -24,13 +24,6 @@ use crate::tools::status::{HistoryItem, IssueItem, PLACEMENT};
 use crate::tools::truncate::json_len;
 
 use super::verdict::{CheckedAnchor, Counts, FileItem, Item, PatternItem, UnreadItem, Verdict};
-
-/// How a cut text ends: `... [N bytes cut]`, `N` the bytes left out.
-const CUT_MARKER: &str = "... [";
-
-/// The most bytes the end of a cut text takes: the marker, a count of 20
-/// digits and ` bytes cut]`.
-const MAX_CUT_END_BYTES: usize = CUT_MARKER.len() + 20 + " bytes cut]".len();
 
 /// What `trurlic check --json` prints: a page of the verdict.
 pub(crate) struct CheckPage {
@@ -160,19 +153,6 @@ fn fitted(mut item: Item, room: usize) -> Item {
         }
     }
     item
-}
-
-/// Cut `text` so its JSON takes at least `over` bytes less, ending it in
-/// the marker that counts the bytes left out; all of it but the marker
-/// when it is too short for that.
-fn cut(text: &mut String, over: usize) {
-    let mut keep = text.len().saturating_sub(over + MAX_CUT_END_BYTES);
-    while !text.is_char_boundary(keep) {
-        keep -= 1;
-    }
-    let omitted = text.len() - keep;
-    text.truncate(keep);
-    text.push_str(&format!("{CUT_MARKER}{omitted} bytes cut]"));
 }
 
 impl Output for CheckPage {
