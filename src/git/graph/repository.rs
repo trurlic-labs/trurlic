@@ -147,7 +147,12 @@ impl Repository {
         match same.status.code() {
             Some(0) => Ok(Committed::Nothing),
             // The index differs, or git cannot compare: the commit failed.
-            _ => Err(failed(&self.work_tree, &args, &output)),
+            _ => Err(failed(
+                &self.work_tree,
+                &args,
+                output.status,
+                &output.stderr,
+            )),
         }
     }
 

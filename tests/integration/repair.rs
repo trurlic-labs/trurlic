@@ -9,10 +9,12 @@
 //! budget, counting what it leaves out.
 
 use std::fs;
+use std::io::Write;
+use std::process::Stdio;
 
 use serde_json::{Value, json};
 
-use crate::harness::{McpClient, Project, decision, fake_git, git};
+use crate::harness::{McpClient, Project, decision, fake_git, git, isolated_git};
 
 const MAX_TOOL_RESULT_BYTES: usize = 24 * 1024;
 
@@ -885,6 +887,36 @@ fn a_repair_whose_code_changed_after_the_read_is_not_written() {
     back.run_ok(&["check"]);
 }
 
+/// A repair read from what is not committed alone, a staged `git mv`, runs
+/// no walk, and `HEAD` is read alone for it: a commit made after the read
+/// and before the write takes its lock leaves it, as the branch moved.
+#[cfg(feature = "failpoints")]
+#[test]
+fn a_repair_of_a_staged_move_is_left_when_a_commit_moves_head_meanwhile() {
+    let project = package();
+    project.source("src/old.rs", OLD);
+    let anchors = "anchors = [{ file = \"src/old.rs\" }]\n";
+    project.write("decisions/d.toml", &decision("project", "Rule d", anchors));
+    project.run_ok(&["fmt"]);
+    git(project.path(), &["add", "--all"]);
+    git(project.path(), &["commit", "--quiet", "-m", "code"]);
+    git(project.path(), &["mv", "src/old.rs", "src/new.rs"]);
+    assert!(
+        project
+            .run_refused(&["check"])
+            .contains("repair: `src/new.rs`")
+    );
+
+    let result = every_repair_paused(&project, || {
+        git(project.path(), &["commit", "--quiet", "-m", "move"]);
+    });
+
+    assert!(result.get("repaired").is_none(), "{result}");
+    let cause = result["left"][0]["cause"].as_str().unwrap();
+    assert!(cause.contains("the branch moved"), "{result}");
+    assert!(project.read("decisions/d.toml").contains("src/old.rs"));
+}
+
 /// What an op with no `repairs` leaves is stated against the graph
 /// the write left: a decision an earlier op renamed is listed under its new
 /// name, with what it was repaired as and what it was left with.
@@ -920,16 +952,77 @@ fn what_every_repair_leaves_is_stated_against_the_written_graph() {
     );
 }
 
+/// A `git` that records each call, and the history reads among those it
+/// recorded since the last count: the log limited to paths, the walk, the
+/// diff of what is not committed, the reads of blobs and the read of
+/// `HEAD`, each counted.
+#[cfg(unix)]
+struct Recorder {
+    _tools: tempfile::TempDir,
+    calls: std::path::PathBuf,
+    path: String,
+}
+
+#[cfg(unix)]
+impl Recorder {
+    fn new() -> Self {
+        Self::then("")
+    }
+
+    /// One that runs `script` after it records a call, before it runs git.
+    fn then(script: &str) -> Self {
+        let tools = tempfile::TempDir::new().unwrap();
+        let calls = tools.path().join("calls");
+        let script = format!(
+            "echo \"$*\" >> '{}'\n{script}\nexec \"$REAL\" \"$@\"",
+            calls.display()
+        );
+        let path = fake_git(tools.path(), &script);
+        Self {
+            _tools: tools,
+            calls,
+            path,
+        }
+    }
+
+    /// `check` of `project` with this `git`.
+    fn check(&self, project: &Project) -> std::process::Output {
+        let mut command = project.command();
+        command
+            .arg("check")
+            .env("PATH", &self.path)
+            .output()
+            .unwrap()
+    }
+
+    /// The limited logs, walks, diffs, reads of blobs and reads of `HEAD`
+    /// recorded since the last count.
+    fn counted(&self) -> [usize; 5] {
+        let calls = fs::read_to_string(&self.calls).unwrap_or_default();
+        let _ = fs::remove_file(&self.calls);
+        let count = |of: &dyn Fn(&str) -> bool| calls.lines().filter(|call| of(call)).count();
+        [
+            count(&|call| call.contains(" log ") && call.contains("--full-history")),
+            count(&|call| call.contains(" log ") && !call.contains("--full-history")),
+            count(&|call| call.contains(" diff --raw ")),
+            count(&|call| call.contains(" cat-file ")),
+            count(&|call| call.contains("rev-parse --verify HEAD")),
+        ]
+    }
+}
+
 /// The git processes `check` runs for repairs are bounded whatever the
 /// history: with no stale anchor it runs none of them; with thirty
 /// functions moved out of one file in thirty commits and two files renamed
-/// unchanged it runs one walk, one diff of what is not committed and two
-/// reads of blobs, of two processes each. Each move is found from the
-/// eight newest changes of the anchor's file, so the eight newest moves
-/// are repaired, and both renames.
+/// unchanged it runs seven: the log limited to the anchors' paths, the
+/// walk, the diff of what is not committed and two reads of blobs, of two
+/// processes each. Each move is found from the eight newest changes of the
+/// anchor's file, so the eight newest moves are repaired, and both renames.
+/// A walk git fails, beside a repair of what is not committed, adds the
+/// eighth, the read of `HEAD` alone.
 #[cfg(unix)]
 #[test]
-fn the_history_is_read_by_a_bounded_number_of_git_processes() {
+fn the_history_is_read_by_at_most_eight_git_processes() {
     const MOVES: usize = 30;
     let project = package();
     let functions: Vec<String> = (0..MOVES)
@@ -948,28 +1041,10 @@ fn the_history_is_read_by_a_bounded_number_of_git_processes() {
     project.run_ok(&["fmt"]);
     git(project.path(), &["add", "--all"]);
     git(project.path(), &["commit", "--quiet", "-m", "before"]);
-    let tools = tempfile::TempDir::new().unwrap();
-    let calls = tools.path().join("calls");
-    let script = format!(
-        "echo \"$*\" >> '{}'\nexec \"$REAL\" \"$@\"",
-        calls.display()
-    );
-    let path = fake_git(tools.path(), &script);
-    let history = || {
-        let calls = fs::read_to_string(&calls).unwrap_or_default();
-        let _ = fs::remove_file(&calls);
-        ["log", "diff", "cat-file"].map(|command| {
-            let named = format!(" {command} ");
-            calls.lines().filter(|call| call.contains(&named)).count()
-        })
-    };
-    let check = || {
-        let mut command = project.command();
-        command.arg("check").env("PATH", &path).output().unwrap()
-    };
+    let git_calls = Recorder::new();
 
-    let clean = check();
-    let none = history();
+    let clean = git_calls.check(&project);
+    let none = git_calls.counted();
     for (n, function) in functions.iter().enumerate() {
         let kept: String = functions.iter().skip(n + 1).cloned().collect();
         project.source("src/lib.rs", &kept);
@@ -980,18 +1055,81 @@ fn the_history_is_read_by_a_bounded_number_of_git_processes() {
     git(project.path(), &["mv", "src/old_a.rs", "src/new_a.rs"]);
     git(project.path(), &["mv", "src/old_b.rs", "src/new_b.rs"]);
     git(project.path(), &["commit", "--quiet", "-m", "renames"]);
-    let stale = check();
-    let read = history();
+    let stale = git_calls.check(&project);
+    let read = git_calls.counted();
 
     assert!(clean.status.success(), "{clean:?}");
-    assert_eq!(none, [0, 0, 0]);
+    assert_eq!(none, [0, 0, 0, 0, 0]);
     assert_eq!(stale.status.code(), Some(1));
-    assert_eq!(read, [1, 1, 4]);
+    assert_eq!(read, [1, 1, 1, 4, 0]);
     let stderr = String::from_utf8(stale.stderr).unwrap();
     assert_eq!(stderr.matches("; repair: ").count(), 10, "{stderr}");
     for repair in ["src/f29.rs::moved_29", "src/new_a.rs", "src/new_b.rs::held"] {
         assert!(stderr.contains(&format!("repair: `{repair}`")), "{stderr}");
     }
+    let (failed, read) = walk_fails_beside_a_move_not_committed();
+    assert_eq!(read, [1, 1, 1, 4, 1]);
+    assert!(failed.contains("repair: `src/b.rs::foo`"), "{failed}");
+}
+
+/// `check`'s stderr and git processes when the walk, asked for a file a
+/// commit deleted, fails, while a function moved and not committed is
+/// repaired from the work tree.
+#[cfg(unix)]
+fn walk_fails_beside_a_move_not_committed() -> (String, [usize; 5]) {
+    let project = package();
+    project.source("src/a.rs", "pub fn foo() -> u32 { 42 }\npub fn stay() {}\n");
+    project.source("src/b.rs", "pub fn other() {}\n");
+    project.source("src/gone.rs", OLD);
+    let anchors = "anchors = [{ file = \"src/a.rs\", symbol = \"foo\" }, \
+                   { file = \"src/gone.rs\" }]\n";
+    project.write("decisions/d.toml", &decision("project", "Rule d", anchors));
+    project.run_ok(&["fmt"]);
+    git(project.path(), &["add", "--all"]);
+    git(project.path(), &["commit", "--quiet", "-m", "code"]);
+    git(project.path(), &["rm", "--quiet", "src/gone.rs"]);
+    git(project.path(), &["commit", "--quiet", "-m", "deletion"]);
+    project.source("src/a.rs", "pub fn stay() {}\n");
+    project.source(
+        "src/b.rs",
+        "pub fn other() {}\npub fn foo() -> u32 { 42 }\n",
+    );
+    let walk = "case \" $* \" in *\" --full-history \"*) ;; *\" log --raw \"*) exit 1 ;; esac";
+    let git_calls = Recorder::then(walk);
+    let check = git_calls.check(&project);
+    (
+        String::from_utf8(check.stderr).unwrap(),
+        git_calls.counted(),
+    )
+}
+
+/// No walk runs when no commit holds what a repair needs: a stale symbol
+/// whose file never wrote it, which another file writes, runs the log
+/// limited to its file, the diff of what is not committed and one read of
+/// blobs; a gone path no commit ever changed runs the log and the diff.
+#[cfg(unix)]
+#[test]
+fn a_stale_anchor_no_commit_can_repair_runs_no_walk() {
+    let stale_with = |anchor: &str| {
+        let project = package();
+        project.source("src/lib.rs", "pub fn kept() {}\n");
+        project.source("src/other.rs", "pub fn named() {}\n");
+        let anchors = format!("anchors = [{anchor}]\n");
+        project.write("decisions/d.toml", &decision("project", "Rule d", &anchors));
+        project.run_ok(&["fmt"]);
+        git(project.path(), &["add", "--all"]);
+        git(project.path(), &["commit", "--quiet", "-m", "code"]);
+        let git_calls = Recorder::new();
+        let check = git_calls.check(&project);
+        assert_eq!(check.status.code(), Some(1), "{check:?}");
+        git_calls.counted()
+    };
+
+    let never_written = stale_with("{ file = \"src/lib.rs\", symbol = \"named\" }");
+    let never_there = stale_with("{ file = \"src/never.rs\" }");
+
+    assert_eq!(never_written, [1, 0, 1, 2, 0]);
+    assert_eq!(never_there, [1, 0, 1, 0, 0]);
 }
 
 /// A function whose file moved into another crate and was edited on the
@@ -1112,4 +1250,174 @@ fn a_merge_repairs_only_a_move_one_of_its_branches_made() {
     let moved = merged(&move_away, &edit, "main").run_refused(&["check"]);
 
     assert!(moved.contains("; repair: `src/b.rs::foo`"), "{moved}");
+}
+
+/// `count` commits on `main` of `project`, each changing eight files under
+/// `notes/` and nothing else: history unrelated to any anchor.
+fn unrelated_history(project: &Project, count: usize) {
+    let mut stream = String::new();
+    for n in 0..count {
+        stream.push_str("commit refs/heads/main\ncommitter t <t@t.invalid> 1700000000 +0000\n");
+        stream.push_str("data 9\nunrelated\n");
+        if n == 0 {
+            stream.push_str("from refs/heads/main^0\n");
+        }
+        for file in 0..8 {
+            let text = format!("{n}\n");
+            let len = text.len();
+            stream.push_str(&format!(
+                "M 100644 inline notes/{file}.txt\ndata {len}\n{text}\n"
+            ));
+        }
+    }
+    let mut import = isolated_git(project.path())
+        .args(["fast-import", "--quiet"])
+        .stdin(Stdio::piped())
+        .spawn()
+        .unwrap();
+    import
+        .stdin
+        .take()
+        .unwrap()
+        .write_all(stream.as_bytes())
+        .unwrap();
+    assert!(import.wait().unwrap().success());
+    git(project.path(), &["reset", "--quiet", "--hard"]);
+}
+
+/// The walk is read only to the commit that settles its last question: a
+/// gone file's deletion and a symbol's loss, here the newest commit. With
+/// two thousand unrelated commits older than them, `check` reads no more of
+/// the walk than with twenty, but for what the pipes buffer before git is
+/// killed, which is far less than the whole walk, and finds the same
+/// repairs.
+#[cfg(unix)]
+#[test]
+fn a_long_unrelated_history_older_than_the_questions_is_not_read() {
+    let walked = |unrelated: usize| {
+        let project = package();
+        unrelated_history(&project, unrelated);
+        project.source("src/lib.rs", "pub fn moved() {}\npub fn stay() {}\n");
+        project.source("src/old.rs", OLD);
+        let anchors = "anchors = [{ file = \"src/lib.rs\", symbol = \"moved\" }, \
+                       { file = \"src/old.rs\" }]\n";
+        project.write("decisions/d.toml", &decision("project", "Rule d", anchors));
+        project.run_ok(&["fmt"]);
+        git(project.path(), &["add", "--all"]);
+        git(project.path(), &["commit", "--quiet", "-m", "code"]);
+        project.source("src/lib.rs", "pub fn stay() {}\n");
+        project.source("src/other.rs", "pub fn moved() {}\n");
+        git(project.path(), &["mv", "src/old.rs", "src/new.rs"]);
+        git(project.path(), &["add", "--all"]);
+        git(project.path(), &["commit", "--quiet", "-m", "move"]);
+        let tools = tempfile::TempDir::new().unwrap();
+        let bytes = tools.path().join("walked");
+        let script = format!(
+            "case \" $* \" in *\" --full-history \"*) ;; *\" log --raw \"*) \
+             \"$REAL\" \"$@\" | tee -a '{}'; exit ;; esac\nexec \"$REAL\" \"$@\"",
+            bytes.display()
+        );
+        let path = fake_git(tools.path(), &script);
+        let check = project
+            .command()
+            .arg("check")
+            .env("PATH", &path)
+            .output()
+            .unwrap();
+        let whole = git(project.path(), &["log", "--raw", "-z", "HEAD"])
+            .stdout
+            .len();
+        let stderr = String::from_utf8(check.stderr).unwrap();
+        (fs::metadata(&bytes).unwrap().len(), whole, stderr)
+    };
+
+    let (short, _, short_found) = walked(20);
+    let (long, whole, long_found) = walked(2000);
+
+    // The pipes between git and the reader buffer at most this much.
+    const BUFFERED: u64 = 128 * 1024;
+    assert!(long <= short + BUFFERED, "{long} {short}");
+    assert!(u64::try_from(whole).unwrap() > 8 * long, "{whole} {long}");
+    assert_eq!(long_found.matches("; repair: ").count(), 2, "{long_found}");
+    assert_eq!(long_found, short_found);
+}
+
+/// The log limited to the anchors' paths lists no file under a gone
+/// directory anchor, or, when another anchor's file is under it, stops at
+/// the first other file it lists there, so two thousand commits that
+/// changed files under it cost no output; the gone file beside it is
+/// repaired. A file that stood
+/// at a path that later became a directory is still followed by its blob.
+#[cfg(unix)]
+#[test]
+fn a_gone_directory_lists_no_file_under_it() {
+    let project = package();
+    unrelated_history(&project, 2000);
+    project.source("src/old.rs", OLD);
+    let anchors = "anchors = [{ file = \"notes\" }, { file = \"notes/0.txt\" }, \
+                   { file = \"src/old.rs\" }]\n";
+    project.write("decisions/d.toml", &decision("project", "Rule d", anchors));
+    project.run_ok(&["fmt"]);
+    git(project.path(), &["add", "--all"]);
+    git(project.path(), &["commit", "--quiet", "-m", "code"]);
+    git(project.path(), &["mv", "notes", "docs"]);
+    git(project.path(), &["mv", "src/old.rs", "src/new.rs"]);
+    git(project.path(), &["commit", "--quiet", "-m", "moves"]);
+    let tools = tempfile::TempDir::new().unwrap();
+    let bytes = tools.path().join("listed");
+    let script = format!(
+        "case \" $* \" in *\" --full-history \"*) \
+         \"$REAL\" \"$@\" | tee -a '{}'; exit ;; esac\nexec \"$REAL\" \"$@\"",
+        bytes.display()
+    );
+    let path = fake_git(tools.path(), &script);
+
+    let check = project
+        .command()
+        .arg("check")
+        .env("PATH", &path)
+        .output()
+        .unwrap();
+
+    let stderr = String::from_utf8(check.stderr).unwrap();
+    let whole = git(
+        project.path(),
+        &["log", "--raw", "-z", "HEAD", "--", "notes"],
+    )
+    .stdout
+    .len();
+    let listed = fs::metadata(&bytes).unwrap().len();
+    // The pipes between git and the reader buffer at most this much.
+    const BUFFERED: u64 = 128 * 1024;
+    assert!(listed <= BUFFERED, "{listed}");
+    assert!(u64::try_from(whole).unwrap() > 4 * BUFFERED, "{whole}");
+    assert!(stderr.contains("repair: `src/new.rs`"), "{stderr}");
+    assert!(
+        stderr.contains("anchor `notes` of `d` is stale"),
+        "{stderr}"
+    );
+
+    let project = package();
+    project.source("src/x", OLD);
+    let anchors = "anchors = [{ file = \"src/x\" }]\n";
+    project.write("decisions/x.toml", &decision("project", "Rule x", anchors));
+    project.run_ok(&["fmt"]);
+    git(project.path(), &["add", "--all"]);
+    git(project.path(), &["commit", "--quiet", "-m", "x"]);
+    git(project.path(), &["mv", "src/x", "src/y.rs"]);
+    git(project.path(), &["commit", "--quiet", "-m", "x moved"]);
+    project.source("src/x/a.rs", "pub fn a() {}\n");
+    git(project.path(), &["add", "--all"]);
+    git(
+        project.path(),
+        &["commit", "--quiet", "-m", "x a directory"],
+    );
+    git(project.path(), &["rm", "--quiet", "-r", "src/x"]);
+    git(
+        project.path(),
+        &["commit", "--quiet", "-m", "directory gone"],
+    );
+    let stderr = project.run_refused(&["check"]);
+    let followed = "anchor `src/x` of `x` is stale: nothing is at its path; repair: `src/y.rs`";
+    assert!(stderr.contains(followed), "{stderr}");
 }

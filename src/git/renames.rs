@@ -1,6 +1,8 @@
-//! What the history of the calling branch says of the code root: each of
-//! its newest commits with the changes it made, what the work tree and the
-//! index changed against `HEAD`, and the bytes of blobs. A change names the
+//! What the history of the calling branch says of the code root: its
+//! newest commits with the changes each made, or the newest changes of
+//! given paths, each log parsed as git prints it and ended once its reader
+//! has what it needs; what the work tree and the index changed against
+//! `HEAD`; and the bytes of blobs. A change names the
 //! blob its path held before and after it, so a file that moved unchanged
 //! is the same blob leaving one path and reaching another, which trurlic
 //! reads without git's similarity scoring. Every path is relative to the
@@ -14,30 +16,46 @@
 
 use std::collections::BTreeMap;
 use std::ffi::OsStr;
-use std::ops::Range;
+use std::ops::{ControlFlow, Range};
 use std::path::Path;
 use std::process::Command;
 
 use crate::{Error, Result};
 
-use super::process::{MAX_OUTPUT_BYTES, command, run, shown};
+use super::process::{MAX_OUTPUT_BYTES, command, run, shown, streamed};
 
 /// The newest commits of `HEAD`'s history the walk lists, in topological
 /// order: what a repair is judged by. A file whose code moved before them
-/// gets no repair, and a walk this long stays well within
-/// [`MAX_OUTPUT_BYTES`] at fifty files a commit.
+/// gets no repair.
 const MAX_WALKED_COMMITS: usize = 10_000;
 
 /// The settings every history read runs with, each one a user's
 /// configuration may set otherwise: a signature check prints its lines
 /// before a commit's header; without the root commit's paths, a file added
-/// there has no commit that added it; a color code would sit in what is
-/// parsed.
-const PINNED: [&str; 4] = [
+/// there has no commit that added it; following a single path asked prints
+/// a rename record no change is read as; another encoding of the log's
+/// text would not be UTF-8; a color code would sit in what is parsed.
+const PINNED: [&str; 6] = [
     "log.showSignature=false",
     "log.showRoot=true",
+    "log.follow=false",
+    "i18n.logOutputEncoding=UTF-8",
     "color.ui=never",
     "color.diff=never",
+];
+
+/// The options of every log of changes: each change with the blobs before
+/// and after it, paths relative to the directory git runs in, NUL-separated,
+/// newest commit first in topological order.
+const LOGGED: [&str; 8] = [
+    "log",
+    "--raw",
+    "--no-renames",
+    "--no-abbrev",
+    "--relative",
+    "--topo-order",
+    "-z",
+    "--format=commit %H",
 ];
 
 /// `git -C <dir>` with [`PINNED`], for its caller to add to.
@@ -62,7 +80,7 @@ pub(crate) struct Change {
     pub(crate) after: Option<String>,
 }
 
-/// A commit of the walk, and the changes it made against its first parent:
+/// A commit of a log, and the changes it made against its first parent:
 /// none for a merge.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub(crate) struct Commit {
@@ -70,44 +88,134 @@ pub(crate) struct Commit {
     pub(crate) changes: Vec<Change>,
 }
 
-/// The [`MAX_WALKED_COMMITS`] newest commits of `HEAD`'s history, newest
-/// first, each listed after every commit that descends from it, with the
-/// changes each made under `dir`. One walk with no pathspec. Fails on an
-/// unborn branch.
-pub(crate) fn walk(dir: &Path) -> Result<Vec<Commit>> {
+/// Hand `visit` each of the [`MAX_WALKED_COMMITS`] newest commits of
+/// `HEAD`'s history, newest first, each listed after every commit that
+/// descends from it, with the changes it made under `dir`, until `visit`
+/// breaks: one walk with no pathspec, read as git prints it and ended
+/// there. Fails on an unborn branch.
+pub(crate) fn walk(dir: &Path, visit: impl FnMut(Commit) -> ControlFlow<()>) -> Result<()> {
     let count = format!("--max-count={MAX_WALKED_COMMITS}");
-    let options = [
-        "log",
-        "--raw",
-        "--no-renames",
-        "--no-abbrev",
-        "--relative",
-        "--topo-order",
-        "-z",
-        "--format=commit %H",
-        &count,
-        "HEAD",
-        "--",
-    ];
-    let args: Vec<&OsStr> = options.iter().map(OsStr::new).collect();
-    let stdout = run(history(dir), dir, &args, None)?;
-    let read = || -> Option<Vec<Commit>> {
-        let mut commits: Vec<Commit> = Vec::new();
-        for record in parse_records(&stdout)? {
-            match record {
-                Record::Commit(id) => commits.push(Commit {
-                    id,
-                    changes: Vec::new(),
-                }),
-                Record::Change(change) => commits.last_mut()?.changes.push(change),
-            }
+    let options: Vec<&str> = LOGGED
+        .into_iter()
+        .chain([count.as_str(), "HEAD", "--"])
+        .collect();
+    logged(dir, &options, None, visit)
+}
+
+/// The changes a log limited to paths listed, by path, newest first, each
+/// with its commit's id.
+pub(crate) type PathChanges = BTreeMap<String, Vec<(String, Change)>>;
+
+/// The newest changes of each path of `asked`, relative to `dir`, as many
+/// as it names, in `HEAD`'s history, newest first in the order of
+/// [`walk`], each with its commit's id: one log of every commit but a merge
+/// that changed one of them, the paths given as literal pathspecs, read
+/// until each path has shown its count. A file under a path is no change
+/// of it: excluded, unless another path asked is under it, and then the
+/// path is settled with no change at the first such file listed. A path
+/// holding a line break, which the pathspecs' lines cannot carry, gets
+/// none.
+pub(crate) fn newest_changes(dir: &Path, asked: &BTreeMap<&str, usize>) -> Result<PathChanges> {
+    let mut found = PathChanges::new();
+    let mut left: BTreeMap<&str, usize> = asked
+        .iter()
+        .filter(|&(path, &count)| !path.contains('\n') && count > 0)
+        .map(|(&path, &count)| (path, count))
+        .collect();
+    if left.is_empty() {
+        return Ok(found);
+    }
+    let mut input = b"--\n".to_vec();
+    for path in left.keys() {
+        input.extend_from_slice(format!(":(literal){path}\n").as_bytes());
+        // A file under the path, were it a directory once, is no change of
+        // it, unless the exclusion would hide another path asked.
+        let under = format!("{path}/");
+        let mut after = left.range(under.as_str()..);
+        if !after
+            .next()
+            .is_some_and(|(other, _)| other.starts_with(&under))
+        {
+            input.extend_from_slice(format!(":(exclude,literal){under}\n").as_bytes());
         }
-        Some(commits)
-    };
-    read().ok_or_else(|| Error::GitOutput {
+    }
+    let more = ["--full-history", "--no-merges", "HEAD", "--stdin"];
+    let options: Vec<&str> = LOGGED.into_iter().chain(more).collect();
+    logged(dir, &options, Some(&input), |commit| {
+        for change in commit.changes {
+            // A file under a path no exclusion covers shows that path a
+            // directory there, settled with no change of its own.
+            if !asked.contains_key(change.path.as_str()) {
+                for (at, _) in change.path.match_indices('/') {
+                    left.remove(change.path.get(..at).unwrap_or_default());
+                }
+            }
+            let Some(count) = left.get_mut(change.path.as_str()) else {
+                continue;
+            };
+            *count -= 1;
+            if *count == 0 {
+                left.remove(change.path.as_str());
+            }
+            // clone: the map keys each change by its path.
+            let listed = found.entry(change.path.clone()).or_default();
+            // clone: each change names its commit.
+            listed.push((commit.id.clone(), change));
+        }
+        if left.is_empty() {
+            ControlFlow::Break(())
+        } else {
+            ControlFlow::Continue(())
+        }
+    })?;
+    Ok(found)
+}
+
+/// Run the log of `options` in `dir`, `input` on its stdin, handing
+/// `visit` each commit whole as git prints it, until `visit` breaks.
+fn logged(
+    dir: &Path,
+    options: &[&str],
+    input: Option<&[u8]>,
+    visit: impl FnMut(Commit) -> ControlFlow<()>,
+) -> Result<()> {
+    let args: Vec<&OsStr> = options.iter().map(OsStr::new).collect();
+    let read = streamed(history(dir), dir, &args, input, |stdout| {
+        commits(&mut || stdout.token(), visit)
+    })?;
+    read.ok_or_else(|| Error::GitOutput {
         args: shown(&args),
         detail: "a change before any `commit <id>` record, or one cut short",
     })
+}
+
+/// Hand `visit` each commit `next` reads, with its changes, once the next
+/// record or the end shows it whole, until `visit` breaks or the output
+/// ends; `None` for a change before any commit or one cut short.
+fn commits(
+    next: &mut impl FnMut() -> Option<Vec<u8>>,
+    mut visit: impl FnMut(Commit) -> ControlFlow<()>,
+) -> Option<()> {
+    let mut current: Option<Commit> = None;
+    loop {
+        match record(next)? {
+            Record::Commit(id) => {
+                let changes = Vec::new();
+                let whole = current.replace(Commit { id, changes });
+                if whole.is_some_and(|commit| visit(commit).is_break()) {
+                    return Some(());
+                }
+            }
+            Record::Change(change) => current.as_mut()?.changes.push(change),
+            Record::Unread => {}
+            Record::End => {
+                if let Some(commit) = current {
+                    let _ = visit(commit);
+                }
+                return Some(());
+            }
+        }
+    }
 }
 
 /// What the work tree and the index changed under `dir` against `HEAD`,
@@ -128,16 +236,17 @@ pub(crate) fn uncommitted(dir: &Path) -> Result<Vec<Change>> {
     .iter()
     .map(OsStr::new)
     .collect();
-    let stdout = run(history(dir), dir, &args, None)?;
-    let changes = parse_records(&stdout).and_then(|records| {
-        records
-            .into_iter()
-            .map(|record| match record {
-                Record::Change(change) => Some(change),
-                Record::Commit(_) => None,
-            })
-            .collect::<Option<Vec<Change>>>()
-    });
+    let changes = streamed(history(dir), dir, &args, None, |stdout| {
+        let mut changes = Vec::new();
+        loop {
+            match record(&mut || stdout.token())? {
+                Record::Change(change) => changes.push(change),
+                Record::Unread => {}
+                Record::End => return Some(changes),
+                Record::Commit(_) => return None,
+            }
+        }
+    })?;
     changes.ok_or_else(|| Error::GitOutput {
         args: shown(&args),
         detail: "a change record cut short",
@@ -149,36 +258,42 @@ pub(crate) fn uncommitted(dir: &Path) -> Result<Vec<Change>> {
 enum Record {
     Commit(String),
     Change(Change),
+    /// A change of a path that is not UTF-8, which names no anchor.
+    Unread,
+    /// The end of the output.
+    End,
 }
 
-/// The records of `--raw -z --no-renames` output, a commit's header first
-/// when there is one: `:<mode> <mode> <blob> <blob> <status>`, then the
-/// path. `None` when a change is cut short. A change of a path that is not
-/// UTF-8 is left out.
-fn parse_records(stdout: &[u8]) -> Option<Vec<Record>> {
-    let mut records = Vec::new();
-    let mut tokens = stdout.split(|&byte| byte == 0).filter(|t| !t.is_empty());
-    while let Some(token) = tokens.next() {
-        let token = token.strip_prefix(b"\n").unwrap_or(token);
-        if let Some(id) = token.strip_prefix(b"commit ") {
-            records.push(Record::Commit(std::str::from_utf8(id).ok()?.to_owned()));
-            continue;
-        }
-        let fields = std::str::from_utf8(token.strip_prefix(b":")?).ok()?;
-        let [_, _, before, after, status] = fields.split(' ').collect::<Vec<_>>()[..] else {
-            return None;
-        };
-        let &status = status.as_bytes().first()?;
-        if let Ok(path) = std::str::from_utf8(tokens.next()?) {
-            records.push(Record::Change(Change {
-                path: path.to_owned(),
-                status,
-                before: blob(before),
-                after: blob(after),
-            }));
-        }
+/// The next record `next` reads of `--raw -z --no-renames` output, a
+/// commit's header or a change: `:<mode> <mode> <blob> <blob> <status>`,
+/// then the path, a token of its own whatever bytes it holds. `None` for a
+/// record cut short.
+fn record(next: &mut impl FnMut() -> Option<Vec<u8>>) -> Option<Record> {
+    let mut filled = || {
+        // An empty token is no record and no path.
+        std::iter::from_fn(&mut *next).find(|token| !token.is_empty())
+    };
+    let Some(token) = filled() else {
+        return Some(Record::End);
+    };
+    let token = token.strip_prefix(b"\n").unwrap_or(&token);
+    if let Some(id) = token.strip_prefix(b"commit ") {
+        return Some(Record::Commit(std::str::from_utf8(id).ok()?.to_owned()));
     }
-    Some(records)
+    let fields = std::str::from_utf8(token.strip_prefix(b":")?).ok()?;
+    let [_, _, before, after, status] = fields.split(' ').collect::<Vec<_>>()[..] else {
+        return None;
+    };
+    let &status = status.as_bytes().first()?;
+    let Ok(path) = String::from_utf8(filled()?) else {
+        return Some(Record::Unread);
+    };
+    Some(Record::Change(Change {
+        path,
+        status,
+        before: blob(before),
+        after: blob(after),
+    }))
 }
 
 /// The blob id `--raw` printed, `None` for git's all-zero id.
@@ -302,6 +417,28 @@ fn parse_batch(stdout: &[u8]) -> Option<Vec<Range<usize>>> {
 mod tests {
     use super::*;
 
+    /// The records `stdout` holds, read token by token as a child's output
+    /// is; `None` for one cut short.
+    fn records(stdout: &[u8]) -> Option<Vec<Record>> {
+        let mut tokens = stdout.split(|&byte| byte == 0).map(<[u8]>::to_vec);
+        let mut found = Vec::new();
+        loop {
+            match record(&mut || tokens.next())? {
+                Record::End => return Some(found),
+                other => found.push(other),
+            }
+        }
+    }
+
+    fn change(path: &str, status: u8, before: Option<&str>, after: Option<&str>) -> Change {
+        Change {
+            path: path.to_owned(),
+            status,
+            before: before.map(str::to_owned),
+            after: after.map(str::to_owned),
+        }
+    }
+
     #[test]
     fn each_commit_lists_its_changes_with_their_blobs_newest_first() {
         let (a, b) = ("a".repeat(40), "b".repeat(40));
@@ -311,31 +448,70 @@ mod tests {
              commit c1\0\n:100644 000000 {b} {zero} D\0gone.rs\0commit c0\0"
         );
 
-        let change = |path: &str, status, before: Option<&str>, after: Option<&str>| {
-            Record::Change(Change {
-                path: path.to_owned(),
-                status,
-                before: before.map(str::to_owned),
-                after: after.map(str::to_owned),
-            })
-        };
         assert_eq!(
-            parse_records(stdout.as_bytes()).unwrap(),
+            records(stdout.as_bytes()).unwrap(),
             [
                 Record::Commit("c2".into()),
-                change("x.rs", b'M', Some(&a), Some(&b)),
-                change("y z.rs", b'A', None, Some(&a)),
+                Record::Change(change("x.rs", b'M', Some(&a), Some(&b))),
+                Record::Change(change("y z.rs", b'A', None, Some(&a))),
                 Record::Commit("c1".into()),
-                change("gone.rs", b'D', Some(&b), None),
+                Record::Change(change("gone.rs", b'D', Some(&b), None)),
                 Record::Commit("c0".into()),
             ]
         );
         assert_eq!(
-            parse_records(format!(":100644 100644 {a} {b} M\0").as_bytes()),
+            records(format!(":100644 100644 {a} {b} M\0").as_bytes()),
             None
         );
-        assert_eq!(parse_records(b":100644 M\0a.rs\0"), None);
-        assert_eq!(parse_records(b""), Some(Vec::new()));
+        assert_eq!(records(b":100644 M\0a.rs\0"), None);
+        assert_eq!(records(b""), Some(Vec::new()));
+    }
+
+    /// A path is the token after its change whatever bytes it holds: a line
+    /// break, the text of a header or of a change, are its own; one that is
+    /// not UTF-8 is a change left unread, not a record cut short.
+    #[test]
+    fn a_path_of_any_bytes_is_read_as_a_path() {
+        let a = "a".repeat(40);
+        let mut stdout = Vec::new();
+        for path in [&b"one\ntwo.rs"[..], b"commit x", b":100644 y", b"\xff.rs"] {
+            stdout.extend_from_slice(format!(":000000 100644 {a} {a} A\0").as_bytes());
+            stdout.extend_from_slice(path);
+            stdout.push(0);
+        }
+
+        let found = records(&stdout).unwrap();
+
+        let added = |path: &str| Record::Change(change(path, b'A', Some(&a), Some(&a)));
+        let expected = [
+            added("one\ntwo.rs"),
+            added("commit x"),
+            added(":100644 y"),
+            Record::Unread,
+        ];
+        assert_eq!(found, expected);
+    }
+
+    /// Each commit is handed over whole, at the next header, and no token is
+    /// read past the header that follows the commit the visit stops at.
+    #[test]
+    fn a_visit_that_stops_reads_no_further_commit() {
+        let a = "a".repeat(40);
+        let stdout = format!("commit c2\0:000000 100644 {a} {a} A\0x.rs\0commit c1\0commit c0\0:");
+        let mut tokens = stdout
+            .as_bytes()
+            .split(|&byte| byte == 0)
+            .map(<[u8]>::to_vec);
+        let mut seen = Vec::new();
+
+        let read = commits(&mut || tokens.next(), |commit| {
+            seen.push((commit.id, commit.changes.len()));
+            ControlFlow::Break(())
+        });
+
+        assert_eq!(read, Some(()));
+        assert_eq!(seen, [("c2".to_owned(), 1)]);
+        assert_eq!(tokens.next(), Some(b"commit c0".to_vec()));
     }
 
     #[test]

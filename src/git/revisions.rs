@@ -26,7 +26,7 @@ pub(crate) fn merge_base(dir: &Path, ours: &str, theirs: &str) -> Result<Option<
         // No common ancestor: the exit status says so, with no output.
         Some(1) if output.stdout.is_empty() => Ok(None),
         // A commit the repository lacks, a fatal error, or a signal.
-        _ => Err(failed(dir, &args, &output)),
+        _ => Err(failed(dir, &args, output.status, &output.stderr)),
     }
 }
 

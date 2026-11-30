@@ -25,19 +25,21 @@ impl Blobs<'_> {
     /// What git's history held of each of `files`, a name git reads a blob
     /// by and the path it held, each read in a bounded read and indexed,
     /// the cache entries used noted in `reads`; a blob git names none for,
-    /// or any failure of git, leaves its files out, and a file the indexer
+    /// one past the read's bound, the later in `files` left out first, or
+    /// any failure of git, leaves its files out, and a file the indexer
     /// cannot take is a read fault with its lines.
     pub(super) fn read(
         &self,
         reads: &mut Reads,
-        files: &BTreeSet<(String, String)>,
+        files: &[(String, String)],
     ) -> Vec<(String, String, Entry)> {
         if files.is_empty() {
             return Vec::new();
         }
-        let names: BTreeSet<&String> = files.iter().map(|(name, _)| name).collect();
-        // clone: git is handed the names as a list.
-        let names: Vec<String> = names.into_iter().cloned().collect();
+        let mut seen = BTreeSet::new();
+        let names = files.iter().map(|(name, _)| name);
+        // clone: git is handed the names as a list, each once.
+        let names: Vec<String> = names.filter(|name| seen.insert(*name)).cloned().collect();
         let Ok(blobs) = git::renames::blobs(self.root, &names, MAX_SOURCE_FILE_BYTES) else {
             return Vec::new();
         };

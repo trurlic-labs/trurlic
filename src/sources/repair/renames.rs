@@ -1,9 +1,9 @@
-//! What the calling branch's history says of the files of stale anchors,
-//! read once a call in two git processes: the walk of the newest commits
-//! and what the work tree and the index changed against `HEAD`
-//! ([`History::read`]). It is read only for `check` and the
-//! `repair_anchors` op, only when a stale anchor may be repaired, and only
-//! when a `.git` is at or above the code root.
+//! What the calling branch's history says of the files of stale anchors:
+//! its newest commits, read by one walk with no pathspec only as far as
+//! the oldest commit a repair needs ([`History::read`]), and what the work
+//! tree and the index changed against `HEAD`. It is read only for
+//! `check` and the `repair_anchors` op, only when a stale anchor may be
+//! repaired, and only when a `.git` is at or above the code root.
 //!
 //! A gone file is followed by its blob, the bytes git names by their hash:
 //! the commit that deleted its path, or the work tree, moved it where it
@@ -20,13 +20,14 @@
 //! stale without a repair, as they are.
 
 use std::collections::{BTreeMap, BTreeSet};
+use std::ops::ControlFlow;
 use std::path::Path;
 
-use crate::git::renames::{Change, Commit, uncommitted, walk};
-use crate::git::{self, DotGit};
+use crate::git::renames::{Change, Commit, walk};
 
-/// The history read: the walk's commits, newest first, the changes of each
-/// path by commit, newest first, and the changes not committed.
+/// The history read: the walk's commits, newest first, to the oldest
+/// commit asked, the changes of each path by commit, newest
+/// first, and the changes not committed.
 pub(super) struct History {
     commits: Vec<Commit>,
     by_path: BTreeMap<String, Vec<(usize, usize)>>,
@@ -44,27 +45,50 @@ enum Step {
 }
 
 impl History {
-    /// The history of the repository holding `root`, the code root; `None`
-    /// when no `.git` is at or above it, so git is asked nothing, or git
-    /// fails.
-    pub(super) fn read(root: &Path) -> Option<Self> {
-        if git::dot_git(root).ok()? == DotGit::Absent {
-            return None;
+    /// The history of the repository holding `root`, the code root, read
+    /// to the oldest of the commits named by `questions`, their ids, and
+    /// not at all when there is none, beside `uncommitted`, what the work
+    /// tree and the index changed. A walk git fails leaves no commit read,
+    /// so the anchors that asked it get no repair.
+    pub(super) fn read(
+        root: &Path,
+        uncommitted: Vec<Change>,
+        mut questions: BTreeSet<&str>,
+    ) -> Self {
+        let mut history = Self {
+            commits: Vec::new(),
+            by_path: BTreeMap::new(),
+            uncommitted,
+        };
+        if questions.is_empty() {
+            return history;
         }
-        let commits = walk(root).ok()?;
-        let mut by_path: BTreeMap<String, Vec<(usize, usize)>> = BTreeMap::new();
-        for (at, commit) in commits.iter().enumerate() {
+        let read = walk(root, |commit| {
+            questions.remove(commit.id.as_str());
+            let at = history.commits.len();
             for (place, change) in commit.changes.iter().enumerate() {
                 // clone: the index keys each path the commits list.
                 let path = change.path.clone();
-                by_path.entry(path).or_default().push((at, place));
+                history.by_path.entry(path).or_default().push((at, place));
             }
+            history.commits.push(commit);
+            if questions.is_empty() {
+                ControlFlow::Break(())
+            } else {
+                ControlFlow::Continue(())
+            }
+        });
+        if read.is_err() {
+            history.commits.clear();
+            history.by_path.clear();
         }
-        Some(Self {
-            commits,
-            by_path,
-            uncommitted: uncommitted(root).unwrap_or_default(),
-        })
+        history
+    }
+
+    /// The place in the walk of the commit `id`; `None` past where it was
+    /// read.
+    pub(super) fn place(&self, id: &str) -> Option<usize> {
+        self.commits.iter().position(|commit| commit.id == id)
     }
 
     /// The changes of `path` in the walk, newest first, each with its
@@ -77,7 +101,8 @@ impl History {
         })
     }
 
-    /// The commit `HEAD` names, the walk's newest: none on an unborn branch.
+    /// The commit `HEAD` names, the walk's newest: none when the walk was
+    /// not read.
     pub(super) fn head(&self) -> Option<&str> {
         self.commits.first().map(|commit| commit.id.as_str())
     }
@@ -248,6 +273,7 @@ mod tests {
     use tempfile::TempDir;
 
     use super::*;
+    use crate::git::renames::{newest_changes, uncommitted};
 
     /// `git <args>` in `dir`, isolated from the user's and the system's
     /// configuration, with a fixed identity; it must succeed.
@@ -285,14 +311,39 @@ mod tests {
         git(dir, &["commit", "--quiet", "-m", message]);
     }
 
-    /// Where the history of the repository at `dir` shows each of `gone` now;
-    /// nothing with no `.git` there.
+    /// The history of the repository at `dir`, read for `gone` as a call
+    /// reads it: the newest change of each the work tree did not change,
+    /// listed by the log limited to them, and `commits` asked of the walk.
+    fn read(dir: &Path, gone: &[&str], commits: &[&str]) -> History {
+        let uncommitted = uncommitted(dir).unwrap_or_default();
+        let committed = |path: &&&str| !uncommitted.iter().any(|c| c.path == **path);
+        let asked = gone
+            .iter()
+            .filter(committed)
+            .map(|&path| (path, 1))
+            .collect();
+        let changes = newest_changes(dir, &asked).unwrap_or_default();
+        let newest = changes.values().filter_map(|listed| listed.first());
+        let mut questions: BTreeSet<&str> = newest.map(|(id, _)| id.as_str()).collect();
+        questions.extend(commits);
+        History::read(dir, uncommitted, questions)
+    }
+
+    /// The history of the repository at `dir`, read to its root commit.
+    fn whole(dir: &Path) -> History {
+        let output = Command::new("git")
+            .current_dir(dir)
+            .args(["rev-list", "--max-parents=0", "HEAD"])
+            .output()
+            .unwrap();
+        let root = String::from_utf8(output.stdout).unwrap();
+        read(dir, &[], &[root.trim_end()])
+    }
+
+    /// Where the history of the repository at `dir`, read for `gone`, shows
+    /// each of them now.
     fn renamed(dir: &Path, gone: &[&str]) -> BTreeMap<String, String> {
-        let gone: BTreeSet<&str> = gone.iter().copied().collect();
-        let Some(history) = History::read(dir) else {
-            return BTreeMap::new();
-        };
-        history.renamed(&gone)
+        read(dir, gone, &[]).renamed(&gone.iter().copied().collect())
     }
 
     fn to(from: &str, to: &str) -> (String, String) {
@@ -413,11 +464,35 @@ mod tests {
             String::from_utf8(output.stdout).unwrap().trim().to_owned()
         };
 
-        let history = History::read(dir).unwrap();
+        let history = whole(dir);
         let kept = history.kept("b.rs".to_owned(), blob("HEAD~2"), 2);
 
         let edits = vec![blob("HEAD~1"), blob("HEAD")];
         assert_eq!(kept, Some(("b.rs".to_owned(), edits)));
+    }
+
+    /// The walk ends at the oldest commit asked of it, a gone path's newest
+    /// change or one named by its id, and is not read when none is asked,
+    /// a gone path no commit changed asking none.
+    #[test]
+    fn the_walk_ends_at_the_commit_that_settles_its_last_question() {
+        let tmp = TempDir::new().unwrap();
+        let dir = tmp.path();
+        repository(dir, &["a.rs", "b.rs", "c.rs"]);
+        git(dir, &["rm", "--quiet", "a.rs"]);
+        commit(dir, "deletion");
+        for file in ["b.rs", "c.rs"] {
+            fs::write(dir.join(file), "fn edited() {}\n").unwrap();
+            commit(dir, "edit");
+        }
+        let first = whole(dir).commits.last().map(|commit| commit.id.clone());
+
+        let read = |gone: &[&str], commits: &[&str]| read(dir, gone, commits).commits.len();
+
+        assert_eq!(read(&[], &[]), 0);
+        assert_eq!(read(&["a.rs"], &[]), 3);
+        assert_eq!(read(&["a.rs"], &[first.as_deref().unwrap()]), 4);
+        assert_eq!(read(&["never.rs"], &[]), 0);
     }
 
     /// The changes of a path come newest first, each with its commit's place
@@ -433,7 +508,7 @@ mod tests {
         commit(dir, "second");
         fs::write(dir.join("dirty.rs"), "").unwrap();
 
-        let history = History::read(dir).unwrap();
+        let history = whole(dir);
 
         let changes = |path: &str| -> Vec<(usize, u8)> {
             let changes = history.changes(path);
@@ -462,16 +537,20 @@ mod tests {
         git(dir, &["rm", "--quiet", "gone.rs"]);
         commit(dir, "renames");
         let changes = |dir: &Path| {
-            let history = History::read(dir).unwrap();
+            let history = whole(dir);
             let changes = history.changes("gone.rs");
             changes
                 .map(|(at, change)| (at, change.clone()))
                 .collect::<Vec<_>>()
         };
-        let clean = (renamed(dir, &["a.rs"]), changes(dir));
+        // One path asked, which `log.follow` would follow through its rename.
+        let listed = |dir: &Path| newest_changes(dir, &BTreeMap::from([("a1.rs", 8)])).unwrap();
+        let clean = (renamed(dir, &["a.rs"]), changes(dir), listed(dir));
         for setting in [
             "log.showSignature=true",
             "log.showRoot=false",
+            "log.follow=true",
+            "i18n.logOutputEncoding=UTF-16",
             "diff.renames=copies",
             "core.abbrev=7",
             "color.ui=always",
@@ -481,10 +560,11 @@ mod tests {
             git(dir, &["config", key, value]);
         }
 
-        let hostile = (renamed(dir, &["a.rs"]), changes(dir));
+        let hostile = (renamed(dir, &["a.rs"]), changes(dir), listed(dir));
 
         assert_eq!(clean.0.len(), 1, "{clean:?}");
         assert_eq!(clean.1.len(), 2, "{clean:?}");
+        assert_eq!(clean.2.len(), 1, "{clean:?}");
         assert_eq!(hostile, clean);
     }
 
@@ -512,8 +592,8 @@ mod tests {
         let tmp = TempDir::new().unwrap();
         let dir = tmp.path();
         fs::write(dir.join("a1.rs"), BODY).unwrap();
-        assert!(History::read(dir).is_none());
+        assert!(renamed(dir, &["a.rs"]).is_empty());
         git(dir, &["init", "--quiet", "--initial-branch=main"]);
-        assert!(History::read(dir).is_none());
+        assert!(renamed(dir, &["a.rs"]).is_empty());
     }
 }

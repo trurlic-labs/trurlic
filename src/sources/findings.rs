@@ -158,7 +158,7 @@ fn at_fork(
     base: &str,
     paths: &BTreeSet<String>,
 ) -> CodeFacts {
-    let asked = paths
+    let asked: Vec<(String, String)> = paths
         .iter()
         // clone: each read names its blob and path.
         .map(|path| (at_revision(base, path), path.clone()))
