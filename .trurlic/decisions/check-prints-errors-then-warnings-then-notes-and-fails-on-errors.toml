@@ -10,8 +10,8 @@ status = "accepted"
 origin = "anchor findings"
 created = "2026-11-24T10:39:08.594384541Z"
 anchors = [
-    { file = "src/commands/check.rs", symbol = "Lines" },
-    { file = "src/commands/check.rs", symbol = "anchor_findings" },
     { file = "src/commands/check.rs", symbol = "check" },
+    { file = "src/commands/check.rs", symbol = "print" },
+    { file = "src/tools/check/verdict.rs", symbol = "verdict" },
     { file = "tests/integration/anchors.rs", symbol = "check_fails_on_a_stale_or_an_ambiguous_anchor" },
 ]

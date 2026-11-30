@@ -14,11 +14,11 @@ store      → git                         graph files: schema, canonical form, 
                                          migrations, a shared graph's history
 tools      → store, lint, sources,       the tools, known to no surface: specs (schema = parser),
              budget, discovery           `apply`, `status`, `map` (listed by no MCP client), the
-                                         hand-written tools, registry, result cap
+                                         hand-written tools, registry, result cap; `check`'s
+                                         verdict, a result no tool returns
 mcp        → tools, budget               JSON-RPC stdio server: protocol, client, envelope, `tools/list`
 commands   → store, tools, mcp (serve),  init, apply, status, map, query, check, fmt, migrate,
-             sources, lint, git,         install, serve
-             discovery, budget
+             git, discovery, budget      install, serve
 cli        → commands, store, tools      clap definitions and dispatch
 discovery  → store, git                  graph and code root from the calling directory
 lint       → store, code                 pure findings over the graph that refuse nothing: likely
@@ -69,6 +69,7 @@ purity     → code (tests only)           what a module's non-test code may nam
 | A file's frame: its definitions and impls by name / where anchors lie in its lines / its values with the decisions / its pages | `code/facts/frame.rs` / `code/facts/coverage.rs` / `sources/frame.rs` / `tools/map/frame.rs` |
 | A search of the tree's paths: the one rank / the query / its pages | `code/facts/search.rs` / `sources/search.rs` / `tools/map/search.rs` |
 | Placement vs git (`check`) | `commands/placement.rs` |
+| `check`'s verdict, gathered once / its JSON pages / one order of items paged from a position | `tools/check/verdict.rs` / `tools/check/page.rs` / `tools/paging.rs` |
 | Index work budgets / cache encoding | `code/index/work.rs` / `code/index/encoding/` |
 | Rust tokens no span hash holds (rustfmt's commas and braces) | `code/parse/rust/silent.rs` |
 | The threads files are indexed on (pool, stack, bytes at once) | `sources/indexer.rs` |

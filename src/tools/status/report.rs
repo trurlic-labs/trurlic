@@ -31,7 +31,7 @@ pub(crate) struct Report {
     pub(crate) anchors: Option<Part<AnchorItem>>,
 }
 
-const PLACEMENT: Tag<Placement> = Tag {
+pub(in crate::tools) const PLACEMENT: Tag<Placement> = Tag {
     all: &Placement::ALL,
     name: Placement::as_str,
 };

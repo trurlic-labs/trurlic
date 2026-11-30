@@ -1306,10 +1306,15 @@
                     "message": {
                       "description": "The file at fault, then the fault.",
                       "type": "string"
+                    },
+                    "subject": {
+                      "description": "What it is about, the same however its message reads: a node's name, an edge as `from -> to (depends_on)`, a cycle's members by name, comma-separated, or the graph directory of a placement issue.",
+                      "type": "string"
                     }
                   },
                   "required": [
                     "kind",
+                    "subject",
                     "message"
                   ],
                   "type": "object"

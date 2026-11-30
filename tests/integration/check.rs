@@ -5,13 +5,15 @@
 //! graph with warnings and notes alone, a history whose one finding is an
 //! error, a git that fails, and a directory with no graph. What each
 //! prints is pinned in a golden, what differs from run to run written as
-//! a placeholder. Unix only, for the `git` a fixture plants.
+//! a placeholder, and so is what each prints with `--json`, which names
+//! every reason `check` fails and pages from a position. Unix only, for
+//! the `git` a fixture plants.
 
 use std::fs;
 use std::path::Path;
 use std::process::Output;
 
-use serde_json::json;
+use serde_json::{Map, Value, json};
 use tempfile::TempDir;
 
 use crate::golden::assert_golden;
@@ -287,4 +289,199 @@ fn the_text_of_each_fixture_matches_golden() {
 
         assert_golden(&format!("check_{name}.txt"), &rendered);
     }
+}
+
+/// `check --json` in `fixture`: its exit status and the JSON it printed,
+/// what the fixture named placeheld.
+fn json(fixture: &Fixture, args: &[&str]) -> (Option<i32>, Value) {
+    let output = fixture.check(&[&["--json"], args].concat());
+    let stdout = fixture.placeheld(&String::from_utf8(output.stdout).unwrap());
+    let json = serde_json::from_str(&stdout).unwrap_or_else(|e| panic!("{e}: {stdout}"));
+    (output.status.code(), json)
+}
+
+#[test]
+fn the_json_of_each_fixture_matches_golden() {
+    let mut all = Map::new();
+    for (name, fixture) in fixtures() {
+        let (status, json) = json(&fixture, &[]);
+
+        all.insert(
+            name.to_owned(),
+            json!({ "exit_status": status, "json": json }),
+        );
+    }
+
+    let rendered = serde_json::to_string_pretty(&all).unwrap() + "\n";
+    assert_golden("check_json.json", &rendered);
+}
+
+/// The lists of a page of the verdict, each holding items of one part.
+const LISTS: [&str; 7] = [
+    "issues",
+    "placement_issues",
+    "patterns",
+    "history",
+    "non_canonical",
+    "anchors",
+    "unread_worktrees",
+];
+
+/// Whether `page` lists an item that fails `check`: every item of an
+/// error-only list is one, and a history or anchor item says so.
+fn lists_an_error(page: &Value) -> bool {
+    let errors_only = ["issues", "placement_issues", "patterns"];
+    LISTS.iter().any(|list| {
+        let items = page[list].as_array().unwrap();
+        let error = |item: &Value| {
+            let locked = item["kind"] == "index_locked" && *list == "history";
+            errors_only.contains(list) || locked || item["severity"] == "error"
+        };
+        items.iter().any(error)
+    })
+}
+
+/// Every way `check` ends is an item of its JSON: it fails with the
+/// status its JSON states, and only on a refusal or an error a page
+/// lists; it passes with no error counted.
+#[test]
+fn check_json_exits_as_its_json_states_and_names_why_it_fails() {
+    let mut statuses = Vec::new();
+    for (name, fixture) in fixtures() {
+        let (status, json) = json(&fixture, &[]);
+
+        match json.get("error") {
+            Some(error) => assert!(error["message"].is_string(), "{name}: {json}"),
+            None => {
+                let code = json["exit_code"].as_i64().map(|code| code as i32);
+                assert_eq!(code, status, "{name}: {json}");
+                let errors = json["counts"]["errors"].as_u64().unwrap();
+                assert_eq!(errors > 0, status == Some(1), "{name}: {json}");
+                assert_eq!(lists_an_error(&json), errors > 0, "{name}: {json}");
+            }
+        }
+        statuses.push((name, status, json.get("error").is_some()));
+    }
+    assert_eq!(
+        statuses,
+        [
+            ("all_parts", Some(1), false),
+            ("repairable", Some(1), false),
+            ("consistent", Some(0), false),
+            ("warnings_and_notes", Some(0), false),
+            ("index_locked", Some(1), false),
+            ("git_fails", Some(1), true),
+            ("no_graph", Some(1), true),
+        ]
+    );
+}
+
+/// A decision whose `depends_on` names a decision of 30,000 bytes fails
+/// `check`, and its JSON lists that error: the message quotes the name to
+/// the name limit, and the subject, cut to the page, says how many bytes
+/// it left out.
+#[test]
+fn an_issue_longer_than_a_page_is_listed() {
+    let project = Project::init();
+    let long = "m".repeat(30_000);
+    let extra = format!("depends_on = [\"{long}\"]\n");
+    project.write("decisions/deps.toml", &decision("project", "Deps", &extra));
+    let fixture = Fixture::of(project);
+
+    let (status, json) = json(&fixture, &[]);
+
+    assert_eq!(status, Some(1));
+    let issues = json["issues"].as_array().unwrap();
+    assert_eq!(issues.len(), 1, "{json}");
+    let message = issues[0]["message"].as_str().unwrap();
+    assert!(message.len() < 300, "{message}");
+    let subject = issues[0]["subject"].as_str().unwrap();
+    let (kept, end) = subject.split_once("... [").unwrap();
+    let omitted: usize = end.strip_suffix(" bytes cut]").unwrap().parse().unwrap();
+    assert_eq!(
+        kept.len() + omitted,
+        format!("deps -> {long} (depends_on)").len()
+    );
+}
+
+/// The text form and the JSON are one verdict: the text prints a line of
+/// each severity for each item the JSON counts of it, and a line of an
+/// anchor for each anchor the JSON lists.
+#[test]
+fn the_text_prints_a_line_for_each_item_of_the_json() {
+    let fixture = all_parts();
+    let output = fixture.check(&[]);
+    let (_, json) = json(&fixture, &[]);
+
+    let stderr = format!("\n{}", String::from_utf8(output.stderr).unwrap());
+    let printed = |prefix: &str| stderr.matches(&format!("\n  {prefix}")).count();
+    let counts = &json["counts"];
+    assert_eq!(
+        [
+            printed("error: "),
+            printed("warning: "),
+            printed("note: "),
+            printed("error: anchor `") + printed("warning: anchor `") + printed("note: anchor `"),
+        ],
+        [
+            counts["errors"].as_u64().unwrap() as usize,
+            counts["warnings"].as_u64().unwrap() as usize,
+            counts["notes"].as_u64().unwrap() as usize,
+            json["anchors"].as_array().unwrap().len(),
+        ]
+    );
+}
+
+/// The repair prompt, followed as it reads, writes every repair `check`
+/// showed, after which `check` passes.
+#[test]
+fn the_repair_prompt_followed_as_it_reads_repairs_every_stale_anchor() {
+    let fixture = repairable();
+    let (_, before) = json(&fixture, &[]);
+    let prompt = before["repair_prompt"].as_str().unwrap();
+    let batch = prompt.split_once(" with ").unwrap().1;
+    let batch = batch.split_once(", or run").unwrap().0;
+    let applied = trurlic(fixture.project.path())
+        .args(["apply", "-"])
+        .stdin(std::process::Stdio::piped())
+        .stdout(std::process::Stdio::piped())
+        .stderr(std::process::Stdio::piped())
+        .spawn()
+        .and_then(|mut child| {
+            use std::io::Write;
+            child.stdin.take().unwrap().write_all(batch.as_bytes())?;
+            child.wait_with_output()
+        })
+        .unwrap();
+    let (status, after) = json(&fixture, &[]);
+
+    assert!(applied.status.success(), "{applied:?}");
+    assert_eq!(status, Some(0), "{after}");
+}
+
+/// A page from a position lists the items from there on, in the order
+/// the text prints them, with the counts and the exit status of the
+/// whole; a position past the last item is refused as JSON naming the
+/// flag.
+#[test]
+fn a_page_from_a_position_lists_the_items_from_there() {
+    let fixture = all_parts();
+    let (_, whole) = json(&fixture, &[]);
+    let total = whole["total"].as_u64().unwrap();
+
+    let (status, last) = json(&fixture, &["--from-position", &(total - 1).to_string()]);
+    let (refused, past) = json(&fixture, &["--from-position", &total.to_string()]);
+
+    assert_eq!(status, Some(1));
+    for key in ["exit_code", "counts", "total"] {
+        assert_eq!(last[key], whole[key], "{key}");
+    }
+    let listed: Vec<&Value> = LISTS
+        .iter()
+        .flat_map(|list| last[list].as_array().unwrap())
+        .collect();
+    let planned = whole["anchors"].as_array().unwrap().last().unwrap();
+    assert_eq!(listed, [planned]);
+    assert_eq!(refused, Some(1));
+    assert_eq!(past["error"]["field"], "from_position", "{past}");
 }

@@ -78,9 +78,6 @@ enum ProjectCommand {
     #[command(subcommand)]
     Query(QueryCommand),
 
-    /// Validate `.trurlic/` and report each file not in canonical form.
-    Check,
-
     /// Rewrite every file of `.trurlic/` that is not in canonical form.
     Fmt,
 
@@ -101,7 +98,8 @@ enum ProjectCommand {
 
 /// The commands that run a tool's own code on the project's graph and
 /// print its result, `--json` as the tool returns it: the CLI twins of the
-/// MCP tools, and `map`, a tool no MCP client lists.
+/// MCP tools; `map`, a tool no MCP client lists; and `check`, whose result
+/// no tool returns.
 #[derive(Subcommand, Debug)]
 enum ToolCommand {
     /// Apply a batch of ops to the graph, all or none, in one commit.
@@ -136,6 +134,20 @@ enum ToolCommand {
         /// Print the tool's JSON result.
         #[arg(long)]
         json: bool,
+    },
+
+    /// Validate `.trurlic/`, its placement in git and its anchors in the
+    /// code, and report each file not in canonical form.
+    Check {
+        /// Print the whole verdict as JSON, paged within the result budget:
+        /// each item in the part it belongs to, the counts by severity and
+        /// the exit status.
+        #[arg(long)]
+        json: bool,
+
+        /// The position of the first item to list: a JSON page's `next`.
+        #[arg(long, value_name = "N", requires = "json")]
+        from_position: Option<usize>,
     },
 
     /// Print the code tree as JSON: one level, the nodes one node holds
@@ -273,6 +285,10 @@ fn run_tool(command: ToolCommand) -> std::result::Result<(), ToolError> {
             },
             format(json),
         ),
+        ToolCommand::Check {
+            json,
+            from_position,
+        } => commands::check(&cwd, format(json), from_position),
         // `--json` is required: the JSON is the one form `map` prints.
         ToolCommand::Map(map) => commands::map(&cwd, map.unit()),
     }
@@ -299,7 +315,6 @@ fn run(command: ProjectCommand) -> Result<()> {
             QueryCommand::File { path } => commands::query_file(&cwd, &path),
         },
         ProjectCommand::Serve => commands::serve(&cwd),
-        ProjectCommand::Check => commands::check(&cwd),
         ProjectCommand::Fmt => commands::fmt(&cwd),
         ProjectCommand::Migrate { dry_run, placement } => {
             let mode = if dry_run {

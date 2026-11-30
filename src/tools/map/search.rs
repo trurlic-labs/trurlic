@@ -12,13 +12,12 @@ use crate::sources::{
     self, DEFINITION_KINDS, Hit, HitDefinition, HitKind, Match, Query, Search, Window,
 };
 use crate::store::{ProjectState, Store};
+use crate::tools::paging::{fill, position};
 use crate::tools::spec::kinds::{Position, QueryText};
 use crate::tools::spec::output::{Count, Items, Nested, Str, Tag, Texts};
 use crate::tools::spec::tool::{Access, Destructive, Outcome, ToolSpec};
 use crate::tools::spec::{Args, Fields, Output, Shown, to_value};
 use crate::tools::truncate::json_len;
-
-use super::page::{fill, position};
 
 /// The fewest bytes a hit takes on a page: the three keys every hit holds
 /// with empty values, and a comma; a kind's and a match's names are

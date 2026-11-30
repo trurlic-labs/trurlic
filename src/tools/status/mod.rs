@@ -27,9 +27,13 @@ mod section;
 mod tool;
 
 pub(crate) use anchors::AnchorCounts;
+pub(in crate::tools) use anchors::{AnchorItem, CHECKED_KINDS, declare_finding};
 pub(crate) use counts::QualityCounts;
+pub(in crate::tools) use history::{HistoryItem, history_item};
+pub(in crate::tools) use issues::{IssueItem, issue_item};
 pub(crate) use lint::{Cut, LintItem, PAIRS_MORE, PairCounts, PatternCounts};
 pub(crate) use part::Part;
+pub(in crate::tools) use report::PLACEMENT;
 pub(crate) use report::Report;
 pub(crate) use section::section_names;
 pub(crate) use tool::STATUS;

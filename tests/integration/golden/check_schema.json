@@ -1,0 +1,318 @@
+{
+  "outputSchema": {
+    "additionalProperties": false,
+    "properties": {
+      "anchors": {
+        "description": "The anchors that do not plainly resolve, the other worktrees asked: by severity, then kind, decision and anchor.",
+        "items": {
+          "additionalProperties": false,
+          "properties": {
+            "anchor": {
+              "description": "The anchor, `file` or `file::symbol`.",
+              "type": "string"
+            },
+            "cause": {
+              "description": "What makes it one: the cause, or the count.",
+              "type": "string"
+            },
+            "decision": {
+              "description": "The decision.",
+              "type": "string"
+            },
+            "kind": {
+              "description": "`stale`: it names nothing in this tree and no other worktree holds it, on a decision ever accepted; `malformed`: a symbol out of the grammar or on a directory; `ambiguous`: its symbol names definitions of several paths; `unverified`: its file is of a kind no resolver reads or cannot be indexed; `weak`: its symbol is one name, not the whole path of what it names, that 10 or more files of its kind define; `pending`: another worktree holds what it names; `planned`: it names nothing here, on a decision never accepted.",
+              "enum": [
+                "stale",
+                "malformed",
+                "ambiguous",
+                "unverified",
+                "weak",
+                "pending",
+                "planned"
+              ],
+              "type": "string"
+            },
+            "repair": {
+              "description": "Present on a stale anchor the tree and git's history show moved: the anchor `repair_anchors` replaces it by.",
+              "type": "string"
+            },
+            "severity": {
+              "description": "`error` for `stale`, `malformed` and `ambiguous`, which fail `check`; `warning` for `unverified` and `weak`; `note` for `pending` and `planned`.",
+              "enum": [
+                "error",
+                "warning",
+                "note"
+              ],
+              "type": "string"
+            }
+          },
+          "required": [
+            "decision",
+            "anchor",
+            "kind",
+            "cause",
+            "severity"
+          ],
+          "type": "object"
+        },
+        "type": "array"
+      },
+      "counts": {
+        "additionalProperties": false,
+        "description": "The items of the verdict by severity, on every page.",
+        "properties": {
+          "errors": {
+            "description": "The items that fail `check`.",
+            "minimum": 0,
+            "type": "integer"
+          },
+          "notes": {
+            "description": "The notes, which need no action now.",
+            "minimum": 0,
+            "type": "integer"
+          },
+          "warnings": {
+            "description": "The warnings.",
+            "minimum": 0,
+            "type": "integer"
+          }
+        },
+        "required": [
+          "errors",
+          "warnings",
+          "notes"
+        ],
+        "type": "object"
+      },
+      "exit_code": {
+        "description": "The status `trurlic check` exits with: 1 when an item is an error, else 0. On every page.",
+        "minimum": 0,
+        "type": "integer"
+      },
+      "history": {
+        "description": "What a shared graph's own history lacks, empty under `tracked`: `index_locked` is an error, as it refuses every write, the other kinds warnings the next write mends.",
+        "items": {
+          "additionalProperties": false,
+          "properties": {
+            "kind": {
+              "description": "The finding's kind.",
+              "enum": [
+                "missing",
+                "index_locked",
+                "uncommitted"
+              ],
+              "type": "string"
+            },
+            "message": {
+              "description": "What is lacking and what mends it.",
+              "type": "string"
+            }
+          },
+          "required": [
+            "kind",
+            "message"
+          ],
+          "type": "object"
+        },
+        "type": "array"
+      },
+      "issues": {
+        "description": "The graph's validation issues, sorted; each an error.",
+        "items": {
+          "additionalProperties": false,
+          "properties": {
+            "kind": {
+              "description": "The issue's kind.",
+              "enum": [
+                "name_invalid",
+                "name_reserved",
+                "name_shared",
+                "component_missing",
+                "dependency_missing",
+                "ask_first_missing",
+                "self_edge",
+                "depends_on_cycle",
+                "invalid_choice",
+                "invalid_reason",
+                "invalid_alternative",
+                "invalid_origin",
+                "invalid_description",
+                "tracked_unversioned",
+                "tracked_ignored",
+                "shared_versioned",
+                "shared_off_main",
+                "second_graph"
+              ],
+              "type": "string"
+            },
+            "message": {
+              "description": "The file at fault, then the fault.",
+              "type": "string"
+            },
+            "subject": {
+              "description": "What it is about, the same however its message reads: a node's name, an edge as `from -> to (depends_on)`, a cycle's members by name, comma-separated, or the graph directory of a placement issue.",
+              "type": "string"
+            }
+          },
+          "required": [
+            "kind",
+            "subject",
+            "message"
+          ],
+          "type": "object"
+        },
+        "type": "array"
+      },
+      "next": {
+        "description": "The position of the first item after the page: `--from-position` lists from it.",
+        "minimum": 0,
+        "type": "integer"
+      },
+      "non_canonical": {
+        "description": "The graph's files not in canonical form, by path; each a warning, which `trurlic fmt` mends.",
+        "items": {
+          "additionalProperties": false,
+          "properties": {
+            "file": {
+              "description": "Its path under the graph directory.",
+              "type": "string"
+            }
+          },
+          "required": [
+            "file"
+          ],
+          "type": "object"
+        },
+        "type": "array"
+      },
+      "omitted": {
+        "description": "The items after the page, when it leaves any out.",
+        "minimum": 0,
+        "type": "integer"
+      },
+      "patterns": {
+        "description": "The first `[quality]` pattern that does not compile, an error: it refuses every write.",
+        "items": {
+          "additionalProperties": false,
+          "properties": {
+            "message": {
+              "description": "The pattern, by its place in `[quality] patterns`, and why it does not compile.",
+              "type": "string"
+            }
+          },
+          "required": [
+            "message"
+          ],
+          "type": "object"
+        },
+        "type": "array"
+      },
+      "placement": {
+        "description": "The placement project.toml states, which git is held to: `tracked` when the project's git versions the graph, `shared` when the graph is a repository of its own.",
+        "enum": [
+          "tracked",
+          "shared"
+        ],
+        "type": "string"
+      },
+      "placement_issues": {
+        "description": "Each way git contradicts the placement, and a second graph beside a shared one; each an error.",
+        "items": {
+          "additionalProperties": false,
+          "properties": {
+            "kind": {
+              "description": "The issue's kind.",
+              "enum": [
+                "name_invalid",
+                "name_reserved",
+                "name_shared",
+                "component_missing",
+                "dependency_missing",
+                "ask_first_missing",
+                "self_edge",
+                "depends_on_cycle",
+                "invalid_choice",
+                "invalid_reason",
+                "invalid_alternative",
+                "invalid_origin",
+                "invalid_description",
+                "tracked_unversioned",
+                "tracked_ignored",
+                "shared_versioned",
+                "shared_off_main",
+                "second_graph"
+              ],
+              "type": "string"
+            },
+            "message": {
+              "description": "The file at fault, then the fault.",
+              "type": "string"
+            },
+            "subject": {
+              "description": "What it is about, the same however its message reads: a node's name, an edge as `from -> to (depends_on)`, a cycle's members by name, comma-separated, or the graph directory of a placement issue.",
+              "type": "string"
+            }
+          },
+          "required": [
+            "kind",
+            "subject",
+            "message"
+          ],
+          "type": "object"
+        },
+        "type": "array"
+      },
+      "repair_prompt": {
+        "description": "The text to give an agent so it applies every repair through `apply`'s `repair_anchors`: present when a stale anchor carries a repair and no item refuses every write. On every page.",
+        "type": "string"
+      },
+      "total": {
+        "description": "The items of the verdict, on every page: the lists below, over all pages, in the order `trurlic check` prints them, errors, then warnings, then notes. An item longer than a page has its longest texts cut, each ending `... [N bytes cut]`.",
+        "minimum": 0,
+        "type": "integer"
+      },
+      "truncated": {
+        "description": "Present only when the result was cut to fit the result budget: each cut, by JSON pointer, with what it omitted.",
+        "items": {
+          "type": "object"
+        },
+        "type": "array"
+      },
+      "unread_worktrees": {
+        "description": "The other worktrees that went unread, where an anchor stale here may be pending; each a warning.",
+        "items": {
+          "additionalProperties": false,
+          "properties": {
+            "cause": {
+              "description": "Why it went unread.",
+              "type": "string"
+            },
+            "worktree": {
+              "description": "The worktree's path; absent when git listed none to read, so none was.",
+              "type": "string"
+            }
+          },
+          "required": [
+            "cause"
+          ],
+          "type": "object"
+        },
+        "type": "array"
+      }
+    },
+    "required": [
+      "exit_code",
+      "placement",
+      "counts",
+      "total",
+      "issues",
+      "placement_issues",
+      "patterns",
+      "history",
+      "non_canonical",
+      "anchors",
+      "unread_worktrees"
+    ],
+    "type": "object"
+  }
+}

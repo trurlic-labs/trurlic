@@ -10,11 +10,11 @@
 
 use std::path::Path;
 
-use serde_json::{Map, Value, json};
+use serde_json::{Map, Value};
 
 use super::args::{Args, input_schema, parse};
 use super::invalid::At;
-use super::output::{Output, output_schema, to_value};
+use super::output::{Output, result_schema, to_value};
 use crate::discovery::discover;
 use crate::store::{ProjectState, Store, Writer};
 use crate::tools::result::ToolError;
@@ -133,19 +133,7 @@ where
     }
 
     fn output_schema(&self) -> Map<String, Value> {
-        let mut schema = output_schema::<O>();
-        if let Some(Value::Object(properties)) = schema.get_mut("properties") {
-            properties.insert(
-                "truncated".into(),
-                json!({
-                    "type": "array",
-                    "items": { "type": "object" },
-                    "description": "Present only when the result was cut to fit the result \
-                        budget: each cut, by JSON pointer, with what it omitted.",
-                }),
-            );
-        }
-        schema
+        result_schema::<O>()
     }
 
     fn call(&self, cwd: &Path, arguments: &Map<String, Value>) -> Outcome<Value> {
@@ -155,6 +143,7 @@ where
 
 #[cfg(test)]
 mod tests {
+    use serde_json::json;
     use tempfile::TempDir;
 
     use super::*;

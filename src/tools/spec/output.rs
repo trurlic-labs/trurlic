@@ -11,7 +11,7 @@
 
 use std::marker::PhantomData;
 
-use serde_json::{Map, Value};
+use serde_json::{Map, Value, json};
 
 use super::args::{SchemaWalk, schema};
 
@@ -97,6 +97,24 @@ pub(crate) fn output_schema<O: Output>() -> Map<String, Value> {
         walk: Walk::Schema(&mut walk),
     });
     walk.into_object_schema()
+}
+
+/// The JSON Schema of `O` as the result of a call: its declared fields and
+/// the `truncated` notice a result cut to the budget carries.
+pub(in crate::tools) fn result_schema<O: Output>() -> Map<String, Value> {
+    let mut schema = output_schema::<O>();
+    if let Some(Value::Object(properties)) = schema.get_mut("properties") {
+        properties.insert(
+            "truncated".into(),
+            json!({
+                "type": "array",
+                "items": { "type": "object" },
+                "description": "Present only when the result was cut to fit the result \
+                    budget: each cut, by JSON pointer, with what it omitted.",
+            }),
+        );
+    }
+    schema
 }
 
 /// `value` as the JSON object its declaration describes.

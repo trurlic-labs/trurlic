@@ -115,7 +115,7 @@ pub struct Issue {
     /// What the issue is about: a node name, an edge as `from -> to (kind)`,
     /// or a cycle's members, sorted and comma-separated. Stable across
     /// validations of the same graph, unlike `message`.
-    pub(in crate::store) subject: String,
+    pub(crate) subject: String,
     /// The file at fault, then what is wrong with it.
     pub(crate) message: String,
 }

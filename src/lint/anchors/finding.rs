@@ -147,8 +147,8 @@ pub(crate) enum KindName {
     Planned,
 }
 
-/// How `check` reports a finding.
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+/// How `check` reports a finding, in the order it reports them.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord)]
 pub(crate) enum Severity {
     /// Fails `check`.
     Error,
@@ -156,7 +156,30 @@ pub(crate) enum Severity {
     Note,
 }
 
+impl Severity {
+    pub(crate) const ALL: [Self; 3] = [Self::Error, Self::Warning, Self::Note];
+
+    pub(crate) const fn as_str(self) -> &'static str {
+        match self {
+            Self::Error => "error",
+            Self::Warning => "warning",
+            Self::Note => "note",
+        }
+    }
+}
+
 impl KindName {
+    /// The kinds of `check`'s judgement, with git asked.
+    pub(crate) const CHECKED: [Self; 7] = [
+        Self::Stale,
+        Self::Malformed,
+        Self::Ambiguous,
+        Self::Unverified,
+        Self::Weak,
+        Self::Pending,
+        Self::Planned,
+    ];
+
     /// The kinds of a judgement with git not asked.
     pub(crate) const UNASKED: [Self; 5] = [
         Self::Unresolved,
@@ -195,6 +218,12 @@ pub(crate) trait Verdict: fmt::Debug {
 
     /// The cause, as a sentence after the anchor.
     fn describe(&self, cause: &Missing, f: &mut fmt::Formatter<'_>) -> fmt::Result;
+
+    /// The anchor a missing one is repaired as: only `check`'s stale
+    /// verdict carries one.
+    fn repair(&self) -> Option<&Anchor> {
+        None
+    }
 }
 
 impl Verdict for Checked {
@@ -208,14 +237,7 @@ impl Verdict for Checked {
 
     fn describe(&self, cause: &Missing, f: &mut fmt::Formatter<'_>) -> fmt::Result {
         match self {
-            Self::Planned => fmt::Display::fmt(cause, f),
-            Self::Stale { repair } => {
-                fmt::Display::fmt(cause, f)?;
-                match repair {
-                    Some(repair) => write!(f, "; repair: `{}`", repair.to),
-                    None => Ok(()),
-                }
-            }
+            Self::Planned | Self::Stale { .. } => fmt::Display::fmt(cause, f),
             Self::Pending(worktree) => {
                 let path = &worktree.path;
                 write!(f, "{cause} here; it resolves in the worktree at {path}")?;
@@ -224,6 +246,13 @@ impl Verdict for Checked {
                     None => f.write_str(", whose HEAD is detached"),
                 }
             }
+        }
+    }
+
+    fn repair(&self) -> Option<&Anchor> {
+        match self {
+            Self::Stale { repair } => repair.as_ref().map(|repair| &repair.to),
+            Self::Pending(_) | Self::Planned => None,
         }
     }
 }
@@ -262,6 +291,15 @@ impl<V: Verdict> Kind<V> {
             Self::Unverified(_) => KindName::Unverified,
             Self::Ambiguous(_) => KindName::Ambiguous,
             Self::Weak(_) => KindName::Weak,
+        }
+    }
+
+    /// The anchor a missing one is repaired as, when its verdict carries
+    /// one.
+    pub(crate) fn repair(&self) -> Option<&Anchor> {
+        match self {
+            Self::Missing(_, verdict) => verdict.repair(),
+            Self::Malformed(_) | Self::Unverified(_) | Self::Ambiguous(_) | Self::Weak(_) => None,
         }
     }
 }
@@ -309,12 +347,40 @@ pub(crate) struct Finding<'s, V> {
 
 impl<V: Verdict> fmt::Display for Finding<'_, V> {
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        let line = FindingLine {
+            decision: self.decision,
+            anchor: self.anchor,
+            kind: self.kind.name(),
+            cause: &self.kind,
+            repair: self.kind.repair().map(|to| to as &dyn fmt::Display),
+        };
+        line.fmt(f)
+    }
+}
+
+/// The line a finding prints, its one composer: a [`Finding`]'s, and
+/// that of a finding a result keeps as its fields.
+pub(crate) struct FindingLine<'l> {
+    pub(crate) decision: &'l str,
+    /// `file` or `file::symbol`.
+    pub(crate) anchor: &'l dyn fmt::Display,
+    pub(crate) kind: KindName,
+    pub(crate) cause: &'l dyn fmt::Display,
+    pub(crate) repair: Option<&'l dyn fmt::Display>,
+}
+
+impl fmt::Display for FindingLine<'_> {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
         let (anchor, decision) = (self.anchor, self.decision);
-        let name = self.kind.name().as_str();
+        let name = self.kind.as_str();
         write!(
             f,
             "anchor `{anchor}` of `{decision}` is {name}: {}",
-            self.kind
-        )
+            self.cause
+        )?;
+        match self.repair {
+            Some(to) => write!(f, "; repair: `{to}`"),
+            None => Ok(()),
+        }
     }
 }

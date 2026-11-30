@@ -245,6 +245,9 @@ src/tools/apply/ops.rs: . src > tools::apply::ops
 src/tools/apply/repairs.rs: . src > tools::apply::repairs
 src/tools/apply/result.rs: . src > tools::apply::result
 src/tools/apply/tool.rs: . src > tools::apply::tool
+src/tools/check/mod.rs: . src > tools::check
+src/tools/check/page.rs: . src > tools::check::page
+src/tools/check/verdict.rs: . src > tools::check::verdict
 src/tools/handwritten/context.rs: . src > tools::handwritten::context
 src/tools/handwritten/mod.rs: . src > tools::handwritten
 src/tools/handwritten/tool.rs: . src > tools::handwritten::tool
@@ -255,6 +258,7 @@ src/tools/map/page.rs: . src > tools::map::page
 src/tools/map/search.rs: . src > tools::map::search
 src/tools/map/tool.rs: . src > tools::map::tool
 src/tools/mod.rs: . src > tools
+src/tools/paging.rs: . src > tools::paging
 src/tools/registry.rs: . src > tools::registry
 src/tools/result.rs: . src > tools::result
 src/tools/spec/args.rs: . src > tools::spec::args
@@ -279,6 +283,7 @@ src/tools/status/part.rs: . src > tools::status::part
 src/tools/status/report.rs: . src > tools::status::report
 src/tools/status/section.rs: . src > tools::status::section
 src/tools/status/tool.rs: . src > tools::status::tool
+src/tools/testing.rs: . src > tools::testing
 src/tools/truncate.rs: . src > tools::truncate
 tests/integration/anchors.rs: . tests/integration > anchors
 tests/integration/apply.rs: . tests/integration > apply

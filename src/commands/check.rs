@@ -2,12 +2,12 @@ use std::path::Path;
 
 use crate::console::{diag, out};
 use crate::discovery::discover;
-use crate::lint::anchors::Severity;
-use crate::sources;
-use crate::store::{HistoryFinding, ProjectState, Store};
+use crate::store::Store;
+use crate::tools::ToolError;
+use crate::tools::check::{self, Verdict};
 use crate::{Error, Result};
 
-use super::{graph_name, placement};
+use super::{Format, graph_name, json, placement};
 
 /// `trurlic check`: every issue of the graph and of its placement as an
 /// error, and a `[quality]` pattern that does not compile, which would
@@ -26,96 +26,52 @@ use super::{graph_name, placement};
 /// carries another. A shared graph's history is reported too: a leftover
 /// index lock, which refuses every write, fails it; graph files not
 /// committed, or no repository, are warnings the next write mends.
-pub(crate) fn check(cwd: &Path) -> Result<()> {
+///
+/// The verdict is gathered once and printed in `format`: a line per item
+/// for a terminal, or under `--json` the page of it from `from`, fitted as
+/// a tool's result, a failure to gather it as a refusal's JSON. Either way
+/// it fails on an error.
+pub(crate) fn check(
+    cwd: &Path,
+    format: Format,
+    from: Option<usize>,
+) -> std::result::Result<(), ToolError> {
+    let gathered = gather(cwd).map_err(ToolError::from);
+    let errors = gathered
+        .as_ref()
+        .map_or(0, |(_, verdict)| verdict.counts().errors);
+    match format {
+        Format::Text => {
+            let (store, verdict) = gathered?;
+            print(&store, &verdict)?;
+        }
+        Format::Json => json(gathered.and_then(|(_, verdict)| check::page(verdict, from)))?,
+    }
+    if errors > 0 {
+        return Err(Error::CheckFailed(errors).into());
+    }
+    Ok(())
+}
+
+/// The store found from `cwd` and what `check` finds of its graph, with
+/// the placement facts git gives of it.
+fn gather(cwd: &Path) -> Result<(Store, Verdict)> {
     let store = discover(cwd)?;
     let state = store.load_state()?;
-    let mut lines = Lines::default();
-    graph_findings(&store, &state, &mut lines)?;
-    anchor_findings(&store, &state, &mut lines);
-    lines.print();
-    if !lines.errors.is_empty() {
-        return Err(Error::CheckFailed(lines.errors.len()));
+    let facts = placement::facts(&store)?;
+    let verdict = check::verdict(&store, &state, &facts)?;
+    Ok((store, verdict))
+}
+
+/// Each line of `verdict`, labelled with its severity, on stderr; on
+/// stdout that the graph of `store` is consistent when there is none.
+fn print(store: &Store, verdict: &Verdict) -> Result<()> {
+    let mut lines = verdict.lines().peekable();
+    if lines.peek().is_none() {
+        out!("{} is consistent", graph_name(store))?;
     }
-    if lines.is_empty() {
-        out!("{} is consistent", graph_name(&store))?;
+    for (severity, line) in lines {
+        diag!("  {}: {line}", severity.as_str());
     }
     Ok(())
-}
-
-/// What `check` prints, by severity, each in the order it was found.
-#[derive(Debug, Default)]
-struct Lines {
-    errors: Vec<String>,
-    warnings: Vec<String>,
-    notes: Vec<String>,
-}
-
-impl Lines {
-    fn push(&mut self, severity: Severity, line: String) {
-        match severity {
-            Severity::Error => self.errors.push(line),
-            Severity::Warning => self.warnings.push(line),
-            Severity::Note => self.notes.push(line),
-        }
-    }
-
-    fn is_empty(&self) -> bool {
-        self.errors.is_empty() && self.warnings.is_empty() && self.notes.is_empty()
-    }
-
-    /// Errors first, then warnings, then notes.
-    fn print(&self) {
-        let labelled = [
-            ("error", &self.errors),
-            ("warning", &self.warnings),
-            ("note", &self.notes),
-        ];
-        for (label, lines) in labelled {
-            for line in lines {
-                diag!("  {label}: {line}");
-            }
-        }
-    }
-}
-
-/// The graph's issues, its placement's, a pattern that does not compile,
-/// the files not in canonical form and what a shared graph's history
-/// lacks.
-fn graph_findings(store: &Store, state: &ProjectState, lines: &mut Lines) -> Result<()> {
-    let facts = placement::facts(store)?;
-    let issues = state.validate();
-    let placed = state.placement_issues(store.root(), &facts);
-    for issue in issues.into_iter().chain(placed) {
-        lines.push(Severity::Error, issue.message);
-    }
-    if let Err(error) = store.bar(&state.project.quality) {
-        lines.push(Severity::Error, error.to_string());
-    }
-    let findings = store.history_findings(state.project.placement)?;
-    let (failing, mended): (Vec<_>, Vec<_>) =
-        findings.into_iter().partition(HistoryFinding::is_error);
-    for finding in failing {
-        lines.push(Severity::Error, finding.to_string());
-    }
-    for file in &state.non_canonical {
-        let line = format!("{file} is not in canonical form; run `trurlic fmt`");
-        lines.push(Severity::Warning, line);
-    }
-    for finding in mended {
-        lines.push(Severity::Warning, finding.to_string());
-    }
-    Ok(())
-}
-
-/// Every anchor that does not plainly resolve in the calling tree, and,
-/// as a warning, each other worktree that went unread, where an anchor
-/// stale here may be pending.
-fn anchor_findings(store: &Store, state: &ProjectState, lines: &mut Lines) {
-    let found = sources::checked_findings(store, &state.decisions);
-    for finding in found.findings {
-        lines.push(finding.kind.severity(), finding.to_string());
-    }
-    for unread in found.unread {
-        lines.push(Severity::Warning, unread.to_string());
-    }
 }

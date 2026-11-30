@@ -57,6 +57,7 @@ pub(crate) use search::{
     Hit, HitDefinition, HitKind, MAX_QUERY_BYTES, MIN_QUERY_BYTES, Match, Query, QueryFault,
     Search, Window, search,
 };
+pub(crate) use worktrees::UnreadLine;
 
 #[cfg(test)]
 pub(crate) use frame::frame_in;

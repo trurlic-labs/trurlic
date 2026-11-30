@@ -3,15 +3,21 @@
 //! and calls it with the directory it serves; it gets back the tool's
 //! typed result, or a [`ToolResult`] already fitted to the result budget,
 //! and carries it in its own envelope. The layer speaks no JSON-RPC and
-//! builds neither MCP's result envelope nor its tool listing.
+//! builds neither MCP's result envelope nor its tool listing. It also
+//! holds [`check`]'s verdict, a result no tool returns, which `trurlic
+//! check` prints fitted as a tool's.
 
 mod apply;
+pub(crate) mod check;
 mod handwritten;
 mod map;
+mod paging;
 mod registry;
 mod result;
 mod spec;
 mod status;
+#[cfg(test)]
+mod testing;
 mod truncate;
 
 pub(crate) use apply::{APPLY, Answer, Duplicates};

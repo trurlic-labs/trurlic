@@ -5,9 +5,9 @@
 //! them.
 //!
 //! The level's spec and handler are in [`tool`], how a level is cut into
-//! pages, and the fill every page shares, in [`page`], and what a page
-//! shows of each child in [`child`]; a frame is in [`frame`] and a search
-//! in [`search`].
+//! pages in [`page`], and what a page shows of each child in [`child`]; a
+//! frame is in [`frame`] and a search in [`search`]. Each pages through
+//! `tools::paging`.
 
 mod child;
 mod frame;

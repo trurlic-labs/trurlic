@@ -1,0 +1,228 @@
+{
+  "all_parts": {
+    "exit_status": 1,
+    "json": {
+      "anchors": [
+        {
+          "anchor": "src/lib.rs::moved",
+          "cause": "its file defines nothing its symbol names",
+          "decision": "moved-rule",
+          "kind": "stale",
+          "repair": "src/other.rs::moved",
+          "severity": "error"
+        },
+        {
+          "anchor": "src/lib.rs::a::<B",
+          "cause": "its symbol has an angle bracket that does not pair",
+          "decision": "malformed-rule",
+          "kind": "malformed",
+          "severity": "error"
+        },
+        {
+          "anchor": "src/lib.rs::pages",
+          "cause": "its symbol names definitions of 2 paths",
+          "decision": "ambiguous-rule",
+          "kind": "ambiguous",
+          "severity": "error"
+        },
+        {
+          "anchor": "notes.txt::line",
+          "cause": "its symbol is on a kind of file no resolver reads, so what it names is not verified",
+          "decision": "unverified-rule",
+          "kind": "unverified",
+          "severity": "warning"
+        },
+        {
+          "anchor": "src/lib.rs::run",
+          "cause": "its symbol is one name, defined in 10 files of its kind",
+          "decision": "weak-rule",
+          "kind": "weak",
+          "severity": "warning"
+        },
+        {
+          "anchor": "src/lib.rs::only_here",
+          "cause": "its file defines nothing its symbol names here; it resolves in the worktree at <worktrees>/feature on branch `feature`",
+          "decision": "pending-rule",
+          "kind": "pending",
+          "severity": "note"
+        },
+        {
+          "anchor": "src/later.rs",
+          "cause": "nothing is at its path",
+          "decision": "planned-rule",
+          "kind": "planned",
+          "severity": "note"
+        }
+      ],
+      "counts": {
+        "errors": 6,
+        "notes": 2,
+        "warnings": 5
+      },
+      "exit_code": 1,
+      "history": [
+        {
+          "kind": "uncommitted",
+          "message": "<project>/.trurlic: 2 file(s) differ from the last commit of the graph's history: decisions/kept-rule.toml, project.toml; `trurlic fmt`, or the next write, commits them as `hand edit`"
+        }
+      ],
+      "issues": [
+        {
+          "kind": "component_missing",
+          "message": "decisions/orphan-rule.toml: component `nowhere` does not exist",
+          "subject": "orphan-rule"
+        }
+      ],
+      "non_canonical": [
+        {
+          "file": "decisions/kept-rule.toml"
+        }
+      ],
+      "patterns": [
+        {
+          "message": "<project>/.trurlic/project.toml: `[quality] patterns[0].pattern` does not compile: regex parse error:\n    (\n    ^\nerror: unclosed group"
+        }
+      ],
+      "placement": "shared",
+      "placement_issues": [
+        {
+          "kind": "shared_versioned",
+          "message": "<project>/.trurlic: placement = \"shared\", but git tracks 1 of its 10 files: project.toml; take them out of the index with `git rm -r --cached`, or state placement = \"tracked\" in project.toml",
+          "subject": "<project>/.trurlic"
+        }
+      ],
+      "total": 13,
+      "unread_worktrees": [
+        {
+          "cause": "`git merge-base <head> 1111111111111111111111111111111111111111` in <project> failed (exit status: 128): fatal: Not a valid commit name 1111111111111111111111111111111111111111",
+          "worktree": "<worktrees>/broken"
+        }
+      ]
+    }
+  },
+  "consistent": {
+    "exit_status": 0,
+    "json": {
+      "anchors": [],
+      "counts": {
+        "errors": 0,
+        "notes": 0,
+        "warnings": 0
+      },
+      "exit_code": 0,
+      "history": [],
+      "issues": [],
+      "non_canonical": [],
+      "patterns": [],
+      "placement": "tracked",
+      "placement_issues": [],
+      "total": 0,
+      "unread_worktrees": []
+    }
+  },
+  "git_fails": {
+    "exit_status": 1,
+    "json": {
+      "error": {
+        "kind": "store_error",
+        "message": "`git ls-files -z -- .trurlic` in <project> failed (exit status: 128): fatal: planted"
+      }
+    }
+  },
+  "index_locked": {
+    "exit_status": 1,
+    "json": {
+      "anchors": [],
+      "counts": {
+        "errors": 1,
+        "notes": 0,
+        "warnings": 0
+      },
+      "exit_code": 1,
+      "history": [
+        {
+          "kind": "index_locked",
+          "message": "<project>/.trurlic/.git/index.lock: git holds the index of the graph's repository, or a git process that stopped left this lock; every write is refused until it is gone: remove it once no git process runs there"
+        }
+      ],
+      "issues": [],
+      "non_canonical": [],
+      "patterns": [],
+      "placement": "shared",
+      "placement_issues": [],
+      "total": 1,
+      "unread_worktrees": []
+    }
+  },
+  "no_graph": {
+    "exit_status": 1,
+    "json": {
+      "error": {
+        "kind": "no_project",
+        "message": "not a trurlic project (no .trurlic/ in <project> or any parent directory, and no shared graph in the main worktree of its repository); run `trurlic init --placement tracked|shared` in the project root"
+      }
+    }
+  },
+  "repairable": {
+    "exit_status": 1,
+    "json": {
+      "anchors": [
+        {
+          "anchor": "src/lib.rs::moved",
+          "cause": "its file defines nothing its symbol names",
+          "decision": "moved-rule",
+          "kind": "stale",
+          "repair": "src/other.rs::moved",
+          "severity": "error"
+        }
+      ],
+      "counts": {
+        "errors": 1,
+        "notes": 0,
+        "warnings": 0
+      },
+      "exit_code": 1,
+      "history": [],
+      "issues": [],
+      "non_canonical": [],
+      "patterns": [],
+      "placement": "shared",
+      "placement_issues": [],
+      "repair_prompt": "Repair the stale anchors of the decision graph: call trurlic's `apply` tool with {\"ops\": [{\"op\": \"repair_anchors\"}]}, or run `trurlic apply -` with that batch on stdin. With no `repairs` given, the op replaces each stale anchor `trurlic check` shows a repair for (1 now) in every decision ever accepted that holds it. Report the repairs its result lists and the stale anchors it left, then run `trurlic check` again.",
+      "total": 1,
+      "unread_worktrees": []
+    }
+  },
+  "warnings_and_notes": {
+    "exit_status": 0,
+    "json": {
+      "anchors": [
+        {
+          "anchor": "src/later.rs",
+          "cause": "nothing is at its path",
+          "decision": "planned-rule",
+          "kind": "planned",
+          "severity": "note"
+        }
+      ],
+      "counts": {
+        "errors": 0,
+        "notes": 1,
+        "warnings": 1
+      },
+      "exit_code": 0,
+      "history": [],
+      "issues": [],
+      "non_canonical": [
+        {
+          "file": "decisions/planned-rule.toml"
+        }
+      ],
+      "patterns": [],
+      "placement": "tracked",
+      "placement_issues": [],
+      "total": 2,
+      "unread_worktrees": []
+    }
+  }
+}

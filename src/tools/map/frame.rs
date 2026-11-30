@@ -17,6 +17,7 @@ use crate::sources::{
     IndexState, LineRange, UnspannedAnchor, VISIBILITIES,
 };
 use crate::store::{ProjectState, StatusName, Store};
+use crate::tools::paging::{fill, position};
 use crate::tools::result::ToolError;
 use crate::tools::spec::kinds::{Position, Text};
 use crate::tools::spec::output::{Bool, Count, Items, Nested, Str, Tag, Texts};
@@ -24,7 +25,6 @@ use crate::tools::spec::tool::{Access, Destructive, Outcome, ToolSpec};
 use crate::tools::spec::{Args, Fields, Output, Shown, to_value};
 use crate::tools::truncate::json_len;
 
-use super::page::{fill, position};
 use super::tool::MAX_ADDRESS_BYTES;
 
 pub(crate) static FRAME: ToolSpec<FrameArgs, FramePage> = ToolSpec {

@@ -235,6 +235,7 @@ trurlic map --json --frame file:src/lib.rs  # one file: definitions, decisions b
 trurlic map --json --search store           # nodes and definitions by name or path
 trurlic apply batch.json    # a batch of ops, the JSON the apply tool takes, all or none
 trurlic check               # every issue and anchor finding; fails on an issue, a stale, malformed or ambiguous anchor
+trurlic check --json        # the same verdict as JSON: each item by part, the counts, the exit code, the repair prompt
 trurlic fmt                 # rewrite the files that are not in canonical form
 ```
 

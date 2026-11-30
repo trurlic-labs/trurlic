@@ -68,12 +68,11 @@ fn map(store: &Store, state: &ProjectState, arguments: MapArgs) -> Outcome<Page>
 
 #[cfg(test)]
 mod tests {
-    use std::path::Path;
-
     use serde_json::json;
 
     use super::*;
     use crate::tools::spec::SpecTool;
+    use crate::tools::testing::assert_golden;
     use crate::tools::{FRAME, SEARCH};
 
     /// The schemas a reader's types of the `map` tools' JSON are generated
@@ -83,8 +82,6 @@ mod tests {
     /// read.
     #[test]
     fn the_schemas_of_the_map_tools_match_golden() {
-        let path =
-            Path::new(env!("CARGO_MANIFEST_DIR")).join("tests/integration/golden/map_schemas.json");
         let tools: [&dyn SpecTool; 3] = [&MAP, &FRAME, &SEARCH];
         let schemas: serde_json::Map<String, serde_json::Value> = tools
             .into_iter()
@@ -98,18 +95,6 @@ mod tests {
             .collect();
         let actual = serde_json::to_string_pretty(&schemas).unwrap() + "\n";
 
-        if std::env::var_os("TRURLIC_UPDATE_GOLDEN").is_some_and(|setting| setting == "1") {
-            std::fs::create_dir_all(path.parent().unwrap()).unwrap();
-            std::fs::write(&path, actual).unwrap();
-            return;
-        }
-        let expected = std::fs::read_to_string(&path).unwrap_or_else(|e| {
-            panic!(
-                "cannot read golden file {}: {e}\nrun with TRURLIC_UPDATE_GOLDEN=1 to create it",
-                path.display()
-            )
-        });
-        // A Windows checkout may convert line endings; the content is what counts.
-        assert_eq!(expected.replace("\r\n", "\n"), actual, "{}", path.display());
+        assert_golden("map_schemas.json", &actual);
     }
 }

@@ -9,7 +9,7 @@
 //! `trurlic check`, which runs git. A malformed, ambiguous, unverified
 //! or weak anchor needs no git, and is reported as `check` reports it.
 
-use crate::lint::anchors::{Finding, Kind, KindName, Unasked, WEAK_FILES};
+use crate::lint::anchors::{Finding, Kind, KindName, Unasked, Verdict, WEAK_FILES};
 use crate::sources;
 use crate::store::{ProjectState, Store};
 use crate::tools::spec::output::{Count, Str, Tag};
@@ -64,42 +64,73 @@ pub(super) fn anchor_section(
     });
     let found = sources::tree_findings(store, decisions);
     let counts = AnchorCounts::of(&found);
-    let items = found
-        .into_iter()
-        .map(|finding| AnchorItem {
+    let items = found.iter().map(AnchorItem::of).collect();
+    (items, counts)
+}
+
+impl AnchorItem {
+    /// `finding` as a result lists it, whatever judged it: `status`, or
+    /// `check`, which adds what git told it.
+    pub(in crate::tools) fn of<V: Verdict>(finding: &Finding<'_, V>) -> Self {
+        Self {
             decision: finding.decision.to_owned(),
             anchor: finding.anchor.to_string(),
             kind: finding.kind.name(),
             cause: finding.kind.to_string(),
-        })
-        .collect();
-    (items, counts)
+        }
+    }
 }
 
 // The schema states the bound in words.
-const _: () = assert!(WEAK_FILES == 10, "the `kind` description names 10 files");
+const _: () = assert!(WEAK_FILES == 10, "the `kind` descriptions name 10 files");
+
+/// The kinds of a finding `status` lists, git not asked.
+const UNASKED_KINDS: &str = "`unresolved`: no file at its path or no definition its symbol \
+     names in this tree, on a decision ever accepted; stale, or pending on another worktree's \
+     branch, which only `trurlic check` tells apart; `malformed`: a symbol out of the grammar \
+     or on a directory, which fails `trurlic check`; `ambiguous`: its symbol names definitions \
+     of several paths, which fails it too; `unverified`: its file is of a kind no resolver \
+     reads or cannot be indexed; `weak`: its symbol is one name, not the whole path of what \
+     it names, that 10 or more files of its kind define.";
+
+/// The kinds of a finding `check` lists, git asked.
+pub(in crate::tools) const CHECKED_KINDS: &str = "`stale`: it names nothing in this tree and \
+     no other worktree holds it, on a decision ever accepted; `malformed`: a symbol out of the \
+     grammar or on a directory; `ambiguous`: its symbol names definitions of several paths; \
+     `unverified`: its file is of a kind no resolver reads or cannot be indexed; `weak`: its \
+     symbol is one name, not the whole path of what it names, that 10 or more files of its \
+     kind define; `pending`: another worktree holds what it names; `planned`: it names \
+     nothing here, on a decision never accepted.";
+
+/// The fields of the anchor finding `finding` gives of a result `T`: its
+/// `kind` one of `kinds`, which `about` describes.
+pub(in crate::tools) fn declare_finding<T>(
+    fields: &mut Shown<'_, T>,
+    finding: fn(&T) -> &AnchorItem,
+    kinds: &'static [KindName],
+    about: &'static str,
+) {
+    fields.required("decision", "The decision.", &Str, move |item| {
+        finding(item).decision.as_str()
+    });
+    let anchor = "The anchor, `file` or `file::symbol`.";
+    fields.required("anchor", anchor, &Str, move |item| {
+        finding(item).anchor.as_str()
+    });
+    let kind = Tag {
+        all: kinds,
+        name: KindName::as_str,
+    };
+    fields.required("kind", about, &kind, move |item| &finding(item).kind);
+    let cause = "What makes it one: the cause, or the count.";
+    fields.required("cause", cause, &Str, move |item| {
+        finding(item).cause.as_str()
+    });
+}
 
 impl Output for AnchorItem {
     fn declare(fields: &mut Shown<'_, Self>) {
-        fields.required("decision", "The decision.", &Str, |item| &item.decision);
-        let anchor = "The anchor, `file` or `file::symbol`.";
-        fields.required("anchor", anchor, &Str, |item| &item.anchor);
-        let kind = Tag {
-            all: &KindName::UNASKED,
-            name: KindName::as_str,
-        };
-        let about = "`unresolved`: no file at its path or no definition its symbol names \
-                     in this tree, on a decision ever accepted; stale, or pending on \
-                     another worktree's branch, which only `trurlic check` tells apart; \
-                     `malformed`: a symbol out of the grammar or on a directory, which \
-                     fails `trurlic check`; `ambiguous`: its symbol names definitions of \
-                     several paths, which fails it too; `unverified`: its file is of a kind \
-                     no resolver reads or cannot be indexed; `weak`: its symbol is one \
-                     name, not the whole path of what it names, that 10 or more files of \
-                     its kind define.";
-        fields.required("kind", about, &kind, |item| &item.kind);
-        let cause = "What makes it one: the cause, or the count.";
-        fields.required("cause", cause, &Str, |item| &item.cause);
+        declare_finding(fields, |item| item, &KindName::UNASKED, UNASKED_KINDS);
     }
 }
 

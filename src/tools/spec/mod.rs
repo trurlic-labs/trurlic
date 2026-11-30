@@ -22,6 +22,8 @@ pub(super) use args::{Args, Fields};
 #[cfg(test)]
 pub(super) use invalid::At;
 pub(super) use output::Shown;
+#[cfg(test)]
+pub(super) use output::result_schema;
 pub(crate) use output::{Output, to_value};
 pub(crate) use tool::Destructive;
 pub(super) use tool::SpecTool;
