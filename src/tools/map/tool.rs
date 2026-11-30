@@ -65,36 +65,3 @@ fn map(store: &Store, state: &ProjectState, arguments: MapArgs) -> Outcome<Page>
     })?;
     page(level, from.as_deref())
 }
-
-#[cfg(test)]
-mod tests {
-    use serde_json::json;
-
-    use super::*;
-    use crate::tools::spec::SpecTool;
-    use crate::tools::testing::assert_golden;
-    use crate::tools::{FRAME, SEARCH};
-
-    /// The schemas a reader's types of the `map` tools' JSON are generated
-    /// from, by tool, pinned in `tests/integration/golden/map_schemas.json`
-    /// by the rule of `tests/integration/golden.rs`. It stands in the crate
-    /// because no surface prints the schemas for an integration test to
-    /// read.
-    #[test]
-    fn the_schemas_of_the_map_tools_match_golden() {
-        let tools: [&dyn SpecTool; 3] = [&MAP, &FRAME, &SEARCH];
-        let schemas: serde_json::Map<String, serde_json::Value> = tools
-            .into_iter()
-            .map(|tool| {
-                let schemas = json!({
-                    "inputSchema": tool.input_schema(),
-                    "outputSchema": tool.output_schema(),
-                });
-                (tool.name().to_owned(), schemas)
-            })
-            .collect();
-        let actual = serde_json::to_string_pretty(&schemas).unwrap() + "\n";
-
-        assert_golden("map_schemas.json", &actual);
-    }
-}

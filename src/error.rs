@@ -333,6 +333,10 @@ pub enum Error {
 
     #[error("{0} consistency error(s) found")]
     CheckFailed(usize),
+
+    /// Another server holds the port `trurlic ui` was to bind.
+    #[error("port {port} of 127.0.0.1 is in use; give another with `trurlic ui --port <n>`")]
+    PortInUse { port: u16 },
 }
 
 impl Error {

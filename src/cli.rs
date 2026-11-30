@@ -74,6 +74,14 @@ enum ProjectCommand {
     /// Start the MCP server for AI coding agent integration.
     Serve,
 
+    /// Serve the owner's page on 127.0.0.1 and print its address; Ctrl-C
+    /// stops it.
+    Ui {
+        /// The port to serve on; 0 for one the system picks.
+        #[arg(long, default_value_t = commands::DEFAULT_PORT)]
+        port: u16,
+    },
+
     /// Query the decision graph.
     #[command(subcommand)]
     Query(QueryCommand),
@@ -325,6 +333,7 @@ fn run(command: ProjectCommand) -> Result<()> {
             QueryCommand::File { path } => commands::query_file(&cwd, &path),
         },
         ProjectCommand::Serve => commands::serve(&cwd),
+        ProjectCommand::Ui { port } => commands::ui(&cwd, port),
         ProjectCommand::Fmt => commands::fmt(&cwd),
         ProjectCommand::Migrate { dry_run, placement } => {
             let mode = if dry_run {

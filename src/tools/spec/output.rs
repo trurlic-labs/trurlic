@@ -114,7 +114,7 @@ pub(crate) fn output_schema<O: Output>() -> Map<String, Value> {
 
 /// The JSON Schema of `O` as the result of a call: its declared fields and
 /// the `truncated` notice a result cut to the budget carries.
-pub(in crate::tools) fn result_schema<O: Output>() -> Map<String, Value> {
+pub(crate) fn result_schema<O: Output>() -> Map<String, Value> {
     let mut schema = output_schema::<O>();
     if let Some(Value::Object(properties)) = schema.get_mut("properties") {
         properties.insert(

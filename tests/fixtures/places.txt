@@ -99,6 +99,10 @@ src/commands/placement.rs: . src > commands::placement
 src/commands/query.rs: . src > commands::query
 src/commands/serve.rs: . src > commands::serve
 src/commands/status.rs: . src > commands::status
+src/commands/ui/mod.rs: . src > commands::ui
+src/commands/ui/request.rs: . src > commands::ui::request
+src/commands/ui/response.rs: . src > commands::ui::response
+src/commands/ui/route.rs: . src > commands::ui::route
 src/console.rs: . src > console
 src/discovery.rs: . src > discovery
 src/error.rs: . src > error
@@ -167,6 +171,7 @@ src/sources/search.rs: . src > sources::search
 src/sources/source.rs: . src > sources::source
 src/sources/testing.rs: . src > sources::testing
 src/sources/tests.rs: . src > sources::tests
+src/sources/text.rs: . src > sources::text
 src/sources/walk.rs: . src > sources::walk
 src/sources/worktrees.rs: . src > sources::worktrees
 src/store/apply/applied.rs: . src > store::apply::applied
@@ -246,6 +251,7 @@ src/tools/apply/ops.rs: . src > tools::apply::ops
 src/tools/apply/repairs.rs: . src > tools::apply::repairs
 src/tools/apply/result.rs: . src > tools::apply::result
 src/tools/apply/tool.rs: . src > tools::apply::tool
+src/tools/check/args.rs: . src > tools::check::args
 src/tools/check/mod.rs: . src > tools::check
 src/tools/check/page.rs: . src > tools::check::page
 src/tools/check/verdict.rs: . src > tools::check::verdict
@@ -268,6 +274,7 @@ src/tools/spec/kinds.rs: . src > tools::spec::kinds
 src/tools/spec/mod.rs: . src > tools::spec
 src/tools/spec/output.rs: . src > tools::spec::output
 src/tools/spec/tool.rs: . src > tools::spec::tool
+src/tools/stamp.rs: . src > tools::stamp
 src/tools/status/anchors.rs: . src > tools::status::anchors
 src/tools/status/components.rs: . src > tools::status::components
 src/tools/status/counts.rs: . src > tools::status::counts
@@ -287,6 +294,7 @@ src/tools/status/report.rs: . src > tools::status::report
 src/tools/status/section.rs: . src > tools::status::section
 src/tools/status/tool.rs: . src > tools::status::tool
 src/tools/testing.rs: . src > tools::testing
+src/tools/text.rs: . src > tools::text
 src/tools/truncate.rs: . src > tools::truncate
 tests/integration/anchors.rs: . tests/integration > anchors
 tests/integration/apply.rs: . tests/integration > apply
@@ -313,4 +321,5 @@ tests/integration/repair.rs: . tests/integration > repair
 tests/integration/server_failpoints.rs: . tests/integration > server_failpoints
 tests/integration/status.rs: . tests/integration > status
 tests/integration/stdio.rs: . tests/integration > stdio
+tests/integration/ui.rs: . tests/integration > ui
 tests/lints.rs: . tests > 

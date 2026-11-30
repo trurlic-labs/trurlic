@@ -48,6 +48,12 @@ pub(crate) struct CheckPage {
 }
 
 impl CheckPage {
+    /// The errors of the verdict, on every page: `trurlic check` fails
+    /// when there is one.
+    pub(crate) const fn errors(&self) -> usize {
+        self.counts.errors
+    }
+
     /// Add `item` to the list of its part.
     fn list(&mut self, item: Item) {
         match item {
@@ -244,18 +250,7 @@ mod tests {
     use crate::lint::anchors::{KindName, Severity};
     use crate::store::{HistoryFinding, Issue, IssueKind};
     use crate::tools::result::ToolResult;
-    use crate::tools::spec::result_schema;
     use crate::tools::status::{AnchorItem, history_item, issue_item};
-    use crate::tools::testing::assert_golden;
-
-    /// The schema a reader's types of `check --json` are generated from.
-    #[test]
-    fn the_schema_of_check_matches_golden() {
-        let schema = json!({ "outputSchema": result_schema::<CheckPage>() });
-
-        let actual = serde_json::to_string_pretty(&schema).unwrap() + "\n";
-        assert_golden("check_schema.json", &actual);
-    }
 
     /// An anchor finding of decision `n`, its cause `cause`.
     fn anchor(n: usize, cause: &str) -> Item {

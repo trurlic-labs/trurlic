@@ -1,13 +1,15 @@
 use std::path::Path;
 
+use serde_json::{Map, Value};
+
 use crate::console::{diag, out};
 use crate::discovery::discover;
 use crate::store::Store;
-use crate::tools::ToolError;
-use crate::tools::check::{self, Verdict};
+use crate::tools::check::{self, CheckArgs, CheckPage, Verdict};
+use crate::tools::{ToolError, parsed};
 use crate::{Error, Result};
 
-use super::{Format, graph_name, json, placement};
+use super::{Format, arguments, graph_name, json, placement};
 
 /// `trurlic check`: every issue of the graph and of its placement as an
 /// error, and a `[quality]` pattern that does not compile, which would
@@ -36,31 +38,45 @@ pub(crate) fn check(
     format: Format,
     from: Option<usize>,
 ) -> std::result::Result<(), ToolError> {
-    let gathered = gather(cwd).map_err(ToolError::from);
-    let errors = gathered
-        .as_ref()
-        .map_or(0, |(_, verdict)| verdict.counts().errors);
-    match format {
+    let errors = match format {
         Format::Text => {
-            let (store, verdict) = gathered?;
+            let store = discover(cwd)?;
+            let verdict = gather(&store)?;
             print(&store, &verdict)?;
+            verdict.counts().errors
         }
-        Format::Json => json(gathered.and_then(|(_, verdict)| check::page(verdict, from)))?,
-    }
+        Format::Json => {
+            let page = json_page(cwd, &arguments([("from_position", from.map(Value::from))]));
+            let errors = page.as_ref().map_or(0, CheckPage::errors);
+            json(page)?;
+            errors
+        }
+    };
     if errors > 0 {
         return Err(Error::CheckFailed(errors).into());
     }
     Ok(())
 }
 
-/// The store found from `cwd` and what `check` finds of its graph, with
-/// the placement facts git gives of it.
-fn gather(cwd: &Path) -> Result<(Store, Verdict)> {
+/// The page of `check --json` that `arguments` name, of the graph found
+/// from `cwd`, as a tool call takes its steps: the store found, the
+/// arguments parsed, then the verdict gathered. What the command prints
+/// and the UI's server answers.
+pub(super) fn json_page(
+    cwd: &Path,
+    arguments: &Map<String, Value>,
+) -> std::result::Result<CheckPage, ToolError> {
     let store = discover(cwd)?;
+    let CheckArgs { from_position } = parsed(arguments)?;
+    check::page(gather(&store)?, from_position)
+}
+
+/// What `check` finds of the graph of `store`, with the placement facts
+/// git gives of it.
+fn gather(store: &Store) -> Result<Verdict> {
     let state = store.load_state()?;
-    let facts = placement::facts(&store)?;
-    let verdict = check::verdict(&store, &state, &facts)?;
-    Ok((store, verdict))
+    let facts = placement::facts(store)?;
+    check::verdict(store, &state, &facts)
 }
 
 /// Each line of `verdict`, labelled with its severity, on stderr; on

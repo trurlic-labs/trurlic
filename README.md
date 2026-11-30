@@ -292,6 +292,22 @@ A worktree whose work tree matches the fork at the anchor's file, such as one of
 
 All tools carry [annotations](https://modelcontextprotocol.io/specification/2025-11-25/server/tools#annotations) (`readOnlyHint`, `destructiveHint`, `openWorldHint`) so MCP clients can reason about each invocation.
 
+## The owner's page
+
+`trurlic ui` prints `http://127.0.0.1:7387/` and serves there, on the loopback interface alone, a page and the JSON it reads; open the address in a browser, and Ctrl-C stops the server. `--port <n>` serves on another port, `0` on one the system picks; a port in use is refused naming it. The server writes no graph file, only the code index's cache a read fills, and holds nothing between requests: a reload of the page shows the files as they are. A route's query is its arguments by name; five routes give a command's `--json` for the same arguments, and two only the page reads:
+
+| Route | Command |
+|---|---|
+| `/api/status?section=&origin=&from=&name=` | `trurlic status --json` |
+| `/api/check?from_position=` | `trurlic check --json` |
+| `/api/map?node=&from=` | `trurlic map --json` |
+| `/api/map/frame?file=&from_position=` | `trurlic map --frame --json` |
+| `/api/map/search?query=&from_position=` | `trurlic map --search --json` |
+| `/api/stamp` | none: a value that moves when a file the answers stand on, the commit `HEAD` names or the index moves |
+| `/api/text?file=&from_position=` | none: a window of a file's lines, in a place the code tree's walk reaches (no hidden name, no skipped directory) and of a kind it reads or named by an anchor |
+
+A result is answered 200 and a command's refusal 422, each with the JSON the command prints. The server answers `GET` alone (405), to a `Host` of `127.0.0.1` or `localhost` with its port alone and to no request the browser marks `Sec-Fetch-Site: cross-site` or `same-site` (403), closes a request that passes 16 KiB of request line, 32 KiB of headers or 5 seconds, and serves 8 connections at once (503 past them).
+
 ## Development
 
 ```bash

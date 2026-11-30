@@ -33,3 +33,4 @@ mod repair;
 mod server_failpoints;
 mod status;
 mod stdio;
+mod ui;

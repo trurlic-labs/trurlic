@@ -6,7 +6,7 @@ use std::path::Path;
 /// `tests/integration/golden/<name>`, or write it there when
 /// `TRURLIC_UPDATE_GOLDEN=1`: the rule of `tests/integration/golden.rs`,
 /// for a value no surface prints for an integration test to read.
-pub(super) fn assert_golden(name: &str, actual: &str) {
+pub(crate) fn assert_golden(name: &str, actual: &str) {
     let path = Path::new(env!("CARGO_MANIFEST_DIR"))
         .join("tests/integration/golden")
         .join(name);

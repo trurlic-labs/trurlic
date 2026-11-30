@@ -19,12 +19,12 @@
 
 use std::fs;
 use std::io::ErrorKind;
-use std::path::{Path, PathBuf};
+use std::path::{Component, Path, PathBuf};
 
 use crate::code::{FileKind, MANIFEST};
 
 /// A file the walk takes: its path from the root and its kind.
-pub(super) type Source = (String, FileKind);
+pub(crate) type Source = (String, FileKind);
 
 /// The directories the walk passes over by name: each holds what a
 /// language's tool installs or compiles, never a file a person wrote
@@ -41,7 +41,7 @@ const SKIPPED_MARKERS: [&str; 4] = [".git", "CACHEDIR.TAG", "pyvenv.cfg", "conda
 
 /// The source files and manifests under `root`, by the rule above. A
 /// directory that cannot be listed is passed over, as one that vanished.
-pub(super) fn tree_sources(root: &Path) -> Vec<Source> {
+pub(crate) fn tree_sources(root: &Path) -> Vec<Source> {
     let mut found = Vec::new();
     let mut pending: Vec<(PathBuf, String)> = vec![(root.to_path_buf(), String::new())];
     while let Some((dir, relative)) = pending.pop() {
@@ -52,7 +52,7 @@ pub(super) fn tree_sources(root: &Path) -> Vec<Source> {
             let Some(name) = entry.file_name().to_str().map(str::to_owned) else {
                 continue;
             };
-            if name.starts_with('.') {
+            if is_hidden(&name) {
                 continue;
             }
             let kind = tree_wide_kind(&name);
@@ -70,11 +70,7 @@ pub(super) fn tree_sources(root: &Path) -> Vec<Source> {
             }
             if file_type.is_dir() {
                 let inner = entry.path();
-                let skipped = SKIPPED_NAMES.contains(&name_of(&path))
-                    || SKIPPED_MARKERS
-                        .iter()
-                        .any(|marker| inner.join(marker).exists());
-                if !skipped {
+                if !is_skipped_dir(&inner, name_of(&path)) {
                     pending.push((inner, path));
                 }
             } else if let Some(kind) = kind {
@@ -85,9 +81,46 @@ pub(super) fn tree_sources(root: &Path) -> Vec<Source> {
     found
 }
 
+/// Whether the walk passes over an entry named `name`: one whose name
+/// starts with `.`.
+fn is_hidden(name: &str) -> bool {
+    name.starts_with('.')
+}
+
+/// Whether the walk passes over the directory `dir`, named `name`: by its
+/// name, or by a marker file in it.
+fn is_skipped_dir(dir: &Path, name: &str) -> bool {
+    SKIPPED_NAMES.contains(&name)
+        || SKIPPED_MARKERS
+            .iter()
+            .any(|marker| dir.join(marker).exists())
+}
+
+/// Whether the walk reaches `relative`, a path with no symlink in it under
+/// `root`: none of its names is hidden or not UTF-8, and no directory on
+/// the way is one the walk passes over. The walk's rule, read along one
+/// path.
+pub(super) fn is_walked_place(root: &Path, relative: &Path) -> bool {
+    let mut dir = root.to_path_buf();
+    let mut names = relative.components().peekable();
+    while let Some(component) = names.next() {
+        let Component::Normal(name) = component else {
+            return false;
+        };
+        let Some(name) = name.to_str().filter(|name| !is_hidden(name)) else {
+            return false;
+        };
+        dir.push(name);
+        if names.peek().is_some() && is_skipped_dir(&dir, name) {
+            return false;
+        }
+    }
+    true
+}
+
 /// The kind of a file the tree's facts hold whoever anchors it: source
 /// code, and a crate's manifest.
-fn tree_wide_kind(name: &str) -> Option<FileKind> {
+pub(super) fn tree_wide_kind(name: &str) -> Option<FileKind> {
     FileKind::of(name).filter(|kind| kind.is_code() || name == MANIFEST)
 }
 

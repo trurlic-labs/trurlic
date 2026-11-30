@@ -15,15 +15,17 @@ pub(super) mod kinds;
 pub(super) mod output;
 pub(super) mod tool;
 
+pub(super) use args::Fields;
 pub(super) use args::Kind;
 #[cfg(test)]
 pub(super) use args::parse;
-pub(super) use args::{Args, Fields};
+pub(crate) use args::{Args, input_schema};
 #[cfg(test)]
 pub(super) use invalid::At;
 pub(super) use output::Shown;
 #[cfg(test)]
-pub(super) use output::result_schema;
+pub(crate) use output::result_schema;
 pub(crate) use output::{Output, to_value};
 pub(crate) use tool::Destructive;
 pub(super) use tool::SpecTool;
+pub(crate) use tool::parsed;

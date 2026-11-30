@@ -147,7 +147,7 @@ impl Fields<'_, '_> {
 
 /// The JSON Schema of `A`: an object of its declared fields, closed to any
 /// other key.
-pub(super) fn input_schema<A: Args>() -> Map<String, Value> {
+pub(crate) fn input_schema<A: Args>() -> Map<String, Value> {
     declared_schema(A::declare, None)
 }
 

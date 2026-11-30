@@ -16,7 +16,7 @@
 use std::collections::BTreeMap;
 use std::fs::{self, File, Metadata, ReadDir};
 use std::io::{ErrorKind, Read};
-use std::path::Path;
+use std::path::{Path, PathBuf};
 
 use rayon::prelude::*;
 use serde::de::DeserializeOwned;
@@ -172,6 +172,19 @@ impl Store {
             })
             .collect();
         reads.into_iter().collect()
+    }
+
+    /// The files a load reads: `project.toml` and every node file, by the
+    /// listing a load makes, each directory's by name. It takes no lock, so a write in
+    /// flight can show some of its files renamed and not the rest.
+    pub(crate) fn graph_files(&self) -> Result<Vec<PathBuf>> {
+        let mut files = vec![self.project_path()];
+        for kind in [COMPONENTS_DIR, DECISIONS_DIR] {
+            let dir = self.root.join(kind);
+            let stems = list_toml_stems(&dir)?.into_iter();
+            files.extend(stems.map(|name| dir.join(format!("{name}.toml"))));
+        }
+        Ok(files)
     }
 }
 

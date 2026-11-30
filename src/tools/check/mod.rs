@@ -4,10 +4,12 @@
 //! findings, the history findings and the rest are read here.
 //!
 //! The value, gathered once, is [`verdict`]; a page of it within the
-//! result budget is [`page`].
+//! result budget is [`page`], from where [`CheckArgs`] says.
 
+mod args;
 mod page;
 mod verdict;
 
-pub(crate) use page::page;
+pub(crate) use args::CheckArgs;
+pub(crate) use page::{CheckPage, page};
 pub(crate) use verdict::{Verdict, verdict};

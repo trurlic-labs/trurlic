@@ -1,10 +1,10 @@
 use std::path::Path;
 
-use serde_json::{Map, Value};
+use serde_json::Value;
 
 use crate::tools::{FRAME, MAP, SEARCH, ToolError};
 
-use super::json;
+use super::{arguments, json};
 
 /// What `trurlic map` prints, by the argument or flag that names it, with
 /// where its page starts.
@@ -49,13 +49,4 @@ pub(crate) fn map(cwd: &Path, unit: MapUnit<'_>) -> Result<(), ToolError> {
             ))
         }
     }
-}
-
-/// The arguments a call takes of `fields`, each key with its value, one
-/// with none left out.
-fn arguments<const N: usize>(fields: [(&str, Option<Value>); N]) -> Map<String, Value> {
-    let given = fields.into_iter();
-    given
-        .filter_map(|(key, value)| Some((key.to_owned(), value?)))
-        .collect()
 }

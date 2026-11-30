@@ -1,11 +1,13 @@
 //! The tool layer: each tool's arguments, handler and result, known to no
-//! surface. A surface, the MCP server or a CLI command, finds a tool here
-//! and calls it with the directory it serves; it gets back the tool's
-//! typed result, or a [`ToolResult`] already fitted to the result budget,
-//! and carries it in its own envelope. The layer speaks no JSON-RPC and
-//! builds neither MCP's result envelope nor its tool listing. It also
-//! holds [`check`]'s verdict, a result no tool returns, which `trurlic
-//! check` prints fitted as a tool's.
+//! surface. A surface, the MCP server, a CLI command or the UI's server,
+//! finds a tool here and calls it with the directory it serves; it gets
+//! back the tool's typed result, or a [`ToolResult`] already fitted to the
+//! result budget, and carries it in its own envelope. The layer speaks no
+//! JSON-RPC and no HTTP, and builds neither MCP's result envelope nor its
+//! tool listing. It also holds the results no tool returns, which a
+//! command builds from facts it gathers and fits as a tool's: [`check`]'s
+//! verdict, and the change stamp ([`stamp`]); and a file's text by a
+//! window of lines ([`text`]), a tool no MCP client lists.
 
 mod apply;
 pub(crate) mod check;
@@ -15,18 +17,24 @@ mod paging;
 mod registry;
 mod result;
 mod spec;
+mod stamp;
 mod status;
 #[cfg(test)]
-mod testing;
+pub(crate) mod testing;
+mod text;
 mod truncate;
 
 pub(crate) use apply::{APPLY, Answer, Duplicates};
 pub(crate) use map::{FRAME, MAP, SEARCH};
 pub(crate) use registry::{TOOLS, Tool};
 pub(crate) use result::{ResultKind, ToolError, ToolResult};
-pub(crate) use spec::{Destructive, Output, to_value};
+#[cfg(test)]
+pub(crate) use spec::result_schema;
+pub(crate) use spec::{Destructive, Output, input_schema, parsed, to_value};
+pub(crate) use stamp::{GitFacts, Stamp, StampArgs, stamp};
 pub(crate) use status::{
     AcceptedText, AnchorCounts, Cut, LintItem, OriginCount, PAIRS_MORE, PairCounts, Part,
     PatternCounts, QualityCounts, QueueCounts, QueueItem, Report, STATUS, WholeDecision,
     section_names,
 };
+pub(crate) use text::TEXT;

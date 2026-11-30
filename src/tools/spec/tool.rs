@@ -68,7 +68,7 @@ impl<A: Args, O: Output> ToolSpec<A, O> {
     /// Parse `arguments`, then run the tool on its access to `store`. An
     /// argument the spec refuses touches no file.
     fn run_on(&self, store: &Store, arguments: &Map<String, Value>) -> Outcome<O> {
-        let arguments = parse::<A>(arguments, At::Root)?;
+        let arguments = parsed::<A>(arguments)?;
         match self.access {
             Access::Read(run) => run(store, &store.load_state()?, arguments),
             Access::Write { read, write } => {
@@ -77,6 +77,13 @@ impl<A: Args, O: Output> ToolSpec<A, O> {
             }
         }
     }
+}
+
+/// `arguments` read as `A`, as every call's are, refused naming the
+/// argument at fault: the one parse of a result's arguments, a spec's or
+/// one a command builds without a spec.
+pub(crate) fn parsed<A: Args>(arguments: &Map<String, Value>) -> Outcome<A> {
+    Ok(parse::<A>(arguments, At::Root)?)
 }
 
 /// A [`ToolSpec`] with its types erased, as the registry holds it.

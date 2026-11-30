@@ -1,0 +1,13 @@
+component = "commands"
+choice = "Every line of a head ends in CR LF; a line feed with no carriage return ends the head and is 400 at once, as is any other break of the grammar"
+reason = "Servers and proxies disagree on a bare line feed, and a head that two readers read two ways is how requests are smuggled. The server reads one form alone. A bare line feed ends the head where it stands, so the server waits for no blank line the client may never send. A Transfer-Encoding, or a Content-Length but 0, is 400 as well, since no route takes a body."
+alternatives = [
+    "A bare line feed read as a line's end: rejected because a head that two readers read two ways is how requests are smuggled",
+]
+status = "proposed"
+origin = "trurlic ui: the server of the owner's page"
+created = "2026-12-01T03:49:42.094418185Z"
+anchors = [
+    { file = "src/commands/ui/request.rs", symbol = "parse" },
+    { file = "tests/integration/ui.rs", symbol = "a_head_with_a_bare_line_feed_is_answered_400_at_once" },
+]

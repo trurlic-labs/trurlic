@@ -4,7 +4,9 @@
 //! of steps from an older format. Nothing here takes the lock. Whoever
 //! reads or writes through this module holds it, but for
 //! [`Store::stated_placement`], which reads `project.toml` without it: a
-//! commit replaces the file by a rename, so the read sees it whole.
+//! commit replaces the file by a rename, so the read sees it whole; and
+//! [`Store::graph_files`], a listing read only to tell whether a file
+//! moved.
 
 mod canonical;
 mod layout;
