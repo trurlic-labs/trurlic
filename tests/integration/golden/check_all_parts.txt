@@ -1,0 +1,20 @@
+exit status: Some(1)
+--- stdout
+--- stderr
+  error: decisions/orphan-rule.toml: component `nowhere` does not exist
+  error: <project>/.trurlic: placement = "shared", but git tracks 1 of its 10 files: project.toml; take them out of the index with `git rm -r --cached`, or state placement = "tracked" in project.toml
+  error: <project>/.trurlic/project.toml: `[quality] patterns[0].pattern` does not compile: regex parse error:
+    (
+    ^
+error: unclosed group
+  error: anchor `src/lib.rs::moved` of `moved-rule` is stale: its file defines nothing its symbol names; repair: `src/other.rs::moved`
+  error: anchor `src/lib.rs::a::<B` of `malformed-rule` is malformed: its symbol has an angle bracket that does not pair
+  error: anchor `src/lib.rs::pages` of `ambiguous-rule` is ambiguous: its symbol names definitions of 2 paths
+  warning: decisions/kept-rule.toml is not in canonical form; run `trurlic fmt`
+  warning: <project>/.trurlic: 2 file(s) differ from the last commit of the graph's history: decisions/kept-rule.toml, project.toml; `trurlic fmt`, or the next write, commits them as `hand edit`
+  warning: anchor `notes.txt::line` of `unverified-rule` is unverified: its symbol is on a kind of file no resolver reads, so what it names is not verified
+  warning: anchor `src/lib.rs::run` of `weak-rule` is weak: its symbol is one name, defined in 10 files of its kind
+  warning: the worktree at <worktrees>/broken was not read for pending anchors: `git merge-base <head> 1111111111111111111111111111111111111111` in <project> failed (exit status: 128): fatal: Not a valid commit name 1111111111111111111111111111111111111111
+  note: anchor `src/lib.rs::only_here` of `pending-rule` is pending: its file defines nothing its symbol names here; it resolves in the worktree at <worktrees>/feature on branch `feature`
+  note: anchor `src/later.rs` of `planned-rule` is planned: nothing is at its path
+error: 6 consistency error(s) found

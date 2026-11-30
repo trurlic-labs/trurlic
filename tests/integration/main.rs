@@ -7,6 +7,8 @@ mod anchors;
 mod apply;
 mod budget;
 mod canonical_form;
+#[cfg(unix)]
+mod check;
 mod decision_text;
 mod determinism;
 #[cfg(feature = "failpoints")]

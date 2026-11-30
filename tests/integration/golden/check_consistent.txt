@@ -1,0 +1,4 @@
+exit status: Some(0)
+--- stdout
+.trurlic/ is consistent
+--- stderr

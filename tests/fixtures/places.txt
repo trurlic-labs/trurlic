@@ -284,6 +284,7 @@ tests/integration/anchors.rs: . tests/integration > anchors
 tests/integration/apply.rs: . tests/integration > apply
 tests/integration/budget.rs: . tests/integration > budget
 tests/integration/canonical_form.rs: . tests/integration > canonical_form
+tests/integration/check.rs: . tests/integration > check
 tests/integration/decision_text.rs: . tests/integration > decision_text
 tests/integration/determinism.rs: . tests/integration > determinism
 tests/integration/failpoints.rs: . tests/integration > failpoints
