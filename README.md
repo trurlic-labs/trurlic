@@ -75,6 +75,18 @@ Every decision states whether you accepted it.
 | **Recorded when** | You accepted it: set `status = "accepted"` in its file | `apply` records every decision so, the agent's and yours alike |
 | **In the brief** | A plain constraint | Marked `(proposed)` until you accept it |
 
+Some decisions are yours to answer before an agent builds on them: those of the components `[ownership] ask_first` in `.trurlic/project.toml` lists, `project` (the project-wide rules) alone when the key is absent, and none when it is `[]`. Edit the list by hand, in the form trurlic writes:
+
+```toml
+[ownership]
+ask_first = [
+    "project",
+    "store",
+]
+```
+
+A name that is neither `project` nor a component fails `trurlic check`. `rename_component` rewrites the component's name in the list, and with it the whole of `project.toml` in canonical form, comments dropped; `remove_component` is refused while the list holds it.
+
 ## The files
 
 ```toml

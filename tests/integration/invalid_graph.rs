@@ -58,6 +58,33 @@ fn check_reports_each_issue_once_and_identically_on_every_run() {
     );
 }
 
+/// A hand edit of `project.toml` that lists a name no component has
+/// fails `check`, naming the file, the key and the name.
+#[test]
+fn check_fails_on_a_name_ask_first_lists_that_is_no_component() {
+    let project = Project::init();
+    project.write("components/auth.toml", "description = \"\"\n");
+    let settings = project.read("project.toml");
+    project.write(
+        "project.toml",
+        &format!("{settings}\n[ownership]\nask_first = [\n    \"auth\",\n    \"gone\",\n]\n"),
+    );
+
+    let stderr = project.run_refused(&["check"]);
+
+    let errors: Vec<&str> = stderr
+        .lines()
+        .filter(|line| line.starts_with("  error: "))
+        .collect();
+    assert_eq!(
+        errors,
+        [
+            "  error: project.toml: `[ownership] ask_first` names `gone`, which is neither \
+          `project` nor a component"
+        ]
+    );
+}
+
 #[test]
 fn the_reads_answer_over_an_invalid_graph() {
     let project = invalid_project();

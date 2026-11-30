@@ -27,6 +27,9 @@ pub(crate) enum IssueKind {
     ComponentMissing,
     /// A `depends_on` that names no decision.
     DependencyMissing,
+    /// A name `[ownership] ask_first` lists that is neither a component
+    /// nor `project`.
+    AskFirstMissing,
     /// A decision that depends on itself.
     SelfEdge,
     DependsOnCycle,
@@ -55,12 +58,13 @@ pub(crate) enum IssueKind {
 }
 
 impl IssueKind {
-    pub(crate) const ALL: [Self; 17] = [
+    pub(crate) const ALL: [Self; 18] = [
         Self::NameInvalid,
         Self::NameReserved,
         Self::NameShared,
         Self::ComponentMissing,
         Self::DependencyMissing,
+        Self::AskFirstMissing,
         Self::SelfEdge,
         Self::DependsOnCycle,
         Self::InvalidChoice,
@@ -84,6 +88,7 @@ impl IssueKind {
             Self::NameShared => "name_shared",
             Self::ComponentMissing => "component_missing",
             Self::DependencyMissing => "dependency_missing",
+            Self::AskFirstMissing => "ask_first_missing",
             Self::SelfEdge => "self_edge",
             Self::DependsOnCycle => "depends_on_cycle",
             Self::InvalidChoice => "invalid_choice",
@@ -126,6 +131,7 @@ impl Issue {
             | IssueKind::NameReserved
             | IssueKind::NameShared
             | IssueKind::ComponentMissing
+            | IssueKind::AskFirstMissing
             | IssueKind::InvalidChoice
             | IssueKind::InvalidReason
             | IssueKind::InvalidAlternative
@@ -177,6 +183,9 @@ impl Issue {
                 edge.unwrap_or_else(|| subject.to_owned())
             }
             IssueKind::DependsOnCycle => carry_members(subject.split(", "), carried).join(", "),
+            // A listed name that names no component: no node a write
+            // carries, and a component's rename rewrites the list itself.
+            IssueKind::AskFirstMissing => subject.to_owned(),
             // About the graph directory, which no write renames.
             IssueKind::TrackedUnversioned
             | IssueKind::TrackedIgnored
@@ -199,6 +208,7 @@ impl ProjectState {
         self.check_names(&mut issues);
         self.check_components(&mut issues);
         self.check_decisions(&mut issues);
+        self.check_ownership(&mut issues);
         self.check_cycles(&mut issues);
         sort(&mut issues);
         issues
@@ -273,6 +283,27 @@ impl ProjectState {
                 check_edge(issues, name, target, exists);
             }
             check_text(issues, name, decision);
+        }
+    }
+
+    /// Each name `[ownership] ask_first` lists is `project` or a
+    /// component. No text rule binds a name apart: any other text, a
+    /// hidden character or a line break included, names no component.
+    fn check_ownership(&self, issues: &mut Vec<Issue>) {
+        let listed = &self.project.ownership.ask_first;
+        let missing = listed
+            .iter()
+            .filter(|name| *name != PROJECT_COMPONENT && !self.components.contains_key(*name));
+        for name in missing {
+            issues.push(issue(
+                IssueKind::AskFirstMissing,
+                name,
+                format!(
+                    "{}: `[ownership] ask_first` names `{name}`, which is neither \
+                     `{PROJECT_COMPONENT}` nor a component",
+                    NodeFile::Project
+                ),
+            ));
         }
     }
 
@@ -557,6 +588,35 @@ mod tests {
                 (IssueKind::NameInvalid, "Bad_Name".to_owned()),
                 (IssueKind::NameReserved, PROJECT_COMPONENT.to_owned()),
             ]
+        );
+    }
+
+    /// `project` and a component are names `ask_first` may list; any other,
+    /// a decision's name included, is one issue naming `project.toml`.
+    #[test]
+    fn a_name_ask_first_lists_that_is_no_component_is_one_issue() {
+        let mut state = empty_state();
+        with_component(&mut state, "auth");
+        state
+            .decisions
+            .insert("gone".into(), sample_decision("auth"));
+        state.project.ownership.ask_first = ["auth", "gone", "project", "two\nlines"]
+            .map(String::from)
+            .into();
+
+        let issues = state.validate();
+
+        assert_eq!(
+            kinds(&state),
+            [
+                (IssueKind::AskFirstMissing, "gone".to_owned()),
+                (IssueKind::AskFirstMissing, "two\nlines".to_owned()),
+            ]
+        );
+        assert_eq!(
+            issues[0].message,
+            "project.toml: `[ownership] ask_first` names `gone`, which is neither `project` nor \
+             a component"
         );
     }
 

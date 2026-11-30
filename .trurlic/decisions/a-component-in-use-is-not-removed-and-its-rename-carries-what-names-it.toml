@@ -1,6 +1,6 @@
 component = "store"
-choice = "A component rename rewrites the component of each of its decisions; a remove is refused while a decision belongs to it"
-reason = "A component is named only by the component key of its decisions, so its rename is one op that rewrites each of them, counted as rewrote. Removing it would leave decisions without a component; the store refuses with component_in_use, naming them, and the caller moves the decisions first with a revise of their component, in the same batch if it likes. A component holds no edge to another component, so nothing else names it."
+choice = "A component rename rewrites the component of each of its decisions and its name in [ownership] ask_first; a remove is refused while a decision belongs to it or the list holds it"
+reason = "A component is named by the component key of its decisions and by [ownership] ask_first in project.toml, so its rename is one op that rewrites each in one commit: its decisions, counted as rewrote, and project.toml when the list holds the old name, which makes it the one op that writes project.toml, through the journal as a node file is written. Removing it would leave decisions without a component; the store refuses with component_in_use, naming them, and the caller moves the decisions first with a revise of their component, in the same batch if it likes. Removing a listed component would leave the list naming no component, an issue no write may add, so the remove is refused as component_asks_first, naming the key. A component holds no edge to another component, so nothing else names it."
 alternatives = [
     "Remove the component's decisions with it: rejected because a remove of one node would delete many decisions",
     "Move its decisions to project on remove: rejected because a component's rules would silently become project-wide",
@@ -10,9 +10,12 @@ origin = "apply and status"
 created = "2026-11-24T03:12:39.892717421Z"
 anchors = [
     { file = "src/store/apply/component.rs", symbol = "a_component_rename_carries_its_decisions" },
+    { file = "src/store/apply/component.rs", symbol = "a_listed_component_is_not_removed_and_the_refusal_names_the_key" },
+    { file = "src/store/apply/component.rs", symbol = "a_rename_of_a_listed_component_rewrites_ask_first_in_the_same_commit" },
     { file = "src/store/apply/component.rs", symbol = "remove" },
     { file = "src/store/apply/component.rs", symbol = "rename" },
 ]
 depends_on = [
     "apply-is-the-one-write-a-batch-applied-in-order-all-or-none-in-one-commit",
+    "ownership-ask-first-in-project-toml-lists-the-components-whose-decisions-ask-the-owner-first",
 ]

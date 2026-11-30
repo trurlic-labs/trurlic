@@ -37,10 +37,11 @@ rename (rewrites every edge to it); merge `absorbed` into `survivor` (its edges 
 and anchors join the survivor, its text is dropped); remove (refused while \
 decisions depend on it, unless `repoint_to` names their new target); \
 add_component, revise_component (its description), rename_component (rewrites its \
-decisions), remove_component (refused while a decision belongs to it); repair_anchors (stale anchors replaced: the `repairs` given, or with none \
-every repair `trurlic check` shows but one the bar refuses or cannot judge, in every \
-decision ever accepted that holds the stale anchor; the result lists them and the \
-stale anchors left).\n\
+decisions and its name in `[ownership] ask_first`), remove_component (refused \
+while a decision belongs to it or `ask_first` lists it); repair_anchors (stale \
+anchors replaced: the `repairs` given, or with none every repair `trurlic check` \
+shows but one the bar refuses or cannot judge, in every decision ever accepted \
+that holds the stale anchor; the result lists them and the stale anchors left).\n\
 Refused too: a revise that changes nothing, an edge to a missing node or to itself, \
 an edge that closes a depends_on cycle. Revising the choice, reason or alternatives \
 of an accepted decision proposes the new text and keeps the accepted one; revising \

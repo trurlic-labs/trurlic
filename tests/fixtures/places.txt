@@ -206,6 +206,7 @@ src/store/format/mod.rs: . src > store::format
 src/store/format/standing.rs: . src > store::format::standing
 src/store/graph/cycles.rs: . src > store::graph::cycles
 src/store/graph/mod.rs: . src > store::graph
+src/store/graph/ownership.rs: . src > store::graph::ownership
 src/store/graph/placement.rs: . src > store::graph::placement
 src/store/graph/query.rs: . src > store::graph::query
 src/store/graph/state.rs: . src > store::graph::state
@@ -214,6 +215,7 @@ src/store/mod.rs: . src > store
 src/store/model/limits.rs: . src > store::model::limits
 src/store/model/mod.rs: . src > store::model
 src/store/model/name.rs: . src > store::model::name
+src/store/model/ownership.rs: . src > store::model::ownership
 src/store/model/quality.rs: . src > store::model::quality
 src/store/model/schema.rs: . src > store::model::schema
 src/store/model/text.rs: . src > store::model::text

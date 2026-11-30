@@ -1,6 +1,7 @@
 //! The files a batch commits: the file of each node whose value changed,
-//! written in canonical form, and the file of each node it removed,
-//! deleted. The writer's graph follows the commit ([`Writer::land`]).
+//! and `project.toml` when it did, written in canonical form, and the file
+//! of each node it removed, deleted. The writer's graph follows the commit
+//! ([`Writer::land`]).
 
 use std::collections::BTreeMap;
 use std::path::PathBuf;
@@ -11,6 +12,7 @@ use super::edit::Before;
 use super::refusal::{OpAt, Rule, refused};
 use crate::store::format::{Canonical, Store};
 use crate::store::graph::NodeFile;
+use crate::store::model::{PROJECT_FILE, Project};
 use crate::store::write::{CommitMessage, PendingWrite, Writer};
 use crate::{Error, Result};
 
@@ -75,6 +77,13 @@ impl Writer<'_> {
             component,
             NodeFile::Component,
         )?;
+        if project_changed(before, &state.project) {
+            let path = self.store.project_path();
+            let write = self.store.prepare_write(&path, &state.project);
+            let write = write
+                .map_err(|error| files.too_large(error, PROJECT_FILE, |_| NodeFile::Project))?;
+            files.writes.push(write);
+        }
         Ok((files.writes, files.removes))
     }
 
@@ -83,11 +92,16 @@ impl Writer<'_> {
     fn settle(&mut self, before: &Before) {
         let state = &mut self.state;
         state.non_canonical.retain(|file| match file {
-            NodeFile::Project => true,
+            NodeFile::Project => !project_changed(before, &state.project),
             NodeFile::Component(name) => !before.components.contains_key(name),
             NodeFile::Decision(name) => !before.decisions.contains_key(name),
         });
     }
+}
+
+/// Whether `project.toml` holds another value than `before` began with.
+fn project_changed(before: &Before, now: &Project) -> bool {
+    before.project.as_ref().is_some_and(|old| old != now)
 }
 
 /// The op that last changed a node, by the node's name.

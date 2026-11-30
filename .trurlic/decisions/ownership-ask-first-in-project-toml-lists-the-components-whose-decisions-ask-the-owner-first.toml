@@ -1,0 +1,19 @@
+component = "store"
+choice = "[ownership] ask_first in project.toml lists the components whose decisions ask the owner first, project alone when absent; a name neither project nor a component is a validation issue"
+reason = "The owner gives two levels of attention: a decision of a listed component waits for the owner before an agent builds on it, and every other decision stands at once. The list is an optional key of project.toml, a set of names, each a component's or project, the name of the project-wide decisions, which have no component file. Absent, it reads as project alone, so a graph written before the key existed keeps its meaning with no migration step, and the canonical form writes the table only when the list differs from that default. A name that is neither project nor a component is the issue ask_first_missing, which check fails on: the file still loads, as with every relation between graph files, so a hand edit that misnames a component is reported and never ignored."
+alternatives = [
+    "A key in each decision file stating its level: rejected because the agent that writes a decision would set its own level, and the owner's rule would have one copy per decision",
+    "Refuse the load of project.toml on an unknown name: rejected because one misspelled name would stop every read and check, which could then not report it",
+]
+status = "accepted"
+origin = "the components that ask the owner first"
+created = "2026-11-30T20:19:28.708040535Z"
+anchors = [
+    { file = "src/store/format/canonical.rs", symbol = "Ownership::<Canonical>::emit" },
+    { file = "src/store/graph/validate.rs", symbol = "ProjectState::check_ownership" },
+    { file = "src/store/model/ownership.rs", symbol = "Ownership" },
+]
+depends_on = [
+    "a-load-fails-only-when-a-file-is-not-its-type",
+    "one-canonical-form-for-every-graph-file",
+]

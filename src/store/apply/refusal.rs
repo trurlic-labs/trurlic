@@ -129,6 +129,8 @@ pub(crate) enum Rule {
     InUse {
         decisions: Vec<String>,
     },
+    /// A component removed while `[ownership] ask_first` lists it.
+    AsksFirst,
     /// A list given whole and by element in one op.
     BothForms {
         whole: Field,
@@ -187,6 +189,7 @@ impl Rule {
             Self::SameNode => "same_node",
             Self::Dependents { .. } => "has_dependents",
             Self::InUse { .. } => "component_in_use",
+            Self::AsksFirst => "component_asks_first",
             Self::BothForms { .. } => "both_forms",
             Self::NotHeld { .. } => "not_held",
             Self::NoRepair => "no_repair",
@@ -233,6 +236,12 @@ impl fmt::Display for Rule {
                 f,
                 "the decisions {} belong to it; move them first",
                 listed(decisions)
+            ),
+            Self::AsksFirst => write!(
+                f,
+                "`[ownership] ask_first` in {} lists it; only the owner takes it out of the \
+                 list, by hand",
+                NodeFile::Project
             ),
             Self::BothForms { whole } => write!(
                 f,

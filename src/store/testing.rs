@@ -12,8 +12,9 @@ use crate::store::apply::{
 use crate::store::format::{Canonical, canonical};
 use crate::store::graph::{NodeFile, ProjectState};
 use crate::store::model::{
-    Anchor, COMPONENTS_DIR, Component, DECISIONS_DIR, Decision, FORMAT_VERSION, PROJECT_COMPONENT,
-    PROJECT_FILE, Placement, Project, Quality, STATE_DIR, STORE_DIR, Status, Timestamp,
+    Anchor, COMPONENTS_DIR, Component, DECISIONS_DIR, Decision, FORMAT_VERSION, Ownership,
+    PROJECT_COMPONENT, PROJECT_FILE, Placement, Project, Quality, STATE_DIR, STORE_DIR, Status,
+    Timestamp,
 };
 use crate::{Error, Result};
 
@@ -148,6 +149,7 @@ pub(crate) fn empty_state() -> ProjectState {
             name: "test".into(),
             placement: Placement::Tracked,
             quality: Quality::default(),
+            ownership: Ownership::default(),
         },
         components: BTreeMap::new(),
         decisions: BTreeMap::new(),
@@ -201,6 +203,14 @@ pub(super) fn graph(dir: &Path) -> Store {
     store
 }
 
+/// `project.toml` of `store` rewritten with `[ownership] ask_first`
+/// listing `names`.
+pub(super) fn ask_first(store: &Store, names: &[&str]) {
+    let mut project = store.load_state().unwrap().project;
+    project.ownership.ask_first = names.iter().map(|&name| name.to_owned()).collect();
+    write_node(store, &NodeFile::Project, &project);
+}
+
 pub(super) fn batch(ops: Vec<Op>) -> Batch {
     Batch {
         ops,
@@ -230,9 +240,10 @@ pub(super) fn refused(store: &Store, ops: Vec<Op>) -> Refusal {
     }
 }
 
-/// Every graph file below the store, by path.
+/// Every graph file below the store, by path, `project.toml` included.
 pub(super) fn files(store: &Store) -> BTreeMap<String, String> {
-    let mut files = BTreeMap::new();
+    let project = fs::read_to_string(store.project_path()).unwrap();
+    let mut files = BTreeMap::from([(PROJECT_FILE.to_owned(), project)]);
     for dir in ["components", "decisions"] {
         for entry in fs::read_dir(store.root().join(dir)).unwrap() {
             let path = entry.unwrap().path();

@@ -1,5 +1,7 @@
 //! The component ops: add, revise, rename and remove. A rename carries
-//! its decisions; a remove is refused while one belongs to it.
+//! its decisions and its place in `[ownership] ask_first`; a remove is
+//! refused while a decision belongs to it or the list holds it, which
+//! only the owner's hand edit of `project.toml` changes.
 
 use super::applied::Done;
 use super::check::{Fault, new_name};
@@ -48,6 +50,12 @@ pub(super) fn rename(edit: &mut Edit<'_>, op: Rename) -> Result<Done, Fault> {
         edit.put_component(op.to.clone(), component);
     }
     edit.carry(&op.name, &op.to);
+    if edit.state().project.ownership.ask_first.contains(&op.name) {
+        let ask_first = &mut edit.ownership_mut().ask_first;
+        ask_first.remove(&op.name);
+        // clone: the list and the graph each own the new name.
+        ask_first.insert(op.to.clone());
+    }
     let decisions = decisions_of(edit, &op.name);
     for name in &decisions {
         if let Some(decision) = edit.decision_mut(name) {
@@ -64,6 +72,9 @@ pub(super) fn rename(edit: &mut Edit<'_>, op: Rename) -> Result<Done, Fault> {
 
 pub(super) fn remove(edit: &mut Edit<'_>, op: RemoveComponent) -> Result<Done, Fault> {
     existing(edit, &op.name, Field::Name)?;
+    if edit.state().project.ownership.ask_first.contains(&op.name) {
+        return Err(Fault::op(Rule::AsksFirst));
+    }
     let decisions = decisions_of(edit, &op.name);
     if !decisions.is_empty() {
         return Err(Fault::op(Rule::InUse { decisions }));
@@ -111,12 +122,17 @@ fn decisions_of(edit: &Edit<'_>, name: &str) -> Vec<String> {
 
 #[cfg(test)]
 mod tests {
+    use std::fs;
+
     use tempfile::TempDir;
 
     use super::*;
     use crate::store::Field;
     use crate::store::apply::*;
-    use crate::store::testing::{apply, graph, named, refused, rename, sample_component};
+    use crate::store::graph::NodeFile;
+    use crate::store::testing::{
+        apply, ask_first, graph, named, refused, rename, sample_component,
+    };
 
     #[test]
     fn a_component_rename_carries_its_decisions() {
@@ -151,6 +167,85 @@ mod tests {
         );
         apply(&store, remove("billing")).unwrap();
         assert!(!store.component_path("billing").exists());
+    }
+
+    /// The list and the component's files land in one commit: no write
+    /// leaves `ask_first` naming a component that is gone.
+    #[test]
+    fn a_rename_of_a_listed_component_rewrites_ask_first_in_the_same_commit() {
+        let tmp = TempDir::new().unwrap();
+        let store = graph(tmp.path());
+        ask_first(&store, &["auth", "project"]);
+
+        let applied = apply(
+            &store,
+            vec![Op::RenameComponent(rename("auth", "identity"))],
+        )
+        .unwrap();
+
+        assert_eq!((applied.written, applied.removed), (4, 1));
+        let state = store.load_state().unwrap();
+        let listed: Vec<&str> = state
+            .project
+            .ownership
+            .ask_first
+            .iter()
+            .map(String::as_str)
+            .collect();
+        assert_eq!(listed, ["identity", "project"]);
+        assert_eq!(state.validate(), []);
+        assert_eq!(state.non_canonical, []);
+    }
+
+    /// A rename away and back leaves the list as it was, so a hand edit of
+    /// `project.toml` keeps its bytes and stays listed as non-canonical.
+    #[test]
+    fn a_rename_away_and_back_leaves_project_toml_as_it_was() {
+        let tmp = TempDir::new().unwrap();
+        let store = graph(tmp.path());
+        ask_first(&store, &["auth"]);
+        let hand_edit = fs::read_to_string(store.project_path())
+            .unwrap()
+            .replace(" = ", "=");
+        fs::write(store.project_path(), &hand_edit).unwrap();
+
+        apply(
+            &store,
+            vec![
+                Op::RenameComponent(rename("auth", "identity")),
+                Op::RenameComponent(rename("identity", "auth")),
+            ],
+        )
+        .unwrap();
+
+        assert_eq!(fs::read_to_string(store.project_path()).unwrap(), hand_edit);
+        let state = store.load_state().unwrap();
+        assert_eq!(state.non_canonical, [NodeFile::Project]);
+    }
+
+    /// Only the owner's hand edit takes a component out of the list, so the
+    /// refusal names the key, even for a component no decision belongs to.
+    #[test]
+    fn a_listed_component_is_not_removed_and_the_refusal_names_the_key() {
+        let tmp = TempDir::new().unwrap();
+        let store = graph(tmp.path());
+        ask_first(&store, &["billing"]);
+        let remove = vec![Op::RemoveComponent(RemoveComponent {
+            name: "billing".into(),
+        })];
+
+        let refusal = refused(&store, remove);
+
+        assert_eq!(
+            named(&refusal),
+            (
+                "component_asks_first",
+                "ops[0]".to_owned(),
+                "ops[0] (remove_component `billing`): `[ownership] ask_first` in project.toml \
+                 lists it; only the owner takes it out of the list, by hand"
+                    .to_owned()
+            )
+        );
     }
 
     #[test]

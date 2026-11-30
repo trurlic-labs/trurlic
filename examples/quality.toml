@@ -11,8 +11,9 @@
 # expressions in the syntax of the Rust `regex` crate, matched anywhere in
 # the text of each field they name. They run on a lazy DFA, which has no
 # Unicode word boundary: a whole word is `(?:^|\W)word(?:\W|$)`, and a
-# match then starts at the character before the word. `trurlic fmt`
-# rewrites the table in its canonical form, without these comments.
+# match then starts at the character before the word. `trurlic fmt`, and
+# an `apply` that renames a component `[ownership] ask_first` lists,
+# rewrite `project.toml` in its canonical form, without these comments.
 
 [quality]
 # A reason says why the shape holds and what breaks without it: 30 to 80

@@ -698,6 +698,70 @@ fn a_stopped_batch_is_finished_by_the_next_opener_with_one_commit() {
     }
 }
 
+/// A rename of a component `[ownership] ask_first` lists, stopped at each
+/// step of its commit under `shared`: `project.toml` lands with the
+/// batch's node files and in its one commit, or neither does.
+#[cfg(feature = "failpoints")]
+#[test]
+fn a_stopped_batch_that_writes_project_toml_lands_with_it_in_one_commit() {
+    use crate::harness::trurlic_ok;
+
+    let rename = serde_json::json!({ "origin": "row 2", "ops": [
+        { "op": "rename_component", "name": "auth", "to": "identity" },
+    ]});
+    for (spec, lands) in [
+        ("commit.staged:1", false),
+        ("history.blobs:1", false),
+        ("commit.journaled:1", true),
+        ("commit.applied:4", true),
+        ("history.staged:1", true),
+        ("commit.finished:1", true),
+    ] {
+        let project = Project::shared();
+        assert!(project.apply(&batch("row 1", "auth"), &[]).status.success());
+        let settings = project.read("project.toml");
+        project.write(
+            "project.toml",
+            &format!("{settings}\n[ownership]\nask_first = [\n    \"auth\",\n]\n"),
+        );
+        project.run_ok(&["fmt"]);
+        let file = project.path().join("rename.json");
+        fs::write(&file, rename.to_string()).unwrap();
+        let output = project
+            .command()
+            .arg("apply")
+            .arg(&file)
+            .env("TRURLIC_FAILPOINT", spec)
+            .output()
+            .unwrap();
+        assert!(!output.status.success(), "{spec}: {output:?}");
+
+        assert_eq!(
+            trurlic_ok(project.path(), &["check"]),
+            ".trurlic/ is consistent\n"
+        );
+        let log = graph_log(&project.graph());
+        let listed = if lands { "identity" } else { "auth" };
+        let on_disk = project.read("project.toml");
+        assert!(
+            on_disk.contains(&format!("\"{listed}\"")),
+            "{spec}: {on_disk}"
+        );
+        assert_eq!(
+            committed(&project, "HEAD", "project.toml"),
+            on_disk,
+            "{spec}"
+        );
+        let head = if lands {
+            "apply\n\nOrigin: row 2"
+        } else {
+            "hand edit"
+        };
+        assert_eq!(log[0], head, "{spec}");
+        assert_eq!(log.len(), if lands { 4 } else { 3 }, "{spec}: {log:?}");
+    }
+}
+
 /// The hardware flushes the git processes of one command made, and their
 /// writeout-only flushes, read from git's trace2 counters.
 fn fsyncs(project: &Project, args: &[&str]) -> (u64, u64) {

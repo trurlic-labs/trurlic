@@ -12,8 +12,8 @@ use crate::store::TextFault;
 use crate::store::graph::NodeFile;
 use crate::store::quality::PreparedBar;
 use crate::store::testing::{
-    anchor, apply, apply_batch, batch, changed_in, graph, graph_log, record, refused, rename,
-    revise, shared_store,
+    anchor, apply, apply_batch, ask_first, batch, changed_in, graph, graph_log, record, refused,
+    rename, revise, shared_store, write_node,
 };
 
 /// One instant per batch, and later ops see earlier ones: a component
@@ -160,6 +160,44 @@ fn a_batch_is_one_history_commit_of_its_files() {
     assert_eq!(changed_in(&store, "HEAD~1").len(), 3);
 }
 
+/// Under `shared` a rename of a component `[ownership] ask_first` lists is
+/// one history commit, `project.toml` in it beside the node files.
+#[test]
+fn a_rename_of_a_listed_component_commits_project_toml_with_its_files() {
+    let tmp = TempDir::new().unwrap();
+    let store = shared_store(tmp.path());
+    let ops = vec![Op::AddComponent(AddComponent {
+        name: "auth".into(),
+        description: "Auth".into(),
+    })];
+    apply(&store, ops).unwrap();
+    ask_first(&store, &["auth"]);
+
+    apply(
+        &store,
+        vec![Op::RenameComponent(rename("auth", "identity"))],
+    )
+    .unwrap();
+
+    assert_eq!(
+        graph_log(&store),
+        [
+            "apply\n\nOrigin: row 7",
+            "hand edit",
+            "apply\n\nOrigin: row 7",
+            "init"
+        ]
+    );
+    assert_eq!(
+        changed_in(&store, "HEAD"),
+        [
+            "components/auth.toml",
+            "components/identity.toml",
+            "project.toml"
+        ]
+    );
+}
+
 /// Lists grown op by op pass the cap a load reads: the batch is refused
 /// naming the op that last changed the file, its size and the cap, and
 /// nothing is written.
@@ -204,4 +242,43 @@ fn a_batch_that_leaves_a_file_over_the_cap_is_refused_naming_its_op() {
         "{refusal}"
     );
     store.load_state().unwrap();
+}
+
+/// A rename that grows `project.toml` past the cap a load reads is refused
+/// as the node files are: naming the file and the op that last changed it.
+#[test]
+fn a_rename_that_leaves_project_toml_over_the_cap_is_refused_naming_its_op() {
+    use crate::store::format::canonical;
+    use crate::store::limits::{MAX_NAME_BYTES, MAX_NODE_FILE_BYTES};
+
+    let tmp = TempDir::new().unwrap();
+    let store = graph(tmp.path());
+    let mut project = store.load_state().unwrap().project;
+    project.ownership.ask_first = ["auth".to_owned()].into();
+    // Each name the list holds takes its bytes and 8 more: its indent,
+    // quotes, comma and line break.
+    let room = 50;
+    let mut bytes = canonical(&project).len();
+    let ask_first = &mut project.ownership.ask_first;
+    while bytes < MAX_NODE_FILE_BYTES - room - 2 * MAX_NAME_BYTES {
+        let filler = format!("filler-{:0>100}", ask_first.len());
+        bytes += filler.len() + 8;
+        ask_first.insert(filler);
+    }
+    ask_first.insert("z".repeat(MAX_NODE_FILE_BYTES - room - bytes - 8));
+    assert_eq!(canonical(&project).len(), MAX_NODE_FILE_BYTES - room);
+    write_node(&store, &NodeFile::Project, &project);
+    let ops = vec![
+        Op::Record(record("new", "project")),
+        Op::RenameComponent(rename("auth", &"a".repeat(MAX_NAME_BYTES))),
+    ];
+
+    let refusal = refused(&store, ops);
+
+    let Rule::FileTooLarge { file, bytes, .. } = &refusal.rule else {
+        panic!("{refusal}");
+    };
+    assert_eq!(*file, NodeFile::Project);
+    assert!(*bytes > MAX_NODE_FILE_BYTES, "{bytes}");
+    assert_eq!(refusal.path(), "ops[1]");
 }

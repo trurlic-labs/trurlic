@@ -13,6 +13,7 @@ use std::fmt;
 use serde::Deserialize;
 
 use super::limits::{MAX_ANCHOR_PATH_BYTES, MAX_ANCHOR_SYMBOL_BYTES};
+use super::ownership::Ownership;
 use super::quality::Quality;
 use super::text::{character_class, hidden_character};
 use super::time::Timestamp;
@@ -29,6 +30,10 @@ pub(crate) struct Project {
     /// The write rules beyond the built-in ones; absent means none.
     #[serde(default)]
     pub(crate) quality: Quality,
+    /// Which decisions ask the owner first; absent means the project-wide
+    /// ones.
+    #[serde(default)]
+    pub(crate) ownership: Ownership,
 }
 
 /// Where the graph is versioned: in the project's git, or out of it.
@@ -522,6 +527,9 @@ created = "2025-06-01T10:30:00Z"
         assert!(toml::from_str::<Project>(project).is_ok());
         assert!(toml::from_str::<Project>(&format!("{project}[budget]\n")).is_err());
         assert!(toml::from_str::<Project>(&format!("{project}[quality]\nlimit = 1\n")).is_err());
+        let ownership = format!("{project}[ownership]\nask_later = []\n");
+        let err = toml::from_str::<Project>(&ownership).unwrap_err();
+        assert!(err.message().contains("unknown field `ask_later`"), "{err}");
     }
 
     #[test]
