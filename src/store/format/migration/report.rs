@@ -59,6 +59,16 @@ pub(crate) enum Fact {
     Pattern(PatternRecord),
     /// The tags of the component `node`, taken out of the graph.
     Tags { node: String, tags: Vec<String> },
+    /// `edges` `connects_to` edges of `components` components, taken out of
+    /// the graph.
+    ComponentEdges { edges: usize, components: usize },
+    /// `tags` tags of `decisions` decisions, taken out of the graph.
+    DecisionTags { tags: usize, decisions: usize },
+    /// The project's `description`, taken out of `project.toml`.
+    ProjectDescription,
+    /// `tags` taken out of the `fields` of `patterns` `[quality]` patterns,
+    /// `dropped` of which read no other field and were dropped.
+    PatternTags { patterns: usize, dropped: usize },
 }
 
 /// How the step to format 0.5 was told the placement.

@@ -185,11 +185,11 @@ fn every_repair_with_none_to_make_refuses_nothing() {
         &decision("project", "Kept", "anchors = [{ file = \"src/lib.rs\" }]\n"),
     );
     let (mut client, _) = McpClient::connect(&project);
-    let tag = json!({ "op": "revise", "name": "kept", "add_tags": ["t"] });
+    let revise = json!({ "op": "revise", "name": "kept", "add_alternatives": ["Drop it"] });
 
-    let tagged = client.call_tool(
+    let revised = client.call_tool(
         "apply",
-        json!({ "origin": "repair", "ops": [tag, { "op": "repair_anchors" }] }),
+        json!({ "origin": "repair", "ops": [revise, { "op": "repair_anchors" }] }),
     );
     project.write(
         "decisions/gone.toml",
@@ -201,8 +201,8 @@ fn every_repair_with_none_to_make_refuses_nothing() {
     );
     let left = client.call_tool("apply", every_repair());
 
-    assert_eq!(tagged["written"], 1, "{tagged}");
-    assert!(project.read("decisions/kept.toml").contains("\"t\""));
+    assert_eq!(revised["written"], 1, "{revised}");
+    assert!(project.read("decisions/kept.toml").contains("\"Drop it\""));
     assert_eq!(left["written"], 0, "{left}");
     assert_eq!(
         left["left"],

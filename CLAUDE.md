@@ -52,7 +52,7 @@ purity     → code (tests only)           what a module's non-test code may nam
 
 | Topic | Home |
 |---|---|
-| Node types, `FORMAT_VERSION` (0.5.0) | `store/model/schema.rs` |
+| Node types, `FORMAT_VERSION` (0.6.0) | `store/model/schema.rs` |
 | Text rules / write-only quality bar | `store/model/text.rs` / `store/quality/` |
 | Canonical serializer (the only one) | `store/format/canonical.rs` |
 | The one write: ops, cascades, undo | `store/apply/` |

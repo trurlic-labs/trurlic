@@ -146,7 +146,7 @@ pub(super) fn lint_limit(kind: LintKind) -> usize {
         },
         LintKind::Quality => LintItem::Quality(QualityItem {
             decision: "a".into(),
-            field: "tags".into(),
+            field: "choice".into(),
             rule: "pattern",
             level: Level::Warn,
             limit: None,
@@ -278,7 +278,7 @@ mod tests {
                         LintKind::Quality => quality_item(
                             "a",
                             Shortfall {
-                                field: crate::store::DecisionField::Tags,
+                                field: crate::store::DecisionField::Choice,
                                 element: None,
                                 level: Level::Warn,
                                 fault: QualityFault::Pattern(crate::store::PatternMatch {

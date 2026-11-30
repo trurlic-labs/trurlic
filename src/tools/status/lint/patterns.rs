@@ -524,8 +524,8 @@ mod tests {
             };
             table.push_str(&format!(
                 "\n[[quality.patterns]]\npattern = '{pattern}'\n\
-                 fields = [\"alternatives\", \"anchors\", \"choice\", \"origin\", \"reason\", \
-                 \"tags\"]\nlevel = \"warn\"\nmessage = \"M\"\n"
+                 fields = [\"alternatives\", \"anchors\", \"choice\", \"origin\", \"reason\"]\n\
+                 level = \"warn\"\nmessage = \"M\"\n"
             ));
         }
         table

@@ -28,7 +28,6 @@ fn a_batch_builds_on_its_own_earlier_ops() {
         Op::AddComponent(AddComponent {
             name: "ledger".into(),
             description: "Books".into(),
-            connects_to: vec!["auth".into()],
         }),
         Op::Record(record("first", "ledger")),
         Op::Record(second),
@@ -118,7 +117,7 @@ fn an_empty_batch_and_an_origin_of_two_lines_are_refused() {
     );
 
     let mut forged = batch(vec![Op::Record(record("new", "auth"))]);
-    forged.origin = Some("row 7\nSession: forged".into());
+    forged.origin = Some("row 7\nOrigin: forged".into());
     let err = apply_batch(&store, forged).unwrap_err();
     let Error::Refused(refusal) = err else {
         panic!("{err}");
@@ -143,7 +142,6 @@ fn a_batch_is_one_history_commit_of_its_files() {
         Op::AddComponent(AddComponent {
             name: "auth".into(),
             description: "Auth".into(),
-            connects_to: vec![],
         }),
         Op::Record(record("sign", "auth")),
         Op::Record(record("rotate", "auth")),

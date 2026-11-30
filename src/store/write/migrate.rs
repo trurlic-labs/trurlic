@@ -283,8 +283,6 @@ mod tests {
             .flat_map(|step| &step.losses)
             .any(|loss| loss.file == GRAPH_FILE && loss.value.contains("\"gone\""));
         assert!(dropped, "{:?}", report.steps);
-        let state = store.load_state().unwrap();
-        assert!(!state.components["api"].connects_to.contains("gone"));
     }
 
     #[test]
@@ -381,13 +379,12 @@ mod tests {
         (tmp, store)
     }
 
-    /// What the step to 0.5 leaves of the project table, the decision
-    /// already in shape.
+    /// What the steps to the current format leave of the project table,
+    /// the decision already in shape.
     fn reshape_project(tree: &mut Tree) {
         let project = tree.project();
         project.remove("project");
         project.insert("name".into(), "test-project".into());
-        project.insert("description".into(), "".into());
         project.insert("placement".into(), "tracked".into());
     }
 
@@ -401,7 +398,7 @@ mod tests {
                     .retain(|file, _| !matches!(file, File::Index | File::Pattern(_)));
                 Ok(())
             },
-            ..step((0, 4, 1), (0, 5, 0))
+            ..step((0, 4, 1), (0, 6, 0))
         }];
 
         let migration = store.plan(&registry, tracked()).unwrap().unwrap();
@@ -418,14 +415,14 @@ mod tests {
     }
 
     #[test]
-    fn a_file_the_steps_leave_without_a_place_in_0_5_is_refused() {
+    fn a_file_the_steps_leave_without_a_place_in_the_current_format_is_refused() {
         let (_tmp, store) = store_at_0_4_1();
         let registry = [Step {
             apply: |tree| {
                 reshape_project(tree);
                 Ok(())
             },
-            ..step((0, 4, 1), (0, 5, 0))
+            ..step((0, 4, 1), (0, 6, 0))
         }];
 
         let err = store.plan(&registry, tracked()).map(|_| ()).unwrap_err();
@@ -558,9 +555,17 @@ mod tests {
     }
 
     /// What the migration must keep of `old` in `state`, and what its
-    /// report must hold of what it took out of the graph.
+    /// report must hold of what it took out of the graph: the step to 0.5
+    /// the patterns and the tags of components, the step to 0.6 the
+    /// component edges and decision tags, counted.
     fn assert_migrated(old: &Old, report: &MigrationReport, state: &ProjectState) {
-        let step = report.steps.last().unwrap();
+        let to = |version: (u32, u32, u32)| {
+            let version = FormatVersion::new(version.0, version.1, version.2);
+            let step = report.steps.iter().find(|step| step.to == version);
+            step.unwrap()
+        };
+        let (step, cut) = (to((0, 5, 0)), to((0, 6, 0)));
+        let mut tags = (0, 0);
         assert_eq!(
             state.decisions.keys().collect::<Vec<_>>(),
             old.decisions.keys().collect::<Vec<_>>()
@@ -587,7 +592,8 @@ mod tests {
                     })
             };
             assert_eq!(decision.alternatives, list("alternatives"), "{name}");
-            assert_eq!(decision.tags, list("tags").into_iter().collect(), "{name}");
+            let held = list("tags").len();
+            tags = (tags.0 + held, tags.1 + usize::from(held > 0));
             assert_eq!(
                 decision.depends_on,
                 old.targets(name, "depends_on", "constrains"),
@@ -604,12 +610,24 @@ mod tests {
             state.components.keys().cloned().collect::<BTreeSet<_>>(),
             old.components
         );
-        for (name, component) in &state.components {
-            assert_eq!(
-                component.connects_to,
-                old.targets(name, "connects_to", ""),
-                "{name}"
-            );
+        let edges = old
+            .components
+            .iter()
+            .map(|name| old.targets(name, "connects_to", "").len())
+            .filter(|&count| count > 0);
+        let edges = edges.fold((0, 0), |(all, held), count| (all + count, held + 1));
+        let counted = [
+            (edges.0 > 0).then_some(Fact::ComponentEdges {
+                edges: edges.0,
+                components: edges.1,
+            }),
+            (tags.0 > 0).then_some(Fact::DecisionTags {
+                tags: tags.0,
+                decisions: tags.1,
+            }),
+        ];
+        for fact in counted.into_iter().flatten() {
+            assert!(cut.facts.contains(&fact), "{fact:?}: {:?}", cut.facts);
         }
         for (name, pattern) in &old.patterns {
             let text = |key: &str| {
@@ -645,7 +663,7 @@ mod tests {
     }
 
     #[test]
-    fn the_0_4_1_fixture_keeps_its_decisions_edges_tags_and_anchors_and_reports_the_rest() {
+    fn the_0_4_1_fixture_keeps_its_decisions_and_anchors_and_reports_the_rest() {
         let (_tmp, store) = fixture_store("0.4.1");
         let old = read_old(store.root());
 
@@ -686,9 +704,6 @@ mod tests {
             fields.insert("name".into(), name.as_str().into());
             fields.insert("description".into(), component.description.as_str().into());
             write(store.component_path(name), wrap("component", fields));
-            for to in &component.connects_to {
-                edge(name, to, "connects_to");
-            }
         }
         for (at, (name, decision)) in state.decisions.iter().enumerate() {
             for to in &decision.depends_on {
@@ -713,7 +728,6 @@ mod tests {
                 "alternatives".into(),
                 strings(&mut decision.alternatives.iter()),
             );
-            fields.insert("tags".into(), strings(&mut decision.tags.iter()));
             let attribution = match decision.status {
                 Status::Proposed { .. } => "agent",
                 Status::Accepted { .. } => "user",
@@ -739,7 +753,8 @@ mod tests {
 
     /// The seeded corpus at the smallest bench size, written as 0.4.1,
     /// migrates back to itself: only what 0.4.1 cannot state differs, the
-    /// status's `accepted_via` and `accepted_text`, and `origin`.
+    /// status's `accepted_via` and `accepted_text`, and `origin`. No step
+    /// drops a value of it.
     #[test]
     fn the_seeded_corpus_written_as_0_4_1_migrates_back_to_itself() {
         let tmp = TempDir::new().unwrap();
@@ -752,7 +767,9 @@ mod tests {
 
         let state = store.load_state().unwrap();
         assert_migrated(&old, &report, &state);
-        assert_eq!(report.steps.last().unwrap().losses, []);
+        for step in &report.steps {
+            assert_eq!(step.losses, [], "{} -> {}", step.from, step.to);
+        }
         for decision in corpus.decisions.values_mut() {
             decision.origin = None;
             decision.status = match decision.status {

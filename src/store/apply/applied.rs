@@ -70,8 +70,8 @@ pub(crate) struct Done {
     /// The decision's status, when the op changed it.
     pub(crate) status: Option<StatusName>,
     /// Files of other nodes the op rewrote: dependents repointed, a
-    /// component's decisions and connections renamed, the decisions a
-    /// repair changed after its first.
+    /// component's decisions renamed, the decisions a repair changed after
+    /// its first.
     pub(crate) rewrote: usize,
     /// The op's warnings not listed in [`Applied::warnings`].
     pub(crate) more_warnings: usize,

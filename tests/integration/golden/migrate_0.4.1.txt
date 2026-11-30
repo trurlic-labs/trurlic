@@ -1,4 +1,4 @@
-Migrated .trurlic/ from format 0.4.1 to 0.5.0.
+Migrated .trurlic/ from format 0.4.1 to 0.6.0.
   0.4.1 -> 0.5.0 (node files only: edges in their sources, no patterns, status for attribution):
     2 value(s) dropped:
       decisions/lock-before-every-write.toml: decision.code_refs[0].line = 12
@@ -27,6 +27,9 @@ Migrated .trurlic/ from format 0.4.1 to 0.5.0.
       api: tags = ["protocol", "server"]
       project: tags = ["rules"]
       store: tags = ["persistence"]
+  0.5.0 -> 0.6.0 (no component edges, decision tags or project description):
+    1 `connects_to` edge(s) of 1 component(s) taken out of the graph
+    4 tag(s) of 3 decision(s) taken out of the graph
 Rewrote 8 file(s):
   project.toml
   components/api.toml
@@ -42,9 +45,6 @@ Removed 2 file(s):
 
 --- components/api.toml
 description = "The MCP server"
-connects_to = [
-    "store",
-]
 --- components/store.toml
 description = "Node files and the graph index"
 --- decisions/json-rpc-over-stdio.toml
@@ -59,9 +59,6 @@ choice = "Take the exclusive lock before every write"
 reason = "Two processes that write at once would each commit over the other"
 alternatives = [
     "Optimistic writes with a retry - rejected: a lost write is silent",
-]
-tags = [
-    "concurrency",
 ]
 status = "accepted"
 created = "2026-11-23T21:56:31.401227310Z"
@@ -89,9 +86,6 @@ reason = "Files diff and merge line by line in version control"
 alternatives = [
     "SQLite - rejected: a binary file in version control",
 ]
-tags = [
-    "storage",
-]
 status = "accepted"
 created = "2026-11-23T21:56:31.057091908Z"
 anchors = [
@@ -101,10 +95,6 @@ anchors = [
 component = "store"
 choice = "Write through a temp file and rename"
 reason = "A crash never leaves a half-written node file"
-tags = [
-    "reliability",
-    "storage",
-]
 status = "accepted"
 created = "2026-11-23T21:56:31.147921846Z"
 anchors = [
@@ -115,7 +105,6 @@ depends_on = [
     "one-toml-file-per-node",
 ]
 --- project.toml
-format_version = "0.5.0"
+format_version = "0.6.0"
 name = "demo"
-description = ""
 placement = "tracked"

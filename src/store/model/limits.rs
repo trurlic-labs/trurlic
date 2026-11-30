@@ -18,9 +18,6 @@ pub(crate) const MAX_TEXT_FIELD_BYTES: usize = 50_000;
 /// escaped, and kept twice in a revision's accepted text, are 400 KB.
 pub(crate) const MAX_ALTERNATIVE_BYTES: usize = 1_000;
 
-/// Maximum byte length of one tag, one line.
-pub(crate) const MAX_TAG_BYTES: usize = 128;
-
 /// Minimum byte length for a decision's `reason` field.
 /// Forces actual reasoning instead of rubber-stamp approvals.
 pub(super) const MIN_REASON_BYTES: usize = 10;
@@ -35,8 +32,8 @@ pub(crate) const MAX_ANCHOR_PATH_BYTES: usize = 500;
 /// Maximum byte length of an anchor's symbol.
 pub(crate) const MAX_ANCHOR_SYMBOL_BYTES: usize = 200;
 
-/// Maximum byte length of the `Origin:` or the `Session:` a history commit
-/// carries, each one line.
+/// Maximum byte length of the `Origin:` a history commit carries, one
+/// line.
 pub(crate) const MAX_TRAILER_BYTES: usize = 200;
 
 /// Maximum byte length of a node's name, its file stem: within the 255
@@ -154,7 +151,7 @@ mod tests {
 
     /// One record at every limit of the `apply` spec, each text full of
     /// the characters the canonical form escapes, and the accepted text a
-    /// revision keeps beside it: about 790 KB, under the cap a load reads.
+    /// revision keeps beside it: about 760 KB, under the cap a load reads.
     /// Only growth across ops (`add_*`, a merge's union) can pass the cap,
     /// which `Store::prepare_write` refuses.
     #[test]
@@ -165,9 +162,6 @@ mod tests {
         decision.choice = text(MAX_CHOICE_BYTES);
         decision.reason = text(MAX_TEXT_FIELD_BYTES);
         decision.alternatives = vec![text(MAX_ALTERNATIVE_BYTES); MAX_LIST_ITEMS];
-        decision.tags = (0..MAX_LIST_ITEMS)
-            .map(|n| format!("{n:\"<width$}", width = MAX_TAG_BYTES))
-            .collect();
         decision.anchors = (0..MAX_LIST_ITEMS)
             .map(|n| {
                 let file = format!("{n:\"<width$}", width = MAX_ANCHOR_PATH_BYTES);

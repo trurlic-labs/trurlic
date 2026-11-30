@@ -1,7 +1,7 @@
 //! The canonical form of `project.toml` and the node files: the one way
 //! the crate writes them.
 //!
-//! Keys come in a fixed order per file type. A set (tags, edges, anchors)
+//! Keys come in a fixed order per file type. A set (edges, anchors)
 //! is written sorted, one element per line with a trailing comma, so two
 //! branches that each add an element at a different place merge without
 //! a conflict; an empty set or list is left out. A string holding a line
@@ -214,7 +214,6 @@ impl Canonical for Project {
     fn emit<W: Write>(&self, out: &mut Emitter<W>) -> fmt::Result {
         out.display("format_version", &self.format_version)?;
         out.string("name", &self.name)?;
-        out.string("description", &self.description)?;
         out.string("placement", self.placement.as_str())?;
         self.quality.emit(out)
     }
@@ -254,8 +253,7 @@ impl Canonical for Pattern {
 
 impl Canonical for Component {
     fn emit<W: Write>(&self, out: &mut Emitter<W>) -> fmt::Result {
-        out.string("description", &self.description)?;
-        out.strings("connects_to", &self.connects_to)
+        out.string("description", &self.description)
     }
 }
 
@@ -265,7 +263,6 @@ impl Canonical for Decision {
         out.string("choice", &self.choice)?;
         out.string("reason", &self.reason)?;
         out.strings("alternatives", &self.alternatives)?;
-        out.strings("tags", &self.tags)?;
         out.string("status", self.status.name())?;
         let via = match &self.status {
             Status::Accepted { via } => via.map(AcceptedVia::as_str),
@@ -292,8 +289,6 @@ impl Canonical for Decision {
 
 #[cfg(test)]
 mod tests {
-    use std::collections::BTreeSet;
-
     use super::*;
     use crate::store::model::{AcceptedText, Placement};
     use crate::store::testing::{sample_decision, ts};
@@ -309,7 +304,6 @@ mod tests {
             choice: "Write node files in one canonical form".into(),
             reason: "Two branches merge line by line.\n\tA \"set\" is sorted \\ once.\n".into(),
             alternatives: vec!["Pretty-print with the library".into(), "Two\nlines".into()],
-            tags: ["format", "git"].map(String::from).into(),
             status: Status::Proposed {
                 accepted_text: Some(AcceptedText {
                     choice: "Old choice".into(),
@@ -340,10 +334,6 @@ alternatives = [
     """
 Two
 lines""",
-]
-tags = [
-    "format",
-    "git",
 ]
 status = "proposed"
 origin = "format 0.5"
@@ -379,7 +369,6 @@ accepted_via = "cli"
         );
         let component = Component {
             description: String::new(),
-            connects_to: BTreeSet::new(),
         };
         assert_eq!(canonical(&component), "description = \"\"\n");
     }
@@ -391,10 +380,7 @@ accepted_via = "cli"
             .chain(['\u{80}', '\u{9F}', '\u{2028}', '\u{FEFF}', '\u{17c}'])
             .collect();
         for value in [text.replace('\n', ""), text] {
-            let component = Component {
-                description: value,
-                connects_to: BTreeSet::new(),
-            };
+            let component = Component { description: value };
             let written = canonical(&component);
             assert!(!written.contains('\u{0}'), "{written:?}");
             assert_eq!(toml::from_str::<Component>(&written).unwrap(), component);
@@ -410,8 +396,7 @@ accepted_via = "cli"
         );
         let project = Project {
             format_version: FORMAT_VERSION,
-            name: "demo".into(),
-            description: "A \"demo\"\nproject".into(),
+            name: "A \"demo\"".into(),
             placement: Placement::Shared,
             quality: Quality::default(),
         };
@@ -420,8 +405,7 @@ accepted_via = "cli"
             project
         );
         let component = Component {
-            description: "Auth".into(),
-            connects_to: ["store", "billing"].map(String::from).into(),
+            description: "Auth\nand sign-in".into(),
         };
         assert_eq!(
             toml::from_str::<Component>(&canonical(&component)).unwrap(),
@@ -445,12 +429,10 @@ accepted_via = "cli"
         let mut project = Project {
             format_version: FORMAT_VERSION,
             name: "demo".into(),
-            description: String::new(),
             placement: Placement::Tracked,
             quality: Quality::default(),
         };
-        let header = "format_version = \"0.5.0\"\nname = \"demo\"\ndescription = \"\"\n\
-                      placement = \"tracked\"\n";
+        let header = "format_version = \"0.6.0\"\nname = \"demo\"\nplacement = \"tracked\"\n";
         assert_eq!(canonical(&project), header);
         project.quality = Quality {
             reason_words: WordRange {

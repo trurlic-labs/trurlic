@@ -143,7 +143,7 @@ mod tests {
     fn the_texts_written_follow_the_batch_to_its_last_names() {
         let ops = [
             done(OpKind::Record, "new"),
-            revise("old", &[Field::Anchors, Field::Tags]),
+            revise("old", &[Field::Anchors, Field::DependsOn]),
             revise("reworded", &[Field::Reason]),
             revise("new", &[Field::Choice]),
             Done {

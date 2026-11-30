@@ -153,7 +153,11 @@ fn hand_edits(project: &Project) {
     project.write("components/store.toml", "description='Store'\n");
     project.write(
         "decisions/use-jwt.toml",
-        &decision("auth", "Use JWT", "tags = [\"b\", \"a\"]\n"),
+        &decision(
+            "auth",
+            "Use JWT",
+            "alternatives = [\"Sessions\", \"Cookies\"]\n",
+        ),
     );
 }
 

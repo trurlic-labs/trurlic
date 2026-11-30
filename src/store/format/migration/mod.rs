@@ -11,6 +11,7 @@
 //! no place for, so a step must map or drop every value it meets.
 
 mod format_0_5;
+mod format_0_6;
 mod placement;
 mod report;
 mod steps;

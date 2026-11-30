@@ -1,6 +1,6 @@
 //! The reads the MCP tools and `trurlic query` make of a loaded graph:
-//! a component's decisions and neighbours, a decision's dependencies, and
-//! the decisions anchored in a path. Each answer is in a fixed order.
+//! a component's decisions, a decision's dependencies, and the decisions
+//! anchored in a path. Each answer is in a fixed order.
 
 use std::collections::{BTreeSet, VecDeque};
 
@@ -25,30 +25,6 @@ impl ProjectState {
     #[must_use]
     pub(crate) fn project_decisions(&self) -> Vec<Named<'_>> {
         self.decisions_of(PROJECT_COMPONENT)
-    }
-
-    /// The components that connect to `component`, by name.
-    #[must_use]
-    pub(crate) fn connects_from(&self, component: &str) -> Vec<&str> {
-        self.components
-            .iter()
-            .filter(|(_, from)| from.connects_to.contains(component))
-            .map(|(name, _)| name.as_str())
-            .collect()
-    }
-
-    /// The decisions of the components `component` connects to or from,
-    /// by component, then by name.
-    #[must_use]
-    pub(crate) fn related_decisions(&self, component: &str) -> Vec<Named<'_>> {
-        let mut connected: BTreeSet<&str> = self.connects_from(component).into_iter().collect();
-        if let Some(own) = self.components.get(component) {
-            connected.extend(own.connects_to.iter().map(String::as_str));
-        }
-        connected
-            .into_iter()
-            .flat_map(|neighbour| self.decisions_of(neighbour))
-            .collect()
     }
 
     /// The decisions `seeds` depend on, directly or through at most
@@ -142,17 +118,11 @@ mod tests {
         found.iter().map(|(name, _)| (*name).to_owned()).collect()
     }
 
-    /// `auth` connects to `store`, `gateway` to `auth`; two decisions each.
+    /// Three components of two decisions each, and a project rule.
     fn neighbourhood() -> ProjectState {
         let mut state = empty_state();
-        for (name, connects_to) in [
-            ("auth", vec!["store"]),
-            ("gateway", vec!["auth"]),
-            ("store", vec![]),
-        ] {
-            let mut component = sample_component();
-            component.connects_to = connects_to.into_iter().map(String::from).collect();
-            state.components.insert(name.into(), component);
+        for name in ["auth", "gateway", "store"] {
+            state.components.insert(name.into(), sample_component());
             for index in [2, 1] {
                 state
                     .decisions
@@ -171,17 +141,6 @@ mod tests {
         assert_eq!(names(&state.decisions_of("auth")), ["auth-1", "auth-2"]);
         assert_eq!(names(&state.project_decisions()), ["rule"]);
         assert!(state.decisions_of("nothing").is_empty());
-    }
-
-    #[test]
-    fn related_decisions_come_from_both_directions_by_component() {
-        let state = neighbourhood();
-        assert_eq!(state.connects_from("auth"), ["gateway"]);
-        assert_eq!(
-            names(&state.related_decisions("auth")),
-            ["gateway-1", "gateway-2", "store-1", "store-2"]
-        );
-        assert!(state.related_decisions("nothing").is_empty());
     }
 
     #[test]

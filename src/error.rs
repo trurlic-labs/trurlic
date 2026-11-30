@@ -11,7 +11,7 @@ use std::path::{Path, PathBuf};
 use std::process::ExitStatus;
 
 use crate::store::{
-    AnchorFault, FormatVersion, PlacementDoubt, Refusal, StorePathFault, TextFault, TextField,
+    AnchorFault, FormatVersion, Placement, PlacementDoubt, Refusal, StorePathFault, TextFault,
     TimestampError,
 };
 
@@ -148,6 +148,16 @@ pub enum Error {
         doubt: PlacementDoubt,
     },
 
+    /// `trurlic migrate --placement` on a store whose `project.toml`
+    /// states its placement, which no migration step writes again.
+    #[error(
+        "{}: states its placement already, and `--placement {}` decides only the placement \
+         of a store before format 0.5; change `placement` in this file instead",
+        path.display(),
+        given.as_str()
+    )]
+    PlacementStated { path: PathBuf, given: Placement },
+
     /// Writing each `A constrains B` as `B depends_on A` would close a
     /// `depends_on` cycle among `members`, sorted.
     #[error(
@@ -279,10 +289,10 @@ pub enum Error {
     )]
     GraphIndexLocked { lock: PathBuf },
 
-    /// An `Origin:` or `Session:` for a history commit that breaks the
-    /// one-line rule of `store::model::text`.
-    #[error("`{field}` {fault}")]
-    TrailerText { field: TextField, fault: TextFault },
+    /// An `Origin:` for a history commit that breaks the one-line rule of
+    /// `store::model::text`.
+    #[error("`origin` {fault}")]
+    OriginText { fault: TextFault },
 
     #[error(
         "cannot apply the commit recorded in {}: {detail}; delete that file to drop \

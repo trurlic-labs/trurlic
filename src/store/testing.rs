@@ -22,15 +22,14 @@ pub(crate) fn setup_store(dir: &Path) -> Store {
 }
 
 /// An empty store whose `project.toml` states `version` as its
-/// `format_version`, whatever the text, beside the fields of format 0.5.
+/// `format_version`, whatever the text, beside the fields of format 0.6.
 pub(super) fn setup_store_with_version(dir: &Path, version: &str) -> Store {
     let root = dir.join(STORE_DIR);
     fs::create_dir_all(root.join(COMPONENTS_DIR)).unwrap();
     fs::create_dir_all(root.join(DECISIONS_DIR)).unwrap();
     fs::create_dir_all(root.join(STATE_DIR)).unwrap();
     let project = format!(
-        "format_version = \"{version}\"\nname = \"test-project\"\n\
-         description = \"A test project\"\nplacement = \"tracked\"\n"
+        "format_version = \"{version}\"\nname = \"test-project\"\nplacement = \"tracked\"\n"
     );
     fs::write(root.join(PROJECT_FILE), project).unwrap();
     Store::at(root)
@@ -95,7 +94,6 @@ pub(super) fn ts() -> Timestamp {
 pub(crate) fn sample_component() -> Component {
     Component {
         description: "A sample component".into(),
-        connects_to: std::collections::BTreeSet::new(),
     }
 }
 
@@ -106,7 +104,6 @@ pub(crate) fn sample_decision(component: &str) -> Decision {
         choice: "Choice of the sample".into(),
         reason: "Reason of the sample decision".into(),
         alternatives: vec![],
-        tags: std::collections::BTreeSet::new(),
         status: Status::Accepted { via: None },
         origin: None,
         created: ts(),
@@ -149,7 +146,6 @@ pub(crate) fn empty_state() -> ProjectState {
         project: Project {
             format_version: FORMAT_VERSION,
             name: "test".into(),
-            description: String::new(),
             placement: Placement::Tracked,
             quality: Quality::default(),
         },
@@ -209,7 +205,6 @@ pub(super) fn batch(ops: Vec<Op>) -> Batch {
     Batch {
         ops,
         origin: Some("row 7".into()),
-        session: None,
     }
 }
 
@@ -259,7 +254,6 @@ pub(super) fn record(name: &str, component: &str) -> Record {
         choice: format!("Choice of {name}"),
         reason: "The reason this choice holds".into(),
         alternatives: vec!["Another way: rejected".into()],
-        tags: vec!["b".into(), "a".into()],
         anchors: vec![anchor("src/lib.rs", None)],
         depends_on: Vec::new(),
     }
@@ -279,7 +273,6 @@ pub(super) fn revise(name: &str) -> Revise {
         choice: None,
         reason: None,
         alternatives: ListEdit::keep(),
-        tags: ListEdit::keep(),
         anchors: ListEdit::keep(),
         depends_on: ListEdit::keep(),
     }

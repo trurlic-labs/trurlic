@@ -12,18 +12,18 @@ use crate::store::{self, Anchor, Component, Named, PROJECT_COMPONENT, ProjectSta
 /// Controls how much detail `get_context` returns.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub(super) enum ContextDepth {
-    /// Decisions with reasoning, related decisions, transitive
-    /// dependencies, and the full brief.
+    /// Decisions with reasoning, transitive dependencies, and the full
+    /// brief.
     Full,
-    /// Choice text only, no related decisions, compact brief.
+    /// Choice text only, no dependencies, compact brief.
     Constraints,
 }
 
 // -- get_context ----------------------------------------------------------------
 
-/// A component's decisions, the project-wide rules, the decisions of
-/// connected components and of what its decisions depend on, and a brief
-/// assembled from them. `depth` is how much of that is returned.
+/// A component's decisions, the project-wide rules, the decisions its
+/// decisions depend on, and a brief assembled from them. `depth` is how
+/// much of that is returned.
 pub(super) fn get_context(
     state: &ProjectState,
     component: &str,
@@ -86,32 +86,20 @@ impl View<'_> {
 
 fn full_context(state: &ProjectState, comp: &Component, view: &View<'_>) -> Value {
     let orphaned = orphaned(&state.code_root, view.own);
-    let related = state.related_decisions(view.component);
     let seeds: Vec<&str> = view.own.iter().map(|&(name, _)| name).collect();
     let dependencies = state.dependencies(&seeds, 3);
     let brief = build_brief(&Brief {
         view,
-        related: &related,
         dependencies: &dependencies,
         orphaned: &orphaned,
     });
-    let mut seen: BTreeSet<&str> = seeds.iter().copied().collect();
-    let combined_related: Vec<String> = related
-        .iter()
-        .chain(&dependencies)
-        .filter(|(name, _)| seen.insert(name))
-        .map(|(_, d)| format!("{}: {} ({})", d.component, d.choice, d.reason))
-        .collect();
     json!({
         "component": {
             "name": view.component,
             "description": comp.description,
-            "connects_to": comp.connects_to,
-            "connects_from": state.connects_from(view.component),
         },
         "decisions": format_decisions(view.own),
         "project_rules": view.project_rules(),
-        "related_decisions": combined_related,
         "health": health(view.own, orphaned.len()),
         "brief": brief,
         "status": view.coverage(),
@@ -135,13 +123,9 @@ fn project_context(state: &ProjectState, task: Option<&str>) -> Value {
     brief.push_str("STOP. Ask the user to design project-wide rules first.\n");
 
     json!({
-        "component": {
-            "name": PROJECT_COMPONENT,
-            "description": state.project.description,
-        },
+        "component": { "name": PROJECT_COMPONENT },
         "decisions": format_decisions(&rules),
         "project_rules": rules.iter().map(|(_, d)| &d.choice).collect::<Vec<_>>(),
-        "related_decisions": [],
         "brief": brief,
         "status": if rules.is_empty() { "not_covered" } else { "covered" },
     })
@@ -151,7 +135,6 @@ fn project_context(state: &ProjectState, task: Option<&str>) -> Value {
 
 struct Brief<'a> {
     view: &'a View<'a>,
-    related: &'a [Named<'a>],
     dependencies: &'a [Named<'a>],
     /// The decisions of `own` whose every anchor names a file that is gone.
     orphaned: &'a BTreeSet<&'a str>,
@@ -199,18 +182,13 @@ fn build_brief(p: &Brief<'_>) -> String {
         .iter()
         .map(|(_, d)| format!("{}: {} ({})", d.component, d.choice, d.reason));
     push_section(&mut brief, "DEPENDENCIES", dependencies);
-    let related = p
-        .related
-        .iter()
-        .map(|(_, d)| format!("{}: {}", d.component, d.choice));
-    push_section(&mut brief, "RELATED", related);
     brief.push_str(OVERRIDE_POLICY);
     brief.push_str(WHEN_UNCERTAIN);
     brief
 }
 
-/// Choices without reasoning, dependencies or related decisions, for a
-/// check in the middle of implementing.
+/// Choices without reasoning or dependencies, for a check in the middle
+/// of implementing.
 fn build_brief_compact(view: &View<'_>) -> String {
     let mut brief = String::with_capacity(256);
     push_task(&mut brief, view.task);
@@ -271,9 +249,6 @@ pub(super) fn get_decisions_for_file(state: &ProjectState, file: &str) -> Result
             entry.insert("choice".into(), json!(d.choice));
             entry.insert("reason".into(), json!(d.reason));
             entry.insert("status".into(), json!(d.status.name()));
-            if !d.tags.is_empty() {
-                entry.insert("tags".into(), json!(d.tags));
-            }
             let matching = anchors_json(store::anchors_in(d, &path));
             entry.insert("matching_anchors".into(), matching);
             Value::Object(entry)
@@ -400,20 +375,12 @@ mod tests {
         decision
     }
 
-    /// `auth` connects to `database`; `rate-limiter` connects to `auth`.
+    /// `use-jwt` of `auth` depends on `db-pool` of `database`.
     fn test_state() -> ProjectState {
         let mut state = empty_state();
-        let component = |connects_to: &[&str]| Component {
-            connects_to: connects_to.iter().map(|&to| to.to_owned()).collect(),
-            ..sample_component()
-        };
-        state
-            .components
-            .insert("auth".into(), component(&["database"]));
-        state.components.insert("database".into(), component(&[]));
-        state
-            .components
-            .insert("rate-limiter".into(), component(&["auth"]));
+        for name in ["auth", "database"] {
+            state.components.insert(name.into(), sample_component());
+        }
         let mut jwt = decision("auth", "JWT with DPoP binding");
         jwt.depends_on.insert("db-pool".into());
         state.decisions.insert("use-jwt".into(), jwt);
@@ -433,13 +400,8 @@ mod tests {
     }
 
     #[test]
-    fn a_component_context_holds_its_neighbours_rules_and_decisions() {
+    fn a_component_context_holds_its_rules_and_decisions() {
         let context = full(&test_state(), "auth");
-        assert_eq!(context["component"]["connects_to"], json!(["database"]));
-        assert_eq!(
-            context["component"]["connects_from"],
-            json!(["rate-limiter"])
-        );
         assert_eq!(context["project_rules"], json!(["Result<T, AppError>"]));
         assert_eq!(context["decisions"][0]["name"], "use-jwt");
         assert_eq!(context["decisions"][0]["status"], "accepted");
@@ -448,23 +410,11 @@ mod tests {
     }
 
     #[test]
-    fn related_decisions_and_dependencies_are_listed_once() {
+    fn the_brief_lists_what_the_decisions_depend_on() {
         let context = full(&test_state(), "auth");
-        let related = context["related_decisions"].as_array().unwrap();
-        assert_eq!(related.len(), 1, "{related:?}");
-        assert!(
-            related[0]
-                .as_str()
-                .unwrap()
-                .starts_with("database: Shared connection pool")
-        );
         let brief = context["brief"].as_str().unwrap();
         assert!(
             brief.contains("DEPENDENCIES:\n- database: Shared connection pool"),
-            "{brief}"
-        );
-        assert!(
-            brief.contains("RELATED:\n- database: Shared connection pool"),
             "{brief}"
         );
     }
@@ -521,7 +471,6 @@ mod tests {
             context["decisions"],
             json!([{ "name": "use-jwt", "choice": "JWT with DPoP binding" }])
         );
-        assert!(context.get("related_decisions").is_none());
         let brief = context["brief"].as_str().unwrap();
         assert!(
             brief.contains("CONSTRAINTS (auth):\n- JWT with DPoP binding\n"),
@@ -625,9 +574,8 @@ mod tests {
     #[test]
     fn decisions_for_a_file_carry_their_matching_anchors() {
         let mut state = test_state();
-        let mut tagged = anchored("database", &["src/store/write.rs", "src/mcp/mod.rs"]);
-        tagged.tags.insert("reliability".into());
-        state.decisions.insert("atomic".into(), tagged);
+        let atomic = anchored("database", &["src/store/write.rs", "src/mcp/mod.rs"]);
+        state.decisions.insert("atomic".into(), atomic);
         state
             .decisions
             .insert("dir".into(), anchored("auth", &["src/store"]));
@@ -638,7 +586,6 @@ mod tests {
         assert_eq!(found["count"], 2);
         assert_eq!(found["decisions"][0]["name"], "dir");
         assert_eq!(found["decisions"][1]["name"], "atomic");
-        assert_eq!(found["decisions"][1]["tags"], json!(["reliability"]));
         assert_eq!(
             found["decisions"][1]["matching_anchors"],
             json!([{ "file": "src/store/write.rs" }])

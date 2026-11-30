@@ -1,0 +1,33 @@
+format_version = "0.5.0"
+name = "demo"
+description = "A store and the MCP server that serves it"
+placement = "tracked"
+
+[quality]
+alternatives_max = 3
+
+[[quality.patterns]]
+pattern = '(?i)(?-u:\b)todo(?-u:\b)'
+fields = [
+    "choice",
+    "reason",
+    "tags",
+]
+level = "warn"
+message = "A decision states what holds, not what is left to do."
+
+[[quality.patterns]]
+pattern = '^row-'
+fields = [
+    "tags",
+]
+level = "refuse"
+message = "A plan row is the batch's origin, not a tag."
+
+[[quality.patterns]]
+pattern = '^\s'
+fields = [
+    "alternatives",
+]
+level = "refuse"
+message = "An alternative starts with its first word."

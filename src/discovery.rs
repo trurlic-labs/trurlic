@@ -134,8 +134,8 @@ fn shared_graph_of(top: &Path) -> Result<Option<Store>> {
     };
     let store = Store::reached_from(graph, top.to_path_buf());
     match store.stated_placement()? {
-        Placement::Shared => Ok(Some(store)),
-        Placement::Tracked => Ok(None),
+        Some(Placement::Shared) => Ok(Some(store)),
+        Some(Placement::Tracked) | None => Ok(None),
     }
 }
 

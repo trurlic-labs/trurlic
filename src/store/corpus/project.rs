@@ -18,7 +18,7 @@ use crate::store::write::{CommitMessage, History, PendingWrite, Tool};
 
 use super::seeded::SplitMix64;
 use super::tree::{FILES_PER_COMPONENT, module_stem, source_path, write_tree};
-use super::words::{COMPONENT_WORDS, SYMBOL_WORDS, TAGS};
+use super::words::{COMPONENT_WORDS, SYMBOL_WORDS};
 
 const DECISIONS_PER_COMPONENT: usize = 40;
 
@@ -40,8 +40,6 @@ const REASON_BYTES: RangeInclusive<usize> = 600..=1200;
 const ALTERNATIVE_BYTES: RangeInclusive<usize> = 60..=150;
 
 const MAX_ALTERNATIVES: usize = 7;
-
-const MAX_TAGS: usize = 6;
 
 /// Anchors of most decisions, at most; one in ten has up to
 /// [`MAX_ANCHORS`].
@@ -159,18 +157,13 @@ impl Plan {
         }
     }
 
-    /// The canonical file of every node. Each component connects to the
-    /// next two.
+    /// The canonical file of every node.
     fn writes(self, store: &Store) -> Result<Vec<PendingWrite>> {
         let count = self.components.len();
         let mut writes = Vec::with_capacity(count + self.decisions.len());
-        for (index, name) in self.components.iter().enumerate() {
+        for name in &self.components {
             let component = Component {
                 description: format!("The {name} service of the synthetic project"),
-                connects_to: (1..=2)
-                    // clone: each edge names a component the plan keeps.
-                    .map(|step| self.components[(index + step) % count].clone())
-                    .collect(),
             };
             writes.push(store.prepare_write(&store.component_path(name), &component)?);
         }
@@ -256,7 +249,6 @@ fn plan_decision(
     let alternatives = (0..rng.below(MAX_ALTERNATIVES + 1))
         .map(|_| rng.prose_within(&ALTERNATIVE_BYTES))
         .collect();
-    let tags = tags(rng);
     let choice = choice(rng, index, component);
     let status = status(rng, index, component);
     Decision {
@@ -264,7 +256,6 @@ fn plan_decision(
         choice,
         reason: rng.prose_within(&REASON_BYTES),
         alternatives,
-        tags,
         status,
         origin: rng.one_in(3).then(|| format!("task {}", index / 25)),
         created,
@@ -292,13 +283,6 @@ fn status(rng: &mut SplitMix64, index: usize, component: &str) -> Status {
         _ => Some(AcceptedVia::Elicitation),
     };
     Status::Accepted { via }
-}
-
-/// Up to [`MAX_TAGS`] draws from [`TAGS`]; a repeat is one tag.
-fn tags(rng: &mut SplitMix64) -> BTreeSet<String> {
-    (0..rng.below(MAX_TAGS + 1))
-        .map(|_| rng.pick(TAGS).to_owned())
-        .collect()
 }
 
 /// A one-line choice that starts with its component and index.
@@ -398,9 +382,9 @@ mod tests {
     #[test]
     fn the_graph_of_each_size_is_the_pinned_bytes() {
         let pinned = [
-            "e57847a78098a31b7638e7a48539b1ffce554f9d5b96646ea3328987407beaea",
-            "c8be17b8b04736c5f520ff44c4933b2cd420ea6e523509f021057037c3e63cba",
-            "fbec5fc9c8ba67cd7958101b14fbf312a4fdfdaf5339d2ef0fae0135051ebebb",
+            "d5324c207697b7eff8c4f5914f6f1602bfe5e3a4ea2b4a4abb871309ebd03d70",
+            "13b59a16a5198c2fb9fef37e8a97ea75183c5c33f5cf3f76df651db1bd30efbd",
+            "22035f0feb6a530c1c20d2e394bc6c56aea6094a7b45f17f8fc978ef6c738471",
         ];
         for (size, pin) in Corpus::SIZES.into_iter().zip(pinned) {
             let tmp = TempDir::new().unwrap();

@@ -1,0 +1,21 @@
+component = "store"
+choice = "The step to 0.6 drops connects_to, decision tags and the project's description, takes tags out of each [quality] pattern's fields and drops a pattern left with none, and reports a count of each"
+reason = "No rule reads these keys. A component's connects_to is an edge nothing checks, so it may state what the code does not; an edge between parts of the code is the code index's to state, under a rule. A decision's tags were mostly the task that recorded it, which origin carries. The project's description had one reader, the project entry of get_context. A load refuses a key its type has no place for, so a 0.5.0 store that holds one needs the step, and a [quality] pattern that names tags in its fields would be refused as well: the step takes tags out of each pattern's fields and drops a pattern it leaves with no field, since that pattern would read nothing. The report counts what left, rather than listing each value: the connects_to edges and the components that held them, the tags and the decisions that held them, the description when it held text, and the patterns cut and dropped. A graph can hold hundreds of tags, and the backup migrate keeps beside the store holds every value. An empty list or an empty description held nothing and is not counted."
+alternatives = [
+    "Report each dropped value as a loss: rejected because hundreds of tags would bury the lines the owner must read, and the backup holds every value",
+    "Keep the keys and ignore them at load: rejected because a key no rule reads still reaches its readers as if it held, and a strict load refuses what its type does not hold",
+    "Keep a pattern left with no field: rejected because [quality] refuses a pattern whose fields are empty, so the migrated store would not load",
+]
+status = "accepted"
+origin = "format 0.6 drops component edges, tags, the project description and the session trailer"
+created = "2026-11-30T19:57:06.655783545Z"
+anchors = [
+    { file = "src/commands/migrate.rs", symbol = "heading" },
+    { file = "src/store/format/migration/format_0_6.rs", symbol = "cut" },
+    { file = "src/store/format/migration/report.rs", symbol = "Fact" },
+    { file = "tests/integration/migrate.rs", symbol = "format_0_5_0_migrates_and_passes_check" },
+]
+depends_on = [
+    "edges-live-in-the-file-of-their-source",
+    "migrate-walks-an-ordered-registry-of-steps-one-per-format",
+]

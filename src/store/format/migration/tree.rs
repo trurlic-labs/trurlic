@@ -102,8 +102,9 @@ pub(in crate::store) fn version_key(project: &toml::Table) -> Option<&'static st
 impl Store {
     /// Every graph file as a table, with the bytes each had: `project.toml`,
     /// `graph.toml` when there is one, then the node files of every kind.
-    /// The placement is decided over these files: every chain of the
-    /// registry ends in a format that states it, and none before 0.5 did.
+    /// The placement is decided over these files, for the step to 0.5,
+    /// which writes it; a store that states one is told its own
+    /// (`Store::told_placement`).
     pub(in crate::store) fn read_tree(
         &self,
         placement: PlacementSource,

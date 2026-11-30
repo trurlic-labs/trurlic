@@ -10,8 +10,7 @@
 //! | a decision's `choice` | no | one | at most [`MAX_CHOICE_BYTES`] |
 //! | a decision's `reason` | no | many | [`MIN_REASON_BYTES`] of reasoning to [`MAX_TEXT_FIELD_BYTES`] |
 //! | an alternative | no | one | at most [`MAX_ALTERNATIVE_BYTES`] |
-//! | a tag | no | one | at most [`MAX_TAG_BYTES`] |
-//! | an `origin`, a `Session:` | no | one | at most [`MAX_TRAILER_BYTES`] |
+//! | an `origin` | no | one | at most [`MAX_TRAILER_BYTES`] |
 //! | a component's `description` | yes | many | at most [`MAX_TEXT_FIELD_BYTES`] |
 //! | a `[quality]` pattern's message | no | one | at most [`MAX_PATTERN_MESSAGE_BYTES`] |
 //!
@@ -25,22 +24,20 @@
 use std::fmt;
 
 use super::limits::{
-    MAX_ALTERNATIVE_BYTES, MAX_CHOICE_BYTES, MAX_PATTERN_MESSAGE_BYTES, MAX_TAG_BYTES,
-    MAX_TEXT_FIELD_BYTES, MAX_TRAILER_BYTES, MIN_REASON_BYTES,
+    MAX_ALTERNATIVE_BYTES, MAX_CHOICE_BYTES, MAX_PATTERN_MESSAGE_BYTES, MAX_TEXT_FIELD_BYTES,
+    MAX_TRAILER_BYTES, MIN_REASON_BYTES,
 };
 
 /// The field a [`TextFault`] was found in: a decision's or a component's,
-/// a trailer of a history commit, or a `[quality]` pattern's message.
+/// or a `[quality]` pattern's message.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum TextField {
     Choice,
     Reason,
     /// One element of a decision's `alternatives`.
     Alternative,
-    /// One element of a decision's `tags`.
-    Tag,
+    /// A decision's, and the `Origin:` trailer of a history commit.
     Origin,
-    Session,
     /// A component's.
     Description,
     Message,
@@ -52,9 +49,7 @@ impl fmt::Display for TextField {
             Self::Choice => "choice",
             Self::Reason => "reason",
             Self::Alternative => "alternative",
-            Self::Tag => "tag",
             Self::Origin => "origin",
-            Self::Session => "session",
             Self::Description => "description",
             Self::Message => "message",
         })
@@ -94,8 +89,7 @@ impl TextField {
                 Lines::Many,
             ),
             Self::Alternative => (MAX_ALTERNATIVE_BYTES, 0, Blank::Refused, Lines::One),
-            Self::Tag => (MAX_TAG_BYTES, 0, Blank::Refused, Lines::One),
-            Self::Origin | Self::Session => (MAX_TRAILER_BYTES, 0, Blank::Refused, Lines::One),
+            Self::Origin => (MAX_TRAILER_BYTES, 0, Blank::Refused, Lines::One),
             Self::Description => (MAX_TEXT_FIELD_BYTES, 0, Blank::Allowed, Lines::Many),
             Self::Message => (MAX_PATTERN_MESSAGE_BYTES, 0, Blank::Refused, Lines::One),
         };
@@ -215,15 +209,13 @@ const CALL_ELEMENTS: [&str; 3] = ["parameter", "invoke", "function_calls"];
 /// The argument names whose closing tag ends a leaked argument: `</(name)>`.
 /// They are `apply`'s: its two top-level arguments and the text fields of
 /// an op.
-const ARGUMENT_ELEMENTS: [&str; 11] = [
+const ARGUMENT_ELEMENTS: [&str; 9] = [
     "ops",
     "origin",
     "choice",
     "reason",
     "alternatives",
     "add_alternatives",
-    "tags",
-    "add_tags",
     "anchors",
     "add_anchors",
     "description",
@@ -345,9 +337,7 @@ mod tests {
             (TextField::Choice, Blank::Refused, Lines::One),
             (TextField::Reason, Blank::Refused, Lines::Many),
             (TextField::Alternative, Blank::Refused, Lines::One),
-            (TextField::Tag, Blank::Refused, Lines::One),
             (TextField::Origin, Blank::Refused, Lines::One),
-            (TextField::Session, Blank::Refused, Lines::One),
             (TextField::Description, Blank::Allowed, Lines::Many),
             (TextField::Message, Blank::Refused, Lines::One),
         ];
@@ -419,12 +409,12 @@ mod tests {
         let ns = CALL_NAMESPACE;
         let cases: [(String, String); 14] = [
             ("</parameter>".into(), "</parameter".into()),
-            ("<parameter name=\"tags\">".into(), "<parameter".into()),
+            ("<parameter name=\"choice\">".into(), "<parameter".into()),
             ("<invoke name=\"get_context\">".into(), "<invoke".into()),
             ("</function_calls>".into(), "</function_calls".into()),
             ("</choice>".into(), "</choice>".into()),
             ("</reason>".into(), "</reason>".into()),
-            ("</tags>".into(), "</tags>".into()),
+            ("</add_alternatives>".into(), "</add_alternatives>".into()),
             ("</ops>".into(), "</ops>".into()),
             ("</add_anchors>".into(), "</add_anchors>".into()),
             ("</anchors>".into(), "</anchors>".into()),

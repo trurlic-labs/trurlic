@@ -8,7 +8,7 @@
         "readOnlyHint": false,
         "title": "Apply"
       },
-      "description": "The one write of the decision graph: a batch of ops, applied in order and committed together, or refused whole with nothing written. Each op is checked against the graph the earlier ops left, so add a component before its decisions and a decision before those that depend on it. A refusal names the first op at fault (`op`), the argument (`field`) and the `rule`.\nOps (`op` tag): record a decision (always `proposed`; carries `origin`); revise any of its fields, a list whole or by `add_*`/`remove_*` (never both for one list); rename (rewrites every edge to it); merge `absorbed` into `survivor` (its edges, anchors and tags join the survivor, its text is dropped); remove (refused while decisions depend on it, unless `repoint_to` names their new target); add_component, revise_component, rename_component, remove_component (refused while in use); repair_anchors (stale anchors replaced: the `repairs` given, or with none every repair `trurlic check` shows but one the bar refuses or cannot judge, in every decision ever accepted that holds the stale anchor; the result lists them and the stale anchors left).\nRefused too: a revise that changes nothing, an edge to a missing node or to itself, an edge that closes a depends_on cycle. Revising the choice, reason or alternatives of an accepted decision proposes the new text and keeps the accepted one; revising back accepts it again. A repair leaves the status alone.\nQuality: each field a record, revise, merge or repair changes meets the bar: built in, a one-line choice of at most 200 bytes, a reason of real text, an alternative and an anchor at least, no hidden character in any text; then `[quality]` in project.toml. A `warn` pattern and a likely duplicate write the batch and warn in the result.\nThe result names each op's node and what it changed, never the texts.",
+      "description": "The one write of the decision graph: a batch of ops, applied in order and committed together, or refused whole with nothing written. Each op is checked against the graph the earlier ops left, so add a component before its decisions and a decision before those that depend on it. A refusal names the first op at fault (`op`), the argument (`field`) and the `rule`.\nOps (`op` tag): record a decision (always `proposed`; carries `origin`); revise any of its fields, a list whole or by `add_*`/`remove_*` (never both for one list); rename (rewrites every edge to it); merge `absorbed` into `survivor` (its edges and anchors join the survivor, its text is dropped); remove (refused while decisions depend on it, unless `repoint_to` names their new target); add_component, revise_component (its description), rename_component (rewrites its decisions), remove_component (refused while a decision belongs to it); repair_anchors (stale anchors replaced: the `repairs` given, or with none every repair `trurlic check` shows but one the bar refuses or cannot judge, in every decision ever accepted that holds the stale anchor; the result lists them and the stale anchors left).\nRefused too: a revise that changes nothing, an edge to a missing node or to itself, an edge that closes a depends_on cycle. Revising the choice, reason or alternatives of an accepted decision proposes the new text and keeps the accepted one; revising back accepts it again. A repair leaves the status alone.\nQuality: each field a record, revise, merge or repair changes meets the bar: built in, a one-line choice of at most 200 bytes, a reason of real text, an alternative and an anchor at least, no hidden character in any text; then `[quality]` in project.toml. A `warn` pattern and a likely duplicate write the batch and warn in the result.\nThe result names each op's node and what it changed, never the texts.",
       "inputSchema": {
         "additionalProperties": false,
         "properties": {
@@ -84,15 +84,6 @@
                       "description": "Why it holds.",
                       "maxLength": 50000,
                       "type": "string"
-                    },
-                    "tags": {
-                      "description": "Labels, one line each.",
-                      "items": {
-                        "maxLength": 128,
-                        "type": "string"
-                      },
-                      "maxItems": 100,
-                      "type": "array"
                     }
                   },
                   "required": [
@@ -141,15 +132,6 @@
                       "type": "array"
                     },
                     "add_depends_on": {
-                      "description": "Elements to add.",
-                      "items": {
-                        "maxLength": 128,
-                        "type": "string"
-                      },
-                      "maxItems": 100,
-                      "type": "array"
-                    },
-                    "add_tags": {
                       "description": "Elements to add.",
                       "items": {
                         "maxLength": 128,
@@ -265,24 +247,6 @@
                       },
                       "maxItems": 100,
                       "type": "array"
-                    },
-                    "remove_tags": {
-                      "description": "Elements to remove; each must be in the list.",
-                      "items": {
-                        "maxLength": 128,
-                        "type": "string"
-                      },
-                      "maxItems": 100,
-                      "type": "array"
-                    },
-                    "tags": {
-                      "description": "The whole list, replacing it.",
-                      "items": {
-                        "maxLength": 128,
-                        "type": "string"
-                      },
-                      "maxItems": 100,
-                      "type": "array"
                     }
                   },
                   "required": [
@@ -368,15 +332,6 @@
                 {
                   "additionalProperties": false,
                   "properties": {
-                    "connects_to": {
-                      "description": "Components it connects to.",
-                      "items": {
-                        "maxLength": 128,
-                        "type": "string"
-                      },
-                      "maxItems": 100,
-                      "type": "array"
-                    },
                     "description": {
                       "description": "What it is.",
                       "maxLength": 50000,
@@ -402,24 +357,6 @@
                 {
                   "additionalProperties": false,
                   "properties": {
-                    "add_connects_to": {
-                      "description": "Elements to add.",
-                      "items": {
-                        "maxLength": 128,
-                        "type": "string"
-                      },
-                      "maxItems": 100,
-                      "type": "array"
-                    },
-                    "connects_to": {
-                      "description": "The whole list, replacing it.",
-                      "items": {
-                        "maxLength": 128,
-                        "type": "string"
-                      },
-                      "maxItems": 100,
-                      "type": "array"
-                    },
                     "description": {
                       "description": "Its new description.",
                       "maxLength": 50000,
@@ -433,20 +370,12 @@
                     "op": {
                       "const": "revise_component",
                       "type": "string"
-                    },
-                    "remove_connects_to": {
-                      "description": "Elements to remove; each must be in the list.",
-                      "items": {
-                        "maxLength": 128,
-                        "type": "string"
-                      },
-                      "maxItems": 100,
-                      "type": "array"
                     }
                   },
                   "required": [
                     "op",
-                    "name"
+                    "name",
+                    "description"
                   ],
                   "type": "object"
                 },
@@ -693,11 +622,9 @@
                       "choice",
                       "reason",
                       "alternatives",
-                      "tags",
                       "anchors",
                       "depends_on",
-                      "description",
-                      "connects_to"
+                      "description"
                     ],
                     "type": "string"
                   },
@@ -733,7 +660,7 @@
                   "type": "string"
                 },
                 "rewrote": {
-                  "description": "Files of other nodes it rewrote: edges repointed, a component's decisions and connections renamed, the decisions a repair changed after its first.",
+                  "description": "Files of other nodes it rewrote: edges repointed, a component's decisions renamed, the decisions a repair changed after its first.",
                   "minimum": 0,
                   "type": "integer"
                 },
@@ -1088,7 +1015,7 @@
                 "type": "integer"
               },
               "edges": {
-                "description": "`connects_to` and `depends_on` edges.",
+                "description": "`depends_on` edges.",
                 "minimum": 0,
                 "type": "integer"
               },
@@ -1359,14 +1286,12 @@
                         "name_reserved",
                         "name_shared",
                         "component_missing",
-                        "connection_missing",
                         "dependency_missing",
                         "self_edge",
                         "depends_on_cycle",
                         "invalid_choice",
                         "invalid_reason",
                         "invalid_alternative",
-                        "invalid_tag",
                         "invalid_origin",
                         "invalid_description",
                         "tracked_unversioned",

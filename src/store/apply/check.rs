@@ -127,7 +127,7 @@ impl Sources {
         Fault::named(self.path(decision, breach.place), breach.broken.into())
     }
 
-    /// The argument path of `place` in `decision`: `add_tags[0]`, or the
+    /// The argument path of `place` in `decision`: `add_anchors[0]`, or the
     /// decision's field for a place no argument holds.
     pub(super) fn path(&self, decision: &Decision, place: Place) -> String {
         let named = element(decision, place).and_then(|element| {
@@ -150,7 +150,6 @@ pub(super) fn judged(changed: &[Field]) -> Vec<DecisionField> {
             Field::Choice => Some(DecisionField::Choice),
             Field::Reason => Some(DecisionField::Reason),
             Field::Alternatives => Some(DecisionField::Alternatives),
-            Field::Tags => Some(DecisionField::Tags),
             Field::Anchors => Some(DecisionField::Anchors),
             // No rule of the bar reads these: the names an op gives, a
             // decision's component and edges, a component's fields, and the
@@ -164,17 +163,12 @@ pub(super) fn judged(changed: &[Field]) -> Vec<DecisionField> {
             | Field::Component
             | Field::AddAlternatives
             | Field::RemoveAlternatives
-            | Field::AddTags
-            | Field::RemoveTags
             | Field::AddAnchors
             | Field::RemoveAnchors
             | Field::DependsOn
             | Field::AddDependsOn
             | Field::RemoveDependsOn
             | Field::Description
-            | Field::ConnectsTo
-            | Field::AddConnectsTo
-            | Field::RemoveConnectsTo
             | Field::Repairs => None,
         })
         .collect()
@@ -334,9 +328,9 @@ mod tests {
         let tmp = TempDir::new().unwrap();
         let store = graph(tmp.path());
         let mut both = revise("sign");
-        both.tags = ListEdit {
-            whole: Some(vec!["a".into()]),
-            remove: Some(vec!["b".into()]),
+        both.alternatives = ListEdit {
+            whole: Some(vec!["A".into()]),
+            remove: Some(vec!["B".into()]),
             add: None,
         };
         let mut absent = revise("sign");
@@ -346,8 +340,13 @@ mod tests {
         };
 
         let refusal = refused(&store, vec![Op::Revise(both)]);
-        assert_eq!(refusal.rule, Rule::BothForms { whole: Field::Tags });
-        assert_eq!(refusal.path(), "ops[0].remove_tags");
+        assert_eq!(
+            refusal.rule,
+            Rule::BothForms {
+                whole: Field::Alternatives
+            }
+        );
+        assert_eq!(refusal.path(), "ops[0].remove_alternatives");
         let refusal = refused(&store, vec![Op::Revise(absent)]);
         assert_eq!(named(&refusal).1, "ops[0].remove_anchors[0]", "{refusal}");
         assert_eq!(
@@ -552,9 +551,9 @@ mod tests {
                     .to_owned()
             )
         );
-        let mut tags = revise("sign");
-        tags.tags = add(&["keys"]);
-        let writer = apply_batch(&store, without(vec![Op::Revise(tags)]));
+        let mut alternatives = revise("sign");
+        alternatives.alternatives = add(&["Keys in a vault"]);
+        let writer = apply_batch(&store, without(vec![Op::Revise(alternatives)]));
         writer.expect("a batch that records nothing needs no origin");
         apply(&store, expire(|_| {})).expect("a batch with an origin records");
     }
@@ -571,7 +570,6 @@ mod tests {
             op.choice = "Choice zz".into();
             op.reason = "Reason that holds zz".into();
             op.alternatives = vec!["Plain way".into(), "Other zz way".into()];
-            op.tags = vec!["plain".into(), "zz".into()];
             op.anchors = vec![anchor("src/a.rs", None), anchor("src/zz.rs", None)];
         });
         (store, ops)
@@ -592,7 +590,6 @@ mod tests {
             ("choice", "ops[0].choice", 7),
             ("reason", "ops[0].reason", 18),
             ("alternatives", "ops[0].alternatives[1]", 6),
-            ("tags", "ops[0].tags[1]", 0),
             ("anchors", "ops[0].anchors[1]", 4),
             ("origin", "origin", 0),
         ];
@@ -650,7 +647,6 @@ mod tests {
             "choice" => op.choice = "Choice".into(),
             "reason" => op.reason = "Reason that holds".into(),
             "alternatives" => op.alternatives = vec!["Plain way".into()],
-            "tags" => op.tags = vec!["plain".into()],
             "anchors" => op.anchors = vec![anchor("src/a.rs", None)],
             _ => {}
         }
@@ -678,9 +674,9 @@ mod tests {
         let mut reason = revise("below");
         reason.reason = Some("A reason that says more".into());
         apply(&store, vec![Op::Revise(reason)]).unwrap();
-        let mut tags = revise("below");
-        tags.tags = add(&["keys"]);
-        apply(&store, vec![Op::Revise(tags)]).unwrap();
+        let mut depends_on = revise("below");
+        depends_on.depends_on = add(&["rotate"]);
+        apply(&store, vec![Op::Revise(depends_on)]).unwrap();
 
         let mut alternatives = revise("below");
         alternatives.alternatives = ListEdit {
@@ -711,7 +707,7 @@ mod tests {
         assert_eq!((rule, path.as_str()), ("anchor_required", "ops[0].anchors"));
     }
 
-    /// A merge is judged in the anchors and tags it brings the survivor.
+    /// A merge is judged in the anchors it brings the survivor.
     #[test]
     fn a_merge_that_takes_the_survivor_past_a_limit_is_refused() {
         let tmp = TempDir::new().unwrap();
@@ -824,10 +820,12 @@ mod tests {
         assert_eq!(applied.ops[1].more_warnings, 0);
     }
 
-    /// `tags` holding `zz`, written to the decision `name` by hand.
-    fn tagged_zz(store: &Store, name: &str) {
+    /// The anchor `src/zz.rs`, written to the decision `name` by hand.
+    fn anchored_zz(store: &Store, name: &str) {
         let mut decision = store.load_state().unwrap().decisions.remove(name).unwrap();
-        decision.tags.insert("zz".into());
+        decision
+            .anchors
+            .insert(Anchor::new("src/zz.rs".into(), None).unwrap());
         write_node(store, &NodeFile::Decision(name.into()), &decision);
     }
 
@@ -867,12 +865,6 @@ mod tests {
                 "ops[0].alternatives[1]",
             ),
             (
-                "tags",
-                |_| {},
-                expire(|op| op.tags = strings(&["zz", "aa"])),
-                "ops[0].tags[0]",
-            ),
-            (
                 "anchors",
                 |_| {},
                 expire(|op| op.anchors = files(&["src/zz.rs", "src/a.rs"])),
@@ -885,16 +877,10 @@ mod tests {
                 "ops[0].alternatives[1]",
             ),
             (
-                "tags",
+                "alternatives",
                 |_| {},
-                revised(&|op| op.tags = whole(strings(&["zz", "aa"]))),
-                "ops[0].tags[0]",
-            ),
-            (
-                "tags",
-                |_| {},
-                revised(&|op| op.tags = added(strings(&["zz", "aa"]))),
-                "ops[0].add_tags[0]",
+                revised(&|op| op.alternatives = added(strings(&["zz way", "Plain way"]))),
+                "ops[0].add_alternatives[0]",
             ),
             (
                 "anchors",
@@ -919,19 +905,24 @@ mod tests {
                 "ops[0].add_anchors[0]",
             ),
             (
-                "tags",
-                |store| tagged_zz(store, "sign"),
-                revised(&|op| op.tags = added(strings(&["aa"]))),
-                "ops[0].tags",
+                "anchors",
+                |store| anchored_zz(store, "sign"),
+                revised(&|op| {
+                    op.anchors = ListEdit {
+                        add: Some(files(&["src/a.rs"])),
+                        ..ListEdit::keep()
+                    }
+                }),
+                "ops[0].anchors",
             ),
             (
-                "tags",
-                |store| tagged_zz(store, "rotate"),
+                "anchors",
+                |store| anchored_zz(store, "rotate"),
                 vec![Op::Merge(Merge {
                     survivor: "audit".into(),
                     absorbed: "rotate".into(),
                 })],
-                "ops[0].tags",
+                "ops[0].anchors",
             ),
         ];
         let mut twice = revised(&before_twice);
@@ -955,13 +946,14 @@ mod tests {
         }
     }
 
-    /// A text rule on an element names the argument too: a blank tag added.
+    /// A text rule on an element names the argument too: a blank
+    /// alternative added.
     #[test]
     fn a_text_fault_in_an_element_names_its_argument() {
         let tmp = TempDir::new().unwrap();
         let store = store_under(&tmp, None);
         let mut op = revise("sign");
-        op.tags = add(&["zz", " "]);
+        op.alternatives = add(&["Keys in a vault", " "]);
 
         let err = apply(&store, vec![Op::Revise(op)]).unwrap_err();
 
@@ -972,8 +964,8 @@ mod tests {
             named(&refusal),
             (
                 "invalid_text",
-                "ops[0].add_tags[1]".to_owned(),
-                "ops[0] (revise `sign`), `add_tags[1]`: is blank".to_owned()
+                "ops[0].add_alternatives[1]".to_owned(),
+                "ops[0] (revise `sign`), `add_alternatives[1]`: is blank".to_owned()
             )
         );
     }

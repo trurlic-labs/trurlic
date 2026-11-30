@@ -10,7 +10,7 @@ use super::edit::Edit;
 use super::ops::{Batch, Op};
 use super::refusal::{OpAt, Rule, refused};
 use super::{component, decision, repair, warning};
-use crate::store::model::DecisionField;
+use crate::store::model::{DecisionField, TextField};
 use crate::store::quality::{Bar, Hit, PreparedBar, Scan};
 use crate::store::write::{CommitMessage, Tool, Writer};
 use crate::{Error, Result};
@@ -145,13 +145,14 @@ fn apply_op(
     }
 }
 
-/// The batch's history message; an origin or a session that breaks the
-/// one-line rule of a trailer refuses the batch, naming it.
+/// The batch's history message; an origin that breaks the one-line rule
+/// of a trailer refuses the batch, naming it.
 fn commit_message(batch: &Batch) -> Result<CommitMessage> {
     // clone: the message and the recorded decisions each own the origin.
-    let message = CommitMessage::new(Tool::Apply, batch.origin.clone(), batch.session.clone());
+    let message = CommitMessage::new(Tool::Apply, batch.origin.clone());
     message.map_err(|error| match error {
-        Error::TrailerText { field, fault } => {
+        Error::OriginText { fault } => {
+            let field = TextField::Origin;
             refused(None, Some(field.to_string()), Rule::Text { field, fault })
         }
         other => other,

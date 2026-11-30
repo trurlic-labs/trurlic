@@ -195,6 +195,7 @@ src/store/format/load.rs: . src > store::format::load
 src/store/format/migration/format_0_5/anchors.rs: . src > store::format::migration::format_0_5::anchors
 src/store/format/migration/format_0_5/graph.rs: . src > store::format::migration::format_0_5::graph
 src/store/format/migration/format_0_5/mod.rs: . src > store::format::migration::format_0_5
+src/store/format/migration/format_0_6.rs: . src > store::format::migration::format_0_6
 src/store/format/migration/mod.rs: . src > store::format::migration
 src/store/format/migration/placement.rs: . src > store::format::migration::placement
 src/store/format/migration/report.rs: . src > store::format::migration::report

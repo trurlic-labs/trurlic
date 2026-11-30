@@ -23,17 +23,11 @@ const LINT_MORE: &str = "each kind lists what fits and `counts.lint` counts it: 
 const DECISIONS: usize = 60;
 
 fn build_graph(project: &Project) {
-    project.write(
-        "components/auth.toml",
-        "description = \"\"\nconnects_to = [\"storage\"]\n",
-    );
-    project.write("components/storage.toml", "description = \"\"\n");
+    project.write("components/auth.toml", "description = \"\"\n");
     let reason = "Each hop verifies who sent the request. ".repeat(25);
     for i in 0..DECISIONS {
         let choice = format!("Sign request kind {i:02} with a rotating key");
-        let extra = format!(
-            "tags = [\"security\"]\nanchors = [{{ file = \"src/auth.rs\", symbol = \"sign_{i}\" }}]\n"
-        );
+        let extra = format!("anchors = [{{ file = \"src/auth.rs\", symbol = \"sign_{i}\" }}]\n");
         let text = decision("auth", &choice, &extra)
             .replace("Recorded so the test has a decision to read", &reason);
         project.write(&format!("decisions/sign-{i:02}.toml"), &text);

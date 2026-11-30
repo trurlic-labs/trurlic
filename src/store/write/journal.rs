@@ -654,7 +654,7 @@ id = "89abcdef0123456789abcdef0123456789abcdef"
     }
 
     fn traced() -> CommitMessage {
-        CommitMessage::new(Tool::Fmt, Some("plan row 7".into()), Some("s-1".into())).unwrap()
+        CommitMessage::new(Tool::Fmt, Some("plan row 7".into())).unwrap()
     }
 
     /// A write of the component `auth` to a shared store, stopped with its
@@ -680,7 +680,7 @@ id = "89abcdef0123456789abcdef0123456789abcdef"
     }
 
     #[test]
-    fn the_next_opener_makes_the_history_commit_with_the_original_trailers() {
+    fn the_next_opener_makes_the_history_commit_with_the_original_trailer() {
         let tmp = TempDir::new().unwrap();
         let store = shared_store(tmp.path());
         stopped_after_its_renames(&store);
@@ -688,10 +688,7 @@ id = "89abcdef0123456789abcdef0123456789abcdef"
         store.load_state().unwrap();
 
         assert!(!store.has_journal().unwrap());
-        assert_eq!(
-            graph_log(&store),
-            ["fmt\n\nOrigin: plan row 7\nSession: s-1", "init"]
-        );
+        assert_eq!(graph_log(&store), ["fmt\n\nOrigin: plan row 7", "init"]);
     }
 
     /// The commit landed before the stop, and was reworded, packed and
@@ -769,10 +766,7 @@ id = "89abcdef0123456789abcdef0123456789abcdef"
 
         store.load_state().unwrap();
 
-        assert_eq!(
-            graph_log(&store),
-            ["fmt\n\nOrigin: plan row 7\nSession: s-1"]
-        );
+        assert_eq!(graph_log(&store), ["fmt\n\nOrigin: plan row 7"]);
         assert_eq!(
             changed_in(&store, "HEAD"),
             ["components/auth.toml", "project.toml"]

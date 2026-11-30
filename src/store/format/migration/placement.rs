@@ -15,7 +15,8 @@ use crate::store::model::Placement;
 /// How the step to format 0.5 is told the placement it writes.
 #[derive(Debug)]
 pub(crate) enum PlacementSource {
-    /// The owner stated it: `trurlic migrate --placement`.
+    /// The owner stated it, `trurlic migrate --placement`, or the store
+    /// states it already, and no step writes it.
     Stated(Placement),
     /// The paths under the store directory, relative to it, that the
     /// project's git tracks, or why git could not list them.
@@ -63,6 +64,26 @@ impl fmt::Display for PlacementDoubt {
 }
 
 impl Store {
+    /// The placement the migration is told without git: the one the store
+    /// states, which only a store before format 0.5 lacks, else `given`,
+    /// the owner's `--placement`. `None` when git must tell it. A `given`
+    /// beside a stated one is refused, naming `project.toml`.
+    pub(crate) fn told_placement(
+        &self,
+        given: Option<Placement>,
+    ) -> Result<Option<PlacementSource>> {
+        match (self.stated_placement()?, given) {
+            (Some(_), Some(given)) => Err(Error::PlacementStated {
+                path: self.project_path(),
+                given,
+            }),
+            (Some(placement), None) | (None, Some(placement)) => {
+                Ok(Some(PlacementSource::Stated(placement)))
+            }
+            (None, None) => Ok(None),
+        }
+    }
+
     /// The placement `source` gives a store of `files`, paths under
     /// `.trurlic/`: git tracks all of them, or none, or the owner stated it.
     pub(super) fn placement(

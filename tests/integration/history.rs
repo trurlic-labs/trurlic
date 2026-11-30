@@ -12,12 +12,12 @@ use tempfile::TempDir;
 
 use crate::harness::{Project, decision, git, graph_git, graph_log, record};
 
-/// The decision file a hand edit writes out of canonical form, its tags
-/// out of order: `trurlic fmt` rewrites it.
+/// The decision file a hand edit writes out of canonical form, its
+/// alternatives on one line: `trurlic fmt` rewrites it.
 const EDITED: &str = "decisions/sign-tokens.toml";
 
 fn hand_edit(project: &Project) -> String {
-    let text = decision("project", "Sign tokens", "tags = [\"b\", \"a\"]\n");
+    let text = decision("project", "Sign tokens", "alternatives = [\"B\", \"A\"]\n");
     project.write(EDITED, &text);
     text
 }
@@ -598,9 +598,8 @@ fn batch(origin: &str, component: &str) -> serde_json::Value {
 }
 
 /// Over MCP, each batch is one commit of the shared graph's history,
-/// named `apply`, with the batch's origin as its `Origin:` trailer and
-/// no `Session:`, which no request carries; under `tracked` the project's
-/// history gains no commit.
+/// named `apply`, with the batch's origin as its `Origin:` trailer; under
+/// `tracked` the project's history gains no commit.
 #[test]
 fn each_apply_is_one_commit_with_its_origin() {
     use crate::harness::McpClient;

@@ -101,11 +101,17 @@ impl Store {
         table.try_into().map_err(Error::toml(&self.project_path()))
     }
 
-    /// The placement `project.toml` states, read as the current format.
-    /// No lock is taken: a commit replaces `project.toml` by a rename, so
-    /// the file is read whole, before or after it.
-    pub(crate) fn stated_placement(&self) -> Result<Placement> {
-        Ok(self.read_current_project()?.0.placement)
+    /// The placement `project.toml` states under its `placement` key, in
+    /// any format: `None` when it states none, as no format before 0.5
+    /// did. The rest of the file is not read as a type, so a store of
+    /// another format still answers. No lock is taken: a commit replaces
+    /// `project.toml` by a rename, so the file is read whole, before or
+    /// after it.
+    pub(crate) fn stated_placement(&self) -> Result<Option<Placement>> {
+        let path = self.project_path();
+        let (mut table, _) = read_table(&path)?;
+        let stated = table.remove("placement").map(toml::Value::try_into);
+        stated.transpose().map_err(Error::toml(&path))
     }
 
     /// `project.toml` in the current format and its bytes, read once. A

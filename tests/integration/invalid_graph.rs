@@ -8,14 +8,11 @@ use crate::harness::{McpClient, Project, decision, record};
 
 /// `sign-tokens` and `rotate-keys` depend on each other, `expire-sessions`
 /// depends into that cycle and on a decision that is gone, `keep-old-api`
-/// names a component that is gone, `auth` connects to nothing there, and
-/// `billing` shares its name with a decision.
+/// names a component that is gone, and `billing` shares its name with a
+/// decision.
 fn invalid_project() -> Project {
     let project = Project::init();
-    project.write(
-        "components/auth.toml",
-        "description = \"\"\nconnects_to = [\"ledger\"]\n",
-    );
+    project.write("components/auth.toml", "description = \"\"\n");
     project.write("components/billing.toml", "description = \"\"\n");
     for (name, component, depends_on) in [
         ("sign-tokens", "auth", "\"rotate-keys\""),
@@ -50,13 +47,12 @@ fn check_reports_each_issue_once_and_identically_on_every_run() {
             "  error: components/billing.toml and decisions/billing.toml share the name \
              `billing`; a name is unique across node kinds",
             "  error: decisions/keep-old-api.toml: component `legacy` does not exist",
-            "  error: components/auth.toml: `connects_to` names `ledger`, which is no component",
             "  error: decisions/expire-sessions.toml: `depends_on` names `gone`, which is no decision",
             "  error: depends_on cycle among `rotate-keys`, `sign-tokens`",
         ]
     );
     assert!(
-        runs[0].ends_with("error: 5 consistency error(s) found\n"),
+        runs[0].ends_with("error: 4 consistency error(s) found\n"),
         "{}",
         runs[0]
     );
@@ -77,7 +73,7 @@ fn the_reads_answer_over_an_invalid_graph() {
         .collect();
     assert_eq!(names, ["expire-sessions", "rotate-keys", "sign-tokens"]);
     let status = String::from_utf8(project.run_ok(&["status"]).stdout).unwrap();
-    assert!(status.contains("issues: 5"), "{status}");
+    assert!(status.contains("issues: 4"), "{status}");
 }
 
 /// `fmt` adds no issue, so it lands beside the ones the graph has.
@@ -117,7 +113,7 @@ fn a_batch_that_adds_no_issue_lands_beside_the_issues() {
     client.call_tool(
         "apply",
         json!({ "ops": [
-            { "op": "revise", "name": "sign-tokens", "add_tags": ["keys"] },
+            { "op": "revise", "name": "sign-tokens", "add_alternatives": ["Sign with keys"] },
             record("audit-log", "auth", "Log every token"),
         ]}),
     );
@@ -131,7 +127,7 @@ fn a_batch_that_adds_no_issue_lands_beside_the_issues() {
     let refused = client.call_tool_refusal(
         "apply",
         json!({ "ops": [
-            { "op": "revise", "name": "audit-log", "add_tags": ["audit"] },
+            { "op": "revise", "name": "audit-log", "add_alternatives": ["Audit nothing"] },
             { "op": "revise", "name": "audit-log", "add_depends_on": ["gone"] },
         ]}),
     );
@@ -149,11 +145,11 @@ fn a_batch_that_adds_no_issue_lands_beside_the_issues() {
     assert!(
         project
             .read("decisions/sign-tokens.toml")
-            .contains("\"keys\"")
+            .contains("\"Sign with keys\"")
     );
     assert!(
         !project
             .read("decisions/audit-log.toml")
-            .contains("\"audit\"")
+            .contains("\"Audit nothing\"")
     );
 }

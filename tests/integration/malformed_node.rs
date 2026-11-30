@@ -76,10 +76,10 @@ refused!(
     "missing field `choice`"
 );
 refused!(
-    tags_that_are_no_list,
+    a_decision_that_still_holds_tags,
     "decisions/sign.toml",
-    sign("tags = \"security\"\n"),
-    "invalid type"
+    sign("tags = [\"security\"]\n"),
+    "unknown field `tags`"
 );
 refused!(
     an_unknown_status,
@@ -142,16 +142,25 @@ refused!(
     "unknown field `name`"
 );
 refused!(
-    connects_to_that_is_no_list,
+    a_component_that_still_holds_connects_to,
     "components/auth.toml",
-    "description = \"Auth\"\nconnects_to = \"store\"\n".to_owned(),
-    "invalid type"
+    "description = \"Auth\"\nconnects_to = [\"store\"]\n".to_owned(),
+    "unknown field `connects_to`"
+);
+refused!(
+    a_project_that_still_holds_a_description,
+    "project.toml",
+    format!(
+        "format_version = \"{}\"\nname = \"x\"\ndescription = \"\"\nplacement = \"tracked\"\n",
+        trurlic::FORMAT_VERSION
+    ),
+    "unknown field `description`"
 );
 refused!(
     a_project_without_placement,
     "project.toml",
     format!(
-        "format_version = \"{}\"\nname = \"x\"\ndescription = \"\"\n",
+        "format_version = \"{}\"\nname = \"x\"\n",
         trurlic::FORMAT_VERSION
     ),
     "missing field `placement`"
@@ -160,7 +169,7 @@ refused!(
     an_unknown_placement,
     "project.toml",
     format!(
-        "format_version = \"{}\"\nname = \"x\"\ndescription = \"\"\nplacement = \"cloud\"\n",
+        "format_version = \"{}\"\nname = \"x\"\nplacement = \"cloud\"\n",
         trurlic::FORMAT_VERSION
     ),
     "unknown variant `cloud`"
@@ -169,7 +178,7 @@ refused!(
 /// `project.toml` with `quality` as its `[quality]` table.
 fn quality(table: &str) -> String {
     format!(
-        "format_version = \"{}\"\nname = \"x\"\ndescription = \"\"\nplacement = \"tracked\"\n\
+        "format_version = \"{}\"\nname = \"x\"\nplacement = \"tracked\"\n\
          [quality]\n{table}\n",
         trurlic::FORMAT_VERSION
     )

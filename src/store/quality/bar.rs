@@ -201,13 +201,8 @@ impl Bar {
                     at_most(place, Limit::AnchorsMax, count, self.anchors_max),
                 ]
             }
-            DecisionField::Tags => {
-                let each = decision.tags.iter().enumerate();
-                each.map(|(index, tag)| text(Place::element(field, index), TextField::Tag, tag))
-                    .collect()
-            }
             // The origin is the batch's, judged once (`judge_origin`) and
-            // held to the text rules with the batch's trailers.
+            // held to the text rules with the batch's trailer.
             DecisionField::Origin => Vec::new(),
         }
     }
@@ -250,13 +245,6 @@ pub(in crate::store) fn texts(
         DecisionField::Alternatives => {
             let texts = decision
                 .alternatives
-                .iter()
-                .map(|text| Cow::Borrowed(text.as_str()));
-            texts.enumerate().map(each).collect()
-        }
-        DecisionField::Tags => {
-            let texts = decision
-                .tags
                 .iter()
                 .map(|text| Cow::Borrowed(text.as_str()));
             texts.enumerate().map(each).collect()

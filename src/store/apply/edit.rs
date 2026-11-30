@@ -76,11 +76,6 @@ impl<'s> Edit<'s> {
         self.state.decisions.remove(name)
     }
 
-    pub(super) fn component_mut(&mut self, name: &str) -> Option<&mut Component> {
-        self.touch_component(name);
-        self.state.components.get_mut(name)
-    }
-
     pub(super) fn put_component(&mut self, name: String, component: Component) {
         self.touch_component(&name);
         self.state.components.insert(name, component);
@@ -257,7 +252,7 @@ mod tests {
     use crate::store::apply::*;
     use crate::store::graph::NodeFile;
     use crate::store::testing::{
-        add, apply, decision, graph, record, refused, rename, revise, sample_component, write_node,
+        add, apply, decision, graph, record, refused, rename, revise, write_node,
     };
     use crate::store::{IssueKind, Store};
 
@@ -385,7 +380,7 @@ mod tests {
             "{refusal}"
         );
         let mut unrelated = revise("rotate");
-        unrelated.tags = add(&["keys"]);
+        unrelated.alternatives = add(&["Rotate on demand"]);
         apply(&store, vec![Op::Revise(unrelated)]).unwrap();
     }
 
@@ -481,16 +476,12 @@ mod tests {
     }
 
     /// An edge that names a node of the other kind names no node of its own,
-    /// whatever that node is renamed to: a `connects_to` naming a decision and
-    /// a `depends_on` naming a component keep their issues through a rename of
-    /// that decision and that component.
+    /// whatever that node is renamed to: a `depends_on` naming a component
+    /// keeps its issue through a rename of that component.
     #[test]
     fn a_rename_leaves_an_edge_that_names_a_node_of_the_other_kind_as_it_was() {
         let tmp = TempDir::new().unwrap();
         let store = graph(tmp.path());
-        let mut billing = sample_component();
-        billing.connects_to.insert("sign".into());
-        write_node(&store, &NodeFile::Component("billing".into()), &billing);
         let mut audit = decision(&store, "audit");
         audit.depends_on.insert("auth".into());
         write_node(&store, &NodeFile::Decision("audit".into()), &audit);
@@ -510,12 +501,6 @@ mod tests {
             .into_iter()
             .map(|issue| issue.subject)
             .collect();
-        assert_eq!(
-            subjects,
-            [
-                "billing -> sign (connects_to)",
-                "audit -> auth (depends_on)"
-            ]
-        );
+        assert_eq!(subjects, ["audit -> auth (depends_on)"]);
     }
 }

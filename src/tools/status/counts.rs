@@ -37,15 +37,9 @@ pub(super) fn counts(state: &ProjectState, origin: Option<&str>, issues: usize) 
         .filter(|decision| origin.is_none_or(|origin| decision.origin.as_deref() == Some(origin)))
         .collect();
     let edges = state
-        .components
+        .decisions
         .values()
-        .map(|component| component.connects_to.len())
-        .chain(
-            state
-                .decisions
-                .values()
-                .map(|decision| decision.depends_on.len()),
-        )
+        .map(|decision| decision.depends_on.len())
         .sum();
     Counts {
         components: state.components.len(),
@@ -112,12 +106,9 @@ impl Output for Counts {
         fields.required("proposed", "Of them, the proposed.", &Count, |counts| {
             &counts.proposed
         });
-        fields.required(
-            "edges",
-            "`connects_to` and `depends_on` edges.",
-            &Count,
-            |counts| &counts.edges,
-        );
+        fields.required("edges", "`depends_on` edges.", &Count, |counts| {
+            &counts.edges
+        });
         fields.required("issues", "Validation issues.", &Count, |counts| {
             &counts.issues
         });

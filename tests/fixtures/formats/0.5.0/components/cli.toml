@@ -1,0 +1,5 @@
+description = "The commands"
+connects_to = [
+    "api",
+    "store",
+]

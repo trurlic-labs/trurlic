@@ -33,11 +33,11 @@ before its decisions and a decision before those that depend on it. A refusal \
 names the first op at fault (`op`), the argument (`field`) and the `rule`.\n\
 Ops (`op` tag): record a decision (always `proposed`; carries `origin`); revise \
 any of its fields, a list whole or by `add_*`/`remove_*` (never both for one list); \
-rename (rewrites every edge to it); merge `absorbed` into `survivor` (its edges, \
-anchors and tags join the survivor, its text is dropped); remove (refused while \
+rename (rewrites every edge to it); merge `absorbed` into `survivor` (its edges \
+and anchors join the survivor, its text is dropped); remove (refused while \
 decisions depend on it, unless `repoint_to` names their new target); \
-add_component, revise_component, rename_component, remove_component (refused while \
-in use); repair_anchors (stale anchors replaced: the `repairs` given, or with none \
+add_component, revise_component (its description), rename_component (rewrites its \
+decisions), remove_component (refused while a decision belongs to it); repair_anchors (stale anchors replaced: the `repairs` given, or with none \
 every repair `trurlic check` shows but one the bar refuses or cannot judge, in every \
 decision ever accepted that holds the stale anchor; the result lists them and the \
 stale anchors left).\n\
@@ -109,13 +109,7 @@ fn apply(mut writer: Writer<'_>, arguments: ApplyArgs) -> Outcome<Answer> {
             unrepaired.extend(sources::still_holding(writer.store(), map, &seen));
         }
     }
-    let batch = Batch {
-        ops,
-        origin,
-        // No call names the agent's session: the arguments hold none, and
-        // what a surface holds of its caller names at most the program.
-        session: None,
-    };
+    let batch = Batch { ops, origin };
     let applied = writer.apply(batch, &bar)?;
     let left = repairs::left(writer.state(), unrepaired, &applied.left);
     // The warnings read the graph the write left, the lock released.

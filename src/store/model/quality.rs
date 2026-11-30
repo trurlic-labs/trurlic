@@ -87,17 +87,15 @@ pub(crate) enum DecisionField {
     Choice,
     Origin,
     Reason,
-    Tags,
 }
 
 impl DecisionField {
     /// The fields of a decision file, in the order of its keys: the order
     /// the bar reads them in.
-    pub(in crate::store) const IN_FILE_ORDER: [Self; 6] = [
+    pub(in crate::store) const IN_FILE_ORDER: [Self; 5] = [
         Self::Choice,
         Self::Reason,
         Self::Alternatives,
-        Self::Tags,
         Self::Origin,
         Self::Anchors,
     ];
@@ -110,7 +108,6 @@ impl DecisionField {
             Self::Choice => "choice",
             Self::Origin => "origin",
             Self::Reason => "reason",
-            Self::Tags => "tags",
         }
     }
 }
@@ -328,6 +325,7 @@ mod tests {
             "alternatives_max = -1",
             "require_origin = \"yes\"",
             "[[patterns]]\npattern = 'x'\nfields = [\"name\"]\nlevel = \"warn\"\nmessage = \"M\"",
+            "[[patterns]]\npattern = 'x'\nfields = [\"tags\"]\nlevel = \"warn\"\nmessage = \"M\"",
             "[[patterns]]\npattern = 'x'\nfields = [\"choice\"]\nlevel = \"block\"\nmessage = \"M\"",
             "[[patterns]]\npattern = 'x'\nfields = [\"choice\"]\nlevel = \"warn\"",
             &format!("[[patterns]]\n{PATTERN}weight = 1"),

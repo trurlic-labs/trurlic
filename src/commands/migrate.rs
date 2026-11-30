@@ -1,12 +1,13 @@
 //! `trurlic migrate`: bring a store in an older format to the current one.
 //!
 //! The store plans the migration (`Store::plan_migration`) and commits it in
-//! one journaled commit. This command tells the store the placement, stated
-//! with `--placement` or read from the project's git; takes the lock; keeps a
-//! copy of the old files beside `.trurlic/`, with the report in it; and
-//! prints the report. The patterns and tags the migration takes out of the
-//! graph live on only in that copy and its report, so both are flushed to
-//! disk before the commit.
+//! one journaled commit. This command tells a store before format 0.5 the
+//! placement, stated with `--placement` or read from the project's git; a
+//! store that states its own is asked nothing. It takes the lock, keeps a
+//! copy of the old files beside `.trurlic/` with the report in it, and
+//! prints the report. What the migration takes out of the graph lives on
+//! only in that copy and its report, so both are flushed to disk before the
+//! commit.
 
 use std::fs::{self, File};
 use std::io::{ErrorKind, Write};
@@ -35,8 +36,8 @@ const MAX_BACKUPS_PER_SECOND: u32 = 100;
 /// and writes nothing.
 pub(crate) fn migrate(cwd: &Path, dry_run: DryRun, placement: Option<Placement>) -> Result<()> {
     let store = discover(cwd)?;
-    let source = match placement {
-        Some(placement) => PlacementSource::Stated(placement),
+    let source = match store.told_placement(placement)? {
+        Some(source) => source,
         None => match placement::tracked(&store) {
             Ok(Some(tracked)) => PlacementSource::Git(Ok(tracked)),
             Ok(None) => PlacementSource::NoWorkTree,
@@ -196,20 +197,41 @@ fn heading(first: &Fact, run: &[Fact]) -> String {
                     | Fact::Normalized { .. }
                     | Fact::Unnormalized { .. }
                     | Fact::Pattern(_)
-                    | Fact::Tags { .. } => None,
+                    | Fact::Tags { .. }
+                    | Fact::ComponentEdges { .. }
+                    | Fact::DecisionTags { .. }
+                    | Fact::ProjectDescription
+                    | Fact::PatternTags { .. } => None,
                 })
                 .sum();
             format!("history entries dropped: {entries}, from {count} decision(s):")
         }
         Fact::Pattern(_) => format!("{count} pattern(s) taken out of the graph:"),
         Fact::Tags { .. } => format!("{count} component(s) whose tags are taken out of the graph:"),
+        Fact::ComponentEdges { edges, components } => format!(
+            "{edges} `connects_to` edge(s) of {components} component(s) taken out of the graph"
+        ),
+        Fact::DecisionTags { tags, decisions } => {
+            format!("{tags} tag(s) of {decisions} decision(s) taken out of the graph")
+        }
+        Fact::ProjectDescription => {
+            "the project's `description` taken out of project.toml".to_owned()
+        }
+        Fact::PatternTags { patterns, dropped } => format!(
+            "`tags` taken out of the `fields` of {patterns} [quality] pattern(s); \
+             dropped whole, since they read nothing else: {dropped} of them"
+        ),
     }
 }
 
 fn entry(lines: &mut Vec<String>, fact: &Fact) {
     match fact {
         // The heading says it all.
-        Fact::Placement { .. } => {}
+        Fact::Placement { .. }
+        | Fact::ComponentEdges { .. }
+        | Fact::DecisionTags { .. }
+        | Fact::ProjectDescription
+        | Fact::PatternTags { .. } => {}
         Fact::Renamed { file, name } => {
             lines.push(format!("      {file}: name = {}", quoted(name)))
         }

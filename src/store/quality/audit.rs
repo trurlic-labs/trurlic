@@ -281,7 +281,7 @@ mod tests {
 
     /// The seeded corpus of 600 decisions and a bar of the shipped table
     /// with patterns that match it: in the choice and the origin at once,
-    /// in the reason at `refuse`, in tags and anchors.
+    /// in the reason at `refuse`, in anchors.
     fn corpus() -> (TempDir, ProjectState, Bar) {
         let (tmp, state) = seeded();
         let bar = Bar::compile(&corpus_table()).unwrap();
@@ -293,14 +293,13 @@ mod tests {
         let mut quality = shipped();
         let choice_origin = [DecisionField::Choice, DecisionField::Origin];
         quality.patterns.extend([
-            pattern(r"[0-9]7(?:\W|$)", &choice_origin, Level::Warn),
+            pattern(r"(?:^|\W)[0-9]*7(?:\W|$)", &choice_origin, Level::Warn),
             pattern(r"task [0-9]*3(?:\W|$)", &choice_origin, Level::Refuse),
             pattern(
                 r"(?:^|\W)crash(?:\W|$)",
                 &[DecisionField::Reason],
                 Level::Refuse,
             ),
-            pattern(r"^s", &[DecisionField::Tags], Level::Warn),
             pattern(r"::[a-z]+_[a-z]+_", &[DecisionField::Anchors], Level::Warn),
         ]);
         quality

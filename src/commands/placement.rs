@@ -83,7 +83,7 @@ fn main_worktree(graph: &Path, worktrees: Vec<Worktree>) -> Result<MainWorktree>
     let shared = match main_graph {
         // clone: `Store::at` keeps the path it is given and gives none
         // back; the fact keeps the path too.
-        Some(other) if Store::at(other.clone()).stated_placement()? == Placement::Shared => {
+        Some(other) if Store::at(other.clone()).stated_placement()? == Some(Placement::Shared) => {
             Some(other)
         }
         Some(_) | None => None,

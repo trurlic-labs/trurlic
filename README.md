@@ -55,8 +55,8 @@ COMPONENT: rate-limiter
 - 429 + retry-after header, RFC 6585 compliant (...) (proposed)
   Code: src/limiter/window.rs::SlidingWindow
 
-RELATED:
-- auth: JWT with DPoP, rate limiter runs AFTER auth
+DEPENDENCIES:
+- auth: JWT with DPoP, rate limiter runs AFTER auth (...)
 
 OVERRIDE POLICY:
 RULES are inviolable. Component decisions are strong defaults:
@@ -101,7 +101,7 @@ The index runs no preprocessor, so it reads every `#if` arm as written. Before a
 
 The index runs no Rust macro either. A `macro_rules!` macro is a definition, but an item a macro invocation produces is not, whether the macro's body or the invocation's own tokens spell it (`bitflags!`, `proptest!`, `thread_local!`, a crate's own item macros). Anchor such code by an item written outside the invocation (a method in the type's `impl`), by the macro, or by the file. An anchor that names such an item does not resolve.
 
-The file stem is the decision's name. A component file holds `description` and `connects_to`. Write them through `apply`, a batch of ops (`record`, `revise`, `rename`, `merge`, `remove`, and the component ops) that lands whole in one commit or not at all, with every edge a rename or a merge touches rewritten; a decision it records is `proposed`. A hand edit is legal too: every load validates it, `trurlic check` reports what is wrong with the graph, and `trurlic fmt` puts each file in its canonical form (sorted sets, one element per line) so branches merge cleanly.
+The file stem is the decision's name. A component file holds its `description`; the decisions name their component. Write them through `apply`, a batch of ops (`record`, `revise`, `rename`, `merge`, `remove`, and the component ops) that lands whole in one commit or not at all, with every edge a rename or a merge touches rewritten; a decision it records is `proposed`. A hand edit is legal too: every load validates it, `trurlic check` reports what is wrong with the graph, and `trurlic fmt` puts each file in its canonical form (sorted sets, one element per line) so branches merge cleanly.
 
 ## Quality rules
 
@@ -117,7 +117,7 @@ require_origin = true                     # a batch that records a decision name
 
 [[quality.patterns]]
 pattern = '(?i)(?:^|\W)(?:we|our)(?:\W|$)'  # a regular expression (Rust regex syntax)
-fields = ["choice", "reason", "alternatives"]  # also tags, anchors, origin
+fields = ["choice", "reason", "alternatives"]  # also anchors, origin
 level = "refuse"                          # or "warn": written, with a warning in the result
 message = "The subject is a code entity, never \"we\"."
 ```
@@ -136,7 +136,7 @@ ln -s /path/to/project/.trurlic .trurlic   # in the clone's root
 
 Every command and the MCP server find the graph from the directory they run in, and resolve anchors against that tree, not against the graph's. `trurlic status` names both when they differ. `trurlic check` fails when git contradicts the placement (a tracked graph git does not track or ignores, a shared one git tracks) and when a worktree carries a second graph beside a shared one.
 
-History: a tracked graph's history is the project's git, and trurlic never commits to it. A shared graph is a git repository of its own, `.trurlic/.git`, which `init` makes: every write is one commit there, named after the command, with `Origin:` and `Session:` trailers when the write has them, and edits made by hand are committed first as `hand edit`. Read it with git:
+History: a tracked graph's history is the project's git, and trurlic never commits to it. A shared graph is a git repository of its own, `.trurlic/.git`, which `init` makes: every write is one commit there, named after the command, with an `Origin:` trailer when the write has one, and edits made by hand are committed first as `hand edit`. Read it with git:
 
 ```bash
 git -C .trurlic log --stat

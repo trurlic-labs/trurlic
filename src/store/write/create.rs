@@ -51,7 +51,6 @@ impl Store {
         let project = Project {
             format_version: FORMAT_VERSION,
             name: name.into(),
-            description: String::new(),
             placement,
             quality: Quality::default(),
         };

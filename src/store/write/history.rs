@@ -1,7 +1,7 @@
 //! The history step of the writer protocol. Under `shared` placement the
 //! graph directory is a git repository of its own (`git::graph`), and each
 //! write ends with one commit to it, whose message names the tool and whose
-//! trailers carry `Origin:` and `Session:`. Under `tracked` the project's
+//! trailer carries `Origin:`. Under `tracked` the project's
 //! git holds the history, and trurlic commits nothing.
 //!
 //! Before a write reaches its commit point, the graph files the last commit
@@ -474,8 +474,8 @@ mod tests {
     };
     use tempfile::TempDir;
 
-    fn message(origin: &str, session: &str) -> CommitMessage {
-        CommitMessage::new(Tool::Fmt, Some(origin.into()), Some(session.into())).unwrap()
+    fn message(origin: &str) -> CommitMessage {
+        CommitMessage::new(Tool::Fmt, Some(origin.into())).unwrap()
     }
 
     fn write_component(store: &Store, name: &str, message: &CommitMessage) -> Result<()> {
@@ -489,16 +489,12 @@ mod tests {
         let tmp = TempDir::new().unwrap();
         let store = shared_store(tmp.path());
 
-        write_component(&store, "auth", &message("row 1", "s-1")).unwrap();
-        write_component(&store, "billing", &message("row 2", "s-2")).unwrap();
+        write_component(&store, "auth", &message("row 1")).unwrap();
+        write_component(&store, "billing", &message("row 2")).unwrap();
 
         assert_eq!(
             graph_log(&store),
-            [
-                "fmt\n\nOrigin: row 2\nSession: s-2",
-                "fmt\n\nOrigin: row 1\nSession: s-1",
-                "init"
-            ]
+            ["fmt\n\nOrigin: row 2", "fmt\n\nOrigin: row 1", "init"]
         );
         assert_eq!(changed_in(&store, "HEAD"), ["components/billing.toml"]);
         assert_eq!(changed_in(&store, "HEAD~1"), ["components/auth.toml"]);
@@ -516,7 +512,7 @@ mod tests {
     fn hand_edits_are_one_commit_before_the_write_which_holds_only_its_own() {
         let tmp = TempDir::new().unwrap();
         let store = shared_store(tmp.path());
-        write_component(&store, "auth", &message("row 1", "s-1")).unwrap();
+        write_component(&store, "auth", &message("row 1")).unwrap();
         // Edited, added and deleted by hand, and a file that is no graph
         // file, which no commit takes.
         let project = fs::read_to_string(store.project_path()).unwrap();
@@ -533,13 +529,10 @@ mod tests {
         fs::remove_file(store.component_path("auth")).unwrap();
         fs::write(store.root().join("notes.md"), "mine").unwrap();
 
-        write_component(&store, "billing", &message("row 2", "s-2")).unwrap();
+        write_component(&store, "billing", &message("row 2")).unwrap();
 
         let log = graph_log(&store);
-        assert_eq!(
-            log[..2],
-            ["fmt\n\nOrigin: row 2\nSession: s-2", "hand edit"]
-        );
+        assert_eq!(log[..2], ["fmt\n\nOrigin: row 2", "hand edit"]);
         assert_eq!(changed_in(&store, "HEAD"), ["components/billing.toml"]);
         assert_eq!(
             changed_in(&store, "HEAD~1"),
@@ -557,7 +550,7 @@ mod tests {
         let tmp = TempDir::new().unwrap();
         let store = setup_store(tmp.path());
 
-        write_component(&store, "auth", &message("row 1", "s-1")).unwrap();
+        write_component(&store, "auth", &message("row 1")).unwrap();
 
         assert!(store.component_path("auth").is_file());
         assert!(!store.root().join(".git").exists());
@@ -571,7 +564,7 @@ mod tests {
         let lock = store.root().join(".git/index.lock");
         fs::write(&lock, "").unwrap();
 
-        let err = write_component(&store, "auth", &message("row 1", "s-1")).unwrap_err();
+        let err = write_component(&store, "auth", &message("row 1")).unwrap_err();
 
         assert!(
             matches!(&err, Error::GraphIndexLocked { lock: l } if *l == lock),
@@ -584,7 +577,7 @@ mod tests {
             [HistoryFinding::IndexLocked { lock: lock.clone() }]
         );
         fs::remove_file(&lock).unwrap();
-        write_component(&store, "auth", &message("row 1", "s-1")).unwrap();
+        write_component(&store, "auth", &message("row 1")).unwrap();
         assert_eq!(graph_log(&store).len(), 2);
     }
 
@@ -607,9 +600,9 @@ mod tests {
             }]
         );
 
-        write_component(&store, "auth", &message("row 1", "s-1")).unwrap();
+        write_component(&store, "auth", &message("row 1")).unwrap();
 
-        assert_eq!(graph_log(&store), ["fmt\n\nOrigin: row 1\nSession: s-1"]);
+        assert_eq!(graph_log(&store), ["fmt\n\nOrigin: row 1"]);
         assert_eq!(
             changed_in(&store, "HEAD"),
             ["components/auth.toml", "decisions/d.toml", "project.toml"]
