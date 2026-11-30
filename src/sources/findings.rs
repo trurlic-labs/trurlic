@@ -82,7 +82,11 @@ fn anchored<'s>(
 
 /// The facts of the calling tree: every source the walk takes, and the
 /// paths `decisions` anchor.
-fn calling_tree(store: &Store, decisions: &Decisions<'_>, reads: &mut Reads) -> CodeFacts {
+pub(super) fn calling_tree(
+    store: &Store,
+    decisions: &Decisions<'_>,
+    reads: &mut Reads,
+) -> CodeFacts {
     let anchored = decisions
         .iter()
         .flat_map(|(_, decision)| &decision.anchors)

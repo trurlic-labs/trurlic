@@ -1,0 +1,20 @@
+project: review (tracked)
+components: 1
+decisions: 4 (0 project-wide, 1 proposed)
+edges: 2
+quality: the built-in rules
+decision `rule` (store, proposed, revised, 2026-06-01T00:00:00Z, origin `change one`)
+  choice: Choice of twin
+  reason: Reason of twin
+  alternative: Kept: rejected
+  alternative (added): Added: rejected
+  accepted choice: The accepted choice
+  accepted reason: The accepted reason of the rule
+  accepted alternative: Kept: rejected
+  accepted alternative (removed): Dropped: rejected
+  depends on: `base`
+  depended on by: `user`
+  anchor `src/lib.rs::alpha`: function lines 1-1
+  anchor `src/lib.rs::gone`: unresolved: its file defines nothing its symbol names in this tree
+  anchor `src/lib.rs::same`: ambiguous: its symbol names definitions of 2 paths
+  likely duplicate (1.000000): `twin`

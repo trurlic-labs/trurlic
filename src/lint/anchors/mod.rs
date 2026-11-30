@@ -31,7 +31,8 @@ pub(crate) mod repair;
 mod trees;
 
 pub(crate) use finding::{
-    Checked, Finding, FindingLine, Kind, KindName, Repair, Severity, Unasked, Verdict, Worktree,
+    Checked, Finding, FindingLine, InTree, Kind, KindName, Repair, Severity, Unasked, Verdict,
+    Worktree,
 };
 pub(crate) use judge::{WEAK_FILES, findings, in_tree, unasked};
 pub(crate) use repair::{Prior, Renames};

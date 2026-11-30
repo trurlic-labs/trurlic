@@ -5,7 +5,7 @@
 //! stale anchors' files and their repairs; reads and fills the index's
 //! cache through the [`Store`](crate::store::Store); and hands the facts to `code` and `lint`
 //! as data, and builds what `map` shows of the tree: a level, a file's
-//! frame and a search. `tools` (`status`, `apply`, `map`) and `commands`
+//! frame and a search, and one decision's anchors (`anchored.rs`). `tools` (`status`, `apply`, `map`) and `commands`
 //! (`check`) stand on it. A caller holds no lock of the store while it
 //! runs: the cache's write takes the exclusive lock when it is free, and
 //! the caller's own shared lock would keep it busy.
@@ -28,6 +28,7 @@
 //! call's own work, under the exclusive lock when it is free: a busy lock
 //! skips the write, since the cache is never authoritative.
 
+mod anchored;
 mod blobs;
 mod cache;
 mod findings;
@@ -42,6 +43,10 @@ mod source;
 mod walk;
 mod worktrees;
 
+pub(crate) use anchored::{
+    AnchorDefinition, AnchorReading, MAX_LISTED_DEFINITIONS, Reading, Resolved, TargetKind,
+    TreeFinding, anchor_readings,
+};
 pub(crate) use findings::{checked_findings, tree_findings};
 pub(crate) use frame::{
     AnchoredDecision, DEFINITION_KINDS, FileDefinition, Frame, ImplBlock, Impls, IndexState,

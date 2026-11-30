@@ -2,7 +2,7 @@
 //! what it resolves to, with git asked or not, sorted by kind, decision and
 //! anchor.
 
-use crate::code::Resolution;
+use crate::code::{Resolution, Target};
 use crate::store::{Anchor, Status};
 
 use super::finding::{Checked, Class, Finding, InTree, Kind, Unasked, Verdict};
@@ -44,17 +44,25 @@ pub(crate) fn unasked<'s>(
     judged(decisions, here, |_, accepted| accepted.then_some(Unasked))
 }
 
-/// The finding of an anchor of a decision of `status` that resolves to
-/// `resolution` in the calling tree alone, as one file's anchors are read
-/// with git not asked: as [`unasked`] judges it, a missing anchor of a
-/// decision never accepted planned. `None` when it resolves.
-pub(crate) fn in_tree(resolution: &Resolution, status: &Status) -> Option<Kind<InTree>> {
-    unresolved(resolution, || {
-        Some(match status.ever_accepted() {
-            true => InTree::Unasked(Unasked),
-            false => InTree::Planned,
-        })
-    })
+/// What an anchor of a decision of `status` that resolves to
+/// `resolution` is in the calling tree alone, as one file's anchors are
+/// read with git not asked: what it names, or its finding as [`unasked`]
+/// judges it, a missing anchor of a decision never accepted planned.
+pub(crate) fn in_tree<'r>(
+    resolution: &'r Resolution,
+    status: &Status,
+) -> Result<&'r Target, Kind<InTree>> {
+    match Class::of(resolution) {
+        Class::Resolved(target) => Ok(target),
+        Class::Missing(cause) => {
+            let verdict = match status.ever_accepted() {
+                true => InTree::Unasked(Unasked),
+                false => InTree::Planned,
+            };
+            Err(Kind::Missing(cause, verdict))
+        }
+        Class::Settled(settled) => Err(settled.kind()),
+    }
 }
 
 /// The kind of an anchor that resolves to `resolution`, a missing one
@@ -64,13 +72,11 @@ fn unresolved<V: Verdict>(
     resolution: &Resolution,
     missing: impl FnOnce() -> Option<V>,
 ) -> Option<Kind<V>> {
-    Some(match Class::of(resolution) {
-        Class::Missing(cause) => Kind::Missing(cause, missing()?),
-        Class::Broken(cause) => Kind::Malformed(cause),
-        Class::Unread(cause) => Kind::Unverified(cause),
-        Class::Ambiguous(count) => Kind::Ambiguous(count),
-        Class::Resolved => return None,
-    })
+    match Class::of(resolution) {
+        Class::Resolved(_) => None,
+        Class::Missing(cause) => Some(Kind::Missing(cause, missing()?)),
+        Class::Settled(settled) => Some(settled.kind()),
+    }
 }
 
 /// The findings of `decisions`' anchors, a missing anchor judged by

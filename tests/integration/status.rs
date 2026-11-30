@@ -1,12 +1,13 @@
 //! The sections of `status` asked for alone that serve the owner's review:
-//! the queue of proposed decisions, its pages, and its goldens.
+//! the queue of proposed decisions and its pages, and one decision whole,
+//! each with its goldens.
 
 use std::path::Path;
 
 use serde_json::Value;
 
 use crate::golden::assert_golden;
-use crate::harness::{Project, trurlic_ok};
+use crate::harness::{Project, trurlic_ok, trurlic_refused};
 
 /// The result budget of a tool call, `budget::MAX_TOOL_RESULT_BYTES`.
 const MAX_RESULT_BYTES: usize = 24 * 1024;
@@ -275,4 +276,202 @@ fn on_this_repository_the_queue_lists_every_proposed_decision_once() {
 
     listed.sort();
     assert_eq!(listed, proposed);
+}
+
+/// A revision of an accepted decision that added one alternative and
+/// dropped one, depending on `base` and depended on by `user`, with a
+/// resolved, an unresolved and an ambiguous anchor, and `twin`, of the
+/// same text, its likely duplicate.
+fn revised_whole() -> Project {
+    const REVISION: &str = "alternatives = [\"Kept: rejected\", \"Added: rejected\"]\n\
+        depends_on = [\"base\"]\n\
+        anchors = [{ file = \"src/lib.rs\", symbol = \"alpha\" }, \
+        { file = \"src/lib.rs\", symbol = \"gone\" }, \
+        { file = \"src/lib.rs\", symbol = \"same\" }]\n\
+        [accepted_text]\nchoice = \"The accepted choice\"\n\
+        reason = \"The accepted reason of the rule\"\n\
+        alternatives = [\"Kept: rejected\", \"Dropped: rejected\"]\n";
+    let project = review(&[
+        ("base", "store", "accepted", OLD, "", ""),
+        (
+            "user",
+            "store",
+            "accepted",
+            OLD,
+            "",
+            "depends_on = [\"rule\"]\n",
+        ),
+        ("twin", "store", "accepted", OLD, "", ""),
+    ]);
+    project.source(
+        "src/lib.rs",
+        "pub fn alpha() {}\nmod a {\n    fn same() {}\n}\nmod b {\n    fn same() {}\n}\n",
+    );
+    let rule = format!(
+        "component = \"store\"\nchoice = \"Choice of twin\"\nreason = \"Reason of twin\"\n\
+         status = \"proposed\"\norigin = \"change one\"\ncreated = \"{NEW}\"\n{REVISION}"
+    );
+    project.write("decisions/rule.toml", &rule);
+    project.run_ok(&["fmt"]);
+    project
+}
+
+#[test]
+fn a_decision_whole_shows_its_revision_edges_anchors_and_duplicates() {
+    let project = revised_whole();
+    let args = ["status", "--section", "decision", "--name", "rule"];
+
+    let text = trurlic_ok(project.path(), &args);
+    let json = trurlic_ok(project.path(), &[&args[..], &["--json"]].concat());
+
+    assert_golden("status_decision.txt", &text);
+    assert_golden("status_decision.json", &json);
+}
+
+/// An accepted decision has no accepted text to lack an alternative, so
+/// none is marked added.
+#[test]
+fn an_accepted_decision_whole_marks_no_alternative_added() {
+    let project = revised_whole();
+    let args = [
+        "status",
+        "--section",
+        "decision",
+        "--name",
+        "base",
+        "--json",
+    ];
+
+    let json = trurlic_ok(project.path(), &args);
+
+    assert_golden("status_decision_accepted.json", &json);
+}
+
+#[test]
+fn a_decision_no_file_names_is_refused_naming_it() {
+    let project = review(&[]);
+
+    let refused = trurlic_refused(
+        project.path(),
+        &["status", "--section", "decision", "--name", "nowhere"],
+    );
+
+    assert!(
+        refused.contains("no decision is named `nowhere`"),
+        "{refused}"
+    );
+}
+
+/// A decision at every limit of the format at once, and a hundred that
+/// depend on it: the result fits the budget, its choice whole, its longest
+/// lists and texts cut and each cut named in `truncated`, its shorter ones
+/// whole.
+#[test]
+fn a_decision_at_every_limit_is_cut_to_the_budget_naming_each_cut() {
+    let project = review(&[]);
+    let words = |n: usize| "word ".repeat(n).trim_end().to_owned();
+    let list = |text: &str| {
+        let items: Vec<String> = (0..100).map(|i| format!("\"{i:03}{text}\"")).collect();
+        format!("[{}]", items.join(", "))
+    };
+    let alternative = &"a".repeat(997);
+    let path = "d".repeat(496);
+    let anchors: Vec<String> = (0..100)
+        .map(|i| {
+            format!(
+                "{{ file = \"{path}{i:03}\", symbol = \"{}\" }}",
+                "s".repeat(200)
+            )
+        })
+        .collect();
+    let depends_on: Vec<String> = (0..100).map(|i| format!("\"user-{i:03}\"")).collect();
+    let big = format!(
+        "component = \"store\"\nchoice = \"{}\"\nreason = \"{}\"\nalternatives = {}\n\
+         status = \"proposed\"\norigin = \"{}\"\ncreated = \"{NEW}\"\nanchors = [{}]\n\
+         depends_on = [{}]\n[accepted_text]\nchoice = \"{}\"\nreason = \"{}\"\n\
+         alternatives = {}\n",
+        "c".repeat(200),
+        words(10_000),
+        list(alternative),
+        "o".repeat(200),
+        anchors.join(", "),
+        depends_on.join(", "),
+        "x".repeat(200),
+        words(10_000),
+        list(&"b".repeat(997)),
+    );
+    project.write("decisions/big.toml", &big);
+    for i in 0..100 {
+        let user = format!(
+            "component = \"store\"\nchoice = \"User\"\nreason = \"Reason\"\n\
+             status = \"accepted\"\ncreated = \"{OLD}\"\ndepends_on = [\"big\"]\n"
+        );
+        project.write(&format!("decisions/user-{i:03}.toml"), &user);
+    }
+
+    let text = trurlic_ok(
+        project.path(),
+        &["status", "--section", "decision", "--name", "big", "--json"],
+    );
+
+    assert!(text.len() <= MAX_RESULT_BYTES, "{}", text.len());
+    let result: Value = serde_json::from_str(&text).unwrap();
+    assert_eq!(result["decision"]["choice"], "c".repeat(200));
+    let cuts: Vec<&str> = result["truncated"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .map(|cut| cut["at"].as_str().unwrap())
+        .collect();
+    let longest = [
+        "/decision/accepted_text/alternatives",
+        "/decision/accepted_text/reason",
+        "/decision/alternatives",
+        "/decision/anchors",
+        "/decision/reason",
+    ];
+    assert_eq!(cuts, longest);
+    let dependents = &result["decision"]["dependents"];
+    let listed = dependents["items"].as_array().unwrap().len();
+    let omitted = dependents.get("omitted").map_or(0, |n| n.as_u64().unwrap());
+    assert_eq!(
+        (dependents["total"].as_u64(), listed as u64 + omitted),
+        (Some(100), 100)
+    );
+}
+
+/// Six hundred decisions of 100-byte names that depend on one: the result
+/// fits the budget uncut, lists the dependents that fit, and says how many
+/// it left out and where they are.
+#[test]
+fn a_decision_s_dependents_past_its_room_say_where_the_rest_are() {
+    let project = review(&[("base", "store", "accepted", OLD, "", "")]);
+    for i in 0..600 {
+        let user = format!(
+            "component = \"store\"\nchoice = \"User\"\nreason = \"Reason\"\n\
+             status = \"accepted\"\ncreated = \"{OLD}\"\ndepends_on = [\"base\"]\n"
+        );
+        project.write(&format!("decisions/u{i:03}-{}.toml", "d".repeat(95)), &user);
+    }
+
+    let text = trurlic_ok(
+        project.path(),
+        &[
+            "status",
+            "--section",
+            "decision",
+            "--name",
+            "base",
+            "--json",
+        ],
+    );
+
+    assert!(text.len() <= MAX_RESULT_BYTES, "{}", text.len());
+    let result: Value = serde_json::from_str(&text).unwrap();
+    assert_eq!(result.get("truncated"), None);
+    let dependents = &result["decision"]["dependents"];
+    let listed = dependents["items"].as_array().unwrap().len() as u64;
+    assert!(listed > 0, "{dependents}");
+    assert_eq!(dependents["omitted"].as_u64(), Some(600 - listed));
+    assert!(dependents["more"].as_str().unwrap().contains("depends_on"));
 }

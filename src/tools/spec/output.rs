@@ -64,6 +64,19 @@ impl<T: ?Sized> Shown<'_, T> {
         }
     }
 
+    /// Exactly one of `names`, fields declared optional, is in each
+    /// result: the schema states it, and the accessors hold it.
+    pub(crate) fn one_of(&mut self, names: &[&'static str]) {
+        if let Walk::Schema(walk) = &mut self.walk {
+            let each = names.iter().map(|&name| {
+                let mut required = Map::new();
+                required.insert("required".into(), Value::Array(vec![name.into()]));
+                Value::Object(required)
+            });
+            walk.one_of = each.collect();
+        }
+    }
+
     /// A field a result holds when `get` gives it a value.
     pub(crate) fn optional<K: Show>(
         &mut self,

@@ -10,7 +10,7 @@
 //! or weak anchor needs no git, and is reported as `check` reports it.
 
 use crate::lint::anchors::{Finding, Kind, KindName, Unasked, Verdict, WEAK_FILES};
-use crate::sources;
+use crate::sources::{self, TreeFinding};
 use crate::store::{ProjectState, Store};
 use crate::tools::spec::output::{Count, Str, Tag};
 use crate::tools::spec::{Output, Shown};
@@ -92,6 +92,27 @@ const UNASKED_KINDS: &str = "`unresolved`: no file at its path or no definition 
      of several paths, which fails it too; `unverified`: its file is of a kind no resolver \
      reads or cannot be indexed; `weak`: its symbol is one name, not the whole path of what \
      it names, that 10 or more files of its kind define.";
+
+/// The kinds of a finding of one decision's anchors or one file's, git
+/// not asked.
+const IN_TREE_KINDS: &str = "`unresolved`: nothing at its path or no definition its symbol \
+     names in this tree, on a decision ever accepted; stale, or pending on another worktree's \
+     branch, which only `trurlic check` tells apart; `planned`: the same on a decision never \
+     accepted; `malformed`: a symbol out of the grammar or on a directory; `ambiguous`: its \
+     symbol names definitions of several paths; `unverified`: its file is of a kind no \
+     resolver reads or cannot be indexed.";
+
+impl Output for TreeFinding {
+    fn declare(fields: &mut Shown<'_, Self>) {
+        let kind = Tag {
+            all: &KindName::IN_TREE,
+            name: KindName::as_str,
+        };
+        fields.required("kind", IN_TREE_KINDS, &kind, |finding| &finding.kind);
+        let cause = "What makes it one, as a sentence.";
+        fields.required("cause", cause, &Str, |finding| &finding.cause);
+    }
+}
 
 /// The kinds of a finding `check` lists, git asked.
 pub(in crate::tools) const CHECKED_KINDS: &str = "`stale`: it names nothing in this tree and \

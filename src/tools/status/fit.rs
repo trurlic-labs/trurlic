@@ -12,6 +12,7 @@ use crate::tools::truncate::json_len;
 use super::anchors::AnchorItem;
 use super::components::ComponentItem;
 use super::counts::{Counts, quality_counts};
+use super::decision::WholeDecision;
 use super::history::HistoryItem;
 use super::issues::IssueItem;
 use super::lint::{self, LintItem, LintItems, LintKind};
@@ -36,6 +37,9 @@ pub(super) struct Items<'s> {
     pub(super) anchors: Option<Listed<AnchorItem>>,
     /// Asked alone, and paged in the room the report leaves.
     pub(super) queue: Option<Queue>,
+    /// One decision, its dependents fitted beside the rest of it; past
+    /// the budget, cut as any tool result is.
+    pub(super) decision: Option<WholeDecision>,
 }
 
 /// The report of `items` with no item shown: what [`fill`] measures.
@@ -60,6 +64,7 @@ pub(super) fn frame(
         lint: items.lint.as_ref().map(|lint| lint_frame(&lint.kinds)),
         anchors: items.anchors.as_ref().map(Listed::frame),
         queue: items.queue.as_ref().map(Queue::frame),
+        decision: None,
     }
 }
 
@@ -84,6 +89,7 @@ pub(super) fn fill(report: &mut Report, items: Items<'_>) {
         lint,
         anchors,
         queue,
+        decision,
     } = items;
     let reserve =
         lint.as_ref().map_or(0, LintItems::reserve) + queue.as_ref().map_or(0, Queue::reserve);
@@ -93,6 +99,10 @@ pub(super) fn fill(report: &mut Report, items: Items<'_>) {
     report.history = history.map(|items| Sizes::part(&sizes, Slot::History, items, level));
     report.components = components.map(|items| Sizes::part(&sizes, Slot::Components, items, level));
     report.anchors = anchors.map(|items| Sizes::part(&sizes, Slot::Anchors, items, level));
+    report.decision = decision.map(|mut decision| {
+        decision.fit_dependents(fixed);
+        decision
+    });
     report.queue = queue.map(|queue| {
         let room = MAX_TOOL_RESULT_BYTES.saturating_sub(fixed + note(Section::Queue));
         queue.page(room, report.counts.queue.as_mut())

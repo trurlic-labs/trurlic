@@ -45,6 +45,8 @@ enum Walk<'w, 'a> {
 pub(super) struct SchemaWalk {
     pub(super) properties: Map<String, Value>,
     pub(super) required: Vec<Value>,
+    /// Each alternative of the fields of which exactly one is given.
+    pub(super) one_of: Vec<Value>,
 }
 
 impl SchemaWalk {
@@ -56,6 +58,9 @@ impl SchemaWalk {
         schema.insert("properties".into(), self.properties.into());
         if !self.required.is_empty() {
             schema.insert("required".into(), self.required.into());
+        }
+        if !self.one_of.is_empty() {
+            schema.insert("oneOf".into(), self.one_of.into());
         }
         schema.insert("additionalProperties".into(), false.into());
         schema

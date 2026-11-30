@@ -116,7 +116,8 @@ enum ToolCommand {
     },
 
     /// Show the graph at a glance: counts, issues, history, components;
-    /// asked for, the anchor findings or the queue of proposed decisions.
+    /// asked for, the anchor findings, the queue of proposed decisions or
+    /// one decision whole.
     Status {
         /// Show this section alone, with the whole result budget.
         #[arg(long, value_parser = PossibleValuesParser::new(tools::section_names()))]
@@ -132,6 +133,11 @@ enum ToolCommand {
         /// `--section queue`: the queue from this decision on.
         #[arg(long)]
         from: Option<String>,
+
+        /// With `--section decision`, which needs it: the decision to show
+        /// whole.
+        #[arg(long)]
+        name: Option<String>,
 
         /// Print the tool's JSON result.
         #[arg(long)]
@@ -277,6 +283,7 @@ fn run_tool(command: ToolCommand) -> std::result::Result<(), ToolError> {
             section,
             origin,
             from,
+            name,
             json,
         } => commands::status(
             &cwd,
@@ -284,6 +291,7 @@ fn run_tool(command: ToolCommand) -> std::result::Result<(), ToolError> {
                 section: section.as_deref(),
                 origin: origin.as_deref(),
                 from: from.as_deref(),
+                name: name.as_deref(),
             },
             format(json),
         ),

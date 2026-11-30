@@ -17,9 +17,10 @@ use crate::code::{
     self, CodeTree, DefinitionKind, Entry, FileFault, IndexFault, Node, ReadFault, Role,
     SymbolAnchor, Visibility,
 };
-use crate::lint::anchors::{self, KindName};
+use crate::lint::anchors;
 use crate::store::{Decision, StatusName, Store};
 
+use super::anchored::TreeFinding;
 use super::level::{Doc, walked};
 
 /// A file's frame.
@@ -125,10 +126,7 @@ pub(crate) struct UnspannedAnchor {
     pub(crate) decision: AnchoredDecision,
     /// `file::symbol`.
     pub(crate) anchor: String,
-    /// One of [`KindName::IN_TREE`].
-    pub(crate) kind: KindName,
-    /// What makes it one, a sentence.
-    pub(crate) cause: String,
+    pub(crate) finding: TreeFinding,
 }
 
 /// Lines of a file, and the decisions whose spans cover every one of
@@ -275,12 +273,11 @@ pub(crate) fn frame_in<'d>(
 /// `symbol` as a frame lists it when it resolves to no span; `None` when
 /// it resolves, as its spans lie in the ranges.
 fn unspanned(symbol: &SymbolAnchor<'_, Key<'_>>) -> Option<UnspannedAnchor> {
-    let kind = anchors::in_tree(&symbol.resolution, &symbol.key.decision.status)?;
+    let kind = anchors::in_tree(&symbol.resolution, &symbol.key.decision.status).err()?;
     Some(UnspannedAnchor {
         decision: named(symbol.key),
         anchor: symbol.anchor.to_string(),
-        kind: kind.name(),
-        cause: kind.to_string(),
+        finding: TreeFinding::of(&kind),
     })
 }
 

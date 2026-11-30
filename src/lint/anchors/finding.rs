@@ -5,7 +5,7 @@
 
 use std::fmt;
 
-use crate::code::{Code, Resolution};
+use crate::code::{Code, Resolution, Target};
 use crate::store::Anchor;
 
 /// A stale anchor's repair: the anchor it is replaced by, and the code that
@@ -45,27 +45,48 @@ pub(crate) struct Worktree {
 
 /// What a [`Resolution`] makes of an anchor before its decision's status
 /// and the other worktrees are asked.
-pub(super) enum Class {
-    Resolved,
+pub(super) enum Class<'r> {
+    /// It names this.
+    Resolved(&'r Target),
     Missing(Missing),
+    /// A finding whatever the decision's status and the other worktrees.
+    Settled(Settled),
+}
+
+/// The finding of an anchor that names nothing, whatever its decision's
+/// status and the other worktrees.
+pub(super) enum Settled {
     Broken(Broken),
     Unread(Unread),
     Ambiguous(usize),
 }
 
-impl Class {
-    pub(super) fn of(resolution: &Resolution) -> Self {
+impl<'r> Class<'r> {
+    pub(super) fn of(resolution: &'r Resolution) -> Self {
         // clone: the class keeps the cause the finding names, a variant
         // that holds no definition.
         let cause = || resolution.clone();
         match resolution {
-            Resolution::Resolved(_) => Self::Resolved,
+            Resolution::Resolved(target) => Self::Resolved(target),
             Resolution::FileMissing | Resolution::SymbolMissing => Self::Missing(Missing(cause())),
             Resolution::Malformed(_) | Resolution::SymbolOnDirectory => {
-                Self::Broken(Broken(cause()))
+                Self::Settled(Settled::Broken(Broken(cause())))
             }
-            Resolution::NoResolver | Resolution::Unindexable(_) => Self::Unread(Unread(cause())),
-            Resolution::Ambiguous(paths) => Self::Ambiguous(*paths),
+            Resolution::NoResolver | Resolution::Unindexable(_) => {
+                Self::Settled(Settled::Unread(Unread(cause())))
+            }
+            Resolution::Ambiguous(paths) => Self::Settled(Settled::Ambiguous(*paths)),
+        }
+    }
+}
+
+impl Settled {
+    /// The finding, of a judgement of any verdict.
+    pub(super) fn kind<V>(self) -> Kind<V> {
+        match self {
+            Self::Broken(cause) => Kind::Malformed(cause),
+            Self::Unread(cause) => Kind::Unverified(cause),
+            Self::Ambiguous(paths) => Kind::Ambiguous(paths),
         }
     }
 }

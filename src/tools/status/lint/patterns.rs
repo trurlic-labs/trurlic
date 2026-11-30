@@ -142,7 +142,8 @@ impl<'a> Patterns<'a> {
                 | Section::History
                 | Section::Components
                 | Section::Anchors
-                | Section::Queue,
+                | Section::Queue
+                | Section::Decision,
             )
             | None => Self::NotAsked,
         }
@@ -527,6 +528,7 @@ mod tests {
             section: None,
             origin: None,
             from: None,
+            name: None,
         };
         to_value(&status(store, &state, arguments).unwrap())
     }

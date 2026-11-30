@@ -10,13 +10,14 @@
 //! The tool's spec and handler are in [`tool`], the sections a call can
 //! ask for in [`section`]. Each section's items, and how they are drawn
 //! from the graph, are a file of their own: [`issues`], [`history`],
-//! [`components`], [`lint`], [`anchors`], [`queue`]. The report that holds them is
+//! [`components`], [`lint`], [`anchors`], [`queue`], [`decision`]. The report that holds them is
 //! [`report`], its counts [`counts`]; a section's items before and after
 //! the budget cuts them are [`part`], and the cut itself is [`fit`].
 
 mod anchors;
 mod components;
 mod counts;
+mod decision;
 mod fit;
 mod history;
 mod issues;
@@ -30,6 +31,7 @@ mod tool;
 pub(crate) use anchors::AnchorCounts;
 pub(in crate::tools) use anchors::{AnchorItem, CHECKED_KINDS, declare_finding};
 pub(crate) use counts::QualityCounts;
+pub(crate) use decision::{AcceptedText, WholeDecision};
 pub(in crate::tools) use history::{HistoryItem, history_item};
 pub(in crate::tools) use issues::{IssueItem, issue_item};
 pub(crate) use lint::{Cut, LintItem, PAIRS_MORE, PairCounts, PatternCounts};

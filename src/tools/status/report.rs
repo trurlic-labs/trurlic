@@ -9,6 +9,7 @@ use crate::tools::spec::{Output, Shown};
 use super::anchors::AnchorItem;
 use super::components::ComponentItem;
 use super::counts::{Counts, QualityCounts};
+use super::decision::WholeDecision;
 use super::history::HistoryItem;
 use super::issues::IssueItem;
 use super::lint::LintItem;
@@ -31,6 +32,7 @@ pub(crate) struct Report {
     pub(crate) lint: Option<Part<LintItem>>,
     pub(crate) anchors: Option<Part<AnchorItem>>,
     pub(crate) queue: Option<Part<QueueItem>>,
+    pub(crate) decision: Option<WholeDecision>,
 }
 
 pub(in crate::tools) const PLACEMENT: Tag<Placement> = Tag {
@@ -99,4 +101,11 @@ fn declare_sections(fields: &mut Shown<'_, Report>) {
                  then by name.";
     let kind = Nested::<Part<QueueItem>>::new();
     fields.optional("queue", queue, &kind, |report| report.queue.as_ref());
+    let decision = "The decision `name` names, whole. Past the result budget its longest texts \
+                    and lists are cut as any tool result is, `truncated` naming each cut, and its \
+                    file under .trurlic/decisions/ holds the whole.";
+    let kind = Nested::<WholeDecision>::new();
+    fields.optional("decision", decision, &kind, |report| {
+        report.decision.as_ref()
+    });
 }

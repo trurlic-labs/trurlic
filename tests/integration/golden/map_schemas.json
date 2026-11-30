@@ -857,24 +857,35 @@
                 "description": "The anchor, `file::symbol`.",
                 "type": "string"
               },
-              "cause": {
-                "description": "What makes it one, as a sentence.",
-                "type": "string"
-              },
               "decision": {
                 "description": "The decision's name.",
                 "type": "string"
               },
-              "kind": {
-                "description": "Its finding, as `status` names it with git not asked: `unresolved`: the file defines nothing its symbol names, on a decision ever accepted; `planned`: the same on a decision never accepted, as `trurlic check` names it; `malformed`: a symbol out of the grammar; `ambiguous`: its symbol names definitions of several paths, none of which it covers; `unverified`: the file has no index.",
-                "enum": [
-                  "unresolved",
-                  "malformed",
-                  "ambiguous",
-                  "unverified",
-                  "planned"
+              "finding": {
+                "additionalProperties": false,
+                "description": "Why it resolves to no definition here.",
+                "properties": {
+                  "cause": {
+                    "description": "What makes it one, as a sentence.",
+                    "type": "string"
+                  },
+                  "kind": {
+                    "description": "`unresolved`: nothing at its path or no definition its symbol names in this tree, on a decision ever accepted; stale, or pending on another worktree's branch, which only `trurlic check` tells apart; `planned`: the same on a decision never accepted; `malformed`: a symbol out of the grammar or on a directory; `ambiguous`: its symbol names definitions of several paths; `unverified`: its file is of a kind no resolver reads or cannot be indexed.",
+                    "enum": [
+                      "unresolved",
+                      "malformed",
+                      "ambiguous",
+                      "unverified",
+                      "planned"
+                    ],
+                    "type": "string"
+                  }
+                },
+                "required": [
+                  "kind",
+                  "cause"
                 ],
-                "type": "string"
+                "type": "object"
               },
               "status": {
                 "description": "Its status.",
@@ -889,8 +900,7 @@
               "decision",
               "status",
               "anchor",
-              "kind",
-              "cause"
+              "finding"
             ],
             "type": "object"
           },

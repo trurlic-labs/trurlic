@@ -149,6 +149,7 @@ src/purity/pure.rs: . src > purity::pure
 src/purity/read.rs: . src > purity::read
 src/purity/test_code.rs: . src > purity::test_code
 src/purity/tests.rs: . src > purity::tests
+src/sources/anchored.rs: . src > sources::anchored
 src/sources/blobs.rs: . src > sources::blobs
 src/sources/cache.rs: . src > sources::cache
 src/sources/findings.rs: . src > sources::findings
@@ -270,6 +271,7 @@ src/tools/spec/tool.rs: . src > tools::spec::tool
 src/tools/status/anchors.rs: . src > tools::status::anchors
 src/tools/status/components.rs: . src > tools::status::components
 src/tools/status/counts.rs: . src > tools::status::counts
+src/tools/status/decision.rs: . src > tools::status::decision
 src/tools/status/fit.rs: . src > tools::status::fit
 src/tools/status/history.rs: . src > tools::status::history
 src/tools/status/issues.rs: . src > tools::status::issues

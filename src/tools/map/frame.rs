@@ -11,10 +11,9 @@
 //! page and counted in `too_large`.
 
 use crate::budget::MAX_TOOL_RESULT_BYTES;
-use crate::lint::anchors::KindName;
 use crate::sources::{
     self, AnchoredDecision, DEFINITION_KINDS, Doc, FileDefinition, Frame, ImplBlock, Impls,
-    IndexState, LineRange, UnspannedAnchor, VISIBILITIES,
+    IndexState, LineRange, TreeFinding, UnspannedAnchor, VISIBILITIES,
 };
 use crate::store::{ProjectState, StatusName, Store};
 use crate::tools::paging::{fill, position};
@@ -316,19 +315,9 @@ impl Output for UnspannedAnchor {
         });
         let spelled = "The anchor, `file::symbol`.";
         fields.required("anchor", spelled, &Str, |anchor| &anchor.anchor);
-        let kind = Tag {
-            all: &KindName::IN_TREE,
-            name: KindName::as_str,
-        };
-        let about = "Its finding, as `status` names it with git not asked: `unresolved`: the \
-                     file defines nothing its symbol names, on a decision ever accepted; \
-                     `planned`: the same on a decision never accepted, as `trurlic check` \
-                     names it; `malformed`: a symbol out of the grammar; `ambiguous`: its \
-                     symbol names definitions of several paths, none of which it covers; \
-                     `unverified`: the file has no index.";
-        fields.required("kind", about, &kind, |anchor| &anchor.kind);
-        let cause = "What makes it one, as a sentence.";
-        fields.required("cause", cause, &Str, |anchor| &anchor.cause);
+        let finding = "Why it resolves to no definition here.";
+        let kind = Nested::<TreeFinding>::new();
+        fields.required("finding", finding, &kind, |anchor| &anchor.finding);
     }
 }
 

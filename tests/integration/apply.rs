@@ -395,9 +395,19 @@ fn the_section_flag_takes_the_tools_sections() {
         .map(|section| section.as_str().unwrap())
         .collect();
 
+    project.write("decisions/rule.toml", &decision("project", "Rule", ""));
     for &section in &sections {
-        let tool = client.call_tool_text("status", json!({ "section": section }));
-        let output = project.run_ok(&["status", "--json", "--section", section]);
+        // The `decision` section shows the one decision `name` names.
+        let (arguments, flags) = match section {
+            "decision" => (
+                json!({ "section": section, "name": "rule" }),
+                vec!["--name", "rule"],
+            ),
+            _ => (json!({ "section": section }), Vec::new()),
+        };
+        let tool = client.call_tool_text("status", arguments);
+        let output =
+            project.run_ok(&[&["status", "--json", "--section", section][..], &flags].concat());
         assert_eq!(
             String::from_utf8(output.stdout).unwrap(),
             format!("{tool}\n")

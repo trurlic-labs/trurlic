@@ -231,6 +231,7 @@ Before writing a line, the agent pulls the component's brief and generates code 
 trurlic status              # the graph at a glance: counts, issues, history, components, lint
 trurlic status --section anchors  # the anchors that do not plainly resolve in this tree
 trurlic status --section queue    # the proposed decisions in the order you answer them
+trurlic status --section decision --name <decision>  # one decision whole
 trurlic map --json          # the code tree a level at a time: crates, then any node's address
 trurlic map --json --frame file:src/lib.rs  # one file: definitions, decisions by line range
 trurlic map --json --search store           # nodes and definitions by name or path
@@ -283,7 +284,7 @@ A worktree whose work tree matches the fork at the anchor's file, such as one of
 | Tool | Purpose |
 |------|---------|
 | `apply` | The one write: a batch of ops applied in order, all or none, in one commit; a refusal names the op, the argument and the rule; held to the [quality rules](#quality-rules) |
-| `status` | The graph at a glance: counts, the quality rules `[quality]` sets, validation issues, what a shared graph's history lacks, each component's decisions, and under `lint` each rule of the bar a decision breaks and the decisions with only file anchors; asked for, the likely duplicate pairs, the [anchor findings](#anchor-findings), and the queue of proposed decisions in the order the owner answers them, paged by `from` |
+| `status` | The graph at a glance: counts, the quality rules `[quality]` sets, validation issues, what a shared graph's history lacks, each component's decisions, and under `lint` each rule of the bar a decision breaks and the decisions with only file anchors; asked for, the likely duplicate pairs, the [anchor findings](#anchor-findings), the queue of proposed decisions in the order the owner answers them, paged by `from`, and one decision whole by `name` |
 | `get_context` | Architectural brief for a component: decisions, rules, related constraints, health |
 | `get_decisions_for_file` | Every decision anchored on a file, on a file under a directory, or on a directory that holds the file |
 

@@ -12,6 +12,7 @@ use crate::tools::spec::{Args, Fields};
 use super::anchors::anchor_section;
 use super::components::component_items;
 use super::counts::{Counts, counts};
+use super::decision::whole;
 use super::fit::{Items, fill, frame};
 use super::history::history_item;
 use super::issues::issue_item;
@@ -41,7 +42,7 @@ compared, and `origin` narrows it. It also judges the bar's patterns, a `warn` p
 included, over the decisions by name within a bound on the bytes they read: \
 `counts.lint.patterns` says how many decisions they read and names in `next` the first \
 left unread, and the same call with `from` set to it reads the quality findings on from \
-there, comparing no pair. Each section fits the result budget; one that leaves items out gives \
+there, comparing no pair. Each list fits the result budget; one that leaves items out gives \
 `omitted` and `more`, which says where the rest is. `section` returns one section \
 with the whole budget. `origin` narrows the counts and the findings to the decisions \
 recorded under it. `section: \"anchors\"` alone reads the code tree: the anchors that do \
@@ -49,7 +50,9 @@ not resolve here (unresolved: stale or pending, which `trurlic check` tells apar
 malformed, ambiguous, of a file no resolver reads (unverified), or are one name, not the \
 whole path of what it names, that ten or more files define (weak). \
 `section: \"queue\"` alone: the proposed decisions in the order the owner answers them, \
-with their totals by flag and origin, paged by `from`. \
+with their totals by flag and origin, paged by `from`. `section: \"decision\"` with \
+`name`: that decision whole, its edges, anchors and likely duplicates; past the budget it is \
+cut, `truncated` naming each cut, its file under .trurlic/decisions/ holding the whole. \
 Where the graph sits in the project's git is reported by `trurlic check`.";
 
 /// The arguments of `status`, and the flags of `trurlic status`.
@@ -58,6 +61,7 @@ pub(crate) struct StatusArgs {
     pub(super) section: Option<Section>,
     pub(super) origin: Option<String>,
     pub(super) from: Option<String>,
+    pub(super) name: Option<String>,
 }
 
 impl Args for StatusArgs {
@@ -83,6 +87,13 @@ impl Args for StatusArgs {
                     max_bytes: MAX_LISTED_NAME_BYTES,
                 },
             ),
+            name: fields.optional(
+                "name",
+                "With `section: \"decision\"`, which needs it: the decision to show whole.",
+                &Text {
+                    max_bytes: MAX_LISTED_NAME_BYTES,
+                },
+            ),
         }
     }
 }
@@ -93,7 +104,7 @@ pub(super) fn status(
     arguments: StatusArgs,
 ) -> Outcome<Report> {
     let section = arguments.section;
-    check_cursor(section, arguments.from.as_deref())?;
+    let asked = asked(&arguments)?;
     let patterns = Patterns::of(section, arguments.from.as_deref());
     let shown = |shown| section.is_none_or(|asked| asked == shown);
     let origin = arguments.origin.as_deref();
@@ -120,54 +131,103 @@ pub(super) fn status(
         lint: lint_items,
         anchors: None,
         queue: None,
+        decision: None,
     };
-    alone(store, state, &arguments, &mut items, &mut counts)?;
+    alone(store, state, asked, origin, (&mut items, &mut counts))?;
     let mut report = frame(store, state, counts, &items);
     fill(&mut report, items);
     Ok(report)
 }
 
-/// Refuse `from` beside a section that does not page by it: only `lint`
-/// and `queue` read on from a decision.
-fn check_cursor(section: Option<Section>, from: Option<&str>) -> Outcome<()> {
-    match (section, from) {
-        (Some(Section::Lint | Section::Queue), _) | (_, None) => Ok(()),
+/// What a call asks for beyond the default report: a section with what
+/// only it takes.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+enum Asked<'a> {
+    /// The default report, or one of its sections that takes nothing more.
+    Report,
+    Lint {
+        from: Option<&'a str>,
+    },
+    Anchors,
+    Queue {
+        from: Option<&'a str>,
+    },
+    Decision {
+        name: &'a str,
+    },
+}
+
+/// What `arguments` ask for. Refused: `from` beside a section that does
+/// not read on from a decision, `lint` and `queue` alone do; `name` beside
+/// any section but `decision`, and `decision` without `name`.
+fn asked(arguments: &StatusArgs) -> Outcome<Asked<'_>> {
+    let from = arguments.from.as_deref();
+    let asked = match (arguments.section, arguments.name.as_deref()) {
+        (Some(Section::Lint), None) => Asked::Lint { from },
+        (Some(Section::Queue), None) => Asked::Queue { from },
+        (Some(Section::Anchors), None) => Asked::Anchors,
+        (Some(Section::Decision), Some(name)) => Asked::Decision { name },
+        (Some(Section::Issues | Section::History | Section::Components) | None, None) => {
+            Asked::Report
+        }
+        (Some(Section::Decision), None) => {
+            let message = "`section: \"decision\"` shows the decision `name` names: give it";
+            return Err(ToolError::invalid("name", message));
+        }
         (
-            Some(Section::Issues | Section::History | Section::Components | Section::Anchors)
+            Some(
+                Section::Issues
+                | Section::History
+                | Section::Components
+                | Section::Lint
+                | Section::Anchors
+                | Section::Queue,
+            )
             | None,
             Some(_),
-        ) => Err(ToolError::invalid(
-            "from",
-            "`from` reads on from a decision, which only `section: \"lint\"` and `section: \
-             \"queue\"` page: give it with one of them",
-        )),
+        ) => {
+            let message = "`name` names the decision `section: \"decision\"` shows: give it with \
+                           that section";
+            return Err(ToolError::invalid("name", message));
+        }
+    };
+    match (asked, from) {
+        (Asked::Lint { .. } | Asked::Queue { .. }, _) | (_, None) => Ok(asked),
+        (Asked::Report | Asked::Anchors | Asked::Decision { .. }, Some(_)) => {
+            Err(ToolError::invalid(
+                "from",
+                "`from` reads on from a decision, which only `section: \"lint\"` and `section: \
+                 \"queue\"` page: give it with one of them",
+            ))
+        }
     }
 }
 
-/// Put into `items` and `counts` the section `arguments` asks for when it
-/// is one no other call holds: `anchors`, which reads every source file
-/// of the tree, and `queue`, which pages from `from`.
+/// Put into `items` and `counts` the section `asked` names when it is one
+/// no other call holds: `anchors`, which reads every source file of the
+/// tree, `queue`, which pages from `from`, and `decision`, the one `name`
+/// names; `origin` narrows the first two.
 fn alone(
     store: &Store,
     state: &ProjectState,
-    arguments: &StatusArgs,
-    items: &mut Items<'_>,
-    counts: &mut Counts,
+    asked: Asked<'_>,
+    origin: Option<&str>,
+    (items, counts): (&mut Items<'_>, &mut Counts),
 ) -> Outcome<()> {
-    let origin = arguments.origin.as_deref();
-    match arguments.section {
-        Some(Section::Anchors) => {
+    match asked {
+        Asked::Anchors => {
             let (found, anchor_counts) = anchor_section(store, state, origin);
             counts.anchors = Some(anchor_counts);
             items.anchors = Some(Listed::all(found));
         }
-        Some(Section::Queue) => {
-            let (listed, queue_counts) = queue(state, origin, arguments.from.as_deref())?;
+        Asked::Queue { from } => {
+            let (listed, queue_counts) = queue(state, origin, from)?;
             counts.queue = Some(queue_counts);
             items.queue = Some(listed);
         }
-        // Every other section is part of the default report.
-        Some(Section::Issues | Section::History | Section::Components | Section::Lint) | None => {}
+        Asked::Decision { name } => items.decision = Some(whole(store, state, name)?),
+        // Sections of the default report.
+        Asked::Report | Asked::Lint { .. } => {}
     }
     Ok(())
 }
@@ -179,16 +239,45 @@ mod tests {
     use super::*;
     use crate::tools::result::ToolResult;
 
+    fn arguments(section: Option<Section>, from: Option<&str>, name: Option<&str>) -> StatusArgs {
+        StatusArgs {
+            section,
+            origin: None,
+            from: from.map(str::to_owned),
+            name: name.map(str::to_owned),
+        }
+    }
+
+    /// The field a refusal of `arguments` names.
+    fn refused(arguments: &StatusArgs) -> Value {
+        let refused = asked(arguments).unwrap_err();
+        let text: Value = serde_json::from_str(ToolResult::refusal(&refused).text()).unwrap();
+        text["error"]["field"].clone()
+    }
+
     #[test]
     fn from_is_refused_beside_any_section_but_lint_and_queue() {
-        for section in [None, Some(Section::Issues), Some(Section::Anchors)] {
-            let refused = check_cursor(section, Some("d1")).unwrap_err();
-
-            let text: Value = serde_json::from_str(ToolResult::refusal(&refused).text()).unwrap();
-            assert_eq!(text["error"]["field"], "from", "{text}");
+        let sections = [None, Some(Section::Issues), Some(Section::Anchors)];
+        for section in sections {
+            assert_eq!(refused(&arguments(section, Some("d1"), None)), "from");
         }
+        let decision = arguments(Some(Section::Decision), Some("d1"), Some("d1"));
+        assert_eq!(refused(&decision), "from");
         for section in [Section::Lint, Section::Queue] {
-            assert!(check_cursor(Some(section), Some("d1")).is_ok());
+            assert!(asked(&arguments(Some(section), Some("d1"), None)).is_ok());
         }
+    }
+
+    #[test]
+    fn name_goes_with_the_decision_section_alone_and_it_needs_one() {
+        assert_eq!(
+            refused(&arguments(Some(Section::Decision), None, None)),
+            "name"
+        );
+        for section in [None, Some(Section::Queue), Some(Section::Issues)] {
+            assert_eq!(refused(&arguments(section, None, Some("d1"))), "name");
+        }
+        let decision = arguments(Some(Section::Decision), None, Some("d1"));
+        assert_eq!(asked(&decision).unwrap(), Asked::Decision { name: "d1" });
     }
 }

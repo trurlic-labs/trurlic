@@ -324,7 +324,7 @@ fn a_frame_cuts_its_lines_where_the_spans_of_its_anchors_start_and_end() {
     let unspanned = frame["unspanned_anchors"].as_array().unwrap().iter();
     let unspanned = unspanned.map(|anchor| {
         let decision = anchor["decision"].as_str().unwrap();
-        let kind = anchor["kind"].as_str().unwrap();
+        let kind = anchor["finding"]["kind"].as_str().unwrap();
         format!("{decision} {} {kind}", anchor["anchor"].as_str().unwrap())
     });
     assert_eq!(

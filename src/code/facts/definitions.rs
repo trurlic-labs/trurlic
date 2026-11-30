@@ -3,11 +3,11 @@
 
 use std::fmt;
 
-use crate::code::index::{Definition, Span, SpanHash};
+use crate::code::index::{Definition, DefinitionKind, Role, Span, SpanHash};
 
-/// The definitions of one path, one at least. It holds their spans in
-/// file order, a span two share listed once, and how many they are. Its
-/// one hash is over the
+/// The definitions of one path, one at least. It holds each one's span,
+/// kind and role in file order; a span two share counts once for its
+/// lines. Its one hash is over the
 /// members' hashes in their own order ([`SpanHash::of_members`]), so twins
 /// that swap places move nothing. The cfg twins of an item, a field and
 /// its getter, a key an array's elements each hold: each is one thing an
@@ -15,20 +15,34 @@ use crate::code::index::{Definition, Span, SpanHash};
 /// in what is one thing.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub(crate) struct Definitions {
-    first: Span,
-    /// The spans after the first, in file order.
-    more: Vec<Span>,
+    /// By span, then kind, then role; none twice. One at least.
+    members: Vec<Member>,
     hash: SpanHash,
 }
 
+/// One definition of a [`Definitions`]: where it is, what it is, and
+/// whether it is test code, by its own mark or its file's.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord)]
+pub(crate) struct Member {
+    pub(crate) span: Span,
+    pub(crate) kind: DefinitionKind,
+    pub(crate) role: Role,
+}
+
 impl Definitions {
-    /// The set of `first` and `rest`, definitions of one path.
-    pub(super) fn of(first: &Definition, rest: &[&Definition]) -> Self {
-        let mut spans: Vec<Span> = std::iter::once(first.span)
-            .chain(rest.iter().map(|d| d.span))
+    /// The set of `first` and `rest`, definitions of one path, in a file
+    /// whose role is `file_role`.
+    pub(super) fn of(first: &Definition, rest: &[&Definition], file_role: Role) -> Self {
+        let mut members: Vec<Member> = std::iter::once(first)
+            .chain(rest.iter().copied())
+            .map(|d| Member {
+                span: d.span,
+                kind: d.kind,
+                role: d.role.or(file_role),
+            })
             .collect();
-        spans.sort_unstable();
-        spans.dedup();
+        members.sort_unstable();
+        members.dedup();
         let mut hashes: Vec<(Span, SpanHash)> = std::iter::once(first)
             .chain(rest.iter().copied())
             .map(|d| (d.span, d.hash))
@@ -37,17 +51,10 @@ impl Definitions {
         hashes.dedup_by_key(|(span, _)| *span);
         let mut hashes: Vec<SpanHash> = hashes.into_iter().map(|(_, hash)| hash).collect();
         hashes.sort_unstable();
-        let mut spans = spans.into_iter();
         Self {
-            first: spans.next().unwrap_or(first.span),
-            more: spans.collect(),
+            members,
             hash: SpanHash::of_members(&hashes),
         }
-    }
-
-    /// How many definitions, their shared spans counted once.
-    fn count(&self) -> usize {
-        self.more.len() + 1
     }
 
     /// The hash of the set: one definition's own, or that of several.
@@ -55,9 +62,22 @@ impl Definitions {
         self.hash
     }
 
-    /// Each span, in file order.
+    /// Each definition, in file order.
+    pub(crate) fn members(&self) -> &[Member] {
+        &self.members
+    }
+
+    /// Each span, in file order, one two definitions share once.
     pub(crate) fn spans(&self) -> impl Iterator<Item = &Span> {
-        std::iter::once(&self.first).chain(&self.more)
+        let mut last: Option<&Span> = None;
+        self.members
+            .iter()
+            .map(|member| &member.span)
+            .filter(move |span| {
+                let new = last != Some(*span);
+                last = Some(span);
+                new
+            })
     }
 
     /// The first and the last line of each span, in file order.
@@ -73,9 +93,14 @@ impl Definitions {
 /// first span and the hash, so a set of thousands prints one line.
 impl fmt::Display for Definitions {
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
-        match self.count() {
-            1 => write!(f, "{}, {}", self.first, self.hash),
-            count => write!(f, "{count} definitions: {}, {}", self.first, self.hash),
+        let mut spans = self.spans();
+        let first = spans.next();
+        match (first, spans.count()) {
+            (Some(first), 0) => write!(f, "{first}, {}", self.hash),
+            (Some(first), more) => {
+                write!(f, "{} definitions: {first}, {}", more + 1, self.hash)
+            }
+            (None, _) => write!(f, "{}", self.hash),
         }
     }
 }
@@ -83,7 +108,7 @@ impl fmt::Display for Definitions {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::code::index::{DefinitionKind, Role, ScopeId};
+    use crate::code::index::ScopeId;
 
     fn definition(at: usize, kind: DefinitionKind, hash: &str) -> Definition {
         Definition {
@@ -109,10 +134,10 @@ mod tests {
             .map(|at| definition(at, DefinitionKind::Key, &at.to_string()))
             .collect();
         let rest: Vec<&Definition> = members.iter().skip(1).collect();
-        let set = Definitions::of(&members[0], &rest);
+        let set = Definitions::of(&members[0], &rest, Role::Code);
         let printed = set.to_string();
 
-        assert_eq!(set.count(), 20_000);
+        assert_eq!(set.spans().count(), 20_000);
         assert!(
             printed.starts_with("20000 definitions: lines 1-1 (bytes 0..1), t1:"),
             "{printed}"
@@ -126,16 +151,16 @@ mod tests {
         let getter = definition(20, DefinitionKind::Method, "b");
         let swapped_field = definition(20, DefinitionKind::Field, "a");
         let swapped_getter = definition(10, DefinitionKind::Method, "b");
-        let set = Definitions::of(&field, &[&getter]);
-        let swapped = Definitions::of(&swapped_getter, &[&swapped_field]);
-        let shared_span = Definitions::of(&field, &[&field]);
+        let set = Definitions::of(&field, &[&getter], Role::Code);
+        let swapped = Definitions::of(&swapped_getter, &[&swapped_field], Role::Code);
+        let shared_span = Definitions::of(&field, &[&field], Role::Code);
 
         assert_eq!(
             set.hash(),
             swapped.hash(),
             "twins that swap places move nothing"
         );
-        assert_eq!(shared_span.count(), 1);
+        assert_eq!(shared_span.spans().count(), 1);
         assert_eq!(shared_span.hash(), field.hash);
         assert_eq!(set.to_string().lines().count(), 1);
     }

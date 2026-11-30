@@ -1,0 +1,23 @@
+component = "sources"
+choice = "A whole decision's anchor gives either what it resolved to, target, its first 16 definitions, the files defining a lone name, or its finding {kind, cause}, as a frame gives one"
+reason = "The decision page draws each anchor as a row that opens its file at a span, and strikes one that does not resolve, so each anchor carries the facts of that row from the calling tree alone, as the map's frame reads a file: git is check's. An anchor holds either resolved or finding, never both, and the schema states it as a union. A resolved anchor names a file, a directory, or the definitions of one path, which Definitions holds with each one's kind and role, so no second lookup can disagree with the resolution; lint::anchors::in_tree gives the target or the finding, with no case left over. A key that each element of a long array holds names thousands of definitions, so the first 16 are listed and the rest counted, and a frame of the file lists every one. A symbol that is one plain name gives how many walked files define that name, a fact of the tree; whether that makes it weak is check's verdict. A finding is one type, TreeFinding, with the in-tree kinds, which the map frame's unspanned anchor gives too, so the page reads one shape; the status and check anchor items keep their own kind sets."
+alternatives = [
+    "Every definition of an anchor: rejected because one anchor on a long array's key would fill the result alone",
+    "Every field of either case optional side by side: rejected because the generated types could not tell a resolved anchor from one with a finding",
+    "One finding type for status, check and the frame with the kind set as a parameter: rejected because each set has its own descriptions, and a generic with one use per set adds a type and saves no field",
+]
+status = "proposed"
+origin = "one decision whole in status"
+created = "2026-11-30T22:18:01.895651155Z"
+anchors = [
+    { file = "src/code/facts/definitions.rs", symbol = "Member" },
+    { file = "src/lint/anchors/judge.rs", symbol = "in_tree" },
+    { file = "src/sources/anchored.rs", symbol = "AnchorReading" },
+    { file = "src/sources/anchored.rs", symbol = "MAX_LISTED_DEFINITIONS" },
+    { file = "src/sources/anchored.rs", symbol = "TreeFinding" },
+    { file = "src/sources/anchored.rs", symbol = "anchor_readings" },
+]
+depends_on = [
+    "a-symbol-names-every-definition-of-its-one-path",
+    "status-section-decision-shows-one-decision-whole",
+]

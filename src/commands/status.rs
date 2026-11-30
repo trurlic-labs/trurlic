@@ -5,8 +5,8 @@ use serde_json::{Map, Value};
 use crate::Result;
 use crate::console::out;
 use crate::tools::{
-    AnchorCounts, Cut, LintItem, OriginCount, PairCounts, Part, PatternCounts, QualityCounts,
-    QueueCounts, QueueItem, Report, STATUS, ToolError,
+    AcceptedText, AnchorCounts, Cut, LintItem, OriginCount, PairCounts, Part, PatternCounts,
+    QualityCounts, QueueCounts, QueueItem, Report, STATUS, ToolError, WholeDecision,
 };
 
 use super::{Format, answer};
@@ -17,6 +17,7 @@ pub(crate) struct StatusFlags<'a> {
     pub(crate) section: Option<&'a str>,
     pub(crate) origin: Option<&'a str>,
     pub(crate) from: Option<&'a str>,
+    pub(crate) name: Option<&'a str>,
 }
 
 /// `trurlic status`: the `status` tool, its arguments given as flags,
@@ -32,6 +33,7 @@ pub(crate) fn status(
         ("section", flags.section),
         ("origin", flags.origin),
         ("from", flags.from),
+        ("name", flags.name),
     ] {
         if let Some(flag) = flag {
             arguments.insert(key.into(), Value::from(flag));
@@ -78,8 +80,97 @@ fn print(report: &Report, origin: Option<&str>) -> Result<()> {
         out!("history: {}", finding.message)?;
     }
     lint(report)?;
+    alone(report, origin)
+}
+
+/// The sections a call gets only by asking for each alone.
+fn alone(report: &Report, origin: Option<&str>) -> Result<()> {
     anchors(report)?;
-    queue(report, origin)
+    queue(report, origin)?;
+    match &report.decision {
+        Some(decision) => whole(decision),
+        None => Ok(()),
+    }
+}
+
+/// One decision whole: a line of its facts, its text, the accepted text
+/// beside a revision, its edges, its anchors, its likely duplicates.
+fn whole(decision: &WholeDecision) -> Result<()> {
+    let origin = decision
+        .origin
+        .as_ref()
+        .map_or_else(String::new, |origin| format!(", origin `{origin}`"));
+    let revised = if decision.revised { ", revised" } else { "" };
+    let asks = if decision.asks_first {
+        ", asks first"
+    } else {
+        ""
+    };
+    out!(
+        "decision `{}` ({}, {}{revised}, {}{origin}{asks})",
+        decision.decision,
+        decision.component,
+        decision.status.as_str(),
+        decision.created
+    )?;
+    text(decision)?;
+    out!("  depends on: {}", listed(&decision.depends_on))?;
+    out!("  depended on by: {}", listed(&decision.dependents.items))?;
+    omitted(&decision.dependents)?;
+    for anchor in &decision.anchors {
+        out!("  anchor {anchor}")?;
+    }
+    for nearest in &decision.duplicates {
+        out!(
+            "  likely duplicate ({}): `{}`",
+            nearest.score,
+            nearest.decision
+        )?;
+    }
+    Ok(())
+}
+
+/// The decision's text, the alternatives the accepted text lacks marked,
+/// then the text the owner accepted.
+fn text(decision: &WholeDecision) -> Result<()> {
+    out!("  choice: {}", decision.choice)?;
+    out!("  reason: {}", decision.reason)?;
+    for alternative in &decision.alternatives {
+        let mark = if alternative.added { " (added)" } else { "" };
+        out!("  alternative{mark}: {}", alternative.text)?;
+    }
+    match &decision.accepted_text {
+        Some(accepted) => accepted_text(accepted),
+        None => Ok(()),
+    }
+}
+
+/// The text the owner accepted, the alternatives the revision dropped
+/// marked.
+fn accepted_text(accepted: &AcceptedText) -> Result<()> {
+    out!("  accepted choice: {}", accepted.choice)?;
+    out!("  accepted reason: {}", accepted.reason)?;
+    for alternative in &accepted.alternatives {
+        let mark = if alternative.removed {
+            " (removed)"
+        } else {
+            ""
+        };
+        out!("  accepted alternative{mark}: {}", alternative.text)?;
+    }
+    Ok(())
+}
+
+/// Names in backticks, or `none`.
+fn listed(names: &[String]) -> String {
+    match names.is_empty() {
+        true => "none".to_owned(),
+        false => names
+            .iter()
+            .map(|name| format!("`{name}`"))
+            .collect::<Vec<_>>()
+            .join(", "),
+    }
 }
 
 /// The queue, its totals, then a line each, when the report has the
