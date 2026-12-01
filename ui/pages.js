@@ -7,11 +7,10 @@
 // than one place.
 
 /** @import { Routes, StatusQuery, StatusResult, MapQuery, MapResult } from './types/routes.js' */
-/** @import { Stop } from './api.js' */
+/** @import { Stop } from './logic/query.js' */
 /** @import { Child } from './logic/names.js' */
 
 import { ask } from './api.js';
-import { written } from './logic/names.js';
 import { target } from './logic/query.js';
 
 /**
@@ -77,15 +76,13 @@ export async function readLevel(node) {
 /**
  * The levels the tree shows beside a node whose chain's holders are
  * `holders`: the top's, then each holder's, or the answer that is no
- * result; and the name of each node they list, by address.
+ * result.
  * @param {string[]} holders
- * @returns {Promise<{ levels: Array<Child[] | Stop>, names: Map<string, string> }>}
+ * @returns {Promise<Array<Child[] | Stop>>}
  */
 export async function readLevels(holders) {
   const reads = await Promise.all([null, ...holders].map(readLevel));
-  const levels = reads.map((read) => (read.kind === 'result' ? read.children : read));
-  const names = new Map(levels.flatMap((level) => (Array.isArray(level) ? level : [])).map((child) => [child.address, written(child)]));
-  return { levels, names };
+  return reads.map((read) => (read.kind === 'result' ? read.children : read));
 }
 
 /**

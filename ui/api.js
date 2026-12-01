@@ -20,13 +20,7 @@ const MAX_IN_FLIGHT = 4;
 /** The routes whose results are never kept. */
 const UNKEPT = new Set(['/api/check', '/api/check/decision', '/api/stamp']);
 
-/** A command's refusal, as its JSON names it. @typedef {{ kind: string, message: string }} Refusal */
-
-/**
- * An answer that is no result: a refusal, or a failure, `curable` when a
- * later answer may cure it.
- * @typedef {{ kind: 'refusal', refusal: Refusal } | { kind: 'failure', message: string, curable: boolean }} Stop
- */
+/** @import { Refusal, Stop } from './logic/query.js' */
 
 /**
  * An answer of `P`.

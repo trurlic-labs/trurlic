@@ -1,0 +1,17 @@
+component = "code"
+choice = "The code tree is the directory tree of the code root; the root of a crate, a Rust module and the root of a cargo target are roles of a node, never levels of their own"
+reason = "The owner reads a project as an editor shows it, so the spine of the code tree is the directory tree, read from the code index and the anchored paths, never from a decision or a summary an agent wrote. A crate and a module are no levels of their own: a node says what it is beside its path, the root of a crate with its name and whether it is a member of the project or a path dependency, a Rust module with its module path where it differs from the directory's, a cargo target's root. A file a #[path] brings from elsewhere stands where it lies, with its module path as its mark. What an inline mod holds stays its file's frame. The top level is the code root's own children; a workspace's is what lies at its root, its crates' directories where they lie, so no level is a crate hop."
+alternatives = [
+    "Crate, module, file and definitions as levels: rejected because the top of one crate was a level of one tile, a cargo target was a module beside its directory, and two nodes of one level shared the name tests",
+    "Modules of one file folded into their file: rejected because what remained of the module level still split one directory over two nodes",
+    "A tree an agent writes, as components and their anchors: rejected because it drifts from the code, and the view must stand on what the code says",
+]
+status = "accepted"
+origin = "the code tree is the directory tree"
+created = "2026-11-27T21:24:16.080164756Z"
+anchors = [
+    { file = "src/code/facts/node.rs", symbol = "CodeTree::crate_root" },
+    { file = "src/code/facts/node.rs", symbol = "CodeTree::module" },
+    { file = "src/code/facts/node.rs", symbol = "CodeTree::target_root" },
+    { file = "src/code/facts/tree.rs", symbol = "CodeTree" },
+]

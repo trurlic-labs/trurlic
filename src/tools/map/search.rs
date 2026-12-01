@@ -19,10 +19,11 @@ use crate::tools::spec::tool::{Access, Destructive, Outcome, ToolSpec};
 use crate::tools::spec::{Args, Fields, Output, Shown, to_value};
 use crate::tools::truncate::json_len;
 
-/// The fewest bytes a hit takes on a page: the three keys every hit holds
-/// with empty values, and a comma; a kind's and a match's names are
-/// longer. A page lists at most its room over this many hits.
-const MIN_HIT_BYTES: usize = r#"{"kind":"","match":"","name":""},"#.len();
+/// The fewest bytes a hit takes on a page: a node's three keys with empty
+/// values, and a comma; a kind's and a match's names are longer, and so
+/// is a definition's own key. A page lists at most its room over this many
+/// hits.
+const MIN_HIT_BYTES: usize = r#"{"address":"","kind":"","match":""},"#.len();
 
 pub(crate) static SEARCH: ToolSpec<SearchArgs, SearchPage> = ToolSpec {
     name: "map_search",
@@ -78,13 +79,13 @@ pub(crate) struct SearchPage {
 
 /// The page of the hits of `arguments.query` that starts at
 /// `arguments.from_position`.
-fn search(store: &Store, _: &ProjectState, arguments: SearchArgs) -> Outcome<SearchPage> {
+fn search(store: &Store, state: &ProjectState, arguments: SearchArgs) -> Outcome<SearchPage> {
     let SearchArgs {
         query,
         from_position,
     } = arguments;
     page(from_position, |window| {
-        sources::search(store, &query, window)
+        sources::search(store, state, &query, window)
     })
 }
 
@@ -129,8 +130,8 @@ impl Output for SearchPage {
         let total = "Every hit of the query, on every page.";
         fields.required("total", total, &Count, |page| &page.total);
         let hits = "The page's hits, in rank: by `match`, the better first, then the shorter \
-                    path, then the path's bytes; then a node before a definition, nodes by \
-                    address, definitions by file, lines and kind.";
+                    path, then the path's bytes; then a node before a definition, definitions \
+                    by file, lines and kind.";
         let kind = Items {
             item: Nested::<Hit>::new(),
         };
@@ -161,30 +162,18 @@ impl Output for Hit {
         let about = "A node's kind, as a level names it, or `definition`, with the key \
                      `definition`.";
         fields.required("kind", about, &kind, |hit| &hit.kind);
-        let name = "A node's name as a level gives it: the last segment of its path, `.` for \
-                    the code root's crate, `outside_crates` for what lies outside every crate. A \
-                    definition's last segment.";
-        fields.required("name", name, &Str, |hit| &hit.name);
         let matched = Tag {
             all: &Match::ALL,
             name: Match::as_str,
         };
         let about = "`exact_name`: its name is the query; `name_prefix`: its name starts with \
-                     it; `path_substring`: its path holds it. A node's path is a crate's, a \
-                     directory's or a file's, a root module's root directory, any other \
-                     module's segments joined by `::`, none for what lies outside every crate; \
-                     a definition's is its segments joined by `::`. A file with `module` is \
-                     matched by that module's last segment and path too, by the better.";
+                     it; `path_substring`: its path holds it. A node's path is its address and \
+                     its name the address's last segment; a definition's path is its segments \
+                     joined by `::` and its name the last of them.";
         fields.required("match", about, &matched, |hit| &hit.matched);
-        let module = "Present on the hit of a file that stands for a module of one file \
-                      alone: the module's path, its segments outermost first.";
-        fields.optional("module", module, &Texts, |hit| hit.module.as_ref());
         let own = "Present on a hit of kind `definition` alone.";
         let kind = Nested::<HitDefinition>::new();
         fields.optional("definition", own, &kind, |hit| hit.definition.as_ref());
-        let chain = "The addresses from the top down to the node, its own last, or to a \
-                     definition's file: each holds the next.";
-        fields.required("chain", chain, &Texts, |hit| &hit.chain);
     }
 }
 
@@ -218,7 +207,7 @@ mod tests {
 
     use super::*;
     use crate::code::CodeTree;
-    use crate::sources::{ChildKind, search_in};
+    use crate::sources::{NodeKind, search_in};
     use crate::store::corpus::Corpus;
     use crate::tools::result::ToolResult;
 
@@ -246,7 +235,7 @@ mod tests {
 
     /// What orders `hit`, read from its JSON alone: its match, its path's
     /// length and bytes, a node before a definition, then its address,
-    /// lines and kind. A node's path is spelled from its address.
+    /// lines and kind. A node's path is its address.
     fn rank(hit: &Value) -> (usize, usize, String, bool, String, u64, u64, String) {
         let text = |value: &Value| value.as_str().unwrap().to_owned();
         let matched = ["exact_name", "name_prefix", "path_substring"];
@@ -261,7 +250,7 @@ mod tests {
                 let segments = definition["path"].as_array().unwrap().iter().map(text);
                 segments.collect::<Vec<String>>().join("::")
             }
-            None => node_path(&address),
+            None => address.clone(),
         };
         let line = |key: &str| definition.get(key).map_or(0, |n| n.as_u64().unwrap());
         let kind = definition.get("kind").map_or_else(String::new, text);
@@ -279,42 +268,23 @@ mod tests {
     }
 
     /// The class of `hit`'s match of `text`, read from its JSON alone: its
-    /// name or its module's last segment, whole or by its start, else its
-    /// path or its module's holding the text, ASCII case aside.
+    /// name, the last segment of its path, whole or by its start, else its
+    /// path holding the text, ASCII case aside.
     fn class(hit: &Value, text: &str) -> &'static str {
         let text = text.to_ascii_lowercase();
-        let module: Vec<String> = hit.get("module").map_or_else(Vec::new, |module| {
-            let segments = module.as_array().unwrap().iter();
-            segments
-                .map(|segment| segment.as_str().unwrap().to_owned())
-                .collect()
+        let path = rank(hit).2.to_ascii_lowercase();
+        let last = hit.get("definition").and_then(|definition| {
+            let segments = definition["path"].as_array()?;
+            Some(segments.last()?.as_str()?.to_ascii_lowercase())
         });
-        let name = hit["name"].as_str().unwrap().to_owned();
-        let names: Vec<String> = std::iter::once(name)
-            .chain(module.last().cloned())
-            .collect();
-        let paths = [rank(hit).2, module.join("::")];
-        let lower = |text: &String| text.to_ascii_lowercase();
-        if names.iter().any(|name| lower(name) == text) {
+        let name = last.unwrap_or_else(|| path.rsplit('/').next().unwrap_or(&path).to_owned());
+        if name == text {
             "exact_name"
-        } else if names.iter().any(|name| lower(name).starts_with(&text)) {
+        } else if name.starts_with(&text) {
             "name_prefix"
         } else {
-            assert!(paths.iter().any(|path| lower(path).contains(&text)));
+            assert!(path.contains(&text));
             "path_substring"
-        }
-    }
-
-    /// The path a node at `address` is searched by.
-    fn node_path(address: &str) -> String {
-        if address == "outside_crates" {
-            return String::new();
-        }
-        let (kind, rest) = address.split_once(':').unwrap();
-        match (kind, rest.split_once('@')) {
-            ("module", Some(("", root))) => root.to_owned(),
-            ("module", Some((segments, _))) => segments.to_owned(),
-            _ => rest.to_owned(),
         }
     }
 
@@ -330,10 +300,11 @@ mod tests {
             )
             .unwrap();
             for child in level.children {
-                if child.kind != ChildKind::File {
+                if child.roles.kind != NodeKind::File {
                     pending.push(Some(child.address.clone()));
                 }
-                nodes.push((child.address, child.name));
+                let name = child.address.rsplit('/').next().map(str::to_owned);
+                nodes.push((child.address, name.unwrap_or_default()));
             }
         }
         nodes
@@ -395,15 +366,16 @@ mod tests {
             .filter(|hit| hit.definition.is_some())
             .step_by(97);
         let names = nodes(tree).into_iter().step_by(10).map(|(_, name)| name);
-        let drawn = names.chain(definitions.map(|hit| hit.name.clone()));
+        let defined = definitions.filter_map(|hit| hit.definition.as_ref()?.path.last().cloned());
+        let drawn = names.chain(defined);
         let valid = drawn.filter(|name| Query::parse(name).is_ok());
         std::iter::once(letter).chain(valid).collect()
     }
 
     #[test]
     fn a_search_of_this_repository_s_names_pages_each_hit_once_in_rank() {
-        let (facts, _) = crate::sources::testing::this_repository();
-        let tree = CodeTree::of(facts);
+        let (state, facts) = crate::sources::testing::this_graph();
+        let tree = CodeTree::of(facts, crate::sources::anchor_paths(state));
         let queries = queries(&tree);
 
         let most = search_all(&tree, &queries);
@@ -416,10 +388,10 @@ mod tests {
     fn a_search_of_a_corpus_project_s_names_pages_each_hit_once_in_rank() {
         let tmp = TempDir::new().unwrap();
         let store = Corpus::new(Corpus::SIZES[1]).write(tmp.path()).unwrap();
-        let facts = crate::sources::calling_facts(&store, &[]);
-        let tree = CodeTree::of(&facts);
+        let state = store.load_state().unwrap();
 
-        let most = search_all(&tree, &queries(&tree));
+        let most =
+            crate::sources::with_code_tree(&store, &state, |tree| search_all(tree, &queries(tree)));
 
         assert!(most > 1, "the letter's hits fit one page");
     }

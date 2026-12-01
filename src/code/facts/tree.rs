@@ -1,90 +1,125 @@
-//! The code tree of the walked files: crate > module > file >
-//! definitions, with the imports between its nodes, from the code index
-//! alone and from nothing an agent wrote. A module of one file is that
-//! file ([`Node::Module`]). A file an anchor brought from outside the walk
-//! is no part of it, so the tree is a function of the walk.
+//! The code tree: the directory tree of the code root, read from the code
+//! index and the anchored paths alone. Its nodes are the files the walk
+//! took, the paths an anchor names and every directory above one of them,
+//! each by its path from the code root; the code root holds them all. A
+//! node is a directory, a file or missing ([`Shape`]); what it is beside
+//! that, the root of a crate, a Rust module or the root of a cargo target,
+//! is a role of it (`node.rs`). A file's crate and module come from the
+//! `mod` walk (`places.rs`) and shape no node.
+//!
+//! A node's address is its path, `.` for the code root: the grammar of an
+//! anchor's path, which holds no empty, `.` or `..` segment and no `/` at
+//! either end, so the one spelling of a node is the key it is read back by
+//! and no other text names it.
 
+use std::collections::btree_map;
 use std::collections::{BTreeMap, BTreeSet};
+use std::ops::Bound::{Excluded, Included};
 
 use super::code_facts::CodeFacts;
 use super::crate_graph::{Crate, crates};
 use super::crates::{Crates, Files};
 use super::entry::Entry;
 use super::imports::{FileEdge, file_edges};
-use super::path::{file_name, parent};
-use super::places::{Module, ModulePath, ModulePaths, Place, places};
+use super::links::Links;
+use super::node::{DirectoryModule, directory_modules};
+use super::path::ancestors;
+use super::places::{ModulePath, ModulePaths, Place, places};
 use crate::code::index::FileIndex;
 
 /// What stands for the index of a walked file that has none: it holds no
 /// declaration to follow and no manifest to read.
 static NO_INDEX: FileIndex = FileIndex::EMPTY;
 
-/// The places of the walked files, the module paths they hold, the
-/// crates of their manifests, and each level of the tree.
+/// How an address spells the code root.
+const CODE_ROOT: &str = ".";
+
+/// The nodes of a tree, the places of its walked files, the module paths
+/// they hold, the crates of their manifests and the links between them.
 #[derive(Debug)]
 pub(crate) struct CodeTree<'i> {
     /// The facts the tree is read from, which a level sums.
     pub(super) facts: &'i CodeFacts,
+    /// Every node but the code root, by its path.
+    nodes: BTreeMap<&'i str, Shape>,
     pub(super) places: BTreeMap<&'i str, Place<'i>>,
     pub(super) paths: ModulePaths<'i>,
     pub(super) crates: BTreeMap<&'i str, Crate<'i>>,
     /// The edges of each Rust file that imports anything, by its path.
     pub(super) imports: BTreeMap<&'i str, Vec<FileEdge<'i>>>,
-    /// The nodes each node holds, the top's under `None`, in the order
-    /// [`CodeTree::children`] states: a level is read in time
-    /// proportional to its nodes, however deep the tree runs.
-    pub(super) levels: BTreeMap<Option<Node<'i>>, Vec<Node<'i>>>,
+    pub(super) links: Links<'i>,
+    /// The module each directory, the code root's `""` included, is the
+    /// directory of, by its path (`node.rs`).
+    pub(super) modules: BTreeMap<&'i str, DirectoryModule<'i>>,
 }
 
-/// A node of the code tree. The top holds the crates; a crate holds its
-/// Rust root modules, its directories and the files in its own
-/// directory; a module holds the modules below it, its own files and the
-/// files of the modules of one file below it; a directory holds the
-/// directories below it and its files. A file holds
-/// its definitions, which its index states (`CodeFacts::definitions`).
+/// A node of the code tree: its path, `""` for the code root. Only the
+/// tree hands one out, so a node is always one of its tree.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord)]
-pub(crate) enum Node<'t> {
-    /// A crate by its directory; `None` holds what is outside every crate.
-    Crate(Option<&'t str>),
-    /// A [`Module::Rust`] of the crate `crate_dir`, which a module path
-    /// with a file of its own or a module below it makes a node; an
-    /// inline `mod` with neither is a definition of its file alone. A
-    /// module of one file is no node: that file stands in its place
-    /// ([`CodeTree::levels`]).
-    Module {
-        crate_dir: Option<&'t str>,
-        root: &'t str,
-        path: ModulePath,
-    },
-    /// A directory below its crate's, or below the code root outside
-    /// every crate, that holds a file in no Rust module.
-    Directory {
-        crate_dir: Option<&'t str>,
-        dir: &'t str,
-    },
-    /// A walked file by its path, with its place.
-    File { path: &'t str, place: Place<'t> },
+pub(crate) struct Node<'i> {
+    path: &'i str,
+}
+
+/// What is at a node's path.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord)]
+pub(crate) enum Shape {
+    Directory,
+    File,
+    /// Nothing: an anchored path that names nothing on disk, or a
+    /// directory above one that holds nothing on disk either.
+    Missing,
+}
+
+impl<'i> Node<'i> {
+    /// The node at `path`, which the caller holds to be a node of its tree.
+    pub(super) const fn at(path: &'i str) -> Self {
+        Self { path }
+    }
+
+    /// Its path from the code root, `""` for the code root.
+    pub(crate) const fn path(self) -> &'i str {
+        self.path
+    }
+
+    /// Its address: its path, `.` for the code root.
+    pub(crate) const fn address(self) -> &'i str {
+        address_of(self.path)
+    }
+}
+
+/// The address of the node at `path`, `""` for the code root: the path,
+/// `.` for the code root.
+pub(crate) const fn address_of(path: &str) -> &str {
+    match path.is_empty() {
+        true => CODE_ROOT,
+        false => path,
+    }
 }
 
 impl<'i> CodeTree<'i> {
-    /// The tree of `facts`' walked files. One with no index is a file of
-    /// the tree with no declaration to follow, and a manifest with none a
-    /// crate whose manifest is unread.
-    pub(crate) fn of(facts: &'i CodeFacts) -> Self {
+    /// The tree of `facts`' walked files and of `anchored`, the paths the
+    /// anchors name. A walked file with no index is a file of the tree with
+    /// no declaration to follow, and a manifest with none a crate whose
+    /// manifest is unread.
+    pub(crate) fn of(facts: &'i CodeFacts, anchored: impl IntoIterator<Item = &'i str>) -> Self {
         let (files, unread) = walked_files(facts);
         let layout = Crates::of(files.keys().copied(), []);
         let mut paths = ModulePaths::default();
         let places = places(&files, &layout, &mut paths);
         let imports = file_edges(&files, &places, &mut paths, |path| facts.file_role(path));
+        let nodes = nodes(facts, &places, anchored);
+        let modules = directory_modules(&nodes, &places);
         let mut tree = Self {
             facts,
+            nodes,
             places,
             paths,
             crates: crates(&files, &unread),
             imports,
-            levels: BTreeMap::new(),
+            links: Links::default(),
+            modules,
         };
-        tree.levels = tree.levels();
+        tree.links = Links::of(&tree);
         tree
     }
 
@@ -93,157 +128,164 @@ impl<'i> CodeTree<'i> {
         self.facts
     }
 
+    /// The code root, which holds every other node.
+    pub(crate) const fn root() -> Node<'static> {
+        Node { path: "" }
+    }
+
+    /// The node at `address`; `None` when it names none, spelled any
+    /// other way than [`Node::address`] spells it included.
+    pub(crate) fn node(&self, address: &str) -> Option<Node<'i>> {
+        if address == CODE_ROOT {
+            return Some(Self::root());
+        }
+        let (&path, _) = self.nodes.get_key_value(address)?;
+        Some(Node { path })
+    }
+
+    /// What is at `node`'s path.
+    pub(crate) fn shape(&self, node: Node<'_>) -> Shape {
+        // The code root, the one node the map does not hold, is a directory.
+        self.nodes
+            .get(node.path)
+            .copied()
+            .unwrap_or(Shape::Directory)
+    }
+
+    /// Every node but the code root, in path order.
+    pub(crate) fn nodes(&self) -> impl Iterator<Item = (Node<'i>, Shape)> + '_ {
+        self.nodes
+            .iter()
+            .map(|(&path, &shape)| (Node { path }, shape))
+    }
+
+    /// The nodes `holder` holds, its children: directories, then files,
+    /// then missing nodes, each by name, as an editor lists them. Read
+    /// from the nodes below `holder` alone.
+    pub(crate) fn children(&self, holder: Node<'i>) -> Vec<Node<'i>> {
+        let mut children: Vec<(Shape, &'i str)> = self
+            .subtree(holder)
+            .filter(|(path, _)| child_of(holder.path, path) == **path)
+            .map(|(&path, &shape)| (shape, path))
+            .collect();
+        children.sort_unstable();
+        children
+            .into_iter()
+            .map(|(_, path)| Node { path })
+            .collect()
+    }
+
+    /// Every node below `holder`, in path order: a range of the nodes, so
+    /// its cost is that of the nodes below.
+    pub(super) fn subtree(&self, holder: Node<'_>) -> btree_map::Range<'_, &'i str, Shape> {
+        if holder.path.is_empty() {
+            return self.nodes.range::<str, _>(..);
+        }
+        let first = format!("{}/", holder.path);
+        // `0` follows `/`, so every path below sorts before it.
+        let after = format!("{}0", holder.path);
+        let bounds = (Included(first.as_str()), Excluded(after.as_str()));
+        self.nodes.range::<str, _>(bounds)
+    }
+
     /// The segments of `path`, a module path of this tree, outermost
     /// first.
     pub(crate) fn module_path(&self, path: ModulePath) -> Vec<&'i str> {
         self.paths.segments(path)
     }
+}
 
-    /// The crate whose manifest is in `dir`; `None` when no walked
-    /// manifest is.
-    pub(crate) fn crate_at(&self, dir: &str) -> Option<&Crate<'i>> {
-        self.crates.get(dir)
+/// The node `path`, a path below the directory `dir`, lies in among
+/// `dir`'s children: `path` up to the segment after `dir`'s.
+pub(super) fn child_of<'p>(dir: &str, path: &'p str) -> &'p str {
+    let start = match dir.is_empty() {
+        true => 0,
+        false => dir.len() + 1,
+    };
+    let rest = path.get(start..).unwrap_or_default();
+    match rest.find('/') {
+        Some(end) => path.get(..start + end).unwrap_or(path),
+        None => path,
     }
+}
 
-    /// The nodes `holder` holds; the top's, the crates, for `None`. A
-    /// file's are its definitions, which no tree node is: none. A level
-    /// is in the order of the kinds of [`Node`] (crates, modules,
-    /// directories, files), then of the spelled paths, which siblings of
-    /// one kind order by the last segment of their path that differs: a
-    /// crate's or a directory's directory, a root module's root directory,
-    /// any other module's own name, a file's path.
-    pub(crate) fn children(&self, holder: Option<Node<'i>>) -> &[Node<'i>] {
-        self.levels.get(&holder).map_or(&[], Vec::as_slice)
+/// The deepest directory both `a` and `b` lie below, `""` for the code
+/// root, two paths of which neither lies below the other.
+pub(super) fn deepest_common_directory<'p>(a: &'p str, b: &str) -> &'p str {
+    let common = a.bytes().zip(b.bytes()).take_while(|(x, y)| x == y).count();
+    // Bytes, as two characters of one first byte share a prefix inside a
+    // character; a `/` ends a character, so `a` is cut at one.
+    let shared = a.as_bytes().get(..common).unwrap_or_default();
+    let end = shared.iter().rposition(|byte| *byte == b'/');
+    end.and_then(|end| a.get(..end)).unwrap_or("")
+}
+
+/// The nodes of `places`' walked files and of `anchored`, with every
+/// directory above one: a directory above a node that exists exists too,
+/// and one the facts hold nothing at and that only missing nodes lie
+/// below is missing.
+fn nodes<'i>(
+    facts: &'i CodeFacts,
+    places: &BTreeMap<&'i str, Place<'i>>,
+    anchored: impl IntoIterator<Item = &'i str>,
+) -> BTreeMap<&'i str, Shape> {
+    let mut nodes = BTreeMap::new();
+    for &path in places.keys() {
+        insert(&mut nodes, facts, path, Shape::File);
     }
+    for path in anchored {
+        insert(&mut nodes, facts, path, shape(facts.entries.get(path)));
+    }
+    nodes
+}
 
-    /// Each level of the tree, in the order [`CodeTree::children`]
-    /// states. Each node is entered once, from the first file below it;
-    /// then each module of one file gives its place to that file
-    /// ([`CodeTree::folded`]).
-    fn levels(&self) -> BTreeMap<Option<Node<'i>>, Vec<Node<'i>>> {
-        let mut levels: BTreeMap<Option<Node<'i>>, Vec<Node<'i>>> = BTreeMap::new();
-        let mut entered = BTreeSet::new();
-        for (path, place) in &self.places {
-            let mut next = Some(Node::File {
-                path,
-                place: *place,
-            });
-            while let Some(node) = next.filter(|node| entered.insert(*node)) {
-                next = self.unfolded_holder(&node);
-                levels.entry(next).or_default().push(node);
+/// Add the node `path` of `shape` to `nodes`, and each directory above
+/// it that is not yet there, each nearest first.
+fn insert<'i>(
+    nodes: &mut BTreeMap<&'i str, Shape>,
+    facts: &CodeFacts,
+    path: &'i str,
+    shape: Shape,
+) {
+    match nodes.entry(path) {
+        btree_map::Entry::Occupied(_) => return,
+        btree_map::Entry::Vacant(vacant) => vacant.insert(shape),
+    };
+    let mut exists = shape != Shape::Missing;
+    for above in ancestors(path).filter(|above| !above.is_empty()) {
+        match nodes.entry(above) {
+            btree_map::Entry::Vacant(vacant) => {
+                let found = match facts.entries.get(above) {
+                    Some(entry) => shape_of(entry),
+                    None if exists => Shape::Directory,
+                    None => Shape::Missing,
+                };
+                exists |= found != Shape::Missing;
+                vacant.insert(found);
+            }
+            // A directory once thought missing that a node found below it
+            // shows to exist; every directory above a node is a node, so
+            // the walk up ends at the first that needs no change.
+            btree_map::Entry::Occupied(mut occupied) => {
+                if !exists || *occupied.get() != Shape::Missing {
+                    return;
+                }
+                occupied.insert(Shape::Directory);
             }
         }
-        let files: BTreeSet<(Option<Node<'i>>, &'i str)> = levels
-            .iter()
-            .flat_map(|(holder, nodes)| nodes.iter().map(move |node| (*holder, *node)))
-            .filter_map(|(holder, node)| match node {
-                Node::File { path, .. } => Some((holder, file_name(path))),
-                Node::Crate(_) | Node::Module { .. } | Node::Directory { .. } => None,
-            })
-            .collect();
-        let folded: BTreeMap<Node<'i>, Node<'i>> = levels
-            .iter()
-            .filter_map(|(holder, nodes)| self.folded(*holder, nodes, &files))
-            .collect();
-        for module in folded.keys() {
-            levels.remove(&Some(*module));
-        }
-        for level in levels.values_mut() {
-            for node in level.iter_mut() {
-                if let Some(file) = folded.get(node) {
-                    *node = *file;
-                }
-            }
-            level.sort_by_key(|node| self.order_of(node));
-        }
-        levels
     }
+}
 
-    /// The module `holder` and the file it gives its place to, when it is
-    /// a module of one file: below a root, holding `nodes`, which are its
-    /// own `<name>.rs` alone, a name no file of its holder's level has
-    /// (`files`, each by its level's holder). A root module, a module of a
-    /// `mod.rs`, one whose `#[path]` file has another name and one whose
-    /// file's name its holder's level has stay nodes: their file's name
-    /// would not say the module's, or two nodes of a level would share it.
-    fn folded(
-        &self,
-        holder: Option<Node<'i>>,
-        nodes: &[Node<'i>],
-        files: &BTreeSet<(Option<Node<'i>>, &'i str)>,
-    ) -> Option<(Node<'i>, Node<'i>)> {
-        let (Some(module @ Node::Module { path, .. }), [file @ Node::File { path: own, .. }]) =
-            (holder, nodes)
-        else {
-            return None;
-        };
-        let name = file_name(own);
-        let named = name.strip_suffix(".rs") == Some(self.paths.last(path)?);
-        let shared = files.contains(&(self.unfolded_holder(&module), name));
-        (named && !shared).then_some((module, *file))
-    }
+/// The shape of what the facts hold at a path: missing for nothing.
+fn shape(entry: Option<&Entry>) -> Shape {
+    entry.map_or(Shape::Missing, shape_of)
+}
 
-    /// Where `node` stands among its siblings ([`CodeTree::children`]).
-    fn order_of(&self, node: &Node<'i>) -> (u8, Option<&'i str>) {
-        match *node {
-            Node::Crate(dir) => (0, dir),
-            Node::Module { root, path, .. } => (1, Some(self.paths.last(path).unwrap_or(root))),
-            Node::Directory { dir, .. } => (2, Some(dir)),
-            Node::File { path, .. } => (3, Some(path)),
-        }
-    }
-
-    /// The node that holds `node`; `None` for a crate, at the top. A file
-    /// a module of one file gave its place to is held by the module's
-    /// holder: every other node's holder holds a level, and that module
-    /// holds none.
-    pub(super) fn holder(&self, node: &Node<'i>) -> Option<Node<'i>> {
-        let above = self.unfolded_holder(node)?;
-        match self.levels.contains_key(&Some(above)) {
-            true => Some(above),
-            false => self.unfolded_holder(&above),
-        }
-    }
-
-    /// The path of the module of one file that gave its place to `node`,
-    /// its file; `None` for any other node.
-    pub(crate) fn folded_module(&self, node: Node<'i>) -> Option<ModulePath> {
-        let above = self.unfolded_holder(&node)?;
-        let Node::Module { path, .. } = above else {
-            return None;
-        };
-        (!self.levels.contains_key(&Some(above))).then_some(path)
-    }
-
-    /// The node that holds `node` before any module of one file gives its
-    /// place to its file: a Rust file's module; `None` for a crate.
-    fn unfolded_holder(&self, node: &Node<'i>) -> Option<Node<'i>> {
-        match *node {
-            Node::Crate(_) => None,
-            Node::Module {
-                crate_dir,
-                root,
-                path,
-            } => Some(match self.paths.parent(path) {
-                None => Node::Crate(crate_dir),
-                Some(above) => Node::Module {
-                    crate_dir,
-                    root,
-                    path: above,
-                },
-            }),
-            Node::Directory { crate_dir, dir } => Some(directory(crate_dir, parent(dir))),
-            Node::File { path, place } => Some(match place.module {
-                Module::Rust { root, path } => Node::Module {
-                    crate_dir: place.crate_dir,
-                    root,
-                    path,
-                },
-                Module::Directory | Module::Unreached | Module::Unresolved(_) => {
-                    directory(place.crate_dir, parent(path))
-                }
-            }),
-        }
+/// The shape of `entry`.
+const fn shape_of(entry: &Entry) -> Shape {
+    match entry {
+        Entry::Directory => Shape::Directory,
+        Entry::Unindexed | Entry::File { .. } => Shape::File,
     }
 }
 
@@ -281,16 +323,7 @@ fn walked_files(facts: &CodeFacts) -> (Files<'_>, BTreeSet<&str>) {
     (files, unread)
 }
 
-/// The node of `dir` in the crate `crate_dir`: the crate at its own
-/// directory, or at the code root outside every crate.
-fn directory<'t>(crate_dir: Option<&'t str>, dir: &'t str) -> Node<'t> {
-    match dir == crate_dir.unwrap_or("") {
-        true => Node::Crate(crate_dir),
-        false => Node::Directory { crate_dir, dir },
-    }
-}
-
-/// How the tests spell a place and a node, one line each.
+/// How the tests spell a place and a crate, one line each.
 #[cfg(test)]
 impl<'i> CodeTree<'i> {
     /// The place of the walked file at `path`; `None` for any other path.
@@ -302,6 +335,7 @@ impl<'i> CodeTree<'i> {
     /// code root and `-` outside every crate, then its module, a Rust
     /// one's root directory and path, or how the file is in its directory.
     pub(crate) fn spelled_place(&self, path: &str) -> String {
+        use super::places::Module;
         let place = self.places.get(path).unwrap();
         let dir = |dir: &str| if dir.is_empty() { "." } else { dir }.to_owned();
         let crate_dir = place.crate_dir.map_or_else(|| "-".to_owned(), dir);
@@ -316,16 +350,20 @@ impl<'i> CodeTree<'i> {
         format!("{crate_dir} {module}")
     }
 
-    /// The crate whose manifest is in `dir`: the directory, then its name
-    /// and edges, or `unread`.
+    /// The crate whose manifest is in `dir`: the directory, then its name,
+    /// standing and edges, or `unread`.
     pub(crate) fn spelled_crate(&self, dir: &str) -> String {
         match self.crates.get(dir).unwrap() {
-            Crate::Read { name, edges } => {
+            Crate::Read {
+                name,
+                edges,
+                standing,
+            } => {
                 let edges: Vec<String> = edges
                     .iter()
                     .map(|edge| format!("{:?} {:?}", edge.kind, edge.to))
                     .collect();
-                format!("{dir} {name:?}: {}", edges.join(", "))
+                format!("{dir} {name:?} {standing:?}: {}", edges.join(", "))
             }
             Crate::Unread => format!("{dir} unread"),
         }
@@ -349,58 +387,24 @@ impl<'i> CodeTree<'i> {
         edges.collect()
     }
 
-    /// The level of the module of the root directory `root` and the path
-    /// `path` (`code::index`, `""` for the root module): each edge between
-    /// two of its modules that an import or a re-export of no test code is
-    /// behind, each module by the last segment of its path, a module of one
-    /// file by its file's; and how many imports under its nodes do not
-    /// resolve.
-    pub(crate) fn code_imports(
-        &self,
-        root: &str,
-        path: &str,
-    ) -> (BTreeSet<(&'i str, &'i str)>, usize) {
-        let spelled = |of: ModulePath| self.module_path(of).join("::");
-        let holder = self.levels.values().flatten().find(|node| match node {
-            Node::Module {
-                root: at, path: of, ..
-            } => *at == root && spelled(*of) == path,
-            Node::Crate(_) | Node::Directory { .. } | Node::File { .. } => false,
-        });
-        let name = |node: &Node<'i>| match *node {
-            Node::Module { path, .. }
-            | Node::File {
-                place:
-                    Place {
-                        module: Module::Rust { path, .. },
-                        ..
-                    },
-                ..
-            } => self.paths.last(path),
-            Node::Crate(_) | Node::Directory { .. } | Node::File { .. } => None,
-        };
-        let level = self.level(Some(*holder.unwrap())).edges();
-        let code = level.edges.iter().filter(|edge| !edge.test_only);
-        let edges = code.filter_map(|edge| Some((name(&edge.from)?, name(&edge.to)?)));
-        let unresolved = level
-            .unresolved_imports
-            .iter()
-            .map(|(_, count)| count)
-            .sum();
-        (edges.collect(), unresolved)
-    }
-
-    /// `node`: a crate by its directory, a module by its root and path, a
-    /// directory or a file by its path.
-    pub(crate) fn spelled_node(&self, node: &Node<'_>) -> String {
-        match *node {
-            Node::Crate(dir) => format!("crate {}", dir.unwrap_or("-")),
-            Node::Module { root, path, .. } => {
-                format!("module {root} > {}", self.module_path(path).join("::"))
-            }
-            Node::Directory { dir, .. } => format!("directory {dir}"),
-            Node::File { path, .. } => format!("file {path}"),
+    /// Each node below `holder`, one a line, indented two spaces a level,
+    /// each level in the order of [`CodeTree::children`]: its address and
+    /// shape.
+    pub(crate) fn spelled_subtree(&self, holder: Node<'i>) -> Vec<String> {
+        let mut lines = Vec::new();
+        let mut pending: Vec<(Node<'i>, usize)> = self
+            .children(holder)
+            .into_iter()
+            .rev()
+            .map(|node| (node, 0))
+            .collect();
+        while let Some((node, depth)) = pending.pop() {
+            let shape = format!("{:?}", self.shape(node)).to_lowercase();
+            lines.push(format!("{}{} {shape}", "  ".repeat(depth), node.address()));
+            let below = self.children(node).into_iter().rev();
+            pending.extend(below.map(|child| (child, depth + 1)));
         }
+        lines
     }
 }
 
@@ -445,7 +449,7 @@ mod tests {
     /// The place of each walked file of `files`.
     fn places_of(files: &[(&str, &str)]) -> Vec<String> {
         let facts = facts(files, &[]);
-        let tree = CodeTree::of(&facts);
+        let tree = CodeTree::of(&facts, []);
         files
             .iter()
             .map(|(path, _)| format!("{path}: {}", tree.spelled_place(path)))
@@ -565,7 +569,7 @@ mod tests {
                 .zip(texts.iter().map(String::as_str)),
         );
         let facts = facts(&files, &[]);
-        let tree = CodeTree::of(&facts);
+        let tree = CodeTree::of(&facts, []);
 
         assert_eq!(tree.spelled_place("src/m0.rs"), ". src > x");
         for name in &names[1..] {
@@ -574,7 +578,7 @@ mod tests {
     }
 
     #[test]
-    fn a_chain_of_modules_one_in_each_file_is_placed_and_leveled_in_time_linear_in_its_length() {
+    fn a_chain_of_modules_one_in_each_file_is_placed_in_time_linear_in_its_length() {
         // Flat files, each declaring the next: a path one segment deeper
         // in each, which a copy of the path per file made quadratic.
         let count = 16_000;
@@ -593,25 +597,14 @@ mod tests {
                 .zip(texts.iter().map(String::as_str)),
         );
         let facts = facts(&files, &[]);
-        let tree = CodeTree::of(&facts);
+        let tree = CodeTree::of(&facts, []);
         let last = tree.place(&names[count - 1]).unwrap();
-        let Module::Rust { root, path } = last.module else {
+        let super::super::places::Module::Rust { path, .. } = last.module else {
             panic!("{last:?}");
-        };
-        let holder = Node::Module {
-            crate_dir: last.crate_dir,
-            root,
-            path,
         };
 
         assert_eq!(tree.module_path(path).len(), count);
-        assert_eq!(
-            tree.children(Some(holder)),
-            [Node::File {
-                path: &names[count - 1],
-                place: *last
-            }]
-        );
+        assert_eq!(tree.children(tree.node("src").unwrap()).len(), count + 1);
     }
 
     #[test]
@@ -623,7 +616,7 @@ mod tests {
             ("src/deep.rs", deep.as_str()),
         ];
         let facts = facts(&files, &[]);
-        let tree = CodeTree::of(&facts);
+        let tree = CodeTree::of(&facts, []);
 
         assert_eq!(
             crate::code::testing::index(FileKind::Rust, deep.as_bytes()),
@@ -633,7 +626,7 @@ mod tests {
     }
 
     #[test]
-    fn a_file_an_anchor_brought_is_in_no_place() {
+    fn a_file_an_anchor_brought_is_a_node_in_no_place() {
         let brought = crate::code::Entry::File {
             kind: FileKind::Rust,
             lines: Some(0),
@@ -644,8 +637,17 @@ mod tests {
             &[("Cargo.toml", "[package]\n")],
             &[("target/gen.rs", brought)],
         );
+        let tree = CodeTree::of(&facts, ["target/gen.rs"]);
 
-        assert_eq!(CodeTree::of(&facts).place("target/gen.rs"), None);
+        assert_eq!(tree.place("target/gen.rs"), None);
+        assert_eq!(
+            tree.spelled_subtree(CodeTree::root()),
+            [
+                "target directory",
+                "  target/gen.rs file",
+                "Cargo.toml file"
+            ]
+        );
     }
 
     #[test]
@@ -666,208 +668,164 @@ mod tests {
         );
     }
 
+    /// Walked files under `src/`, and anchored paths the walk passed over,
+    /// absent, under an existing directory it did not walk, and below a
+    /// file.
     #[test]
-    fn a_node_holds_the_nodes_one_level_below_it() {
-        let facts = facts(APP, &[]);
-        let tree = CodeTree::of(&facts);
-
-        assert_eq!(level(&tree, ""), ["crate -", "crate app"]);
-        assert_eq!(
-            level(&tree, "crate app"),
-            [
-                "module app > ",
-                "module app/benches > ",
-                "module app/examples > ",
-                "module app/src > ",
-                "module app/src/bin > ",
-                "module app/src/bin/big > ",
-                "module app/tests > ",
-                "directory app/src",
-                "directory app/tools",
-                "file app/Cargo.toml",
-            ],
-            "a root module is a node, of one file or more"
-        );
-        assert_eq!(level(&tree, "crate -"), ["directory scripts"]);
-        assert!(level(&tree, "file app/src/lib.rs").is_empty());
-    }
-
-    #[test]
-    fn a_module_whose_one_file_is_named_for_it_is_that_file_in_its_holder_s_level() {
-        let files = [
-            ("Cargo.toml", "[package]\n"),
-            (
-                "src/lib.rs",
-                "mod leaf;\nmod parent;\nmod inline { mod deep; }\n",
-            ),
-            ("src/leaf.rs", "#[cfg(test)]\nmod tests {}\n"),
-            ("src/parent.rs", "mod child;\n"),
-            ("src/parent/child.rs", ""),
-            ("src/inline/deep.rs", ""),
-        ];
-        let facts = facts(&files, &[]);
-        let tree = CodeTree::of(&facts);
-
-        let levels = [
-            "module src > ",
-            "module src > parent",
-            "module src > inline",
-        ];
-
-        assert_eq!(
-            levels.map(|holder| level(&tree, holder)),
-            [
-                &[
-                    "module src > inline",
-                    "module src > parent",
-                    "file src/leaf.rs",
-                    "file src/lib.rs",
-                ][..],
-                &["file src/parent.rs", "file src/parent/child.rs"],
-                &["file src/inline/deep.rs"],
-            ]
-        );
-    }
-
-    #[test]
-    fn a_mod_rs_a_file_a_path_renames_and_a_file_named_as_one_of_its_level_stay_below_their_module()
-    {
-        let files = [
-            ("Cargo.toml", "[package]\n"),
-            (
-                "src/lib.rs",
-                "mod dir;\n#[path = \"other.rs\"]\nmod renamed;\nmod foo;\n",
-            ),
-            ("src/dir/mod.rs", ""),
-            ("src/other.rs", ""),
-            ("src/foo.rs", "mod foo;\n"),
-            ("src/foo/foo.rs", ""),
-        ];
-        let facts = facts(&files, &[]);
-        let tree = CodeTree::of(&facts);
-
-        let levels = [
-            "module src > ",
-            "module src > dir",
-            "module src > renamed",
-            "module src > foo",
-        ];
-
-        assert_eq!(
-            levels.map(|holder| level(&tree, holder)),
-            [
-                &[
-                    "module src > dir",
-                    "module src > foo",
-                    "module src > renamed",
-                    "file src/lib.rs",
-                ][..],
-                &["file src/dir/mod.rs"],
-                &["file src/other.rs"],
-                &["module src > foo::foo", "file src/foo.rs"],
-            ]
-        );
-    }
-
-    #[test]
-    fn a_level_is_in_the_order_of_its_spelled_paths_whatever_the_walk_met_first() {
+    fn a_node_is_a_walked_file_an_anchored_path_or_a_directory_above_one() {
         let files = [
             ("Cargo.toml", "[package]\n"),
             ("src/lib.rs", "mod a;\n"),
-            ("src/main.rs", "mod b;\n"),
-            ("src/a/mod.rs", ""),
-            ("src/b/mod.rs", ""),
+            ("src/a.rs", ""),
         ];
-        let facts = facts(&files, &[]);
+        let entries = [
+            (".github", crate::code::Entry::Directory),
+            (".github/ci.yml", crate::code::Entry::Unindexed),
+            ("docs", crate::code::Entry::Directory),
+            ("README.md", crate::code::Entry::Unindexed),
+        ];
+        let facts = facts(&files, &entries);
+        let anchored = [
+            ".github/ci.yml",
+            "README.md",
+            "docs/gone.md",
+            "old/deep/gone.rs",
+            "src/lib.rs/inside",
+            "src/a.rs",
+        ];
+        let tree = CodeTree::of(&facts, anchored);
 
         assert_eq!(
-            level(&CodeTree::of(&facts), "module src > "),
+            tree.spelled_subtree(CodeTree::root()),
             [
-                "module src > a",
-                "module src > b",
-                "file src/lib.rs",
-                "file src/main.rs",
+                ".github directory",
+                "  .github/ci.yml file",
+                "docs directory",
+                "  docs/gone.md missing",
+                "src directory",
+                "  src/a.rs file",
+                "  src/lib.rs file",
+                "    src/lib.rs/inside missing",
+                "Cargo.toml file",
+                "README.md file",
+                "old missing",
+                "  old/deep missing",
+                "    old/deep/gone.rs missing",
             ]
         );
     }
 
     #[test]
-    fn a_level_holds_the_imports_between_its_nodes_and_the_unresolved_under_each() {
+    fn a_directory_thought_missing_exists_once_a_node_below_it_does() {
+        let facts = facts(&[], &[("a/b/c.md", crate::code::Entry::Unindexed)]);
+        let tree = CodeTree::of(&facts, ["a/gone.rs", "a/b/c.md"]);
+
+        assert_eq!(
+            tree.spelled_subtree(CodeTree::root()),
+            [
+                "a directory",
+                "  a/b directory",
+                "    a/b/c.md file",
+                "  a/gone.rs missing"
+            ]
+        );
+    }
+
+    /// The spellings of a node that are no address of it, each by how it
+    /// differs from `address`, and the old kinds of address.
+    fn other_spellings(address: &str) -> Vec<String> {
+        let (dir, name) = address.rsplit_once('/').unwrap_or(("", address));
+        let joined = |middle: &str| match dir {
+            "" => format!("{middle}{name}"),
+            dir => format!("{dir}/{middle}{name}"),
+        };
+        vec![
+            String::new(),
+            format!("./{address}"),
+            format!("{address}/"),
+            format!("/{address}"),
+            joined("/"),
+            format!("{address}/../{name}"),
+            joined(&format!("../{}/", dir.rsplit('/').next().unwrap_or(""))),
+            joined("./"),
+            format!("{address}/."),
+            format!("crate:{address}"),
+            format!("file:{address}"),
+            format!("directory:{address}"),
+            format!("module:{name}@{dir}"),
+            "crate:.".to_owned(),
+            "outside_crates".to_owned(),
+        ]
+    }
+
+    #[test]
+    fn every_node_reads_back_from_its_address_and_no_other_spelling_names_one() {
+        let facts = facts(APP, &[]);
+        let tree = CodeTree::of(&facts, ["app/src/gone.rs", "README.md"]);
+        let nodes: Vec<Node<'_>> = std::iter::once(CodeTree::root())
+            .chain(tree.nodes().map(|(node, _)| node))
+            .collect();
+
+        for node in nodes {
+            assert_eq!(tree.node(node.address()), Some(node), "{node:?}");
+            for spelled in other_spellings(node.address()) {
+                assert_eq!(tree.node(&spelled), None, "{spelled}");
+            }
+        }
+    }
+
+    #[test]
+    fn the_code_root_is_the_dot_and_holds_every_other_node() {
+        let facts = facts(APP, &[]);
+        let tree = CodeTree::of(&facts, []);
+
+        assert_eq!(tree.node("."), Some(CodeTree::root()));
+        assert_eq!(CodeTree::root().address(), ".");
+        assert_eq!(tree.node(""), None);
+        let top: Vec<&str> = tree
+            .children(CodeTree::root())
+            .iter()
+            .map(|node| node.address())
+            .collect();
+        assert_eq!(top, ["app", "scripts"]);
+    }
+
+    #[test]
+    fn a_level_lists_directories_then_files_then_missing_nodes_each_by_name() {
         let files = [
-            ("Cargo.toml", "[package]\n"),
-            ("src/lib.rs", "mod a;\nmod b;\nmod c;\n"),
-            ("src/a/mod.rs", "mod x;\nmod y;\n"),
-            (
-                "src/c.rs",
-                "pub use crate::b::g;\npub use crate::gone::Y;\n",
-            ),
-            (
-                "src/a/x.rs",
-                "fn f() { crate::b::f(); crate::b::g(); super::y::h(); crate::none::here(); }\n",
-            ),
-            ("src/a/y.rs", "pub fn h() {}\n"),
-            (
-                "src/b.rs",
-                "pub fn f() {}\npub fn g() {}\n#[test]\nfn t() { crate::a::y::h(); }\n",
-            ),
+            ("b/x.rs", ""),
+            ("a-b/x.rs", ""),
+            ("a/x.rs", ""),
+            ("b.rs", ""),
+            ("a.rs", ""),
         ];
         let facts = facts(&files, &[]);
-        let tree = CodeTree::of(&facts);
+        let tree = CodeTree::of(&facts, ["0-gone", "a.md"]);
 
-        assert_eq!(
-            level_edges(&tree, "module src > "),
-            [
-                "module src > a -> file src/b.rs 2",
-                "file src/b.rs -> module src > a 1 test",
-                "file src/c.rs -> file src/b.rs 0 re-exports 1",
-                "module src > a: 1 unresolved",
-                "file src/c.rs: 1 unresolved",
-            ]
-        );
-        assert_eq!(
-            level_edges(&tree, "module src > a"),
-            [
-                "file src/a/x.rs -> file src/a/y.rs 1",
-                "file src/a/x.rs: 1 unresolved",
-            ]
-        );
-        assert_eq!(level_edges(&tree, ""), ["crate : 2 unresolved"]);
-    }
-
-    /// The edges of the level below the node spelled `spelled`, then the
-    /// unresolved imports under each of its nodes.
-    fn level_edges(tree: &CodeTree<'_>, spelled: &str) -> Vec<String> {
-        let found = tree.level(holder(tree, spelled)).edges();
-        let edges = found.edges.iter().map(|edge| {
-            let test = if edge.test_only { " test" } else { "" };
-            let (from, to) = (tree.spelled_node(&edge.from), tree.spelled_node(&edge.to));
-            let reexports = match edge.reexports {
-                0 => String::new(),
-                count => format!(" re-exports {count}"),
-            };
-            format!("{from} -> {to} {}{reexports}{test}", edge.count)
-        });
-        let unresolved = found
-            .unresolved_imports
+        let top: Vec<&str> = tree
+            .children(CodeTree::root())
             .iter()
-            .map(|(node, count)| format!("{}: {count} unresolved", tree.spelled_node(node)));
-        edges.chain(unresolved).collect()
+            .map(|node| node.address())
+            .collect();
+
+        assert_eq!(top, ["a", "a-b", "b", "a.rs", "b.rs", "0-gone", "a.md"]);
     }
 
-    /// The node spelled `spelled`; `None`, the top, for `""`.
-    fn holder<'i>(tree: &CodeTree<'i>, spelled: &str) -> Option<Node<'i>> {
-        (!spelled.is_empty()).then(|| {
-            let mut nodes = tree.levels.values().flatten();
-            *nodes
-                .find(|node| tree.spelled_node(node) == spelled)
-                .unwrap()
-        })
-    }
+    #[test]
+    fn two_paths_meet_at_their_deepest_common_directory() {
+        let cases = [
+            ("x/a.rs", "x/b.rs", "x"),
+            ("x/y/a.rs", "x/b.rs", "x"),
+            ("xa/f", "xb/f", ""),
+            ("x/ab", "x/ac", "x"),
+            ("a.rs", "b/c.rs", ""),
+            ("a/b/c/d.rs", "a/b/c/e/f.rs", "a/b/c"),
+            ("src/\u{e8}/x.rs", "src/\u{e9}.rs", "src"),
+        ];
 
-    /// The level below the node spelled `spelled`, the top's for `""`,
-    /// each node spelled.
-    fn level(tree: &CodeTree<'_>, spelled: &str) -> Vec<String> {
-        let level = tree.children(holder(tree, spelled)).iter();
-        level.map(|node| tree.spelled_node(node)).collect()
+        for (a, b, met) in cases {
+            assert_eq!(deepest_common_directory(a, b), met, "{a} {b}");
+            assert_eq!(deepest_common_directory(b, a), met, "{b} {a}");
+        }
     }
 }

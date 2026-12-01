@@ -238,9 +238,10 @@ a.srow:hover > b { text-decoration: underline; text-underline-offset: 3px; }
 .tr.bare { color: var(--faint); }
 .tnone { flex: none; width: 8px; height: 8px; border-radius: 2px; box-shadow: inset 0 0 0 1px var(--line2); background: repeating-linear-gradient(135deg, var(--line2) 0 1px, transparent 1px 3px); }
 .kd { flex: none; width: 8px; height: 8px; border-radius: 2px; box-shadow: inset 0 0 0 1.5px currentColor; color: var(--faint); }
-.kd.k-crate, .kd.k-outside_crates { border-radius: 50%; }
+.kd.k-crate { border-radius: 50%; }
 .kd.k-module { color: var(--syn-kw); }
 .kd.k-file { border-radius: 0; }
+.kd.k-missing { opacity: .5; }
 .mscroll { padding-top: 20px; }
 .mpage { max-width: 1280px; margin: 0 auto; }
 .mhead { padding-bottom: 6px; border-bottom: 1px solid var(--line); }
@@ -256,11 +257,11 @@ a.srow:hover > b { text-decoration: underline; text-underline-offset: 3px; }
 .mswitch a:hover { color: var(--text); background: var(--panel); }
 .mswitch a.on { background: var(--raised); color: var(--text); box-shadow: inset 0 0 0 1px var(--line2); }
 .mswitch .ct { font-family: var(--mono); font-size: 12px; color: var(--faint); }
-.mread { height: 44px; overflow: hidden; font-size: 13px; line-height: 20px; color: var(--faint); }
-.mread p { display: flex; align-items: baseline; gap: 10px; height: 20px; white-space: nowrap; overflow: hidden; }
+.mread { min-height: 44px; margin-top: 10px; font-size: 13px; line-height: 20px; color: var(--faint); }
+.mread p { display: flex; align-items: baseline; gap: 10px; min-height: 20px; white-space: nowrap; overflow: hidden; }
 .mread .nm { flex: none; font-family: var(--mono); font-weight: 600; color: var(--text); }
 .mread .dc { min-width: 0; overflow: hidden; text-overflow: ellipsis; color: var(--muted); }
-.mread .us { display: block; font-size: 12px; text-overflow: ellipsis; }
+.mread .us { display: block; font-size: 12px; white-space: normal; overflow-wrap: anywhere; }
 .mread .us b { font-family: var(--mono); font-weight: 500; color: var(--muted); }
 .mread .us i { font-style: normal; margin: 0 8px; color: var(--line2); }
 p.mread { height: auto; padding-bottom: 6px; white-space: normal; }
@@ -276,7 +277,11 @@ p.mread { height: auto; padding-bottom: 6px; white-space: normal; }
 .ctile::before { content: ''; position: absolute; left: -1px; top: -1px; bottom: -1px; width: 3px; border-radius: 8px 0 0 8px; background: var(--st-edge); }
 .ctile.none { border-style: dashed; background: repeating-linear-gradient(135deg, transparent 0 6px, var(--hatch) 6px 7px), var(--bg); }
 .ctile.none .mtn { color: var(--faint); }
+.ctile.missing { border-style: dotted; }
+.ctile.missing .mtn { font-style: italic; color: var(--faint); }
 .mtn { flex: 0 1 auto; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-family: var(--mono); font-size: 13px; font-weight: 600; }
+.mmk { flex: 0 1 auto; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: 11px; color: var(--faint); }
+.mh1 .mmk { font-size: 13px; }
 .ctile .mw { flex: none; margin-left: auto; display: flex; align-items: center; gap: 8px; }
 .ctile .wt { font-family: var(--mono); font-size: 12px; color: var(--faint); }
 .ctile .go { flex: none; align-self: stretch; display: flex; align-items: center; margin: 0 -10px 0 2px; padding: 0 9px; border-left: 1px solid var(--line); color: var(--faint); }
@@ -337,6 +342,8 @@ a.dgo:hover { text-decoration: underline; text-underline-offset: 4px; }
 .fnote .nu { font-family: var(--mono); font-size: 11px; color: var(--ask-text); overflow-wrap: anywhere; }
 .fno { display: flex; flex-direction: column; gap: 6px; margin-top: 12px; padding: 18px 20px; border: 1px dashed var(--line2); border-radius: 10px; font-size: 13px; color: var(--faint); }
 .fno b { font-family: var(--mono); color: var(--text); }
+.fnolist { display: flex; flex-direction: column; gap: 8px; margin-top: 12px; }
+.fnolist .fnote { position: relative; left: 0; right: 0; }
 
 /* the dialogs: go to, and the keys */
 dialog.box { width: min(640px, calc(100vw - 32px)); max-height: 72vh; padding: 0; border: 1px solid var(--line2); border-radius: 12px; background: var(--panel); color: var(--text); flex-direction: column; overflow: hidden; }

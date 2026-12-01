@@ -1,5 +1,6 @@
 //! The `map` tools: one level of the code tree, the nodes one node holds
-//! with what lies in and under each and the imports between them; the
+//! with what each is, what lies in and under it and the edges between
+//! them; the
 //! decisions at and under a node; one file's frame; and a search of the
 //! tree's paths, each paged within the result budget. No MCP client lists
 //! them; `trurlic map --json` runs them.

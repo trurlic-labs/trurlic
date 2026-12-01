@@ -1,298 +1,147 @@
 //! One level of the code tree as `map` shows it. Each node one node holds
-//! is listed by its address, with the sums of the walked files below it,
-//! the decisions anchored in it, what its kind alone has, and its imports.
-//! The level also counts the decisions anchored in its holder, and gives
-//! the holder's chain from the top. Its nodes are the walked files' of the
-//! calling tree: a file outside the walk lies in no node. Its anchors are
-//! judged against that walk and every file one names, and no git runs.
+//! is listed by its address, with what it is beside its path, the sums of
+//! the walked files below it, the decisions anchored in it, and its edges.
+//! The level also gives what its holder is and counts the decisions
+//! anchored at or below it. Its nodes are those of the one code tree every
+//! unit reads ([`with_code_tree`]), its anchors judged against the walk and
+//! every file one names, and no git runs.
 //!
-//! A decision is anchored in a node when one of its anchors' paths covers
-//! a walked file and every walked file it covers is below the node. A file
-//! anchor covers its file, a directory anchor the walked files below it.
-//! Its symbol is not resolved, as a symbol names a part of its file and
-//! never another file. A decision counts once in a node however many of
-//! its anchors lie there. The decisions at and under a node
-//! (`listed.rs`) are read from the tally its counts are.
+//! A decision is anchored in a node when one of its anchors' paths is the
+//! node's or lies below it; its symbol is not read, as a symbol names a
+//! part of its file. An anchored path is a node, so it lies in exactly one
+//! child of every level above it, and at its own level on the holder. A
+//! decision counts once in a node however many of its anchors lie there.
+//! The decisions at and under a node (`listed.rs`) are read from the tally
+//! its counts are.
 
 use std::collections::{BTreeMap, BTreeSet};
 
-use crate::code::{
-    self, CodeTree, Covered, Crate, DependencyKind, Edge, Endpoint, Module, Node, Unresolved,
-};
+use crate::code::{self, CodeTree, Node};
 use crate::store::{Decision, ProjectState, Store};
 
-use super::findings::{anchored, calling_facts};
+use super::findings::with_code_tree;
 use super::listed::Marks;
+use super::roles::{Roles, roles};
 
-/// One level: the nodes one node holds, and the decisions anchored in
-/// that node.
+/// One level: what its holder is, the decisions anchored at or below it,
+/// and the nodes it holds.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub(crate) struct Level {
-    pub(crate) children: Vec<Child>,
-    /// The decisions anchored in the holder; at the top, every decision of
-    /// the graph.
+    pub(crate) holder: Roles,
+    /// The decisions anchored at or below the holder; at the code root,
+    /// every decision of the graph.
     pub(crate) decisions: DecisionCounts,
-    /// Those of them anchored in no one child: through directories that
-    /// span children, and at the top through no walked file.
-    pub(crate) decisions_in_no_child: DecisionCounts,
-    /// The addresses from the top down to the holder ([`CodeTree::chain`]);
-    /// none at the top.
-    pub(crate) chain: Vec<String>,
+    pub(crate) children: Vec<Child>,
 }
 
 /// A node of a level, as `map` shows it.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub(crate) struct Child {
-    /// Its address ([`CodeTree::address`]).
+    /// Its address ([`Node::address`]).
     pub(crate) address: String,
-    pub(crate) kind: ChildKind,
-    /// The last segment of its spelled path ([`CodeTree::name`]).
-    pub(crate) name: String,
-    pub(crate) lines: Lines,
-    pub(crate) definitions: Definitions,
+    pub(crate) roles: Roles,
+    /// `None`, as `definitions` and `unresolved_imports` are, where no
+    /// walked file is at or below it.
+    pub(crate) lines: Option<Lines>,
+    pub(crate) definitions: Option<Definitions>,
     pub(crate) decisions: DecisionCounts,
     /// The imports of the files below it that resolve to no file,
     /// re-exports included.
-    pub(crate) unresolved_imports: usize,
-    /// A crate's alone.
-    pub(crate) crate_facts: Option<CrateFacts>,
-    /// A module's alone.
-    pub(crate) module: Option<ModuleFacts>,
-    /// A file's alone.
-    pub(crate) file: Option<FileFacts>,
+    pub(crate) unresolved_imports: Option<usize>,
+    pub(crate) edges: Edges,
 }
 
-/// What a node of the code tree is.
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub(crate) enum ChildKind {
-    Crate,
-    /// What lies outside every crate, from the code root.
-    OutsideCrates,
-    Module,
-    Directory,
-    File,
-}
-
-impl ChildKind {
-    pub(crate) const ALL: [Self; 5] = [
-        Self::Crate,
-        Self::OutsideCrates,
-        Self::Module,
-        Self::Directory,
-        Self::File,
-    ];
-
-    pub(crate) const fn as_str(self) -> &'static str {
-        match self {
-            Self::Crate => "crate",
-            Self::OutsideCrates => "outside_crates",
-            Self::Module => "module",
-            Self::Directory => "directory",
-            Self::File => "file",
-        }
-    }
-
-    /// The kind of `node`.
-    pub(super) const fn of(node: Node<'_>) -> Self {
-        match node {
-            Node::Crate(Some(_)) => Self::Crate,
-            Node::Crate(None) => Self::OutsideCrates,
-            Node::Module { .. } => Self::Module,
-            Node::Directory { .. } => Self::Directory,
-            Node::File { .. } => Self::File,
-        }
-    }
-}
-
-/// What a crate's manifest states.
-#[derive(Debug, Clone, PartialEq, Eq)]
-pub(crate) struct CrateFacts {
-    pub(crate) manifest: ManifestState,
-    /// `None` when its manifest is unread, a virtual workspace's, or names
-    /// no package.
-    pub(crate) package: Option<String>,
-    /// `None` when its manifest is unread.
-    pub(crate) dependencies: Option<Dependencies>,
-    /// The addresses of the crates its dependencies name, whatever their
-    /// table, each once, by address: the edges of the crates' level.
-    pub(crate) crates: Vec<String>,
-}
-
-/// Whether a crate's manifest has an index, so what it states is known.
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub(crate) enum ManifestState {
-    Read,
-    Unread,
-}
-
-impl ManifestState {
-    pub(crate) const ALL: [Self; 2] = [Self::Read, Self::Unread];
-
-    pub(crate) const fn as_str(self) -> &'static str {
-        match self {
-            Self::Read => "read",
-            Self::Unread => "unread",
-        }
-    }
-}
-
-/// The dependencies of a crate on other crates and paths, by the table of
-/// its manifest that states them, each in the order of what it names.
+/// The links of the files below a child: the edges to the other children
+/// of its level, and those to nodes outside the level, named.
 #[derive(Debug, Clone, Default, PartialEq, Eq)]
-pub(crate) struct Dependencies {
-    pub(crate) normal: Vec<Dependency>,
-    pub(crate) dev: Vec<Dependency>,
-    pub(crate) build: Vec<Dependency>,
-    /// Those a page left out of the tables, every one, when the crate
+pub(crate) struct Edges {
+    /// From the child to each other child, in the level's order of the
+    /// child they go to.
+    pub(crate) siblings: Vec<SiblingEdge>,
+    /// To and from each node outside the level, by its address.
+    pub(crate) outside: Vec<OutsideEdge>,
+    /// The items of both lists a page left out, every one, when the child
     /// passes a page with them.
     pub(crate) omitted: usize,
 }
 
-/// What a dependency names: its endpoint, and the text that names it.
+/// The links from the files below a child into the files below another
+/// child of its level.
 #[derive(Debug, Clone, PartialEq, Eq)]
-pub(crate) struct Dependency {
-    pub(crate) endpoint: EndpointKind,
-    /// A crate's address, an unwalked path as the manifest writes it, or a
-    /// workspace dependency's name, as `endpoint` states.
-    pub(crate) value: String,
-}
-
-/// What a dependency's endpoint is ([`Endpoint`]).
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub(crate) enum EndpointKind {
-    Crate,
-    Unwalked,
-    NoWorkspaceRoot,
-    NotInWorkspace,
-}
-
-impl EndpointKind {
-    pub(crate) const ALL: [Self; 4] = [
-        Self::Crate,
-        Self::Unwalked,
-        Self::NoWorkspaceRoot,
-        Self::NotInWorkspace,
-    ];
-
-    pub(crate) const fn as_str(self) -> &'static str {
-        match self {
-            Self::Crate => "crate",
-            Self::Unwalked => "unwalked",
-            Self::NoWorkspaceRoot => "no_workspace_root",
-            Self::NotInWorkspace => "not_in_workspace",
-        }
-    }
-}
-
-/// What a module has of its own.
-#[derive(Debug, Clone, PartialEq, Eq)]
-pub(crate) struct ModuleFacts {
-    pub(crate) doc: Option<Doc>,
-    pub(crate) imports: Imports,
-}
-
-/// What a file has of its own.
-#[derive(Debug, Clone, PartialEq, Eq)]
-pub(crate) struct FileFacts {
-    pub(crate) place: FilePlace,
-    /// The segments of the module of one file it stands for
-    /// ([`stood_for`]); `None` for any other file.
-    pub(crate) module: Option<Vec<String>>,
-    pub(crate) doc: Option<Doc>,
-    pub(crate) imports: Imports,
-}
-
-/// Where a file stands in the tree ([`Module`]).
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub(crate) enum FilePlace {
-    InModule,
-    NoModule,
-    Unreached,
-    UnresolvedSeveral,
-    UnresolvedInItem,
-    UnresolvedTwoFiles,
-}
-
-impl FilePlace {
-    pub(crate) const ALL: [Self; 6] = [
-        Self::InModule,
-        Self::NoModule,
-        Self::Unreached,
-        Self::UnresolvedSeveral,
-        Self::UnresolvedInItem,
-        Self::UnresolvedTwoFiles,
-    ];
-
-    pub(crate) const fn as_str(self) -> &'static str {
-        match self {
-            Self::InModule => "in_module",
-            Self::NoModule => "no_module",
-            Self::Unreached => "unreached",
-            Self::UnresolvedSeveral => "unresolved_several",
-            Self::UnresolvedInItem => "unresolved_in_item",
-            Self::UnresolvedTwoFiles => "unresolved_two_files",
-        }
-    }
-
-    const fn of(module: Module<'_>) -> Self {
-        match module {
-            Module::Rust { .. } => Self::InModule,
-            Module::Directory => Self::NoModule,
-            Module::Unreached => Self::Unreached,
-            Module::Unresolved(Unresolved::Several) => Self::UnresolvedSeveral,
-            Module::Unresolved(Unresolved::InItem) => Self::UnresolvedInItem,
-            Module::Unresolved(Unresolved::TwoFiles) => Self::UnresolvedTwoFiles,
-        }
-    }
-}
-
-/// The first doc paragraph the index holds of a node ([`CodeTree::doc`])
-/// or a definition.
-#[derive(Debug, Clone, PartialEq, Eq)]
-pub(crate) struct Doc {
-    pub(crate) text: String,
-    /// Whether the paragraph ran past the bytes the index holds of it.
-    pub(crate) cut: bool,
-}
-
-impl Doc {
-    /// `doc`, owned.
-    pub(super) fn of(doc: &code::Doc) -> Self {
-        Self {
-            text: doc.text().to_owned(),
-            cut: doc.is_cut(),
-        }
-    }
-}
-
-/// The imports of the files below a node that resolve to a file: those
-/// into the other nodes of the level, listed, and the dependency imports
-/// into files outside the level, counted.
-#[derive(Debug, Clone, Default, PartialEq, Eq)]
-pub(crate) struct Imports {
-    /// Into the files below each other node of the level, in the level's
-    /// order of the node they go to.
-    pub(crate) siblings: Vec<ImportEdge>,
-    /// The dependency imports into files outside the level, counted and
-    /// not listed; re-exports are left out.
-    pub(crate) outside_level: usize,
-    /// The edges of `siblings` a page left out, every one, when the node
-    /// passes a page with them.
-    pub(crate) omitted: usize,
-}
-
-/// The imports of the files below a node into the files below another of
-/// its level.
-#[derive(Debug, Clone, PartialEq, Eq)]
-pub(crate) struct ImportEdge {
-    /// The other node's address.
+pub(crate) struct SiblingEdge {
+    /// The other child's address.
     pub(crate) to: String,
+    pub(crate) weights: Weights,
+}
+
+/// The links between the files below a child and the files below a node
+/// outside its level: the node the far end lies in at the level that shows
+/// both ends.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub(crate) struct OutsideEdge {
+    /// The node's address.
+    pub(crate) node: String,
+    /// From the child into the node.
+    pub(crate) uses: Option<Weights>,
+    /// From the node into the child.
+    pub(crate) used_by: Option<Weights>,
+}
+
+/// The links between two nodes summed, each kind present where one is.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub(crate) struct Weights {
+    pub(crate) imports: Option<ImportCounts>,
+    pub(crate) dependencies: Option<DependencyCounts>,
+    /// The roots of targets that use their package's library, the other
+    /// end.
+    pub(crate) targets: Option<usize>,
+}
+
+/// The imports behind an edge.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub(crate) struct ImportCounts {
     /// The dependency imports: every import but a re-export.
     pub(crate) count: usize,
     /// The re-exports, `use`s a visibility opens, which are no dependency.
     pub(crate) reexports: usize,
     /// Whether every one of them, dependency or re-export, is test code.
     pub(crate) test_only: bool,
+}
+
+/// The crate dependencies behind an edge, by table.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub(crate) struct DependencyCounts {
+    pub(crate) normal: usize,
+    pub(crate) dev: usize,
+    pub(crate) build: usize,
+}
+
+impl Weights {
+    /// `weights`, each kind present where a link of it is.
+    fn of(weights: code::Weights) -> Self {
+        let code::Weights {
+            imports,
+            reexports,
+            test_only,
+            normal,
+            dev,
+            build,
+            libraries,
+        } = weights;
+        Self {
+            imports: (imports + reexports > 0).then_some(ImportCounts {
+                count: imports,
+                reexports,
+                test_only,
+            }),
+            dependencies: (normal + dev + build > 0).then_some(DependencyCounts {
+                normal,
+                dev,
+                build,
+            }),
+            targets: (libraries > 0).then_some(libraries),
+        }
+    }
 }
 
 /// The lines of the walked files below a node.
@@ -346,25 +195,25 @@ pub(crate) struct NoNode<'a> {
 }
 
 /// The level below the node at the address `node` in the tree at
-/// `store`'s code root, the crates for `None`, with the decisions of
-/// `state`. It reads every source file the walk takes and every file an
-/// anchor names, and fills the index's cache.
+/// `store`'s code root, the code root for `None`, with the decisions of
+/// `state`.
 pub(crate) fn level<'a>(
     store: &Store,
     state: &ProjectState,
     node: Option<&'a str>,
 ) -> Result<Level, NoNode<'a>> {
-    let facts = calling_facts(store, &anchored(&state.decisions));
-    level_in(&CodeTree::of(&facts), state, node)
+    with_code_tree(store, state, |tree| level_in(tree, state, node))
 }
 
-/// The node at the address `node` of `tree`, `None` for the top.
+/// The node at the address `node` of `tree`, the code root for `None`.
 pub(super) fn holder<'i, 'a>(
     tree: &CodeTree<'i>,
     node: Option<&'a str>,
-) -> Result<Option<Node<'i>>, NoNode<'a>> {
-    let holder = node.map(|address| tree.node(address).ok_or(NoNode { address }));
-    holder.transpose()
+) -> Result<Node<'i>, NoNode<'a>> {
+    match node {
+        None => Ok(CodeTree::root()),
+        Some(address) => tree.node(address).ok_or(NoNode { address }),
+    }
 }
 
 /// [`level`] in `tree`.
@@ -376,177 +225,72 @@ pub(crate) fn level_in<'a>(
     let holder = holder(tree, node)?;
     let level = tree.level(holder);
     let mut tallied = Tallied::of(&level, tree, state);
-    let mut imports = imports(tree, &level);
-    let rows = level.nodes.iter().zip(level.sums()).enumerate();
+    let mut edges = edges(&level);
+    let rows = level.children.iter().zip(level.sums()).enumerate();
     let children = rows.map(|(at, (&node, sums))| {
-        let NodeImports {
-            siblings,
-            unresolved_imports,
-            outside_level,
-        } = imports.remove(&node).unwrap_or_default();
-        let imports = Imports {
-            siblings,
-            outside_level,
-            omitted: 0,
-        };
+        let (edges, unresolved_imports) = edges.remove(&at).unwrap_or_default();
         Child {
-            lines: Lines {
+            address: node.address().to_owned(),
+            roles: roles(tree, node),
+            lines: sums.map(|sums| Lines {
                 counted: sums.lines,
                 unread_files: sums.unread_files,
-            },
-            definitions: Definitions {
+            }),
+            definitions: sums.map(|sums| Definitions {
                 all: sums.definitions,
                 non_test: sums.non_test,
                 unindexed_files: sums.unindexed_files,
-            },
-            decisions: tallied.by_node.remove(&at).unwrap_or_default(),
-            unresolved_imports,
-            ..child(tree, node, imports)
+            }),
+            decisions: tallied.by_child.remove(&at).unwrap_or_default(),
+            unresolved_imports: sums.map(|_| unresolved_imports),
+            edges,
         }
     });
     Ok(Level {
-        children: children.collect(),
+        holder: roles(tree, holder),
         decisions: tallied.holder,
-        decisions_in_no_child: tallied.in_no_child,
-        chain: holder.map_or_else(Vec::new, |holder| tree.chain(holder)),
+        children: children.collect(),
     })
 }
 
-/// `node` as a child of its level, `imports` its own, with nothing below
-/// it counted.
-fn child<'i>(tree: &CodeTree<'i>, node: Node<'i>, imports: Imports) -> Child {
-    let doc = || tree.doc(node).map(Doc::of);
-    let (crate_facts, module, file) = match node {
-        Node::Crate(Some(dir)) => (Some(crate_facts(tree, dir)), None, None),
-        Node::Crate(None) | Node::Directory { .. } => (None, None, None),
-        Node::Module { .. } => {
-            let module = ModuleFacts {
-                doc: doc(),
-                imports,
-            };
-            (None, Some(module), None)
-        }
-        Node::File { place, .. } => {
-            let file = FileFacts {
-                place: FilePlace::of(place.module),
-                module: stood_for(tree, node),
-                doc: doc(),
-                imports,
-            };
-            (None, None, Some(file))
-        }
-    };
-    Child {
-        address: tree.address(node),
-        kind: ChildKind::of(node),
-        name: tree.name(node).to_owned(),
-        lines: Lines::default(),
-        definitions: Definitions::default(),
-        decisions: DecisionCounts::default(),
-        unresolved_imports: 0,
-        crate_facts,
-        module,
-        file,
-    }
-}
-
-/// The segments of the module of one file whose place `node`, its file,
-/// stands in ([`CodeTree::folded_module`]); `None` for any other node.
-pub(super) fn stood_for(tree: &CodeTree<'_>, node: Node<'_>) -> Option<Vec<String>> {
-    let path = tree.folded_module(node)?;
-    let segments = tree.module_path(path).into_iter();
-    Some(segments.map(str::to_owned).collect())
-}
-
-/// What the manifest of the crate at `dir` states.
-fn crate_facts(tree: &CodeTree<'_>, dir: &str) -> CrateFacts {
-    match tree.crate_at(dir) {
-        Some(Crate::Read { name, edges }) => {
-            let crates = edges.iter().filter_map(|edge| match edge.to {
-                Endpoint::Crate(dir) => Some(tree.address(Node::Crate(Some(dir)))),
-                // A dependency on no walked crate is no edge of the level.
-                Endpoint::Unwalked(_)
-                | Endpoint::NoWorkspaceRoot(_)
-                | Endpoint::NotInWorkspace(_) => None,
-            });
-            CrateFacts {
-                manifest: ManifestState::Read,
-                package: name.map(str::to_owned),
-                dependencies: Some(dependencies(tree, edges)),
-                crates: crates.collect::<BTreeSet<String>>().into_iter().collect(),
-            }
-        }
-        // A crate node's directory holds a walked manifest; one with no
-        // index states nothing known.
-        Some(Crate::Unread) | None => CrateFacts {
-            manifest: ManifestState::Unread,
-            package: None,
-            dependencies: None,
-            crates: Vec::new(),
-        },
-    }
-}
-
-/// The dependencies `edges` state, each in its table.
-fn dependencies(tree: &CodeTree<'_>, edges: &BTreeSet<Edge<'_>>) -> Dependencies {
-    let mut dependencies = Dependencies::default();
-    for edge in edges {
-        let table = match edge.kind {
-            DependencyKind::Normal => &mut dependencies.normal,
-            DependencyKind::Dev => &mut dependencies.dev,
-            DependencyKind::Build => &mut dependencies.build,
-        };
-        let (endpoint, value) = match edge.to {
-            Endpoint::Crate(dir) => (EndpointKind::Crate, tree.address(Node::Crate(Some(dir)))),
-            Endpoint::Unwalked(path) => (EndpointKind::Unwalked, path.to_owned()),
-            Endpoint::NoWorkspaceRoot(name) => (EndpointKind::NoWorkspaceRoot, name.to_owned()),
-            Endpoint::NotInWorkspace(name) => (EndpointKind::NotInWorkspace, name.to_owned()),
-        };
-        table.push(Dependency { endpoint, value });
-    }
-    dependencies
-}
-
-/// A decision anchored in a level's holder: its name, the decision, its
-/// marks and the places of the level's nodes it lies in.
+/// A decision anchored at or below a level's holder: its name, the
+/// decision, its marks and the places of the level's children it lies in.
 pub(super) type Anchored<'s> = (&'s str, &'s Decision, Marks, BTreeSet<usize>);
 
-/// The decisions of a level by the place of each node they are anchored
-/// in, and those anchored in its holder.
+/// The decisions of a level by the place of each child they are anchored
+/// in, and those anchored at or below its holder.
 pub(super) struct Tallied<'s> {
-    by_node: BTreeMap<usize, DecisionCounts>,
+    by_child: BTreeMap<usize, DecisionCounts>,
     holder: DecisionCounts,
-    in_no_child: DecisionCounts,
     /// The holder's, by name.
     pub(super) anchored: Vec<Anchored<'s>>,
 }
 
 impl<'s> Tallied<'s> {
-    /// The decisions of `state` in `level` of `tree`. At the top every
-    /// decision is anchored in the holder.
+    /// The decisions of `state` in `level` of `tree`. At the code root
+    /// every decision is anchored in the holder.
     pub(super) fn of(
         level: &code::Level<'_, '_>,
         tree: &CodeTree<'_>,
         state: &'s ProjectState,
     ) -> Self {
-        let mut covered: BTreeMap<&str, Covered> = BTreeMap::new();
         let mut tallied = Self {
-            by_node: BTreeMap::new(),
+            by_child: BTreeMap::new(),
             holder: DecisionCounts::default(),
-            in_no_child: DecisionCounts::default(),
             anchored: Vec::new(),
         };
+        let holder = level.holder.path();
         for (name, decision) in &state.decisions {
-            let (mut nodes, mut in_holder) = (BTreeSet::new(), level.is_top());
+            let mut children = BTreeSet::new();
+            let mut in_holder = holder.is_empty();
             for anchor in &decision.anchors {
                 let path = anchor.file();
-                match *covered.entry(path).or_insert_with(|| level.covered(path)) {
-                    Covered::Node(at) => {
-                        nodes.insert(at);
+                match level.lies_in(path) {
+                    Some(at) => {
+                        children.insert(at);
                         in_holder = true;
                     }
-                    Covered::Across => in_holder = true,
-                    Covered::Outside => {}
+                    None => in_holder |= path == holder,
                 }
             }
             if !in_holder {
@@ -554,60 +298,62 @@ impl<'s> Tallied<'s> {
             }
             let marks = Marks::of(tree.facts(), state, decision);
             tallied.holder.add(&marks);
-            if nodes.is_empty() {
-                tallied.in_no_child.add(&marks);
+            for &at in &children {
+                tallied.by_child.entry(at).or_default().add(&marks);
             }
-            for &at in &nodes {
-                tallied.by_node.entry(at).or_default().add(&marks);
-            }
-            tallied.anchored.push((name, decision, marks, nodes));
+            tallied.anchored.push((name, decision, marks, children));
         }
         tallied
     }
 }
 
-/// The imports of the files below a node of a level.
-#[derive(Default)]
-struct NodeImports {
-    siblings: Vec<ImportEdge>,
-    unresolved_imports: usize,
-    outside_level: usize,
-}
-
-/// The imports of each node of `level`; a node with none is not held.
-fn imports<'i>(
-    tree: &CodeTree<'i>,
-    level: &code::Level<'_, 'i>,
-) -> BTreeMap<Node<'i>, NodeImports> {
-    let edges = level.edges();
-    let mut imports: BTreeMap<Node<'i>, NodeImports> = BTreeMap::new();
-    for edge in edges.edges {
-        imports
-            .entry(edge.from)
-            .or_default()
-            .siblings
-            .push(ImportEdge {
-                to: tree.address(edge.to),
-                count: edge.count,
-                reexports: edge.reexports,
-                test_only: edge.test_only,
-            });
+/// The edges of each child of `level` and the imports below it that do
+/// not resolve, by its place; a child with neither is not held.
+fn edges(level: &code::Level<'_, '_>) -> BTreeMap<usize, (Edges, usize)> {
+    let found = level.edges();
+    let address = |at: usize| {
+        level
+            .children
+            .get(at)
+            .map(|child| child.address().to_owned())
+    };
+    let mut edges: BTreeMap<usize, (Edges, usize)> = BTreeMap::new();
+    for ((from, to), weights) in found.siblings {
+        let Some(to) = address(to) else { continue };
+        let edge = SiblingEdge {
+            to,
+            weights: Weights::of(weights),
+        };
+        edges.entry(from).or_default().0.siblings.push(edge);
     }
-    for (node, count) in edges.unresolved_imports {
-        imports.entry(node).or_default().unresolved_imports = count;
+    for ((at, node), named) in found.outside {
+        let edge = OutsideEdge {
+            node: node.address().to_owned(),
+            uses: named.uses.map(Weights::of),
+            used_by: named.used_by.map(Weights::of),
+        };
+        edges.entry(at).or_default().0.outside.push(edge);
     }
-    for (node, count) in edges.outside_level {
-        imports.entry(node).or_default().outside_level = count;
+    let unresolved = found.unresolved_imports.into_iter().enumerate();
+    for (at, count) in unresolved.filter(|(_, count)| *count > 0) {
+        edges.entry(at).or_default().1 = count;
     }
-    imports
+    edges
 }
 
 #[cfg(test)]
 mod tests {
+    use std::collections::BTreeMap;
+
+    use tempfile::TempDir;
+
     use super::*;
     use crate::code::testing::facts;
+    use crate::code::{DependencyKind, Weight, address_of};
+    use crate::sources::{NodeKind, anchor_paths, decisions_in};
+    use crate::store::corpus::Corpus;
     use crate::store::testing::{empty_state, sample_decision};
-    use crate::store::{AcceptedText, Anchor, Decision, Status};
+    use crate::store::{AcceptedText, Anchor, Status};
 
     /// A decision of `component` and `status` anchored at each of
     /// `anchors`, `file` or `file::symbol`.
@@ -634,19 +380,16 @@ mod tests {
     }
 
     /// The decisions of the level below `node`, all and proposed: its
-    /// holder's, then those in no child, then each child's by address.
+    /// holder's, then each child's by address.
     fn counted(tree: &CodeTree<'_>, state: &ProjectState, node: Option<&str>) -> Vec<String> {
         let level = level_in(tree, state, node).unwrap();
         let spell = |counts: DecisionCounts| format!("{} {}", counts.total, counts.proposed);
-        let holder = [
-            format!("holder {}", spell(level.decisions)),
-            format!("no child {}", spell(level.decisions_in_no_child)),
-        ];
+        let holder = format!("holder {}", spell(level.decisions));
         let children = level
             .children
             .iter()
             .map(|child| format!("{} {}", child.address, spell(child.decisions)));
-        holder.into_iter().chain(children).collect()
+        std::iter::once(holder).chain(children).collect()
     }
 
     #[test]
@@ -658,8 +401,6 @@ mod tests {
             ("src/b.rs", ""),
             ("tools/run.py", ""),
         ];
-        let facts = facts(&files, &[]);
-        let tree = CodeTree::of(&facts);
         let accepted = || Status::Accepted { via: None };
         let proposed = || Status::Proposed {
             accepted_text: None,
@@ -675,38 +416,39 @@ mod tests {
             decision("project", accepted(), &["tools/gone.py", "README.md"]),
             decision("project", accepted(), &["src/a.rs", "tools/run.py"]),
         ]);
+        let facts = facts(&files, &[("README.md", crate::code::Entry::Unindexed)]);
+        let tree = CodeTree::of(&facts, anchor_paths(&decisions));
 
         assert_eq!(
             counted(&tree, &decisions, None),
-            ["holder 5 2", "no child 1 0", "crate:. 4 2"],
-            "at the top every decision is the holder's, one anchored nowhere in no child"
-        );
-        assert_eq!(
-            counted(&tree, &decisions, Some("crate:.")),
             [
-                "holder 4 2",
-                "no child 0 0",
-                "module:@src 4 2",
-                "directory:tools 1 0",
-                "file:Cargo.toml 0 0"
-            ]
-        );
-        assert_eq!(
-            counted(&tree, &decisions, Some("module:@src")),
-            [
-                "holder 4 2",
-                "no child 1 1",
-                "file:src/a.rs 3 1",
-                "file:src/b.rs 1 0",
-                "file:src/lib.rs 0 0"
+                "holder 5 2",
+                "src 4 2",
+                "tools 2 0",
+                "Cargo.toml 0 0",
+                "README.md 1 0"
             ],
-            "a symbol that names nothing still names its file; a directory over two nodes is \
-             in their holder alone"
+            "an anchored file the walk passed over is a node like any other"
+        );
+        assert_eq!(
+            counted(&tree, &decisions, Some("src")),
+            [
+                "holder 4 2",
+                "src/a.rs 3 1",
+                "src/b.rs 1 0",
+                "src/lib.rs 0 0"
+            ],
+            "a symbol that names nothing still names its file; an anchor on `src` is on the holder"
+        );
+        assert_eq!(
+            counted(&tree, &decisions, Some("tools")),
+            ["holder 2 0", "tools/run.py 1 0", "tools/gone.py 1 0"],
+            "a path where nothing is is a missing node"
         );
     }
 
     /// `0` is accepted and stale, `1` asks first, `2` is a revision outside
-    /// `ask_first`, `3` lies in no one child.
+    /// `ask_first`, `3` is anchored on the holder alone.
     #[test]
     fn a_node_counts_of_its_decisions_those_that_ask_first_are_revised_or_do_not_resolve() {
         let files = [
@@ -715,8 +457,6 @@ mod tests {
             ("src/a.rs", "pub fn f() {}\n"),
             ("src/b.rs", ""),
         ];
-        let facts = facts(&files, &[]);
-        let tree = CodeTree::of(&facts);
         let revision = Status::Proposed {
             accepted_text: Some(AcceptedText {
                 choice: "Accepted choice".into(),
@@ -738,8 +478,10 @@ mod tests {
             decision("store", revision, &["src/b.rs"]),
             decision("store", proposed(), &["src"]),
         ]);
+        let facts = facts(&files, &[("src", crate::code::Entry::Directory)]);
+        let tree = CodeTree::of(&facts, anchor_paths(&decisions));
 
-        let level = level_in(&tree, &decisions, Some("module:@src")).unwrap();
+        let level = level_in(&tree, &decisions, Some("src")).unwrap();
 
         let flags = |counts: DecisionCounts| {
             let DecisionCounts {
@@ -760,83 +502,23 @@ mod tests {
         let children: Vec<[usize; 5]> = level.children.iter().map(|c| flags(c.decisions)).collect();
         assert_eq!(flags(level.decisions), [4, 3, 1, 1, 1]);
         assert_eq!(children, [[2, 1, 1, 0, 1], [1, 1, 0, 1, 0], [0; 5]]);
-        let listed = crate::sources::decisions_in(&tree, &decisions, Some("module:@src")).unwrap();
+        let listed = decisions_in(&tree, &decisions, Some("src")).unwrap();
         let listed: Vec<(&str, &[String])> = listed
             .iter()
             .map(|node| (node.decision.decision.as_str(), node.children.as_slice()))
             .collect();
-        let a = ["file:src/a.rs".to_owned()];
-        let b = ["file:src/b.rs".to_owned()];
+        let a = ["src/a.rs".to_owned()];
+        let b = ["src/b.rs".to_owned()];
         assert_eq!(
             listed,
             [("0", &a[..]), ("1", &a[..]), ("2", &b[..]), ("3", &[][..])]
         );
-        let file = crate::sources::decisions_in(&tree, &decisions, Some("file:src/a.rs"));
-        assert_eq!(file, Err(crate::sources::Unlisted::File("file:src/a.rs")));
+        let file = decisions_in(&tree, &decisions, Some("src/a.rs"));
+        assert_eq!(file, Err(crate::sources::Unlisted::File("src/a.rs")));
     }
 
     #[test]
-    fn an_import_into_a_file_outside_the_level_is_counted_and_a_re_export_apart() {
-        let files = [
-            ("Cargo.toml", "[package]\n"),
-            ("src/lib.rs", "mod a;\nmod b;\nmod c;\n"),
-            ("src/a/mod.rs", "mod x;\n"),
-            (
-                "src/a/x.rs",
-                "pub use crate::b::g;\nfn f() { crate::b::g(); crate::b::g(); }\n",
-            ),
-            ("src/b.rs", "pub fn g() {}\n"),
-            ("src/c.rs", "pub use crate::b::g;\n"),
-        ];
-        let facts = facts(&files, &[]);
-        let tree = CodeTree::of(&facts);
-        let imports = |node: &str| -> Vec<(String, Imports)> {
-            let level = level_in(&tree, &empty_state(), Some(node)).unwrap();
-            let own = level.children.into_iter().filter_map(|child| {
-                let module = child.module.map(|module| module.imports);
-                let imports = module.or(child.file.map(|file| file.imports))?;
-                Some((child.address, imports))
-            });
-            own.collect()
-        };
-        let to_b = |count, reexports| Imports {
-            siblings: vec![ImportEdge {
-                to: "file:src/b.rs".to_owned(),
-                count,
-                reexports,
-                test_only: false,
-            }],
-            ..Imports::default()
-        };
-
-        assert_eq!(
-            imports("module:@src"),
-            [
-                ("module:a@src".to_owned(), to_b(2, 1)),
-                ("file:src/b.rs".to_owned(), Imports::default()),
-                ("file:src/c.rs".to_owned(), to_b(0, 1)),
-                ("file:src/lib.rs".to_owned(), Imports::default()),
-            ],
-            "an edge of re-exports alone is listed with no dependency import"
-        );
-        assert_eq!(
-            imports("module:a@src"),
-            [
-                ("file:src/a/mod.rs".to_owned(), Imports::default()),
-                (
-                    "file:src/a/x.rs".to_owned(),
-                    Imports {
-                        outside_level: 2,
-                        ..Imports::default()
-                    }
-                )
-            ],
-            "a re-export out of the level is no dependency import counted there"
-        );
-    }
-
-    #[test]
-    fn a_child_holds_what_its_kind_alone_has() {
+    fn a_child_holds_what_it_is_beside_its_path() {
         let files = [
             (
                 "Cargo.toml",
@@ -855,28 +537,44 @@ mod tests {
             ("x/Cargo.toml", "[package\n"),
         ];
         let facts = facts(&files, &[]);
-        let tree = CodeTree::of(&facts);
+        let tree = CodeTree::of(&facts, []);
         let spelled = |node: Option<&str>| -> Vec<String> {
             let level = level_in(&tree, &empty_state(), node).unwrap();
-            let spelled = level.children.iter().map(|child| {
-                let own = match (&child.crate_facts, &child.module, &child.file) {
-                    (Some(facts), None, None) => {
-                        let tables = facts.dependencies.as_ref().map(|tables| {
-                            [&tables.normal, &tables.dev, &tables.build].map(|table| {
-                                let named = table.iter().map(|dependency| {
-                                    format!("{} {}", dependency.endpoint.as_str(), dependency.value)
-                                });
-                                named.collect::<Vec<_>>().join(", ")
-                            })
-                        });
-                        format!("{} {:?} {tables:?}", facts.manifest.as_str(), facts.package)
-                    }
-                    (None, Some(module), None) => format!("doc {:?}", module.doc),
-                    (None, None, Some(file)) => file.place.as_str().to_owned(),
-                    (None, None, None) => String::new(),
-                    own => panic!("{own:?}"),
-                };
-                format!("{} {}: {own}", child.kind.as_str(), child.name)
+            let roles = std::iter::once(("holder".to_owned(), level.holder));
+            let children = level
+                .children
+                .into_iter()
+                .map(|child| (child.address, child.roles));
+            let spelled = roles.chain(children).map(|(address, roles)| {
+                let mut own = vec![roles.kind.as_str().to_owned()];
+                own.extend(roles.place.map(|place| place.as_str().to_owned()));
+                own.extend(roles.doc.map(|doc| format!("doc {:?}", doc.text)));
+                own.extend(roles.crate_root.map(|found| {
+                    let tables = found.dependencies.map(|tables| {
+                        [&tables.normal, &tables.dev, &tables.build].map(|table| {
+                            let named = table.iter().map(|dependency| {
+                                format!("{} {}", dependency.endpoint.as_str(), dependency.value)
+                            });
+                            named.collect::<Vec<_>>().join(", ")
+                        })
+                    });
+                    format!(
+                        "crate {:?} {} {tables:?}",
+                        found.name,
+                        found.standing.as_str()
+                    )
+                }));
+                own.extend(
+                    roles
+                        .module
+                        .map(|module| format!("module {:?}", module.path)),
+                );
+                own.extend(
+                    roles
+                        .target
+                        .map(|target| format!("target {}", target.as_str())),
+                );
+                format!("{address}: {}", own.join(", "))
             });
             spelled.collect()
         };
@@ -884,79 +582,346 @@ mod tests {
         assert_eq!(
             spelled(None),
             [
-                "crate .: read None Some([\"\", \"\", \"\"])",
-                "crate app: read Some(\"app\") Some([\"crate crate:x, unwalked ../gone\", \
+                "holder: directory, crate None workspace Some([\"\", \"\", \"\"])",
+                "app: directory, crate Some(\"app\") member Some([\"crate x, unwalked ../gone\", \
                  \"not_in_workspace nope\", \"\"])",
-                "crate x: unread None None",
+                "x: directory, crate None unread None",
+                "Cargo.toml: file, no_module",
             ]
         );
         assert_eq!(
-            spelled(Some("crate:app")),
+            spelled(Some("app/src")),
             [
-                "module src: doc None",
-                "directory src: ",
-                "file Cargo.toml: no_module"
-            ]
-        );
-        assert_eq!(
-            spelled(Some("directory:app/src")),
-            [
-                "file local.rs: unresolved_in_item",
-                "file stray.rs: unreached"
-            ]
-        );
-        assert_eq!(
-            spelled(Some("module:@app/src")),
-            [
-                "module a: doc Some(Doc { text: \"A.\", cut: false })",
-                "file lib.rs: in_module"
+                "holder: directory",
+                "app/src/a: directory, doc \"A.\", module None",
+                "app/src/a.rs: file, doc \"A.\", module None",
+                "app/src/lib.rs: file, module None, target lib",
+                "app/src/local.rs: file, unresolved_in_item",
+                "app/src/stray.rs: file, unreached",
             ]
         );
     }
 
-    /// What lies below a node that its level's children share out.
-    fn shared(children: &[Child]) -> (Lines, Definitions, usize) {
-        let mut sum = (Lines::default(), Definitions::default(), 0);
-        for child in children {
-            sum.0.counted += child.lines.counted;
-            sum.0.unread_files += child.lines.unread_files;
-            sum.1.all += child.definitions.all;
-            sum.1.non_test += child.definitions.non_test;
-            sum.1.unindexed_files += child.definitions.unindexed_files;
-            sum.2 += child.unresolved_imports;
-        }
-        sum
+    /// The strict ancestors of `path`, the code root's `""` first.
+    fn ancestors(path: &str) -> Vec<&str> {
+        let ends = path.match_indices('/').map(|(at, _)| at);
+        std::iter::once("")
+            .chain(ends.map(|end| &path[..end]))
+            .collect()
     }
 
-    /// Whatever files this repository gains, its root lists the crate
-    /// `trurlic`, and each node's lines, definitions and unresolved imports
-    /// are those its children share out.
-    #[test]
-    fn on_this_repository_each_node_holds_what_its_children_share_out() {
-        let (facts, _) = crate::sources::testing::this_repository();
-        let tree = CodeTree::of(facts);
-        let mut pending = level_in(&tree, &empty_state(), None).unwrap().children;
-        let packages: Vec<Option<&str>> = pending
-            .iter()
-            .map(|child| {
-                let facts = child.crate_facts.as_ref();
-                facts.and_then(|facts| facts.package.as_deref())
-            })
-            .collect();
-        assert!(packages.contains(&Some("trurlic")), "{packages:?}");
+    /// Whether `path` is `node`'s path or lies below it.
+    fn at_or_below(path: &str, node: &str) -> bool {
+        path == node
+            || path
+                .strip_prefix(node)
+                .is_some_and(|rest| rest.starts_with('/'))
+    }
 
-        let mut levels = 0;
-        while let Some(holder) = pending.pop() {
-            let level = level_in(&tree, &empty_state(), Some(&holder.address)).unwrap();
-            if holder.kind == ChildKind::File {
-                assert_eq!(level.children, [], "{}", holder.address);
-                continue;
+    /// Every node of `tree` that holds a node, the code root's `""` first.
+    fn holders<'i>(tree: &CodeTree<'i>) -> Vec<code::Node<'i>> {
+        let nodes = tree.nodes().map(|(node, _)| node);
+        let all = std::iter::once(CodeTree::root()).chain(nodes);
+        all.filter(|node| !tree.children(*node).is_empty())
+            .collect()
+    }
+
+    /// Every anchored path of `state` lies in exactly one child of each
+    /// level above it, and each node counts the decisions with an anchor
+    /// at or below it, each once. How many levels were read.
+    fn assert_each_anchor_in_one_child(tree: &CodeTree<'_>, state: &ProjectState) -> usize {
+        let holders = holders(tree);
+        for path in anchor_paths(state) {
+            for above in ancestors(path) {
+                let node = tree.node(address_of(above)).unwrap();
+                let lie: Vec<_> = tree
+                    .children(node)
+                    .into_iter()
+                    .filter(|child| at_or_below(path, child.path()))
+                    .collect();
+                assert_eq!(lie.len(), 1, "{path} in {above:?}: {lie:?}");
             }
-            let held = (holder.lines, holder.definitions, holder.unresolved_imports);
-            assert_eq!(shared(&level.children), held, "{}", holder.address);
-            levels += 1;
-            pending.extend(level.children);
         }
+        let anchored_at = |node: &str| {
+            let decisions = state.decisions.values();
+            let anchored = decisions.filter(|decision| {
+                let mut paths = decision.anchors.iter().map(Anchor::file);
+                paths.any(|path| at_or_below(path, node))
+            });
+            anchored.count()
+        };
+        for holder in &holders {
+            let level = level_in(tree, state, Some(holder.address())).unwrap();
+            if !holder.path().is_empty() {
+                assert_eq!(
+                    level.decisions.total,
+                    anchored_at(holder.path()),
+                    "{holder:?}"
+                );
+            }
+            for child in &level.children {
+                assert_eq!(
+                    child.decisions.total,
+                    anchored_at(&child.address),
+                    "{}",
+                    child.address
+                );
+            }
+        }
+        holders.len()
+    }
+
+    /// The deepest directory both `a` and `b` lie below, by their segments.
+    fn met(a: &str, b: &str) -> String {
+        let (mut a, mut b): (Vec<&str>, Vec<&str>) =
+            (a.split('/').collect(), b.split('/').collect());
+        a.pop();
+        b.pop();
+        let common = a.iter().zip(&b).take_while(|(x, y)| x == y).count();
+        a[..common].join("/")
+    }
+
+    /// The node of the level of `dir` that `path`, below it, lies in.
+    fn child(dir: &str, path: &str) -> String {
+        let depth = match dir {
+            "" => 0,
+            dir => dir.split('/').count(),
+        };
+        path.split('/')
+            .take(depth + 1)
+            .collect::<Vec<_>>()
+            .join("/")
+    }
+
+    /// The counts of a link or of a sum of them: imports, re-exports,
+    /// dependencies of each table, targets' libraries, and whether all
+    /// imports are test code.
+    type Counts = (usize, usize, usize, usize, usize, usize, bool);
+
+    /// `counts` with `weight` added.
+    fn added(counts: Counts, weight: Weight) -> Counts {
+        let (i, r, n, d, b, l, t) = counts;
+        match weight {
+            Weight::Imports {
+                imports,
+                reexports,
+                test,
+            } => (i + imports, r + reexports, n, d, b, l, t && test),
+            Weight::Dependency(DependencyKind::Normal) => (i, r, n + 1, d, b, l, t),
+            Weight::Dependency(DependencyKind::Dev) => (i, r, n, d + 1, b, l, t),
+            Weight::Dependency(DependencyKind::Build) => (i, r, n, d, b + 1, l, t),
+            Weight::Library => (i, r, n, d, b, l + 1, t),
+        }
+    }
+
+    const NONE: Counts = (0, 0, 0, 0, 0, 0, true);
+
+    /// `weights` as [`Counts`].
+    fn counts(weights: &code::Weights) -> Counts {
+        let code::Weights {
+            imports,
+            reexports,
+            test_only,
+            normal,
+            dev,
+            build,
+            libraries,
+        } = *weights;
+        (imports, reexports, normal, dev, build, libraries, test_only)
+    }
+
+    /// The edges of every level and what each names outside it, keyed by
+    /// the level's holder, the child, the other node and the way, as each
+    /// link alone gives them by the paths of its ends; and as the levels
+    /// give them.
+    fn links_by_level(tree: &CodeTree<'_>) -> [BTreeMap<[String; 4], Counts>; 2] {
+        let mut expected: BTreeMap<[String; 4], Counts> = BTreeMap::new();
+        let mut add = |key: [String; 4], weight| {
+            let sum = expected.entry(key).or_insert(NONE);
+            *sum = added(*sum, weight);
+        };
+        for link in tree.links() {
+            let dir = met(link.from, link.to);
+            let edge = [
+                dir.clone(),
+                child(&dir, link.from),
+                child(&dir, link.to),
+                "->".into(),
+            ];
+            add(edge, link.weight);
+            for (end, far, way) in [
+                (link.from, link.to, "uses"),
+                (link.to, link.from, "used by"),
+            ] {
+                let below = ancestors(end).into_iter().filter(|above| *above != dir);
+                let below =
+                    below.filter(|above| dir.is_empty() || above.starts_with(&format!("{dir}/")));
+                for level in below {
+                    let named = [
+                        level.to_owned(),
+                        child(level, end),
+                        child(&dir, far),
+                        way.into(),
+                    ];
+                    add(named, link.weight);
+                }
+            }
+        }
+        let mut found: BTreeMap<[String; 4], Counts> = BTreeMap::new();
+        for holder in holders(tree) {
+            let level = tree.level(holder);
+            let address = |at: usize| level.children[at].path().to_owned();
+            let edges = level.edges();
+            for ((from, to), weights) in &edges.siblings {
+                let key = [
+                    holder.path().to_owned(),
+                    address(*from),
+                    address(*to),
+                    "->".into(),
+                ];
+                found.insert(key, counts(weights));
+            }
+            for ((at, node), named) in &edges.outside {
+                for (way, weights) in [("uses", named.uses), ("used by", named.used_by)] {
+                    if let Some(weights) = weights {
+                        let key = [
+                            holder.path().to_owned(),
+                            address(*at),
+                            node.path().to_owned(),
+                            way.into(),
+                        ];
+                        found.insert(key, counts(&weights));
+                    }
+                }
+            }
+        }
+        [expected, found]
+    }
+
+    /// Each node's sums are those of the walked files at or below it, as
+    /// the levels list each file's, and none where no walked file is.
+    fn assert_sums_of_files_below(tree: &CodeTree<'_>) {
+        let mut files = BTreeMap::new();
+        let mut nodes = Vec::new();
+        for holder in holders(tree) {
+            for child in level_in(tree, &empty_state(), Some(holder.address()))
+                .unwrap()
+                .children
+            {
+                let sums = (child.lines, child.definitions, child.unresolved_imports);
+                match child.roles.kind {
+                    NodeKind::File => files.insert(child.address, sums),
+                    NodeKind::Directory | NodeKind::Missing => {
+                        nodes.push((child.address, sums));
+                        None
+                    }
+                };
+            }
+        }
+        for (address, sums) in nodes {
+            let below = files.iter().filter(|(file, _)| at_or_below(file, &address));
+            let mut expected = None;
+            for (_, sums) in below {
+                let (Some(lines), Some(definitions), Some(unresolved)) = sums else {
+                    continue;
+                };
+                let (all_lines, all_definitions, all_unresolved) =
+                    expected.get_or_insert((Lines::default(), Definitions::default(), 0));
+                all_lines.counted += lines.counted;
+                all_lines.unread_files += lines.unread_files;
+                all_definitions.all += definitions.all;
+                all_definitions.non_test += definitions.non_test;
+                all_definitions.unindexed_files += definitions.unindexed_files;
+                *all_unresolved += unresolved;
+            }
+            let expected = match expected {
+                Some((lines, definitions, unresolved)) => {
+                    (Some(lines), Some(definitions), Some(unresolved))
+                }
+                None => (None, None, None),
+            };
+            assert_eq!(sums, expected, "{address}");
+        }
+    }
+
+    #[test]
+    fn on_this_repository_every_anchored_path_lies_in_one_child_of_each_level_above_it() {
+        let (state, facts) = crate::sources::testing::this_graph();
+        let tree = CodeTree::of(facts, anchor_paths(state));
+
+        let levels = assert_each_anchor_in_one_child(&tree, state);
+
         assert!(levels > 50, "{levels}");
+    }
+
+    #[test]
+    fn on_this_repository_every_link_is_an_edge_of_its_ends_deepest_common_directory_alone() {
+        let (state, facts) = crate::sources::testing::this_graph();
+        let tree = CodeTree::of(facts, anchor_paths(state));
+
+        let [expected, found] = links_by_level(&tree);
+
+        assert_eq!(found, expected);
+        let top = tree
+            .node(".")
+            .map(|root| tree.level(root).edges().siblings.len());
+        assert!(top > Some(1), "{top:?}");
+    }
+
+    #[test]
+    fn on_this_repository_a_node_sums_the_walked_files_below_it() {
+        let (state, facts) = crate::sources::testing::this_graph();
+
+        assert_sums_of_files_below(&CodeTree::of(facts, anchor_paths(state)));
+    }
+
+    /// Siblings whose names share their first byte, `\u{e8}` and
+    /// `\u{e9}`, linked by an import, and a decision on each.
+    #[test]
+    fn on_names_that_share_a_first_byte_anchors_links_and_sums_lie_where_their_paths_say() {
+        let files = [
+            ("Cargo.toml", "[package]\n"),
+            (
+                "src/lib.rs",
+                "#[path = \"\u{e9}.rs\"]\nmod e;\n#[path = \"\u{e8}/x.rs\"]\nmod x;\n",
+            ),
+            ("src/\u{e9}.rs", "pub fn f() {}\n"),
+            ("src/\u{e8}/x.rs", "fn g() { crate::e::f(); }\n"),
+        ];
+        let decisions = state([
+            decision(
+                "project",
+                Status::Accepted { via: None },
+                &["src/\u{e9}.rs"],
+            ),
+            decision(
+                "project",
+                Status::Accepted { via: None },
+                &["src/\u{e8}/x.rs"],
+            ),
+        ]);
+        let facts = facts(&files, &[]);
+        let tree = CodeTree::of(&facts, anchor_paths(&decisions));
+
+        assert!(assert_each_anchor_in_one_child(&tree, &decisions) > 1);
+        let [expected, found] = links_by_level(&tree);
+        assert_eq!(found, expected);
+        assert!(found.keys().any(|key| key[0] == "src/\u{e8}"), "{found:?}");
+        assert_sums_of_files_below(&tree);
+    }
+
+    #[test]
+    fn on_a_corpus_project_anchors_links_and_sums_lie_where_their_paths_say() {
+        let tmp = TempDir::new().unwrap();
+        let store = Corpus::new(Corpus::SIZES[1]).write(tmp.path()).unwrap();
+        let state = store.load_state().unwrap();
+
+        crate::sources::with_code_tree(&store, &state, |tree| {
+            assert!(assert_each_anchor_in_one_child(tree, &state) > 1);
+            let [expected, found] = links_by_level(tree);
+            assert_eq!(found, expected);
+            assert!(!found.is_empty());
+            assert_sums_of_files_below(tree);
+        });
     }
 }

@@ -1,0 +1,18 @@
+component = "tools"
+choice = "A level's child holds its address, kind, sums, decisions and edges, and a key for each role it has, crate, module or target, with place and doc where it has them"
+reason = "The page's types are generated from map's outputSchema, so a key holds one meaning whatever another holds. kind is directory, file or missing, what is on disk. A role is present only on a node that has it: crate on a directory holding a walked Cargo.toml, with its name, standing and dependencies by table; module on a Rust module, with its path where the node's path does not spell it; target on a target's root file, its kind. place says why a walked file is at no module path, and doc is a file's first paragraph or a directory module's own file's. No name and no chain is given: the address spells both. lines, definitions and unresolved_imports sum the walked files at or below a node, so a directory sums what its walked files sum and an anchored file the walk passed over adds nothing; a node no walked file is at or below holds none of the three keys, as its lines are unknown, not zero, and a file with no line count or no index is counted apart, never as zero. The level's holder is given by the same roles, so the code root's crate shows where no level lists it as a child."
+alternatives = [
+    "A node per kind, a crate, a module and a directory each: rejected because a directory that is a crate's root and a module would be three nodes",
+    "A name and a chain beside the address: rejected because both restate the address, and a second spelling can drift from it",
+    "Count an unknown file's lines or definitions as zero: rejected because the sum would read as known and smaller than it is",
+]
+status = "accepted"
+origin = "the code tree is the directory tree"
+created = "2026-11-28T00:39:42.663158794Z"
+anchors = [
+    { file = "src/sources/level.rs", symbol = "Child" },
+    { file = "src/sources/roles.rs", symbol = "CrateRole" },
+    { file = "src/sources/roles.rs", symbol = "Roles" },
+    { file = "src/sources/roles.rs", symbol = "roles" },
+    { file = "src/tools/map/child.rs", symbol = "declare_roles" },
+]

@@ -1,11 +1,6 @@
 [
   {
-    "address": "file:src/other.rs",
-    "chain": [
-      "crate:.",
-      "module:@src",
-      "file:src/other.rs"
-    ],
+    "address": "src/other.rs",
     "decisions": [
       {
         "anchors_not_resolving": 0,
@@ -114,8 +109,9 @@
       }
     ],
     "index_state": "indexed",
+    "kind": "file",
     "line_count": 23,
-    "name": "other.rs",
+    "module": {},
     "on_file": [
       {
         "decision": "i-src",
@@ -144,19 +140,15 @@
         "last_line": 23
       }
     ],
+    "text_given": true,
     "total": 14,
     "unspanned_anchors": []
   },
   {
     "hits": [
       {
-        "chain": [
-          "crate:.",
-          "module:@src",
-          "file:src/other.rs"
-        ],
         "definition": {
-          "file": "file:src/other.rs",
+          "file": "src/other.rs",
           "first_line": 15,
           "kind": "struct",
           "last_line": 15,
@@ -165,17 +157,11 @@
           ]
         },
         "kind": "definition",
-        "match": "exact_name",
-        "name": "Circle"
+        "match": "exact_name"
       },
       {
-        "chain": [
-          "crate:.",
-          "module:@src",
-          "file:src/shapes.rs"
-        ],
         "definition": {
-          "file": "file:src/shapes.rs",
+          "file": "src/shapes.rs",
           "first_line": 12,
           "kind": "struct",
           "last_line": 12,
@@ -184,17 +170,11 @@
           ]
         },
         "kind": "definition",
-        "match": "exact_name",
-        "name": "Circle"
+        "match": "exact_name"
       },
       {
-        "chain": [
-          "crate:.",
-          "module:@src",
-          "file:src/shapes.rs"
-        ],
         "definition": {
-          "file": "file:src/shapes.rs",
+          "file": "src/shapes.rs",
           "first_line": 15,
           "kind": "method",
           "last_line": 17,
@@ -204,17 +184,11 @@
           ]
         },
         "kind": "definition",
-        "match": "path_substring",
-        "name": "area"
+        "match": "path_substring"
       },
       {
-        "chain": [
-          "crate:.",
-          "module:@src",
-          "file:src/other.rs"
-        ],
         "definition": {
-          "file": "file:src/other.rs",
+          "file": "src/other.rs",
           "first_line": 18,
           "kind": "method",
           "last_line": 18,
@@ -224,8 +198,7 @@
           ]
         },
         "kind": "definition",
-        "match": "path_substring",
-        "name": "square"
+        "match": "path_substring"
       }
     ],
     "total": 4

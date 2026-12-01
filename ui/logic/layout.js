@@ -1,7 +1,7 @@
 // The layout of a level of the map: the edges the command gives among the
 // level's children, its tiles in rows by them, users above what they use,
 // and each tile's place on the board. Layout alone: no count or state is
-// made here, and an edge is one a child's imports or manifest name.
+// made here, and an edge is one the command gives between two children.
 //
 // A row is a tile's height above what nothing it uses: 0 for a tile that
 // uses no other, else one more than the highest it uses, an edge that
@@ -12,6 +12,8 @@
 // the rows above, then below, a few sweeps, which crosses fewer edges.
 
 /** @import { Child } from './names.js' */
+
+/** @typedef {Omit<Child['edges']['siblings'][number], 'to'>} Weights */
 
 /** @typedef {{ from: string, to: string }} Edge */
 /** @typedef {{ x: number, y: number, w: number, h: number }} Box */
@@ -181,18 +183,36 @@ export function place(layered, geometry) {
 }
 
 /**
- * The edges among `children` the command gives: a module's or a file's
- * imports into a sibling that carry a dependency, and the crates a
- * crate's dependencies name.
+ * The edges among `children` the command gives: each edge to a sibling
+ * that carries a dependency ([`carries`]).
  * @param {Child[]} children
  * @returns {Edge[]}
  */
 export function edgesOf(children) {
-  return children.flatMap((child) => {
-    const imports = child.module?.imports.siblings ?? child.file?.imports.siblings ?? [];
-    return [
-      ...imports.filter((edge) => edge.count > 0).map((edge) => ({ from: child.address, to: edge.to })),
-      ...(child.crate?.crates ?? []).map((to) => ({ from: child.address, to })),
-    ];
-  });
+  return children.flatMap((child) => child.edges.siblings
+    .filter(carries)
+    .map((edge) => ({ from: child.address, to: edge.to })));
+}
+
+/**
+ * Whether the links `weights` sums carry a dependency, so the map draws
+ * them between two tiles or names them outside a level: an import that
+ * is one, a crate's dependency or a target's use of its library; links
+ * of re-exports alone carry none.
+ * @param {Weights} weights
+ * @returns {boolean}
+ */
+export function carries(weights) {
+  return (weights.imports !== undefined && weights.imports.count > 0) || weights.dependencies !== undefined || weights.targets !== undefined;
+}
+
+/**
+ * How many tiles of `geometry` a row of a board `width` pixels wide
+ * holds: one at least.
+ * @param {number} width
+ * @param {{ tileWidth: number, columnGap: number }} geometry
+ * @returns {number}
+ */
+export function columns(width, geometry) {
+  return Math.max(1, Math.floor((width + geometry.columnGap) / (geometry.tileWidth + geometry.columnGap)));
 }

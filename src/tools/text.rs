@@ -33,9 +33,6 @@ pub(crate) static TEXT: ToolSpec<TextArgs, TextWindow> = ToolSpec {
     access: Access::Read(text),
 };
 
-/// How an address spells a file.
-const FILE: &str = "file:";
-
 /// The arguments of `text`.
 #[derive(Debug)]
 pub(crate) struct TextArgs {
@@ -48,8 +45,8 @@ impl Args for TextArgs {
         Self {
             file: fields.required(
                 "file",
-                "The address of a file: `file:<path>`, the path from the code root, as a \
-                 level gives it or an anchor names it.",
+                "The address of a file, its path from the code root, as a level gives it or \
+                 an anchor names it.",
                 &Text {
                     max_bytes: MAX_TOOL_RESULT_BYTES,
                 },
@@ -89,16 +86,11 @@ fn text(store: &Store, state: &ProjectState, arguments: TextArgs) -> Outcome<Tex
     let refused = |why: &dyn std::fmt::Display| {
         ToolError::invalid("file", format!("`{file}` {why}: its text is not given"))
     };
-    let Some(path) = file.strip_prefix(FILE) else {
-        return Err(refused(&format_args!(
-            "is no file's address, `{FILE}<path>`"
-        )));
-    };
     let anchored = state.decisions.values().flat_map(|decision| {
         let anchors = decision.anchors.iter();
         anchors.map(|anchor| anchor.file())
     });
-    let bytes = sources::served_bytes(store, anchored, path).map_err(|why| refused(&why))?;
+    let bytes = sources::served_bytes(store, anchored, &file).map_err(|why| refused(&why))?;
     let text = String::from_utf8_lossy(&bytes);
     let lines: Vec<&str> = text.lines().collect();
     window(file, &lines, from_position)
@@ -222,7 +214,7 @@ mod tests {
         let mut listed = Vec::new();
         let mut from = None;
         loop {
-            let window = window("file:a.rs".into(), &lines, from).unwrap();
+            let window = window("a.rs".into(), &lines, from).unwrap();
             assert_eq!(window.first_line, listed.len() + 1);
             assert!(json_len(&to_value(&window)) <= MAX_TOOL_RESULT_BYTES);
             listed.extend(window.lines);
@@ -244,7 +236,7 @@ mod tests {
             let long = unit.repeat(4 * 1024 * 1024 / unit.len());
             let lines = [long.as_str(), "after"];
 
-            let window = window("file:a.rs".into(), &lines, None).unwrap();
+            let window = window("a.rs".into(), &lines, None).unwrap();
             let fitted = ToolResult::structured(to_value(&window));
 
             let (text, _) = fitted.into_parts();
@@ -259,7 +251,7 @@ mod tests {
 
     #[test]
     fn a_position_past_the_last_line_is_refused_naming_from_position() {
-        let refused = window("file:a.rs".into(), &["one"], Some(1)).err().unwrap();
+        let refused = window("a.rs".into(), &["one"], Some(1)).err().unwrap();
 
         let payload = serde_json::to_value(&refused).unwrap();
         assert_eq!(payload["field"], "from_position");

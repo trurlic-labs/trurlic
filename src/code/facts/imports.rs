@@ -514,7 +514,7 @@ mod tests {
     /// The edges of each file of `files`, as the tree spells them.
     fn imports_of(files: &[(&str, &str)]) -> Vec<String> {
         let facts = facts(files, &[]);
-        CodeTree::of(&facts).spelled_imports()
+        CodeTree::of(&facts, []).spelled_imports()
     }
 
     #[test]

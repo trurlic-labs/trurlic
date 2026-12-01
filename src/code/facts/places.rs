@@ -106,19 +106,6 @@ impl<'i> ModulePaths<'i> {
         Some(*parent)
     }
 
-    /// The last segment of `path`; `None` for the root module's.
-    pub(super) fn last(&self, path: ModulePath) -> Option<&'i str> {
-        let (_, segment) = self.paths.get(path.0?)?;
-        Some(*segment)
-    }
-
-    /// Every path but the root module's, each after its parent, with that
-    /// parent and its last segment.
-    pub(super) fn each(&self) -> impl Iterator<Item = (ModulePath, ModulePath, &'i str)> + '_ {
-        let paths = self.paths.iter().enumerate();
-        paths.map(|(id, &(parent, segment))| (ModulePath(Some(id)), parent, segment))
-    }
-
     /// The segments of `path`, outermost first.
     pub(super) fn segments(&self, path: ModulePath) -> Vec<&'i str> {
         let mut segments = Vec::new();

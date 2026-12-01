@@ -1,34 +1,38 @@
 // The code tree beside System and a file: the top level's nodes, and
-// under each node of the chain a command gives, from the top down to the
-// node shown, its own; each a row with its kind's mark, its name as the
-// map writes it and the signal of what waits under it; a level that is no
-// result shows that answer in place of its rows. Where a node stands in
-// the frame is its chain too, a crumb for each node of it.
+// under each node of the shown node's chain, from the top down to it, its
+// own; each a row with its mark, a crate's root, a module or its kind,
+// its name as the map writes it and the signal of what waits under it; a
+// level that is no result shows that answer in place of its rows. Where a
+// node stands in the frame is its chain too, a crumb for each node of it.
 
 /** @import { Child } from './logic/names.js' */
-/** @import { Stop } from './api.js' */
+/** @import { Stop } from './logic/query.js' */
 /** @import { Where } from './shell.js' */
 
 import { h } from './dom.js';
 import { countChip } from './glyph.js';
-import { written } from './logic/names.js';
-import { childHref, href } from './logic/route.js';
+import { nameOf } from './logic/address.js';
+import { visible, written } from './logic/names.js';
+import { childHref, doorAt, href } from './logic/route.js';
 import { signalOf } from './logic/state.js';
 import { stopped } from './shell.js';
 
 /**
  * Where a node of the code tree stands in the frame: the System tab, the
- * top and a crumb for each node of `chain`, by its name in `names` or its
- * address, each but the last, the node shown, a door to its level.
+ * top and a crumb for each node of `chain` by its name, each but the
+ * last, the node shown, a door to that node ([`doorAt`]): the path.
  * @param {string[]} chain
- * @param {Map<string, string>} names
+ * @param {Array<Child[] | Stop>} levels the top's, then those of `chain`'s nodes, each read
  * @returns {Where}
  */
-export function standing(chain, names) {
-  /** @type {Array<{ label: string, node: string | null }>} */
-  const steps = [{ label: 'System', node: null }, ...chain.map((at) => ({ label: names.get(at) ?? at, node: at }))];
-  const crumbs = steps.map(({ label, node }, at) => (at === steps.length - 1 ? { label } : { label, href: href({ place: 'system', node }) }));
-  return { tab: 'system', crumbs };
+export function standing(chain, levels) {
+  const top = { label: 'System', href: href({ place: 'system', node: null }) };
+  const nodes = chain.map((at, depth) => {
+    const label = visible(nameOf(at));
+    const door = depth === chain.length - 1 ? null : doorAt(chain, levels, depth);
+    return door === null ? { label } : { label, href: door };
+  });
+  return { tab: 'system', crumbs: chain.length === 0 ? [{ label: 'System' }] : [top, ...nodes] };
 }
 
 /**
@@ -61,7 +65,7 @@ export function tree(chain, levels) {
       href: childHref(child),
       'aria-current': selected ? 'page' : false,
     },
-    h('span', { class: `kd k-${child.kind}`, 'aria-hidden': 'true' }),
+    h('span', { class: `kd k-${child.crate ? 'crate' : child.module ? 'module' : child.kind}`, 'aria-hidden': 'true' }),
     h('span', { class: 'tname' }, written(child)),
     signal ? countChip(signal.state, signal.count) : child.decisions.total === 0 ? h('span', { class: 'tnone', title: 'nothing decided' }) : null);
     link.style.setProperty('--d', String(depth));

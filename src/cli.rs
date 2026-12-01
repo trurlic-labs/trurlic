@@ -192,8 +192,8 @@ enum ToolCommand {
 #[command(group(clap::ArgGroup::new("item_unit").args(["decisions", "frame", "search"])))]
 struct MapCommand {
     /// The address of the node whose children, or with `--decisions`
-    /// decisions, to list, as a level gives it; the crates, and what lies
-    /// outside every crate, without it.
+    /// decisions, to list: its path from the code root, as a level gives
+    /// it, `.` for the code root, which is listed without it.
     #[arg(conflicts_with_all = ["frame", "search"])]
     node: Option<String>,
 
@@ -202,8 +202,9 @@ struct MapCommand {
     #[arg(long, conflicts_with_all = ["frame", "search"])]
     decisions: bool,
 
-    /// The address of a file, as a level gives it: its frame, its lines,
-    /// definitions and the decisions on each line range.
+    /// The address of a file node, its path from the code root, as a level
+    /// gives it: its frame, its lines, definitions and the decisions on each
+    /// line range.
     #[arg(long, value_name = "ADDRESS", conflicts_with = "search")]
     frame: Option<String>,
 

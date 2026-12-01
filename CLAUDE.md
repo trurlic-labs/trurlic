@@ -68,7 +68,7 @@ purity     → code (tests only)           what a module's non-test code may nam
 | Refusal JSON, result fitting | `tools/result.rs`, `tools/truncate.rs` |
 | Tool registry / its MCP listing and result envelope | `tools/registry.rs` / `mcp/listing.rs`, `mcp/envelope.rs` |
 | Tools written by hand (`get_context`, `get_decisions_for_file`) | `tools/handwritten/` |
-| The code tree a level at a time: a node's address / a level's files, sums, edges and anchors / its values with the decisions / `map`'s pages and `trurlic map --json` | `code/facts/address.rs` / `code/facts/level.rs` / `sources/level.rs` / `tools/map/`, `commands/map.rs` |
+| The code tree a level at a time: its nodes and a node's address / a level's files, sums, edges and anchors / its values with the decisions, what a node is / `map`'s pages and `trurlic map --json` | `code/facts/tree.rs` / `code/facts/level.rs` / `sources/level.rs`, `roles.rs` / `tools/map/`, `commands/map.rs` |
 | A decision as a list of a node or a file shows it / the decisions at and under a node | `sources/listed.rs` / `tools/map/decisions.rs` |
 | A file's frame: its definitions and impls by name / where anchors lie in its lines / its values with the decisions / its pages | `code/facts/frame.rs` / `code/facts/coverage.rs` / `sources/frame.rs` / `tools/map/frame.rs` |
 | A search of the tree's paths: the one rank / the query / its pages | `code/facts/search.rs` / `sources/search.rs` / `tools/map/search.rs` |
@@ -90,9 +90,9 @@ purity     → code (tests only)           what a module's non-test code may nam
 | A language beyond Rust: grammar, query, test places, pre-parse bounds | `code/parse/language/row.rs`, `code/parse/language/<name>.scm`, `code/parse/language/<name>.rs` |
 | C and C++ macros blanked before the parse: the per-file pass / the sets / the headers gathered and the passes cached | `code/parse/language/c_family/define.rs`, `blank.rs` / `c_family/set.rs` / `sources/reads.rs`, `sources/lexical.rs` |
 | Span-hash units and hashing | `code/parse/units/` |
-| The one reader of Rust paths / a file's imports in its index, where a name may be bound anew / their resolution and a level's edges | `code/parse/rust/reading.rs`, `paths.rs` / `code/parse/rust/imports.rs`, `rebinding.rs`, `code/index/import.rs` / `code/facts/imports.rs`, `CodeTree::edges` |
+| The one reader of Rust paths / a file's imports in its index, where a name may be bound anew / their resolution / the links a level's edges are made of | `code/parse/rust/reading.rs`, `paths.rs` / `code/parse/rust/imports.rs`, `rebinding.rs`, `code/index/import.rs` / `code/facts/imports.rs` / `code/facts/links.rs` |
 | What a Cargo manifest states, in a TOML index / read by | `code/index/manifest.rs` / `code/lexical/manifest.rs` |
-| The `mod` walk / a file's place / the crates and their edges / the code tree | `code/facts/walk.rs` / `places.rs` / `crate_graph.rs` / `tree.rs` |
+| The `mod` walk / a file's place / the crates, their edges and standing / the code tree / a node's roles | `code/facts/walk.rs` / `places.rs` / `crate_graph.rs` / `tree.rs` / `node.rs` |
 | A Rust doc's first paragraph / a file's line count, and where a read takes it | `code/parse/rust/docs.rs` / `code/index/span.rs` (`line_count`), `sources/source.rs` |
 | Query contract / general resolver | `code/parse/query/` / `code/parse/general/` |
 | Failpoint sites | `failpoint.rs` |

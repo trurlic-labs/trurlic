@@ -3,18 +3,19 @@ import { test } from 'node:test';
 
 import { ask, stampAfter } from '../api.js';
 import { target } from '../logic/query.js';
-import { href, parse } from '../logic/route.js';
+import { doorAt, href, parse, upFrom } from '../logic/route.js';
 import { signalOf, stateOf } from '../logic/state.js';
 import { afterLevel, afterPosition, afterQueue, readAll } from '../pages.js';
 
 /** @import { StatusResult, MapResult, MapFrameQuery } from '../types/routes.js' */
 /** @import { Answer } from '../api.js' */
 /** @import { Route } from '../logic/route.js' */
+/** @import { Stop } from '../logic/query.js' */
 
 test('a target names its arguments by name, one absent left out, the text percent-encoded', () => {
   equal(target('/api/map', {}), '/api/map');
   equal(target('/api/status', { section: 'decision', name: 'a b&c' }), '/api/status?name=a%20b%26c&section=decision');
-  equal(target('/api/text', { from_position: 40, file: 'file:src/a.rs' }), '/api/text?file=file%3Asrc%2Fa.rs&from_position=40');
+  equal(target('/api/text', { from_position: 40, file: 'src/a b.rs' }), '/api/text?file=src%2Fa%20b.rs&from_position=40');
 });
 
 /**
@@ -37,18 +38,18 @@ function queuePage(next) {
  */
 function levelPage(next) {
   const none = { total: 0, proposed: 0, asks_first: 0, revised: 0, decisions_not_resolving: 0 };
-  const page = { total: 0, chain: [], decisions: none, decisions_in_no_child: none, children: [] };
+  const page = { total: 0, holder: { kind: /** @type {const} */ ('directory') }, decisions: none, children: [] };
   return next === undefined ? page : { ...page, next };
 }
 
 test('each paged route is asked after a page from where that page says the next starts, and not after the last', () => {
   deepEqual(afterQueue({ section: 'queue' }, queuePage('d')), { section: 'queue', from: 'd' });
   equal(afterQueue({ section: 'queue' }, queuePage(undefined)), null);
-  deepEqual(afterLevel({ node: 'crate:.' }, levelPage('file:z')), { node: 'crate:.', from: 'file:z' });
-  equal(afterLevel({ node: 'crate:.' }, levelPage(undefined)), null);
+  deepEqual(afterLevel({ node: 'src' }, levelPage('src/z.rs')), { node: 'src', from: 'src/z.rs' });
+  equal(afterLevel({ node: 'src' }, levelPage(undefined)), null);
   /** @type {MapFrameQuery} */
-  const frame = { file: 'file:a' };
-  deepEqual(afterPosition(frame, { next: 9 }), { file: 'file:a', from_position: 9 });
+  const frame = { file: 'a.rs' };
+  deepEqual(afterPosition(frame, { next: 9 }), { file: 'a.rs', from_position: 9 });
   deepEqual(afterPosition({}, { next: 3 }), { from_position: 3 });
   equal(afterPosition({}, {}), null);
 });
@@ -103,7 +104,7 @@ test('a cursor that comes back to a page this read asked stops the read as a fai
 test('a refused page stops the read with its refusal', async () => {
   globalThis.fetch = async () => new Response(JSON.stringify({ error: { kind: 'no_project', message: 'run trurlic init' } }), { status: 422 });
 
-  const read = await readAll('/api/map/frame', { file: 'file:x' }, afterPosition);
+  const read = await readAll('/api/map/frame', { file: 'x.rs' }, afterPosition);
 
   deepEqual(read, { kind: 'refusal', refusal: { kind: 'no_project', message: 'run trurlic init' } });
 });
@@ -148,8 +149,8 @@ const ROUTES = {
   review: { place: 'review' },
   decision: { place: 'decision', name: 'a b%/c' },
   system: { place: 'system', node: null },
-  decisions: { place: 'decisions', node: 'module:a b@src' },
-  file: { place: 'file', file: 'file:src/a b%.rs', line: 12 },
+  decisions: { place: 'decisions', node: 'src/a b' },
+  file: { place: 'file', file: 'src/a b%.rs', line: 12 },
 };
 
 test('every route is read back from its hash', () => {
@@ -190,4 +191,18 @@ test('the stamp moves when it changes, when a graph comes where the server refus
   deepEqual(stampAfter('a', refusal), { held: null, moved: true });
   deepEqual(stampAfter('a', failure), { held: 'a', moved: false });
   deepEqual(stampAfter(null, failure), { held: null, moved: false });
+});
+
+test('a crumb and the way up open a node by its kind: a file its place, a directory or a missing node its level', () => {
+  const none = { total: 0, proposed: 0, asks_first: 0, revised: 0, decisions_not_resolving: 0 };
+  /** @param {string} address @param {'directory' | 'file' | 'missing'} kind */
+  const child = (address, kind) => ({ address, kind, decisions: none, edges: { siblings: [], outside: [] } });
+  const chain = ['src', 'src/a.rs', 'src/a.rs/sub'];
+  const levels = [[child('src', 'directory')], [child('src/a.rs', 'file')], [child('src/a.rs/sub', 'missing')]];
+  deepEqual([doorAt(chain, levels, 0), doorAt(chain, levels, 1), doorAt(chain, levels, 2)], ['#/system/src', '#/file/src%2Fa.rs', '#/system/src%2Fa.rs%2Fsub']);
+  equal(upFrom(chain, levels), '#/file/src%2Fa.rs');
+  equal(upFrom(['src'], levels), '#/system');
+  /** @type {Stop} */
+  const stop = { kind: 'failure', message: 'down', curable: false };
+  equal(doorAt(chain, [stop], 0), null, 'a level not read gives no door');
 });

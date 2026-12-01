@@ -267,26 +267,20 @@ fn command_rows() -> Vec<(String, Vec<String>)> {
             &["check", "--decision", "nope"],
         ),
         ("/api/map", &["map"]),
-        ("/api/map?node=crate:.", &["map", "crate:."]),
+        ("/api/map?node=src", &["map", "src"]),
         ("/api/map?node=nowhere", &["map", "nowhere"]),
         ("/api/map/decisions", &["map", "--decisions"]),
         (
-            "/api/map/decisions?node=module:@src&from_position=1",
-            &["map", "module:@src", "--decisions", "--from-position", "1"],
+            "/api/map/decisions?node=src&from_position=1",
+            &["map", "src", "--decisions", "--from-position", "1"],
         ),
         (
-            "/api/map/frame?file=file:src/lib.rs",
-            &["map", "--frame", "file:src/lib.rs"],
+            "/api/map/frame?file=src/lib.rs",
+            &["map", "--frame", "src/lib.rs"],
         ),
         (
-            "/api/map/frame?file=file:src/store.rs&from_position=1",
-            &[
-                "map",
-                "--frame",
-                "file:src/store.rs",
-                "--from-position",
-                "1",
-            ],
+            "/api/map/frame?file=src/store.rs&from_position=1",
+            &["map", "--frame", "src/store.rs", "--from-position", "1"],
         ),
         ("/api/map/search?query=run", &["map", "--search", "run"]),
         (
@@ -561,26 +555,26 @@ fn a_file_s_text_is_given_by_window_and_a_file_the_walk_skips_or_outside_the_roo
     project.source("skipped.txt", "not anchored\n");
     let ui = Ui::start(project.path(), &[]);
 
-    let window = ui.json("/api/text?file=file:src/store.rs&from_position=1");
-    let anchored_text = ui.json("/api/text?file=file:notes.txt");
+    let window = ui.json("/api/text?file=src/store.rs&from_position=1");
+    let anchored_text = ui.json("/api/text?file=notes.txt");
 
     assert_eq!(window["lines"], serde_json::json!(["pub fn run() {}"]));
     assert_eq!([&window["line_count"], &window["first_line"]], [2, 2]);
     assert_eq!(anchored_text["lines"], serde_json::json!(["one", "two"]));
     let mut refused = vec![
-        "file:skipped.txt",
-        "file:../outside.rs",
-        "file:/etc/passwd",
-        "file:.trurlic/project.toml",
-        "file:src",
-        "src/lib.rs",
-        "file:.env",
-        "file:.git/config",
-        "file:.ssh/id_rsa",
-        "file:node_modules/lib.js",
+        "skipped.txt",
+        "../outside.rs",
+        "/etc/passwd",
+        ".trurlic/project.toml",
+        "src",
+        "file:src/lib.rs",
+        ".env",
+        ".git/config",
+        ".ssh/id_rsa",
+        "node_modules/lib.js",
     ];
     if cfg!(unix) {
-        refused.push("file:src/linked.rs");
+        refused.push("src/linked.rs");
     }
     for file in refused {
         let answer = ui.get(&format!("/api/text?file={file}"));
@@ -601,7 +595,7 @@ fn an_anchored_private_key_is_refused_as_a_place_the_walk_does_not_reach() {
     anchored(&project, "keys", &paths, "proposed");
     let ui = Ui::start(project.path(), &[]);
     let refusal = |path: &str| {
-        let answer = ui.get(&format!("/api/text?file=file:{path}"));
+        let answer = ui.get(&format!("/api/text?file={path}"));
         assert_eq!(answer.status, 422, "{path}: {}", answer.body);
         let refusal: Value = serde_json::from_str(&answer.body).unwrap();
         refusal["error"].to_string().replace(path, "<path>")
@@ -624,7 +618,7 @@ fn a_fifo_at_an_anchored_path_is_refused_as_no_regular_file_at_once() {
     anchored(&project, "piped", &["pipe.txt"], "proposed");
     let ui = Ui::start(project.path(), &[]);
 
-    let answer = ui.get("/api/text?file=file:pipe.txt");
+    let answer = ui.get("/api/text?file=pipe.txt");
 
     assert_eq!(answer.status, 422, "{}", answer.body);
     let refusal: Value = serde_json::from_str(&answer.body).unwrap();
@@ -641,7 +635,7 @@ fn a_hand_edit_of_a_decision_and_a_commit_each_move_the_stamp_and_the_index_cach
     std::fs::remove_dir_all(&symbols).unwrap_or(());
     let first = stamp();
 
-    ui.json("/api/map/frame?file=file:src/lib.rs");
+    ui.json("/api/map/frame?file=src/lib.rs");
     let cached = std::fs::read_dir(&symbols).map_or(0, Iterator::count);
     let after_cache = stamp();
     let text = project.read("decisions/keep-store.toml");

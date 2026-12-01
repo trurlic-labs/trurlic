@@ -23,11 +23,45 @@ use super::crates::{Crates, Files};
 use super::path::{file_name, join, parent, resolve};
 use crate::code::index::{DefinitionKind, FileIndex, FileKind, ModuleFile, Role, ScopeId, Segment};
 
-/// The files of a target's root in a crate, by their directory.
-const ROOT_FILES: [&str; 3] = ["src/lib.rs", "src/main.rs", "build.rs"];
+/// The files of a target's root in a crate, by their path from the
+/// crate's directory, with the target each is the root of.
+const ROOT_FILES: [(&str, TargetRoot); 3] = [
+    ("src/lib.rs", TargetRoot::Lib),
+    ("src/main.rs", TargetRoot::Bin),
+    ("build.rs", TargetRoot::Build),
+];
 
-/// The directories each of whose files is a target's root.
-const ROOT_DIRS: [&str; 4] = ["src/bin", "tests", "benches", "examples"];
+/// The directories each of whose files is a target's root, with the
+/// target each is the root of.
+const ROOT_DIRS: [(&str, TargetRoot); 4] = [
+    ("src/bin", TargetRoot::Bin),
+    ("tests", TargetRoot::Test),
+    ("benches", TargetRoot::Bench),
+    ("examples", TargetRoot::Example),
+];
+
+/// The kind of cargo target a Rust file is the root of, as cargo finds
+/// targets without a manifest table.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord)]
+pub(crate) enum TargetRoot {
+    Lib,
+    Bin,
+    Build,
+    Test,
+    Bench,
+    Example,
+}
+
+impl TargetRoot {
+    /// Whether cargo gives a target of this kind its package's library:
+    /// every kind but the library itself and the build script.
+    pub(super) const fn uses_library(self) -> bool {
+        match self {
+            Self::Bin | Self::Test | Self::Bench | Self::Example => true,
+            Self::Lib | Self::Build => false,
+        }
+    }
+}
 
 /// What the walk carries to each file: a state that only rises, so a file
 /// is followed again only when the state it is reached with rises. Each
@@ -125,15 +159,16 @@ fn roots<'i>(files: &Files<'i>, outside: &Files<'i>, crates: &Crates<'i>) -> BTr
         .chain(outside)
         .filter(|(_, (kind, _))| *kind == FileKind::Rust)
         .map(|(&path, _)| path)
-        .filter(|path| relative_to_crate(path, crates).is_some_and(is_target_root))
+        .filter(|path| relative_to_crate(path, crates).is_some_and(|r| target_root(r).is_some()))
         .collect()
 }
 
-/// Whether `relative`, a path from its crate's directory, is a target's
-/// root.
-fn is_target_root(relative: &str) -> bool {
-    ROOT_FILES.contains(&relative)
-        || ROOT_DIRS.iter().any(|dir| {
+/// The target whose root `relative`, a Rust file's path from its crate's
+/// directory, is; `None` for a file that is no target's root.
+pub(super) fn target_root(relative: &str) -> Option<TargetRoot> {
+    let file = ROOT_FILES.iter().find(|(root, _)| *root == relative);
+    let in_dir = || {
+        ROOT_DIRS.iter().find(|(dir, _)| {
             let rest = relative
                 .strip_prefix(dir)
                 .and_then(|rest| rest.strip_prefix('/'));
@@ -142,6 +177,20 @@ fn is_target_root(relative: &str) -> bool {
                 Some((_, file)) => file == "main.rs",
             })
         })
+    };
+    file.or_else(in_dir).map(|(_, target)| *target)
+}
+
+/// The directory whose files the `mod` declarations of the Rust file at
+/// `file` name: a target's root and a `mod.rs` hold their modules beside
+/// them, any other `x.rs` holds them in `x/`. `None` for a file whose
+/// name does not end in `.rs`.
+pub(super) fn children_directory(file: &str, is_root: bool) -> Option<String> {
+    let dir = parent(file);
+    match is_root || file_name(file) == "mod.rs" {
+        true => Some(dir.to_owned()),
+        false => Some(join(dir, file_name(file).strip_suffix(".rs")?)),
+    }
 }
 
 /// `path` from its crate's directory; `None` outside every crate.
@@ -189,12 +238,7 @@ impl<'i> Declaring<'i> {
     ) -> Option<Declared<'i>> {
         let name = self.name_of(module.scope)?;
         let inline_names = self.inline_modules(module.scope);
-        // A crate's root and a `mod.rs` hold their modules beside them; any
-        // other `x.rs` holds them in `x/`.
-        let mut dir = parent(self.path).to_owned();
-        if !self.is_root && file_name(self.path) != "mod.rs" {
-            dir = join(&dir, file_name(self.path).strip_suffix(".rs")?);
-        }
+        let dir = children_directory(self.path, self.is_root)?;
         let inline = inline_names
             .iter()
             .fold(dir, |dir, module| join(&dir, module));

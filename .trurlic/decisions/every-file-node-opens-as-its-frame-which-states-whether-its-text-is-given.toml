@@ -1,0 +1,16 @@
+component = "sources"
+choice = "Every file node opens as its frame, one the walk does not take as not_walked with no lines; the frame says whether its text is given by the text route's own judgement"
+reason = "A level lists a node only with a door that answers: a directory or a missing node opens as its level and its decisions, a file as its frame, so every file node, a walked one or one an anchor names that the walk does not take, has a frame. A file the walk passed over is framed as not_walked, with no lines and no definitions, and every decision with an anchor at or below it listed, as the level counts it. Whether the text route gives a file's text is judged once, by the function the route reads after (is_text_given beside served_bytes): a place the walk reaches, a kind it reads or an anchor names, a regular file within its kind's bytes. The frame states that judgement as text_given, so a page asks for no text it is refused. map --decisions refuses every file, naming --frame, which always answers."
+alternatives = [
+    "No frame for a file the walk does not take: rejected because a level offered a node whose every door refused, and no route listed its decisions",
+    "The page asks the text route and reads a refusal as no text: rejected because an ordinary click ended in a refusal, a judgement the page made where the command should state it",
+]
+status = "accepted"
+origin = "the code tree is the directory tree"
+created = "2026-12-01T13:12:29.849743678Z"
+anchors = [
+    { file = "src/sources/frame.rs", symbol = "frame" },
+    { file = "src/sources/frame.rs", symbol = "frame_in" },
+    { file = "src/sources/text.rs", symbol = "is_text_given" },
+    { file = "src/sources/text.rs", symbol = "served_file" },
+]

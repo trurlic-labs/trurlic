@@ -1,0 +1,15 @@
+component = "code"
+choice = "A crate's dependency links its Cargo.toml to the depended crate's, and a bin, test, bench or example root links to its package's src/lib.rs, as cargo finds targets without a table"
+reason = "A link's ends are files, so it lies in exactly one child of every level above it. A dependency is drawn from the manifest that states it to the manifest of the crate it names, one link a kind, not between the crates' directories, because a crate's directory need be no child of the level that shows both crates: the root crate's directory is the code root, ., a child of no level, and a crate at a/ that depends on one at a/b/ would draw from the holder of a/'s level itself. So at the top of a tree whose root crate depends on a vendored one it is an edge from Cargo.toml to the directory that holds the other crate, and between two crates of a workspace an edge between their directories. Cargo gives every bin, test, bench and example target its package's library and a build script none, so each such target's root links to the package's src/lib.rs when that is walked; a target's root needs a read package (a-node-is-a-module-or-a-target-s-root-by-the-mod-walk-and-the-read-package-around-it). The link says that cargo links the library, not that the target imports it. What stays inexact: the index reads no [lib], [[bin]] or other target table, so a target or a library a table places elsewhere, or a default target autobins turns off, is read by cargo's defaults."
+alternatives = [
+    "A dependency between the crates' directories: rejected because the root crate's directory is the code root, a child of no level, and a crate nested in another's directory would be drawn from the level's holder itself",
+    "No link for a target's use of its library: rejected because tests and benches would sit beside src at the top with nothing saying they use it",
+]
+status = "accepted"
+origin = "the code tree is the directory tree"
+created = "2026-12-01T12:24:03.038450987Z"
+anchors = [
+    { file = "src/code/facts/links.rs", symbol = "dependencies" },
+    { file = "src/code/facts/links.rs", symbol = "libraries" },
+    { file = "src/code/facts/walk.rs", symbol = "TargetRoot::uses_library" },
+]

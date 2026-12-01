@@ -552,7 +552,7 @@
           "type": "string"
         },
         "node": {
-          "description": "The address of the node whose children to list, as a level gives it; the crates, and what lies outside every crate, without it.",
+          "description": "The address of the node whose children to list: its path from the code root, as a level gives it, `.` for the code root, which it lists without it.",
           "maxLength": 24576,
           "type": "string"
         }
@@ -562,33 +562,19 @@
     "outputSchema": {
       "additionalProperties": false,
       "properties": {
-        "chain": {
-          "description": "The addresses from the top down to the node whose level this is, its own last, each holding the next; none at the top.",
-          "items": {
-            "type": "string"
-          },
-          "type": "array"
-        },
         "children": {
-          "description": "The page's children, in the order of the level: crates, modules, directories, then files, each kind by its path.",
+          "description": "The page's children, in the order of the level: directories, files, then missing nodes, each kind by name.",
           "items": {
             "additionalProperties": false,
             "properties": {
               "address": {
-                "description": "Its address: `node` set to it lists the nodes it holds.",
+                "description": "Its address, its path from the code root: `node` set to it lists the nodes it holds.",
                 "type": "string"
               },
               "crate": {
                 "additionalProperties": false,
-                "description": "Present on a child of kind `crate` alone.",
+                "description": "Present on a directory that holds a walked Cargo.toml alone: the crate whose root it is.",
                 "properties": {
-                  "crates": {
-                    "description": "The addresses of the crates of the level its dependencies name, whatever their table, each once, by address: the crate's edges in the level, listed even when a page leaves its dependencies out.",
-                    "items": {
-                      "type": "string"
-                    },
-                    "type": "array"
-                  },
                   "dependencies": {
                     "additionalProperties": false,
                     "description": "Its path and workspace dependencies, by the table of its manifest that states them, when its manifest is read.",
@@ -609,7 +595,7 @@
                               "type": "string"
                             },
                             "value": {
-                              "description": "For `crate` the crate's address, a child of the top level; for `unwalked` the path as the manifest writes it; for the other two the dependency's name.",
+                              "description": "For `crate` the address of the crate's directory; for `unwalked` the path as the manifest writes it; for the other two the dependency's name.",
                               "type": "string"
                             }
                           },
@@ -637,7 +623,7 @@
                               "type": "string"
                             },
                             "value": {
-                              "description": "For `crate` the crate's address, a child of the top level; for `unwalked` the path as the manifest writes it; for the other two the dependency's name.",
+                              "description": "For `crate` the address of the crate's directory; for `unwalked` the path as the manifest writes it; for the other two the dependency's name.",
                               "type": "string"
                             }
                           },
@@ -665,7 +651,7 @@
                               "type": "string"
                             },
                             "value": {
-                              "description": "For `crate` the crate's address, a child of the top level; for `unwalked` the path as the manifest writes it; for the other two the dependency's name.",
+                              "description": "For `crate` the address of the crate's directory; for `unwalked` the path as the manifest writes it; for the other two the dependency's name.",
                               "type": "string"
                             }
                           },
@@ -690,28 +676,30 @@
                     ],
                     "type": "object"
                   },
-                  "manifest": {
-                    "description": "`read`, or `unread` when its manifest has no index (a syntax error, a file past its size), so its package and dependencies are unknown.",
-                    "enum": [
-                      "read",
-                      "unread"
-                    ],
+                  "name": {
+                    "description": "Its package name, when its manifest is read and names one.",
                     "type": "string"
                   },
-                  "package": {
-                    "description": "Its package name, when its manifest is read and names one.",
+                  "standing": {
+                    "description": "`member`: a package in a workspace, or in none and named by no walked crate outside its own directory, the project's own; `path_dependency`: a package in no workspace that a walked crate outside its own directory names; `workspace`: a virtual workspace's root; `not_a_manifest`: a Cargo.toml with neither a `[package]` nor a `[workspace]`, which cargo refuses; `unread`: its manifest has no index (a syntax error, a file past its size), so its name, standing and dependencies are unknown.",
+                    "enum": [
+                      "member",
+                      "path_dependency",
+                      "workspace",
+                      "not_a_manifest",
+                      "unread"
+                    ],
                     "type": "string"
                   }
                 },
                 "required": [
-                  "manifest",
-                  "crates"
+                  "standing"
                 ],
                 "type": "object"
               },
               "decisions": {
                 "additionalProperties": false,
-                "description": "The decisions anchored in it, each once: one of whose anchors names a walked file at or below it, or a directory whose walked files all are.",
+                "description": "The decisions anchored in it, each once: one of whose anchors names its path or a path below it.",
                 "properties": {
                   "asks_first": {
                     "description": "Of the proposed, those that ask the owner first: their component is one `[ownership] ask_first` lists.",
@@ -775,50 +763,219 @@
                 ],
                 "type": "object"
               },
-              "file": {
+              "doc": {
                 "additionalProperties": false,
-                "description": "Present on a child of kind `file` alone.",
+                "description": "The first paragraph of the doc the index holds of a file, or of a directory module's own file when it has one alone.",
                 "properties": {
-                  "doc": {
-                    "additionalProperties": false,
-                    "description": "The first paragraph of its doc the index holds: a Rust file's.",
-                    "properties": {
-                      "cut": {
-                        "description": "Whether the paragraph runs on past `text`, the bytes of it the index holds.",
-                        "type": "boolean"
-                      },
-                      "text": {
-                        "description": "The paragraph, on one line.",
-                        "type": "string"
-                      }
-                    },
-                    "required": [
-                      "text",
-                      "cut"
-                    ],
-                    "type": "object"
+                  "cut": {
+                    "description": "Whether the paragraph runs on past `text`, the bytes of it the index holds.",
+                    "type": "boolean"
                   },
-                  "imports": {
-                    "additionalProperties": false,
-                    "description": "The Rust imports of the files below it that resolve to a file: those into the other children of the level, listed, and the dependency imports into files outside the level, counted.",
-                    "properties": {
-                      "omitted": {
-                        "description": "The edges the page left out of `siblings`, every one, when the child passes a page with them.",
-                        "minimum": 0,
-                        "type": "integer"
-                      },
-                      "outside_level": {
-                        "description": "The dependency imports into files outside the level, counted and not listed; re-exports are left out.",
-                        "minimum": 0,
-                        "type": "integer"
-                      },
-                      "siblings": {
-                        "description": "Into the files below the other children of the level, by the order of the child they go to.",
-                        "items": {
+                  "text": {
+                    "description": "The paragraph, on one line.",
+                    "type": "string"
+                  }
+                },
+                "required": [
+                  "text",
+                  "cut"
+                ],
+                "type": "object"
+              },
+              "edges": {
+                "additionalProperties": false,
+                "description": "The links of the files at or below it to the other children of the level and to nodes outside it.",
+                "properties": {
+                  "omitted": {
+                    "description": "The items the page left out of `siblings` and `outside`, every one, when the child passes a page with them.",
+                    "minimum": 0,
+                    "type": "integer"
+                  },
+                  "outside": {
+                    "description": "Each node outside the level that a link of the files at or below this child runs to or from, by address: the node the far end lies in at the level that shows both ends, where that link is an edge.",
+                    "items": {
+                      "additionalProperties": false,
+                      "properties": {
+                        "node": {
+                          "description": "The address of the node outside the level.",
+                          "type": "string"
+                        },
+                        "used_by": {
                           "additionalProperties": false,
+                          "description": "The links from it into the child, when there is one.",
+                          "properties": {
+                            "dependencies": {
+                              "additionalProperties": false,
+                              "description": "The crate dependencies behind them, from a manifest to a manifest, one a kind, when there is one.",
+                              "properties": {
+                                "build": {
+                                  "description": "Of `[build-dependencies]`.",
+                                  "minimum": 0,
+                                  "type": "integer"
+                                },
+                                "dev": {
+                                  "description": "Of `[dev-dependencies]`.",
+                                  "minimum": 0,
+                                  "type": "integer"
+                                },
+                                "normal": {
+                                  "description": "Of `[dependencies]`.",
+                                  "minimum": 0,
+                                  "type": "integer"
+                                }
+                              },
+                              "required": [
+                                "normal",
+                                "dev",
+                                "build"
+                              ],
+                              "type": "object"
+                            },
+                            "imports": {
+                              "additionalProperties": false,
+                              "description": "The Rust imports behind them that resolve into a file, when there is one.",
+                              "properties": {
+                                "count": {
+                                  "description": "The dependency imports: every import but a re-export. 0 for re-exports alone.",
+                                  "minimum": 0,
+                                  "type": "integer"
+                                },
+                                "reexports": {
+                                  "description": "The re-exports: `use`s a visibility opens, which are no dependency.",
+                                  "minimum": 0,
+                                  "type": "integer"
+                                },
+                                "test_only": {
+                                  "description": "Whether every one of them, dependency or re-export, is test code.",
+                                  "type": "boolean"
+                                }
+                              },
+                              "required": [
+                                "count",
+                                "reexports",
+                                "test_only"
+                              ],
+                              "type": "object"
+                            },
+                            "targets": {
+                              "description": "The roots of the cargo targets behind them that use their package's library, the far end, when there is one.",
+                              "minimum": 0,
+                              "type": "integer"
+                            }
+                          },
+                          "type": "object"
+                        },
+                        "uses": {
+                          "additionalProperties": false,
+                          "description": "The links from the child into it, when there is one.",
+                          "properties": {
+                            "dependencies": {
+                              "additionalProperties": false,
+                              "description": "The crate dependencies behind them, from a manifest to a manifest, one a kind, when there is one.",
+                              "properties": {
+                                "build": {
+                                  "description": "Of `[build-dependencies]`.",
+                                  "minimum": 0,
+                                  "type": "integer"
+                                },
+                                "dev": {
+                                  "description": "Of `[dev-dependencies]`.",
+                                  "minimum": 0,
+                                  "type": "integer"
+                                },
+                                "normal": {
+                                  "description": "Of `[dependencies]`.",
+                                  "minimum": 0,
+                                  "type": "integer"
+                                }
+                              },
+                              "required": [
+                                "normal",
+                                "dev",
+                                "build"
+                              ],
+                              "type": "object"
+                            },
+                            "imports": {
+                              "additionalProperties": false,
+                              "description": "The Rust imports behind them that resolve into a file, when there is one.",
+                              "properties": {
+                                "count": {
+                                  "description": "The dependency imports: every import but a re-export. 0 for re-exports alone.",
+                                  "minimum": 0,
+                                  "type": "integer"
+                                },
+                                "reexports": {
+                                  "description": "The re-exports: `use`s a visibility opens, which are no dependency.",
+                                  "minimum": 0,
+                                  "type": "integer"
+                                },
+                                "test_only": {
+                                  "description": "Whether every one of them, dependency or re-export, is test code.",
+                                  "type": "boolean"
+                                }
+                              },
+                              "required": [
+                                "count",
+                                "reexports",
+                                "test_only"
+                              ],
+                              "type": "object"
+                            },
+                            "targets": {
+                              "description": "The roots of the cargo targets behind them that use their package's library, the far end, when there is one.",
+                              "minimum": 0,
+                              "type": "integer"
+                            }
+                          },
+                          "type": "object"
+                        }
+                      },
+                      "required": [
+                        "node"
+                      ],
+                      "type": "object"
+                    },
+                    "type": "array"
+                  },
+                  "siblings": {
+                    "description": "To each other child of the level, in its order: the links from the files at or below this child into the files at or below that one.",
+                    "items": {
+                      "additionalProperties": false,
+                      "properties": {
+                        "dependencies": {
+                          "additionalProperties": false,
+                          "description": "The crate dependencies behind them, from a manifest to a manifest, one a kind, when there is one.",
+                          "properties": {
+                            "build": {
+                              "description": "Of `[build-dependencies]`.",
+                              "minimum": 0,
+                              "type": "integer"
+                            },
+                            "dev": {
+                              "description": "Of `[dev-dependencies]`.",
+                              "minimum": 0,
+                              "type": "integer"
+                            },
+                            "normal": {
+                              "description": "Of `[dependencies]`.",
+                              "minimum": 0,
+                              "type": "integer"
+                            }
+                          },
+                          "required": [
+                            "normal",
+                            "dev",
+                            "build"
+                          ],
+                          "type": "object"
+                        },
+                        "imports": {
+                          "additionalProperties": false,
+                          "description": "The Rust imports behind them that resolve into a file, when there is one.",
                           "properties": {
                             "count": {
-                              "description": "The dependency imports: every import but a re-export. 0 for an edge of re-exports alone, which is listed.",
+                              "description": "The dependency imports: every import but a re-export. 0 for re-exports alone.",
                               "minimum": 0,
                               "type": "integer"
                             },
@@ -830,69 +987,51 @@
                             "test_only": {
                               "description": "Whether every one of them, dependency or re-export, is test code.",
                               "type": "boolean"
-                            },
-                            "to": {
-                              "description": "The address of the child they go to.",
-                              "type": "string"
                             }
                           },
                           "required": [
-                            "to",
                             "count",
                             "reexports",
                             "test_only"
                           ],
                           "type": "object"
                         },
-                        "type": "array"
-                      }
-                    },
-                    "required": [
-                      "siblings",
-                      "outside_level"
-                    ],
-                    "type": "object"
-                  },
-                  "module": {
-                    "description": "Present on a file that stands for a module of one file alone: the module's path, its segments outermost first.",
-                    "items": {
-                      "type": "string"
+                        "targets": {
+                          "description": "The roots of the cargo targets behind them that use their package's library, the far end, when there is one.",
+                          "minimum": 0,
+                          "type": "integer"
+                        },
+                        "to": {
+                          "description": "The address of the child they go to.",
+                          "type": "string"
+                        }
+                      },
+                      "required": [
+                        "to"
+                      ],
+                      "type": "object"
                     },
                     "type": "array"
-                  },
-                  "place": {
-                    "description": "`in_module`: a Rust file at its module; `no_module`: a file of a language with no modules, or a manifest; `unreached`: a Rust file no target's mod declarations reach; `unresolved_several`: one reached at two or more module paths; `unresolved_in_item`: one a mod inside a function or another item declares; `unresolved_two_files`: one declared where both name.rs and name/mod.rs are.",
-                    "enum": [
-                      "in_module",
-                      "no_module",
-                      "unreached",
-                      "unresolved_several",
-                      "unresolved_in_item",
-                      "unresolved_two_files"
-                    ],
-                    "type": "string"
                   }
                 },
                 "required": [
-                  "place",
-                  "imports"
+                  "siblings",
+                  "outside"
                 ],
                 "type": "object"
               },
               "kind": {
-                "description": "`crate`, with the key `crate`; `outside_crates`: what lies outside every crate, from the code root, first of the top level when it is there; `module`: a Rust module, its own file or files and the modules below it, with the key `module`; `directory`: files in no Rust module; `file`, with the key `file`: a walked file, or a module of one file as its file, which then names the module under `module`.",
+                "description": "`directory` or `file`, as on disk; `missing`: a path an anchor names where nothing is, or a directory above one where nothing is either.",
                 "enum": [
-                  "crate",
-                  "outside_crates",
-                  "module",
                   "directory",
-                  "file"
+                  "file",
+                  "missing"
                 ],
                 "type": "string"
               },
               "lines": {
                 "additionalProperties": false,
-                "description": "The lines of the walked files at or below it.",
+                "description": "The lines of the walked files at or below it; absent, as `definitions` and `unresolved_imports` are, where no walked file is, whose lines are unknown.",
                 "properties": {
                   "counted": {
                     "description": "The lines of the files whose bytes were read.",
@@ -913,90 +1052,39 @@
               },
               "module": {
                 "additionalProperties": false,
-                "description": "Present on a child of kind `module` alone.",
+                "description": "Present on a Rust module alone: a file at its module path, or the directory whose files its mod declarations name.",
                 "properties": {
-                  "doc": {
-                    "additionalProperties": false,
-                    "description": "The first paragraph of its own file's doc the index holds, when it has one own file and no other.",
-                    "properties": {
-                      "cut": {
-                        "description": "Whether the paragraph runs on past `text`, the bytes of it the index holds.",
-                        "type": "boolean"
-                      },
-                      "text": {
-                        "description": "The paragraph, on one line.",
-                        "type": "string"
-                      }
+                  "path": {
+                    "description": "Its module path, its segments outermost first, where the node's path from its root module's directory does not spell it: a file a `#[path]` brings, or one in a directory of another name.",
+                    "items": {
+                      "type": "string"
                     },
-                    "required": [
-                      "text",
-                      "cut"
-                    ],
-                    "type": "object"
-                  },
-                  "imports": {
-                    "additionalProperties": false,
-                    "description": "The Rust imports of the files below it that resolve to a file: those into the other children of the level, listed, and the dependency imports into files outside the level, counted.",
-                    "properties": {
-                      "omitted": {
-                        "description": "The edges the page left out of `siblings`, every one, when the child passes a page with them.",
-                        "minimum": 0,
-                        "type": "integer"
-                      },
-                      "outside_level": {
-                        "description": "The dependency imports into files outside the level, counted and not listed; re-exports are left out.",
-                        "minimum": 0,
-                        "type": "integer"
-                      },
-                      "siblings": {
-                        "description": "Into the files below the other children of the level, by the order of the child they go to.",
-                        "items": {
-                          "additionalProperties": false,
-                          "properties": {
-                            "count": {
-                              "description": "The dependency imports: every import but a re-export. 0 for an edge of re-exports alone, which is listed.",
-                              "minimum": 0,
-                              "type": "integer"
-                            },
-                            "reexports": {
-                              "description": "The re-exports: `use`s a visibility opens, which are no dependency.",
-                              "minimum": 0,
-                              "type": "integer"
-                            },
-                            "test_only": {
-                              "description": "Whether every one of them, dependency or re-export, is test code.",
-                              "type": "boolean"
-                            },
-                            "to": {
-                              "description": "The address of the child they go to.",
-                              "type": "string"
-                            }
-                          },
-                          "required": [
-                            "to",
-                            "count",
-                            "reexports",
-                            "test_only"
-                          ],
-                          "type": "object"
-                        },
-                        "type": "array"
-                      }
-                    },
-                    "required": [
-                      "siblings",
-                      "outside_level"
-                    ],
-                    "type": "object"
+                    "type": "array"
                   }
                 },
-                "required": [
-                  "imports"
-                ],
                 "type": "object"
               },
-              "name": {
-                "description": "The last segment of its path: of a crate's or a root module's directory, `.` for the code root, a module's own name, a directory's or a file's; `outside_crates` for what lies outside every crate.",
+              "place": {
+                "description": "Present on a walked file at no module path alone, saying why; a Rust file at its module has `module`. `no_module`: a file of a language with no modules, or a manifest; `unreached`: a Rust file no target's mod declarations reach; `unresolved_several`: one reached at two or more module paths; `unresolved_in_item`: one a mod inside a function or another item declares; `unresolved_two_files`: one declared where both name.rs and name/mod.rs are.",
+                "enum": [
+                  "no_module",
+                  "unreached",
+                  "unresolved_several",
+                  "unresolved_in_item",
+                  "unresolved_two_files"
+                ],
+                "type": "string"
+              },
+              "target": {
+                "description": "Present on the root file of a cargo target alone, as cargo finds it without a manifest table: the target's kind.",
+                "enum": [
+                  "lib",
+                  "bin",
+                  "build",
+                  "test",
+                  "bench",
+                  "example"
+                ],
                 "type": "string"
               },
               "unresolved_imports": {
@@ -1008,11 +1096,8 @@
             "required": [
               "address",
               "kind",
-              "name",
-              "lines",
-              "definitions",
               "decisions",
-              "unresolved_imports"
+              "edges"
             ],
             "type": "object"
           },
@@ -1020,7 +1105,7 @@
         },
         "decisions": {
           "additionalProperties": false,
-          "description": "The decisions anchored in the node whose level this is, each once; at the top, every decision of the graph.",
+          "description": "The decisions anchored at or below the node whose level this is, each once; at the code root, every decision of the graph.",
           "properties": {
             "asks_first": {
               "description": "Of the proposed, those that ask the owner first: their component is one `[ownership] ask_first` lists.",
@@ -1057,44 +1142,210 @@
           ],
           "type": "object"
         },
-        "decisions_in_no_child": {
+        "holder": {
           "additionalProperties": false,
-          "description": "Those of `decisions` anchored in no one child: through a directory whose walked files lie under two children or more, and at the top through no walked file.",
+          "description": "What the node whose level this is is beside its path, its dependencies left out and counted when it takes more than a quarter of the result.",
           "properties": {
-            "asks_first": {
-              "description": "Of the proposed, those that ask the owner first: their component is one `[ownership] ask_first` lists.",
-              "minimum": 0,
-              "type": "integer"
+            "crate": {
+              "additionalProperties": false,
+              "description": "Present on a directory that holds a walked Cargo.toml alone: the crate whose root it is.",
+              "properties": {
+                "dependencies": {
+                  "additionalProperties": false,
+                  "description": "Its path and workspace dependencies, by the table of its manifest that states them, when its manifest is read.",
+                  "properties": {
+                    "build": {
+                      "description": "`[build-dependencies]`.",
+                      "items": {
+                        "additionalProperties": false,
+                        "properties": {
+                          "endpoint": {
+                            "description": "`crate`: a crate of the tree; `unwalked`: a path whose directory holds no walked manifest; `no_workspace_root`: a workspace dependency of a crate with no workspace root the walked manifests show; `not_in_workspace`: a workspace dependency its root does not name.",
+                            "enum": [
+                              "crate",
+                              "unwalked",
+                              "no_workspace_root",
+                              "not_in_workspace"
+                            ],
+                            "type": "string"
+                          },
+                          "value": {
+                            "description": "For `crate` the address of the crate's directory; for `unwalked` the path as the manifest writes it; for the other two the dependency's name.",
+                            "type": "string"
+                          }
+                        },
+                        "required": [
+                          "endpoint",
+                          "value"
+                        ],
+                        "type": "object"
+                      },
+                      "type": "array"
+                    },
+                    "dev": {
+                      "description": "`[dev-dependencies]`.",
+                      "items": {
+                        "additionalProperties": false,
+                        "properties": {
+                          "endpoint": {
+                            "description": "`crate`: a crate of the tree; `unwalked`: a path whose directory holds no walked manifest; `no_workspace_root`: a workspace dependency of a crate with no workspace root the walked manifests show; `not_in_workspace`: a workspace dependency its root does not name.",
+                            "enum": [
+                              "crate",
+                              "unwalked",
+                              "no_workspace_root",
+                              "not_in_workspace"
+                            ],
+                            "type": "string"
+                          },
+                          "value": {
+                            "description": "For `crate` the address of the crate's directory; for `unwalked` the path as the manifest writes it; for the other two the dependency's name.",
+                            "type": "string"
+                          }
+                        },
+                        "required": [
+                          "endpoint",
+                          "value"
+                        ],
+                        "type": "object"
+                      },
+                      "type": "array"
+                    },
+                    "normal": {
+                      "description": "`[dependencies]`.",
+                      "items": {
+                        "additionalProperties": false,
+                        "properties": {
+                          "endpoint": {
+                            "description": "`crate`: a crate of the tree; `unwalked`: a path whose directory holds no walked manifest; `no_workspace_root`: a workspace dependency of a crate with no workspace root the walked manifests show; `not_in_workspace`: a workspace dependency its root does not name.",
+                            "enum": [
+                              "crate",
+                              "unwalked",
+                              "no_workspace_root",
+                              "not_in_workspace"
+                            ],
+                            "type": "string"
+                          },
+                          "value": {
+                            "description": "For `crate` the address of the crate's directory; for `unwalked` the path as the manifest writes it; for the other two the dependency's name.",
+                            "type": "string"
+                          }
+                        },
+                        "required": [
+                          "endpoint",
+                          "value"
+                        ],
+                        "type": "object"
+                      },
+                      "type": "array"
+                    },
+                    "omitted": {
+                      "description": "The dependencies the page left out of the tables, every one, when the crate passes a page with them.",
+                      "minimum": 0,
+                      "type": "integer"
+                    }
+                  },
+                  "required": [
+                    "normal",
+                    "dev",
+                    "build"
+                  ],
+                  "type": "object"
+                },
+                "name": {
+                  "description": "Its package name, when its manifest is read and names one.",
+                  "type": "string"
+                },
+                "standing": {
+                  "description": "`member`: a package in a workspace, or in none and named by no walked crate outside its own directory, the project's own; `path_dependency`: a package in no workspace that a walked crate outside its own directory names; `workspace`: a virtual workspace's root; `not_a_manifest`: a Cargo.toml with neither a `[package]` nor a `[workspace]`, which cargo refuses; `unread`: its manifest has no index (a syntax error, a file past its size), so its name, standing and dependencies are unknown.",
+                  "enum": [
+                    "member",
+                    "path_dependency",
+                    "workspace",
+                    "not_a_manifest",
+                    "unread"
+                  ],
+                  "type": "string"
+                }
+              },
+              "required": [
+                "standing"
+              ],
+              "type": "object"
             },
-            "decisions_not_resolving": {
-              "description": "Of them, the decisions with an anchor that does not resolve in this tree, whatever their status: missing on a decision ever accepted, malformed or ambiguous. A count of decisions, as the counts beside it are, not of anchors.",
-              "minimum": 0,
-              "type": "integer"
+            "doc": {
+              "additionalProperties": false,
+              "description": "The first paragraph of the doc the index holds of a file, or of a directory module's own file when it has one alone.",
+              "properties": {
+                "cut": {
+                  "description": "Whether the paragraph runs on past `text`, the bytes of it the index holds.",
+                  "type": "boolean"
+                },
+                "text": {
+                  "description": "The paragraph, on one line.",
+                  "type": "string"
+                }
+              },
+              "required": [
+                "text",
+                "cut"
+              ],
+              "type": "object"
             },
-            "proposed": {
-              "description": "Of them, the proposed.",
-              "minimum": 0,
-              "type": "integer"
+            "kind": {
+              "description": "`directory` or `file`, as on disk; `missing`: a path an anchor names where nothing is, or a directory above one where nothing is either.",
+              "enum": [
+                "directory",
+                "file",
+                "missing"
+              ],
+              "type": "string"
             },
-            "revised": {
-              "description": "Of the proposed, the revisions of accepted decisions; one that also asks first is counted under each.",
-              "minimum": 0,
-              "type": "integer"
+            "module": {
+              "additionalProperties": false,
+              "description": "Present on a Rust module alone: a file at its module path, or the directory whose files its mod declarations name.",
+              "properties": {
+                "path": {
+                  "description": "Its module path, its segments outermost first, where the node's path from its root module's directory does not spell it: a file a `#[path]` brings, or one in a directory of another name.",
+                  "items": {
+                    "type": "string"
+                  },
+                  "type": "array"
+                }
+              },
+              "type": "object"
             },
-            "total": {
-              "description": "The decisions.",
-              "minimum": 0,
-              "type": "integer"
+            "place": {
+              "description": "Present on a walked file at no module path alone, saying why; a Rust file at its module has `module`. `no_module`: a file of a language with no modules, or a manifest; `unreached`: a Rust file no target's mod declarations reach; `unresolved_several`: one reached at two or more module paths; `unresolved_in_item`: one a mod inside a function or another item declares; `unresolved_two_files`: one declared where both name.rs and name/mod.rs are.",
+              "enum": [
+                "no_module",
+                "unreached",
+                "unresolved_several",
+                "unresolved_in_item",
+                "unresolved_two_files"
+              ],
+              "type": "string"
+            },
+            "target": {
+              "description": "Present on the root file of a cargo target alone, as cargo finds it without a manifest table: the target's kind.",
+              "enum": [
+                "lib",
+                "bin",
+                "build",
+                "test",
+                "bench",
+                "example"
+              ],
+              "type": "string"
             }
           },
           "required": [
-            "total",
-            "proposed",
-            "asks_first",
-            "revised",
-            "decisions_not_resolving"
+            "kind"
           ],
           "type": "object"
+        },
+        "holder_too_large": {
+          "description": "Present when `holder` holds its kind alone, as it passes a quarter of the result even with its dependencies left out.",
+          "type": "boolean"
         },
         "next": {
           "description": "The address of the first child after the page: `from` lists from it.",
@@ -1106,7 +1357,7 @@
           "type": "integer"
         },
         "too_large": {
-          "description": "The children between the page's first and `next` that no page lists: one whose record passes a page of its own even with its list left out, or whose address takes more than a quarter of the result.",
+          "description": "The children between the page's first and `next` that no page lists: one whose record passes a page of its own even with its lists left out, or whose address takes more than a quarter of the result.",
           "minimum": 0,
           "type": "integer"
         },
@@ -1125,9 +1376,8 @@
       },
       "required": [
         "total",
+        "holder",
         "decisions",
-        "decisions_in_no_child",
-        "chain",
         "children"
       ],
       "type": "object"
@@ -1143,7 +1393,7 @@
           "type": "integer"
         },
         "node": {
-          "description": "The address of the node, as a level gives it; every decision of the graph without it.",
+          "description": "The address of the node, its path from the code root, as a level gives it; every decision of the graph without it.",
           "maxLength": 24576,
           "type": "string"
         }
@@ -1168,7 +1418,7 @@
                 "type": "boolean"
               },
               "children": {
-                "description": "The addresses of the node's children it is anchored in, in the level's order, as `map` with `node` lists them; none when it lies in the node through no one child: a directory over two of them, or at the top no walked file.",
+                "description": "The addresses of the node's children it is anchored in, in the level's order, as `map` with `node` lists them; none when its anchors name the node itself alone, or at the code root when it has no anchor.",
                 "items": {
                   "type": "string"
                 },
@@ -1248,7 +1498,7 @@
       "additionalProperties": false,
       "properties": {
         "file": {
-          "description": "The address of a file, as a level gives it: `file:<path>`.",
+          "description": "The address of a file node, its path from the code root, as a level gives it.",
           "maxLength": 24576,
           "type": "string"
         },
@@ -1267,22 +1517,141 @@
       "additionalProperties": false,
       "properties": {
         "address": {
-          "description": "Its address, as a level gives it.",
+          "description": "Its address, its path from the code root, as a level gives it.",
           "type": "string"
         },
         "cause": {
-          "description": "Present when it is not `indexed`: why, as a sentence.",
+          "description": "Present when it is neither `indexed` nor `not_walked`: why, as a sentence.",
           "type": "string"
         },
-        "chain": {
-          "description": "The addresses from the top down to the file, its own last, each holding the next.",
-          "items": {
-            "type": "string"
+        "crate": {
+          "additionalProperties": false,
+          "description": "Present on a directory that holds a walked Cargo.toml alone: the crate whose root it is.",
+          "properties": {
+            "dependencies": {
+              "additionalProperties": false,
+              "description": "Its path and workspace dependencies, by the table of its manifest that states them, when its manifest is read.",
+              "properties": {
+                "build": {
+                  "description": "`[build-dependencies]`.",
+                  "items": {
+                    "additionalProperties": false,
+                    "properties": {
+                      "endpoint": {
+                        "description": "`crate`: a crate of the tree; `unwalked`: a path whose directory holds no walked manifest; `no_workspace_root`: a workspace dependency of a crate with no workspace root the walked manifests show; `not_in_workspace`: a workspace dependency its root does not name.",
+                        "enum": [
+                          "crate",
+                          "unwalked",
+                          "no_workspace_root",
+                          "not_in_workspace"
+                        ],
+                        "type": "string"
+                      },
+                      "value": {
+                        "description": "For `crate` the address of the crate's directory; for `unwalked` the path as the manifest writes it; for the other two the dependency's name.",
+                        "type": "string"
+                      }
+                    },
+                    "required": [
+                      "endpoint",
+                      "value"
+                    ],
+                    "type": "object"
+                  },
+                  "type": "array"
+                },
+                "dev": {
+                  "description": "`[dev-dependencies]`.",
+                  "items": {
+                    "additionalProperties": false,
+                    "properties": {
+                      "endpoint": {
+                        "description": "`crate`: a crate of the tree; `unwalked`: a path whose directory holds no walked manifest; `no_workspace_root`: a workspace dependency of a crate with no workspace root the walked manifests show; `not_in_workspace`: a workspace dependency its root does not name.",
+                        "enum": [
+                          "crate",
+                          "unwalked",
+                          "no_workspace_root",
+                          "not_in_workspace"
+                        ],
+                        "type": "string"
+                      },
+                      "value": {
+                        "description": "For `crate` the address of the crate's directory; for `unwalked` the path as the manifest writes it; for the other two the dependency's name.",
+                        "type": "string"
+                      }
+                    },
+                    "required": [
+                      "endpoint",
+                      "value"
+                    ],
+                    "type": "object"
+                  },
+                  "type": "array"
+                },
+                "normal": {
+                  "description": "`[dependencies]`.",
+                  "items": {
+                    "additionalProperties": false,
+                    "properties": {
+                      "endpoint": {
+                        "description": "`crate`: a crate of the tree; `unwalked`: a path whose directory holds no walked manifest; `no_workspace_root`: a workspace dependency of a crate with no workspace root the walked manifests show; `not_in_workspace`: a workspace dependency its root does not name.",
+                        "enum": [
+                          "crate",
+                          "unwalked",
+                          "no_workspace_root",
+                          "not_in_workspace"
+                        ],
+                        "type": "string"
+                      },
+                      "value": {
+                        "description": "For `crate` the address of the crate's directory; for `unwalked` the path as the manifest writes it; for the other two the dependency's name.",
+                        "type": "string"
+                      }
+                    },
+                    "required": [
+                      "endpoint",
+                      "value"
+                    ],
+                    "type": "object"
+                  },
+                  "type": "array"
+                },
+                "omitted": {
+                  "description": "The dependencies the page left out of the tables, every one, when the crate passes a page with them.",
+                  "minimum": 0,
+                  "type": "integer"
+                }
+              },
+              "required": [
+                "normal",
+                "dev",
+                "build"
+              ],
+              "type": "object"
+            },
+            "name": {
+              "description": "Its package name, when its manifest is read and names one.",
+              "type": "string"
+            },
+            "standing": {
+              "description": "`member`: a package in a workspace, or in none and named by no walked crate outside its own directory, the project's own; `path_dependency`: a package in no workspace that a walked crate outside its own directory names; `workspace`: a virtual workspace's root; `not_a_manifest`: a Cargo.toml with neither a `[package]` nor a `[workspace]`, which cargo refuses; `unread`: its manifest has no index (a syntax error, a file past its size), so its name, standing and dependencies are unknown.",
+              "enum": [
+                "member",
+                "path_dependency",
+                "workspace",
+                "not_a_manifest",
+                "unread"
+              ],
+              "type": "string"
+            }
           },
-          "type": "array"
+          "required": [
+            "standing"
+          ],
+          "type": "object"
         },
         "decisions": {
-          "description": "Each decision `on_file`, `unspanned_anchors` and the ranges name, once, with its choice and what the page marks it by. By name.",
+          "description": "Each decision with an anchor on the file, below it or on a directory above it, once, with its choice and what the page marks it by: those `on_file`, `unspanned_anchors` and the ranges name, and on a file with no lines one whose symbol resolves. By name.",
           "items": {
             "additionalProperties": false,
             "properties": {
@@ -1485,7 +1854,7 @@
         },
         "doc": {
           "additionalProperties": false,
-          "description": "The first paragraph of its doc the index holds: a Rust file's.",
+          "description": "The first paragraph of the doc the index holds of a file, or of a directory module's own file when it has one alone.",
           "properties": {
             "cut": {
               "description": "Whether the paragraph runs on past `text`, the bytes of it the index holds.",
@@ -1503,9 +1872,10 @@
           "type": "object"
         },
         "index_state": {
-          "description": "`indexed`, or why the index holds none of it, so it lists no definition: `too_large` (past the size a source file may have, or its kind is indexed within), `not_a_file`, `unreadable`, `no_thread` (no thread to index it on started), `not_utf8`, `syntax` (TOML or JSON that does not parse), `too_complex` (past its budget of work or size), `too_deep` (a path past the nesting bound), `grammar` (a grammar the parser does not load), `too_many_indentations` (a Python file).",
+          "description": "`indexed`, or why the index holds none of it, so it lists no definition: `not_walked` (a file an anchor names that the walk does not take, its lines not read either), `too_large` (past the size a source file may have, or its kind is indexed within), `not_a_file`, `unreadable`, `no_thread` (no thread to index it on started), `not_utf8`, `syntax` (TOML or JSON that does not parse), `too_complex` (past its budget of work or size), `too_deep` (a path past the nesting bound), `grammar` (a grammar the parser does not load), `too_many_indentations` (a Python file).",
           "enum": [
             "indexed",
+            "not_walked",
             "too_large",
             "not_a_file",
             "unreadable",
@@ -1519,14 +1889,33 @@
           ],
           "type": "string"
         },
+        "kind": {
+          "description": "`directory` or `file`, as on disk; `missing`: a path an anchor names where nothing is, or a directory above one where nothing is either.",
+          "enum": [
+            "directory",
+            "file",
+            "missing"
+          ],
+          "type": "string"
+        },
         "line_count": {
           "description": "Its line count; absent when its bytes were not read, which `index_state` says why.",
           "minimum": 0,
           "type": "integer"
         },
-        "name": {
-          "description": "Its file name, the last segment of its path.",
-          "type": "string"
+        "module": {
+          "additionalProperties": false,
+          "description": "Present on a Rust module alone: a file at its module path, or the directory whose files its mod declarations name.",
+          "properties": {
+            "path": {
+              "description": "Its module path, its segments outermost first, where the node's path from its root module's directory does not spell it: a file a `#[path]` brings, or one in a directory of another name.",
+              "items": {
+                "type": "string"
+              },
+              "type": "array"
+            }
+          },
+          "type": "object"
         },
         "next": {
           "description": "The position of the first item after the page: `from_position` lists from it.",
@@ -1563,6 +1952,17 @@
             "type": "object"
           },
           "type": "array"
+        },
+        "place": {
+          "description": "Present on a walked file at no module path alone, saying why; a Rust file at its module has `module`. `no_module`: a file of a language with no modules, or a manifest; `unreached`: a Rust file no target's mod declarations reach; `unresolved_several`: one reached at two or more module paths; `unresolved_in_item`: one a mod inside a function or another item declares; `unresolved_two_files`: one declared where both name.rs and name/mod.rs are.",
+          "enum": [
+            "no_module",
+            "unreached",
+            "unresolved_several",
+            "unresolved_in_item",
+            "unresolved_two_files"
+          ],
+          "type": "string"
         },
         "ranges": {
           "description": "Its lines cut into ranges, from line 1 to its line count with no gap or overlap, each covered by one set of the decisions not in `on_file`, through the spans their symbol anchors resolve to; a range ends where that set changes. None when its bytes were not read or it has no line.",
@@ -1615,6 +2015,22 @@
           },
           "type": "array"
         },
+        "target": {
+          "description": "Present on the root file of a cargo target alone, as cargo finds it without a manifest table: the target's kind.",
+          "enum": [
+            "lib",
+            "bin",
+            "build",
+            "test",
+            "bench",
+            "example"
+          ],
+          "type": "string"
+        },
+        "text_given": {
+          "description": "Whether `/api/text` gives its text: a file in a place the walk reaches, of a kind it reads or named by an anchor, regular and within its kind's bytes.",
+          "type": "boolean"
+        },
         "too_large": {
           "description": "The items between the page's first and `next` that no page lists, as one passes a page alone even with its impls left out.",
           "minimum": 0,
@@ -1633,7 +2049,7 @@
           "type": "array"
         },
         "unspanned_anchors": {
-          "description": "The symbol anchors on the file that resolve to no definition in this tree, so they cover no line, with their finding. By decision.",
+          "description": "The anchors that cover no line, with their finding: a symbol on the file that resolves to no definition in this tree, and an anchor on a path below the file, where nothing can be. By decision.",
           "items": {
             "additionalProperties": false,
             "properties": {
@@ -1714,8 +2130,8 @@
       },
       "required": [
         "address",
-        "chain",
-        "name",
+        "kind",
+        "text_given",
         "index_state",
         "total",
         "decisions",
@@ -1753,20 +2169,13 @@
       "additionalProperties": false,
       "properties": {
         "hits": {
-          "description": "The page's hits, in rank: by `match`, the better first, then the shorter path, then the path's bytes; then a node before a definition, nodes by address, definitions by file, lines and kind.",
+          "description": "The page's hits, in rank: by `match`, the better first, then the shorter path, then the path's bytes; then a node before a definition, definitions by file, lines and kind.",
           "items": {
             "additionalProperties": false,
             "properties": {
               "address": {
                 "description": "Present on a node's hit alone: its address, `node` of a level.",
                 "type": "string"
-              },
-              "chain": {
-                "description": "The addresses from the top down to the node, its own last, or to a definition's file: each holds the next.",
-                "items": {
-                  "type": "string"
-                },
-                "type": "array"
               },
               "definition": {
                 "additionalProperties": false,
@@ -1835,41 +2244,26 @@
               "kind": {
                 "description": "A node's kind, as a level names it, or `definition`, with the key `definition`.",
                 "enum": [
-                  "crate",
-                  "outside_crates",
-                  "module",
                   "directory",
                   "file",
+                  "missing",
                   "definition"
                 ],
                 "type": "string"
               },
               "match": {
-                "description": "`exact_name`: its name is the query; `name_prefix`: its name starts with it; `path_substring`: its path holds it. A node's path is a crate's, a directory's or a file's, a root module's root directory, any other module's segments joined by `::`, none for what lies outside every crate; a definition's is its segments joined by `::`. A file with `module` is matched by that module's last segment and path too, by the better.",
+                "description": "`exact_name`: its name is the query; `name_prefix`: its name starts with it; `path_substring`: its path holds it. A node's path is its address and its name the address's last segment; a definition's path is its segments joined by `::` and its name the last of them.",
                 "enum": [
                   "exact_name",
                   "name_prefix",
                   "path_substring"
                 ],
                 "type": "string"
-              },
-              "module": {
-                "description": "Present on the hit of a file that stands for a module of one file alone: the module's path, its segments outermost first.",
-                "items": {
-                  "type": "string"
-                },
-                "type": "array"
-              },
-              "name": {
-                "description": "A node's name as a level gives it: the last segment of its path, `.` for the code root's crate, `outside_crates` for what lies outside every crate. A definition's last segment.",
-                "type": "string"
               }
             },
             "required": [
               "kind",
-              "name",
-              "match",
-              "chain"
+              "match"
             ],
             "type": "object"
           },
@@ -3178,7 +3572,7 @@
       "additionalProperties": false,
       "properties": {
         "file": {
-          "description": "The address of a file: `file:<path>`, the path from the code root, as a level gives it or an anchor names it.",
+          "description": "The address of a file, its path from the code root, as a level gives it or an anchor names it.",
           "maxLength": 24576,
           "type": "string"
         },

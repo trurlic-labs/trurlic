@@ -1,8 +1,10 @@
-//! Where anchors lie in one walked file, each held under a key its caller
-//! gives (a decision): on the whole file, through an anchor on the file
-//! or on a directory above it with no symbol; on the lines of the spans a
-//! symbol on the file resolves to; or on no line, a symbol that resolves
-//! to no span, missing, ambiguous, malformed or on a file with no index.
+//! Where anchors lie in one file, each held under a key its caller gives
+//! (a decision): on the whole file, through an anchor on the file or on a
+//! directory above it with no symbol; on the lines of the spans a symbol
+//! on the file resolves to; or on no line, a symbol that resolves to no
+//! span, missing, ambiguous, malformed or on a file with no index, and an
+//! anchor on a path below the file, where nothing can be. A file the walk
+//! does not take has no lines here.
 //! An ambiguous symbol's candidates cover nothing. A key on the whole file
 //! covers every line, so no range holds it, whatever its symbols cover.
 //! The file's lines are cut into maximal ranges, each covered by one set
@@ -15,6 +17,7 @@ use crate::store::Anchor;
 
 use super::code_facts::{Resolution, Target};
 use super::entry::Entry;
+use super::path::is_below;
 use super::tree::CodeTree;
 
 /// Where the anchors of a walked file lie.
@@ -52,9 +55,11 @@ pub(crate) struct SymbolAnchor<'a, K> {
 }
 
 impl CodeTree<'_> {
-    /// Where `anchors`, each under its key, lie in the walked file at
-    /// `path`. An anchor on another file, or with a symbol on a directory,
-    /// lies in none of it.
+    /// Where `anchors`, each under its key, lie in the file at `path`, its
+    /// lines those of a walked file alone. An anchor on a path below the
+    /// file, where nothing can be, lies on no line of it, as a symbol that
+    /// resolves to no span does; an anchor on another file, or with a
+    /// symbol on a directory, lies in none of it.
     pub(crate) fn coverage<'a, K: Ord + Copy>(
         &self,
         path: &str,
@@ -69,14 +74,12 @@ impl CodeTree<'_> {
         for (key, anchor) in anchors {
             let file = anchor.file();
             let on_file = file == path;
-            let above = path
-                .strip_prefix(file)
-                .is_some_and(|rest| rest.starts_with('/'));
+            let above = is_below(file, path);
             match anchor.symbol() {
                 None if on_file || above => {
                     coverage.on_file.insert(key);
                 }
-                Some(_) if on_file => {
+                Some(_) | None if on_file || is_below(path, file) => {
                     let resolution = self.facts.resolve(anchor);
                     if let Resolution::Resolved(Target::Symbol(definitions)) = &resolution {
                         let lines = definitions
@@ -209,7 +212,7 @@ mod tests {
     fn only_an_anchor_on_the_file_or_a_directory_above_it_with_no_symbol_is_on_the_file() {
         let files = [("src/shapes.rs", "fn area() {}\n"), ("src/sha/x.rs", "")];
         let facts = facts(&files, &[]);
-        let tree = CodeTree::of(&facts);
+        let tree = CodeTree::of(&facts, []);
         let anchor = |file: &str, symbol: Option<&str>| {
             Anchor::new(file.to_owned(), symbol.map(str::to_owned)).unwrap()
         };
@@ -238,7 +241,7 @@ mod tests {
     fn a_key_on_the_file_whole_is_in_no_range_whatever_its_symbols_cover() {
         let files = [("src/shapes.rs", "fn area() {}\nfn side() {}\n")];
         let facts = facts(&files, &[]);
-        let tree = CodeTree::of(&facts);
+        let tree = CodeTree::of(&facts, []);
         let anchor = |file: &str, symbol: Option<&str>| {
             Anchor::new(file.to_owned(), symbol.map(str::to_owned)).unwrap()
         };

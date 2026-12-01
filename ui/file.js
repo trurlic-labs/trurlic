@@ -6,25 +6,26 @@
 // decision's state; in the margin, each decision of the file as a note at
 // the first line it covers, a decision on the file whole at the first line.
 // A strip names the definition at the top line. A file the index refused
-// is shown unread, with why; a file of no node, which an anchor names
-// outside the code tree, is its text alone.
+// is shown unread, with why; a file the walk does not take, which an
+// anchor names, is its text alone.
 
 /** @import { MapFrameResult } from './types/routes.js' */
-/** @import { View, Where } from './shell.js' */
+/** @import { View } from './shell.js' */
 /** @import { Token } from './logic/lex.js' */
 /** @import { Drawn, Span } from './logic/margin.js' */
 /** @import { Shown } from './logic/lines.js' */
 /** @import { State } from './logic/state.js' */
-/** @import { Stop } from './api.js' */
+/** @import { Stop } from './logic/query.js' */
 
 import { ask } from './api.js';
 import { h } from './dom.js';
 import { glyph } from './glyph.js';
+import { chainOf, nameOf } from './logic/address.js';
 import { languageOf } from './logic/lex.js';
 import { Lines } from './logic/lines.js';
 import { LANES, LINE, PAD, definitionAt, lanes, lineOf, linesToDraw, pinned, spans, stepTop, topOf } from './logic/margin.js';
-import { visible } from './logic/names.js';
-import { href } from './logic/route.js';
+import { marks, visible } from './logic/names.js';
+import { href, upFrom } from './logic/route.js';
 import { stateOf } from './logic/state.js';
 import { afterPosition, readAll, readLevels } from './pages.js';
 import { cuts, stopped } from './shell.js';
@@ -36,6 +37,7 @@ const NOTE_GAP = 6;
 /** Why the index holds none of a file, in words. @type {Record<MapFrameResult['index_state'], string>} */
 const UNREAD = {
   indexed: '',
+  not_walked: 'not walked: the index does not read it',
   too_large: 'unread: too large',
   not_a_file: 'unread: not a file',
   unreadable: 'unread: cannot be read',
@@ -70,55 +72,60 @@ function joined(pages) {
 }
 
 /**
- * The File place of the file at `address`, opened at `line` or at its top.
+ * The File place of the file at `address`, opened at `line` or at its top:
+ * its code with its notes where the frame says its text is given, its
+ * notes alone where it is not.
  * @param {string} address
  * @param {number | null} line
  * @returns {Promise<View>}
  */
 export async function file(address, line) {
   const read = await readAll('/api/map/frame', { file: address }, afterPosition);
-  const chain = read.kind === 'result' ? read.results[0].chain : [address];
-  const { levels, names } = await readLevels(chain.slice(0, -1));
-  const where = standing(chain, names);
-  const up = href({ place: 'system', node: chain[chain.length - 2] ?? null });
+  const chain = chainOf(address);
+  const levels = await readLevels(chain.slice(0, -1));
+  const where = standing(chain, levels);
+  const above = upFrom(chain, levels);
+  const up = above === null ? {} : { up: above };
   /** @param {Node[]} content */
   const page = (...content) => h('div', { class: 'sysw' }, tree(chain, levels),
     h('div', { class: 'scroll fsc' }, h('div', { class: 'mpage fpage' }, content)));
-  if (read.kind !== 'result') return outside(address, read, page, { where, up });
+  if (read.kind !== 'result') return { where, node: page(stopped(read)), keys: [['esc', 'up']], ...up };
   const frame = joined(read.results);
   const head = h('div', { class: 'mhead' },
-    h('div', { class: 'mh1' }, h('h1', {}, h('b', {}, visible(frame.name))), h('span', { class: 'unread' }, UNREAD[frame.index_state])),
+    h('div', { class: 'mh1' }, h('h1', {}, h('b', {}, visible(nameOf(frame.address)))),
+      h('span', { class: 'mmk' }, marks(frame).join(' \u00b7 ')),
+      h('span', { class: 'unread' }, UNREAD[frame.index_state])),
     frame.cause ? h('p', { class: 'mread' }, frame.cause) : null,
     cuts(read.results));
-  if (frame.line_count === undefined) {
-    return { where, node: page(head, h('div', { class: 'fno' }, h('b', {}, 'No text'), frame.cause ?? '')), keys: [['esc', 'up']], up };
+  if (!frame.text_given) {
+    const notes = frame.decisions.map((decision) => note({ decision: decision.decision, line: 1 }, frame, statesOf(frame)));
+    return { where, node: page(head, h('div', { class: 'fno' }, h('b', {}, 'No text'), frame.cause ?? ''), h('div', { class: 'fnolist' }, notes)), keys: [['esc', 'up']], ...up };
   }
-  const view = codeView(frame, frame.line_count, address, line);
-  return { where, node: page(head, view.node), keys: [['n', 'next note'], ['p', 'previous note'], ['esc', 'up']], up, onKey: view.onKey, mounted: view.mounted };
+  const count = frame.line_count ?? await lineCount(address);
+  if (typeof count !== 'number') return { where, node: page(head, stopped(count)), keys: [['esc', 'up']], ...up };
+  const view = codeView(frame, count, address, line);
+  return { where, node: page(head, view.node), keys: [['n', 'next note'], ['p', 'previous note'], ['esc', 'up']], ...up, onKey: view.onKey, mounted: view.mounted };
 }
 
 /**
- * A file the frame refuses: one an anchor names outside the code tree,
- * shown as its text alone, the index reading none of it; else the
- * frame's refusal.
+ * The lines of the file at `address` that the text route counts, read from
+ * its first window: what a frame of a file the walk does not take, whose
+ * lines the index never read, leaves unsaid.
  * @param {string} address
- * @param {Stop} refused
- * @param {(...content: Node[]) => HTMLElement} page
- * @param {{ where: Where, up: string }} at where the place stands and where `esc` goes
- * @returns {Promise<View>}
+ * @returns {Promise<number | Stop>}
  */
-async function outside(address, refused, page, at) {
+async function lineCount(address) {
   const first = await ask('/api/text', { file: address });
-  if (first.kind !== 'result') return { ...at, node: page(stopped(refused)), keys: [] };
-  const head = h('div', { class: 'mhead' }, h('div', { class: 'mh1' }, h('h1', {}, h('b', {}, visible(address))),
-    h('span', { class: 'unread' }, 'outside the code tree: the index does not read it')));
-  /** @type {MapFrameResult} */
-  const plain = {
-    address, chain: [address], name: address, index_state: 'indexed', total: 0,
-    decisions: [], on_file: [], unspanned_anchors: [], ranges: [], definitions: [],
-  };
-  const view = codeView(plain, first.result.line_count, address, null);
-  return { ...at, node: page(head, view.node), keys: [['esc', 'up']], onKey: view.onKey, mounted: view.mounted };
+  return first.kind === 'result' ? first.result.line_count : first;
+}
+
+/**
+ * The state of each decision `frame` names, by name.
+ * @param {MapFrameResult} frame
+ * @returns {Map<string, State>}
+ */
+function statesOf(frame) {
+  return new Map(frame.decisions.map((decision) => [decision.decision, stateOf(decision)]));
 }
 
 /**
@@ -131,8 +138,7 @@ async function outside(address, refused, page, at) {
  */
 function codeView(frame, count, address, line) {
   const runs = spans(frame.ranges);
-  /** @type {Map<string, State>} */
-  const states = new Map(frame.decisions.map((decision) => [decision.decision, stateOf(decision)]));
+  const states = statesOf(frame);
   const numbers = h('div', { class: 'frows' });
   const source = h('div', { class: 'fsrc' });
   const notes = h('div', { class: 'fnotes' });
@@ -141,7 +147,7 @@ function codeView(frame, count, address, line) {
   const scroller = h('div', { class: 'fcode', tabindex: 0, 'data-scroll': true }, inner);
   const strip = h('div', { class: 'fstrip' });
   const box = h('div', { class: 'fmain' }, strip, scroller);
-  const text = new Text(address, new Lines(count, languageOf(frame.name)));
+  const text = new Text(address, new Lines(count, languageOf(nameOf(frame.address))));
   /** @type {Drawn | null} */
   let drawn = null;
   let top = 0;

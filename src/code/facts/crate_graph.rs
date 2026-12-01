@@ -22,11 +22,25 @@
 //! no edge, as a registry dependency is none. What a path names is a crate
 //! when a walked manifest is in its directory, and stated as unwalked when
 //! none is.
+//!
+//! A crate's standing is read from the same search ([`Standing`]). A
+//! package whose workspace root is another crate is a member. Any other
+//! package, in no workspace or its own workspace's root, is a path
+//! dependency when a walked crate names it that neither lies at or below
+//! its directory nor has it as its workspace root, and a member otherwise.
+//! What stays inexact: `members` is not read, so a crate below a root its
+//! `members` leaves out is still a member, and so is a member of a
+//! vendored workspace, though the project is not its workspace; an
+//! `exclude` is read in the upward search alone, so a `package.workspace`
+//! naming a root whose `exclude` covers the crate finds that root, and one
+//! naming a directory with no manifest finds none, where cargo refuses
+//! both; and two packages whose workspace root is no other crate that name
+//! each other are both path dependencies.
 
 use std::collections::{BTreeMap, BTreeSet};
 
 use super::crates::{Files, MANIFEST};
-use super::path::{ancestors, file_name, parent, resolve};
+use super::path::{ancestors, file_name, is_below, parent, resolve};
 use crate::code::index::{DependencyKind, DependencySource, Manifest, Package};
 
 /// A crate of the tree.
@@ -39,10 +53,64 @@ pub(crate) enum Crate<'i> {
         /// `[workspace]`.
         name: Option<&'i str>,
         edges: BTreeSet<Edge<'i>>,
+        standing: Standing,
     },
     /// Its manifest has no index (a syntax error mid-edit, a file past
     /// its size): its name and edges are unknown.
     Unread,
+}
+
+/// Where a crate stands in the project, as the module's doc reads it.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub(crate) enum Standing {
+    /// A package of the project's own.
+    Member,
+    /// A package the project depends on.
+    PathDependency,
+    /// A manifest with a `[workspace]` and no `[package]`: a virtual
+    /// workspace's root.
+    Workspace,
+    /// A `Cargo.toml` with neither table, which cargo refuses.
+    NotAManifest,
+}
+
+impl Standing {
+    /// Whether a crate of this standing states a `[package]`.
+    pub(super) const fn is_package(self) -> bool {
+        match self {
+            Self::Member | Self::PathDependency => true,
+            Self::Workspace | Self::NotAManifest => false,
+        }
+    }
+}
+
+/// What a read manifest states of its crate, before its standing is
+/// known.
+struct Stated<'i> {
+    name: Option<&'i str>,
+    edges: BTreeSet<Edge<'i>>,
+    /// Its standing where the manifest and the search for its workspace
+    /// root give it; `None` for a package whose workspace root is no other
+    /// crate, whose standing the crates that name it give.
+    standing: Option<Standing>,
+    /// The directory of its workspace root, when the search finds one.
+    root: Option<&'i str>,
+}
+
+impl<'i> Stated<'i> {
+    /// The crate at `dir` this states, `named` holding the directories of
+    /// the crates a walked crate's dependency names.
+    fn into_crate(self, dir: &str, named: &BTreeSet<&str>) -> Crate<'i> {
+        let standing = self.standing.unwrap_or(match named.contains(dir) {
+            true => Standing::PathDependency,
+            false => Standing::Member,
+        });
+        Crate::Read {
+            name: self.name,
+            edges: self.edges,
+            standing,
+        }
+    }
 }
 
 /// A dependency of a crate on another: one per kind and endpoint, a
@@ -95,14 +163,47 @@ pub(super) fn crates<'i>(
         })
         .collect();
     let graph = Graph::of(&manifests);
-    manifests
+    let stated: BTreeMap<&str, Option<Stated<'i>>> = manifests
         .iter()
         .map(|(&dir, found)| {
-            let crate_node = match found {
-                Found::Read(manifest) => graph.crate_at(dir, *manifest),
-                Found::Unread => Crate::Unread,
+            let stated = match found {
+                Found::Read(manifest) => Some(graph.stated(dir, *manifest)),
+                Found::Unread => None,
             };
-            (dir, crate_node)
+            (dir, stated)
+        })
+        .collect();
+    let named = named_from_outside(&stated);
+    stated
+        .into_iter()
+        .map(|(dir, stated)| {
+            let found = stated.map_or(Crate::Unread, |stated| stated.into_crate(dir, &named));
+            (dir, found)
+        })
+        .collect()
+}
+
+/// The directories of the crates a walked crate's naming makes path
+/// dependencies, as the module's doc reads it, of `stated`, what each
+/// read manifest states by its directory.
+fn named_from_outside<'i>(stated: &BTreeMap<&'i str, Option<Stated<'i>>>) -> BTreeSet<&'i str> {
+    stated
+        .iter()
+        .filter_map(|(&from, stated)| Some((from, stated.as_ref()?)))
+        .flat_map(|(from, stated)| {
+            stated
+                .edges
+                .iter()
+                .map(move |edge| (from, stated.root, edge))
+        })
+        .filter_map(|(from, root, edge)| match edge.to {
+            Endpoint::Crate(to) if from != to && !is_below(to, from) && root != Some(to) => {
+                Some(to)
+            }
+            Endpoint::Crate(_)
+            | Endpoint::Unwalked(_)
+            | Endpoint::NoWorkspaceRoot(_)
+            | Endpoint::NotInWorkspace(_) => None,
         })
         .collect()
 }
@@ -138,23 +239,35 @@ impl<'m, 'i> Graph<'m, 'i> {
         }
     }
 
-    /// The crate whose read manifest at `dir` states `manifest`.
-    fn crate_at(&self, dir: &str, manifest: Option<&'i Manifest>) -> Crate<'i> {
-        let Some(package) = manifest.and_then(|manifest| manifest.package.as_ref()) else {
-            return Crate::Read {
-                name: None,
-                edges: BTreeSet::new(),
-            };
+    /// What the read manifest at `dir`, stating `manifest`, states of its
+    /// crate.
+    fn stated(&self, dir: &str, manifest: Option<&'i Manifest>) -> Stated<'i> {
+        let unnamed = |standing| Stated {
+            name: None,
+            edges: BTreeSet::new(),
+            standing: Some(standing),
+            root: None,
         };
-        Crate::Read {
+        let Some(manifest) = manifest else {
+            return unnamed(Standing::NotAManifest);
+        };
+        let Some(package) = manifest.package.as_ref() else {
+            return unnamed(Standing::Workspace);
+        };
+        let root = self.workspace_root(dir, package.workspace.as_deref());
+        Stated {
             name: package.name.as_deref(),
-            edges: self.edges(dir, package),
+            edges: self.edges(dir, root, package),
+            // A package that is its own workspace's root, as a vendored crate
+            // detaches, stands as one in no workspace does.
+            standing: root.filter(|root| *root != dir).map(|_| Standing::Member),
+            root,
         }
     }
 
-    /// The edges of `package`, whose manifest is at `dir`.
-    fn edges(&self, dir: &str, package: &'i Package) -> BTreeSet<Edge<'i>> {
-        let root = self.workspace_root(dir, package.workspace.as_deref());
+    /// The edges of `package`, whose manifest is at `dir` and whose
+    /// workspace root is at `root`.
+    fn edges(&self, dir: &str, root: Option<&'i str>, package: &'i Package) -> BTreeSet<Edge<'i>> {
         let endpoint = |source: &'i DependencySource| match source {
             DependencySource::Path(path) => Some(self.at(dir, path)),
             DependencySource::Workspace(name) => {
@@ -285,7 +398,7 @@ mod tests {
     /// Each crate of `files`: its directory, its name and its edges.
     fn crates_of(files: &[(&str, &str)]) -> Vec<String> {
         let facts = facts(files, &[]);
-        let tree = CodeTree::of(&facts);
+        let tree = CodeTree::of(&facts, []);
         files
             .iter()
             .map(|(path, _)| tree.spelled_crate(parent(path)))
@@ -297,17 +410,17 @@ mod tests {
         assert_eq!(
             crates_of(WORKSPACE),
             [
-                "ws None: ",
-                "ws/app Some(\"app\"): \
+                "ws None Workspace: ",
+                "ws/app Some(\"app\") Member: \
                  Normal Crate(\"ws/core\"), Normal Crate(\"ws/util\"), \
                  Normal Unwalked(\"../../far\"), Normal Unwalked(\"../missing\"), \
                  Normal NotInWorkspace(\"unknown\"), \
                  Dev Crate(\"ws/core\"), Build Crate(\"ws/gen\")",
-                "ws/core Some(\"core\"): ",
-                "ws/util Some(\"util-lib\"): ",
-                "ws/gen None: ",
-                "lone Some(\"lone\"): Normal NoWorkspaceRoot(\"core\")",
-                "pointed Some(\"pointed\"): Normal Crate(\"ws/core\")",
+                "ws/core Some(\"core\") Member: ",
+                "ws/util Some(\"util-lib\") Member: ",
+                "ws/gen None Member: ",
+                "lone Some(\"lone\") Member: Normal NoWorkspaceRoot(\"core\")",
+                "pointed Some(\"pointed\") Member: Normal Crate(\"ws/core\")",
             ]
         );
     }
@@ -338,8 +451,8 @@ mod tests {
         assert_eq!(
             crates_of(&files)[2..4],
             [
-                "inner/c/d None: Normal Crate(\"outer\")",
-                "inner/e None: Normal Crate(\"inner/x\")",
+                "inner/c/d None Member: Normal Crate(\"outer\")",
+                "inner/e None Member: Normal Crate(\"inner/x\")",
             ]
         );
     }
@@ -366,7 +479,7 @@ mod tests {
 
         assert_eq!(
             crates_of(&files)[3],
-            "a/mid/c None: Normal Crate(\"other/xo\")"
+            "a/mid/c None Member: Normal Crate(\"other/xo\")"
         );
     }
 
@@ -391,7 +504,7 @@ mod tests {
 
         assert_eq!(
             crates_of(&files)[2],
-            "inner/c None: Normal Crate(\"inner/x\")"
+            "inner/c None Member: Normal Crate(\"inner/x\")"
         );
     }
 
@@ -407,7 +520,7 @@ mod tests {
 
         assert_eq!(
             crates_of(&files),
-            ["a Some(\"a\"): Normal Crate(\"b\")", "b unread"]
+            ["a Some(\"a\") Member: Normal Crate(\"b\")", "b unread"]
         );
     }
 
@@ -427,7 +540,105 @@ mod tests {
 
         assert_eq!(
             crates_of(&files)[2],
-            "mid/c None: Normal NoWorkspaceRoot(\"x\")"
+            "mid/c None Member: Normal NoWorkspaceRoot(\"x\")"
+        );
+    }
+
+    /// A virtual workspace with a member another member names by path, a
+    /// crate its `exclude` covers that a member names, one that is its own
+    /// workspace's root that a member names, a crate in no
+    /// workspace that nothing names, an unread manifest and one with
+    /// neither table.
+    #[test]
+    fn a_crate_s_standing_is_read_from_its_workspace_root_and_whether_a_crate_names_it() {
+        let files = [
+            ("Cargo.toml", "[workspace]\nexclude = ['vendor']\n"),
+            (
+                "app/Cargo.toml",
+                "[package]\nname = 'app'\n[dependencies]\ncore = { path = '../core' }\n\
+                 shim = { path = '../vendor/shim' }\nlib = { path = '../vendor/lib' }\n",
+            ),
+            ("core/Cargo.toml", "[package]\nname = 'core'\n"),
+            ("vendor/shim/Cargo.toml", "[package]\nname = 'shim'\n"),
+            (
+                "vendor/lib/Cargo.toml",
+                "[package]\nname = 'lib'\n[workspace]\n",
+            ),
+            ("vendor/tool/Cargo.toml", "[package]\nname = 'tool'\n"),
+            ("broken/Cargo.toml", "[package\n"),
+            ("plain/Cargo.toml", "[profile.release]\n"),
+        ];
+
+        assert_eq!(
+            crates_of(&files),
+            [
+                " None Workspace: ",
+                "app Some(\"app\") Member: Normal Crate(\"core\"), Normal Crate(\"vendor/lib\"), \
+                 Normal Crate(\"vendor/shim\")",
+                "core Some(\"core\") Member: ",
+                "vendor/shim Some(\"shim\") PathDependency: ",
+                "vendor/lib Some(\"lib\") PathDependency: ",
+                "vendor/tool Some(\"tool\") Member: ",
+                "broken unread",
+                "plain None NotAManifest: ",
+            ]
+        );
+    }
+
+    /// A package with a fuzz crate below it in its own workspace that names
+    /// it by `..`, and a helper it dev-depends on that names it back.
+    #[test]
+    fn a_crate_named_only_from_at_or_below_its_own_directory_is_its_project_s_own() {
+        let files = [
+            (
+                "Cargo.toml",
+                "[package]\nname = 'app'\n[dev-dependencies]\nhelper = { path = 'helper' }\n",
+            ),
+            (
+                "fuzz/Cargo.toml",
+                "[package]\nname = 'fuzz'\n[dependencies]\napp = { path = '..' }\n[workspace]\n",
+            ),
+            (
+                "helper/Cargo.toml",
+                "[package]\nname = 'helper'\n[dependencies]\napp = { path = '..' }\n",
+            ),
+        ];
+
+        assert_eq!(
+            crates_of(&files),
+            [
+                " Some(\"app\") Member: Dev Crate(\"helper\")",
+                "fuzz Some(\"fuzz\") Member: Normal Crate(\"\")",
+                "helper Some(\"helper\") PathDependency: Normal Crate(\"\")",
+            ]
+        );
+    }
+
+    /// A workspace whose root is a package, with a member outside its
+    /// directory, which names its root as `package.workspace` does.
+    #[test]
+    fn a_member_of_a_root_s_workspace_naming_the_root_makes_it_no_dependency() {
+        let files = [
+            (
+                "ws/Cargo.toml",
+                "[package]\nname = 'ws'\n[workspace]\nmembers = ['m', '../tool']\n\
+                 [dependencies]\nm = { path = 'm' }\n",
+            ),
+            (
+                "tool/Cargo.toml",
+                "[package]\nname = 'tool'\nworkspace = '../ws'\n[dependencies]\n\
+                 ws = { path = '../ws' }\n",
+            ),
+            ("ws/m/Cargo.toml", "[package]\nname = 'm'\n"),
+        ];
+
+        assert_eq!(
+            crates_of(&files),
+            [
+                "ws Some(\"ws\") Member: Normal Crate(\"ws/m\")",
+                "tool Some(\"tool\") Member: Normal Crate(\"ws\")",
+                "ws/m Some(\"m\") Member: ",
+            ]
         );
     }
 
@@ -449,9 +660,10 @@ mod tests {
             ("w/Cargo.toml", "[package]\n"),
         ];
         let facts = facts(&files, &[]);
-        let tree = CodeTree::of(&facts);
-        let Some(Crate::Read { edges, .. }) = tree.crate_at("x") else {
-            panic!("{:?}", tree.crate_at("x"));
+        let tree = CodeTree::of(&facts, []);
+        let found = tree.crate_root(tree.node("x").unwrap());
+        let Some(Crate::Read { edges, .. }) = found else {
+            panic!("{found:?}");
         };
         let edges: Vec<&Endpoint<'_>> = edges.iter().map(|edge| &edge.to).collect();
 

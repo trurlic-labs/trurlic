@@ -1,0 +1,14 @@
+component = "code"
+choice = "The code tree's nodes are the walked files, every path an anchor names and each directory above one; every anchored path is a node, so no decision lies in no node"
+reason = "Every path an anchor names is a node, so a decision on README.md, a Makefile or .github lies in a node like any other, and neither a count of decisions lying in no child nor a node for what lies outside every crate exists. The anchored paths are handed to CodeTree::of as data beside the facts, so code stays pure and the tree is a function of the walk and the graph's anchors alone."
+alternatives = [
+    "The walked files alone: rejected because a decision on a file the walk does not take, a README or a Makefile, lay in no node, and every level needed a pool of decisions in no child",
+    "Every file on disk: rejected because the walk passes over generated, tool-filled and hidden places on purpose, and the tree would list target and .git",
+]
+status = "accepted"
+origin = "the code tree is the directory tree"
+created = "2026-11-27T21:24:16.080164756Z"
+anchors = [
+    { file = "src/code/facts/tree.rs", symbol = "CodeTree::of" },
+    { file = "src/code/facts/tree.rs", symbol = "nodes" },
+]

@@ -159,54 +159,50 @@ export type CheckDecisionResult = {
 export type MapQuery = {
   /** The address of the first child to list: a previous page's `next`. */
   from?: string;
-  /** The address of the node whose children to list, as a level gives it; the crates, and what lies outside every crate, without it. */
+  /** The address of the node whose children to list: its path from the code root, as a level gives it, `.` for the code root, which it lists without it. */
   node?: string;
 };
 
 /** What `/api/map` answers. */
 export type MapResult = {
-  /** The addresses from the top down to the node whose level this is, its own last, each holding the next; none at the top. */
-  chain: Array<string>;
-  /** The page's children, in the order of the level: crates, modules, directories, then files, each kind by its path. */
+  /** The page's children, in the order of the level: directories, files, then missing nodes, each kind by name. */
   children: Array<{
-    /** Its address: `node` set to it lists the nodes it holds. */
+    /** Its address, its path from the code root: `node` set to it lists the nodes it holds. */
     address: string;
-    /** Present on a child of kind `crate` alone. */
+    /** Present on a directory that holds a walked Cargo.toml alone: the crate whose root it is. */
     crate?: {
-      /** The addresses of the crates of the level its dependencies name, whatever their table, each once, by address: the crate's edges in the level, listed even when a page leaves its dependencies out. */
-      crates: Array<string>;
       /** Its path and workspace dependencies, by the table of its manifest that states them, when its manifest is read. */
       dependencies?: {
         /** `[build-dependencies]`. */
         build: Array<{
           /** `crate`: a crate of the tree; `unwalked`: a path whose directory holds no walked manifest; `no_workspace_root`: a workspace dependency of a crate with no workspace root the walked manifests show; `not_in_workspace`: a workspace dependency its root does not name. */
           endpoint: "crate" | "unwalked" | "no_workspace_root" | "not_in_workspace";
-          /** For `crate` the crate's address, a child of the top level; for `unwalked` the path as the manifest writes it; for the other two the dependency's name. */
+          /** For `crate` the address of the crate's directory; for `unwalked` the path as the manifest writes it; for the other two the dependency's name. */
           value: string;
         }>;
         /** `[dev-dependencies]`. */
         dev: Array<{
           /** `crate`: a crate of the tree; `unwalked`: a path whose directory holds no walked manifest; `no_workspace_root`: a workspace dependency of a crate with no workspace root the walked manifests show; `not_in_workspace`: a workspace dependency its root does not name. */
           endpoint: "crate" | "unwalked" | "no_workspace_root" | "not_in_workspace";
-          /** For `crate` the crate's address, a child of the top level; for `unwalked` the path as the manifest writes it; for the other two the dependency's name. */
+          /** For `crate` the address of the crate's directory; for `unwalked` the path as the manifest writes it; for the other two the dependency's name. */
           value: string;
         }>;
         /** `[dependencies]`. */
         normal: Array<{
           /** `crate`: a crate of the tree; `unwalked`: a path whose directory holds no walked manifest; `no_workspace_root`: a workspace dependency of a crate with no workspace root the walked manifests show; `not_in_workspace`: a workspace dependency its root does not name. */
           endpoint: "crate" | "unwalked" | "no_workspace_root" | "not_in_workspace";
-          /** For `crate` the crate's address, a child of the top level; for `unwalked` the path as the manifest writes it; for the other two the dependency's name. */
+          /** For `crate` the address of the crate's directory; for `unwalked` the path as the manifest writes it; for the other two the dependency's name. */
           value: string;
         }>;
         /** The dependencies the page left out of the tables, every one, when the crate passes a page with them. */
         omitted?: number;
       };
-      /** `read`, or `unread` when its manifest has no index (a syntax error, a file past its size), so its package and dependencies are unknown. */
-      manifest: "read" | "unread";
       /** Its package name, when its manifest is read and names one. */
-      package?: string;
+      name?: string;
+      /** `member`: a package in a workspace, or in none and named by no walked crate outside its own directory, the project's own; `path_dependency`: a package in no workspace that a walked crate outside its own directory names; `workspace`: a virtual workspace's root; `not_a_manifest`: a Cargo.toml with neither a `[package]` nor a `[workspace]`, which cargo refuses; `unread`: its manifest has no index (a syntax error, a file past its size), so its name, standing and dependencies are unknown. */
+      standing: "member" | "path_dependency" | "workspace" | "not_a_manifest" | "unread";
     };
-    /** The decisions anchored in it, each once: one of whose anchors names a walked file at or below it, or a directory whose walked files all are. */
+    /** The decisions anchored in it, each once: one of whose anchors names its path or a path below it. */
     decisions: {
       /** Of the proposed, those that ask the owner first: their component is one `[ownership] ask_first` lists. */
       asks_first: number;
@@ -220,7 +216,7 @@ export type MapResult = {
       total: number;
     };
     /** The definitions the index holds of the walked files at or below it. */
-    definitions: {
+    definitions?: {
       /** Every definition, test code included. */
       all: number;
       /** The definitions neither marked test code nor in a file that is. */
@@ -228,81 +224,116 @@ export type MapResult = {
       /** The files with no index (unread, not UTF-8, too large or too complex to index), whose definitions both counts leave out. */
       unindexed_files: number;
     };
-    /** Present on a child of kind `file` alone. */
-    file?: {
-      /** The first paragraph of its doc the index holds: a Rust file's. */
-      doc?: {
-        /** Whether the paragraph runs on past `text`, the bytes of it the index holds. */
-        cut: boolean;
-        /** The paragraph, on one line. */
-        text: string;
-      };
-      /** The Rust imports of the files below it that resolve to a file: those into the other children of the level, listed, and the dependency imports into files outside the level, counted. */
-      imports: {
-        /** The edges the page left out of `siblings`, every one, when the child passes a page with them. */
-        omitted?: number;
-        /** The dependency imports into files outside the level, counted and not listed; re-exports are left out. */
-        outside_level: number;
-        /** Into the files below the other children of the level, by the order of the child they go to. */
-        siblings: Array<{
-          /** The dependency imports: every import but a re-export. 0 for an edge of re-exports alone, which is listed. */
+    /** The first paragraph of the doc the index holds of a file, or of a directory module's own file when it has one alone. */
+    doc?: {
+      /** Whether the paragraph runs on past `text`, the bytes of it the index holds. */
+      cut: boolean;
+      /** The paragraph, on one line. */
+      text: string;
+    };
+    /** The links of the files at or below it to the other children of the level and to nodes outside it. */
+    edges: {
+      /** The items the page left out of `siblings` and `outside`, every one, when the child passes a page with them. */
+      omitted?: number;
+      /** Each node outside the level that a link of the files at or below this child runs to or from, by address: the node the far end lies in at the level that shows both ends, where that link is an edge. */
+      outside: Array<{
+        /** The address of the node outside the level. */
+        node: string;
+        /** The links from it into the child, when there is one. */
+        used_by?: {
+          /** The crate dependencies behind them, from a manifest to a manifest, one a kind, when there is one. */
+          dependencies?: {
+            /** Of `[build-dependencies]`. */
+            build: number;
+            /** Of `[dev-dependencies]`. */
+            dev: number;
+            /** Of `[dependencies]`. */
+            normal: number;
+          };
+          /** The Rust imports behind them that resolve into a file, when there is one. */
+          imports?: {
+            /** The dependency imports: every import but a re-export. 0 for re-exports alone. */
+            count: number;
+            /** The re-exports: `use`s a visibility opens, which are no dependency. */
+            reexports: number;
+            /** Whether every one of them, dependency or re-export, is test code. */
+            test_only: boolean;
+          };
+          /** The roots of the cargo targets behind them that use their package's library, the far end, when there is one. */
+          targets?: number;
+        };
+        /** The links from the child into it, when there is one. */
+        uses?: {
+          /** The crate dependencies behind them, from a manifest to a manifest, one a kind, when there is one. */
+          dependencies?: {
+            /** Of `[build-dependencies]`. */
+            build: number;
+            /** Of `[dev-dependencies]`. */
+            dev: number;
+            /** Of `[dependencies]`. */
+            normal: number;
+          };
+          /** The Rust imports behind them that resolve into a file, when there is one. */
+          imports?: {
+            /** The dependency imports: every import but a re-export. 0 for re-exports alone. */
+            count: number;
+            /** The re-exports: `use`s a visibility opens, which are no dependency. */
+            reexports: number;
+            /** Whether every one of them, dependency or re-export, is test code. */
+            test_only: boolean;
+          };
+          /** The roots of the cargo targets behind them that use their package's library, the far end, when there is one. */
+          targets?: number;
+        };
+      }>;
+      /** To each other child of the level, in its order: the links from the files at or below this child into the files at or below that one. */
+      siblings: Array<{
+        /** The crate dependencies behind them, from a manifest to a manifest, one a kind, when there is one. */
+        dependencies?: {
+          /** Of `[build-dependencies]`. */
+          build: number;
+          /** Of `[dev-dependencies]`. */
+          dev: number;
+          /** Of `[dependencies]`. */
+          normal: number;
+        };
+        /** The Rust imports behind them that resolve into a file, when there is one. */
+        imports?: {
+          /** The dependency imports: every import but a re-export. 0 for re-exports alone. */
           count: number;
           /** The re-exports: `use`s a visibility opens, which are no dependency. */
           reexports: number;
           /** Whether every one of them, dependency or re-export, is test code. */
           test_only: boolean;
-          /** The address of the child they go to. */
-          to: string;
-        }>;
-      };
-      /** Present on a file that stands for a module of one file alone: the module's path, its segments outermost first. */
-      module?: Array<string>;
-      /** `in_module`: a Rust file at its module; `no_module`: a file of a language with no modules, or a manifest; `unreached`: a Rust file no target's mod declarations reach; `unresolved_several`: one reached at two or more module paths; `unresolved_in_item`: one a mod inside a function or another item declares; `unresolved_two_files`: one declared where both name.rs and name/mod.rs are. */
-      place: "in_module" | "no_module" | "unreached" | "unresolved_several" | "unresolved_in_item" | "unresolved_two_files";
+        };
+        /** The roots of the cargo targets behind them that use their package's library, the far end, when there is one. */
+        targets?: number;
+        /** The address of the child they go to. */
+        to: string;
+      }>;
     };
-    /** `crate`, with the key `crate`; `outside_crates`: what lies outside every crate, from the code root, first of the top level when it is there; `module`: a Rust module, its own file or files and the modules below it, with the key `module`; `directory`: files in no Rust module; `file`, with the key `file`: a walked file, or a module of one file as its file, which then names the module under `module`. */
-    kind: "crate" | "outside_crates" | "module" | "directory" | "file";
-    /** The lines of the walked files at or below it. */
-    lines: {
+    /** `directory` or `file`, as on disk; `missing`: a path an anchor names where nothing is, or a directory above one where nothing is either. */
+    kind: "directory" | "file" | "missing";
+    /** The lines of the walked files at or below it; absent, as `definitions` and `unresolved_imports` are, where no walked file is, whose lines are unknown. */
+    lines?: {
       /** The lines of the files whose bytes were read. */
       counted: number;
       /** The files none of whose bytes were read (past the size a source file may have, unreadable), whose lines `counted` leaves out. */
       unread_files: number;
     };
-    /** Present on a child of kind `module` alone. */
+    /** Present on a Rust module alone: a file at its module path, or the directory whose files its mod declarations name. */
     module?: {
-      /** The first paragraph of its own file's doc the index holds, when it has one own file and no other. */
-      doc?: {
-        /** Whether the paragraph runs on past `text`, the bytes of it the index holds. */
-        cut: boolean;
-        /** The paragraph, on one line. */
-        text: string;
-      };
-      /** The Rust imports of the files below it that resolve to a file: those into the other children of the level, listed, and the dependency imports into files outside the level, counted. */
-      imports: {
-        /** The edges the page left out of `siblings`, every one, when the child passes a page with them. */
-        omitted?: number;
-        /** The dependency imports into files outside the level, counted and not listed; re-exports are left out. */
-        outside_level: number;
-        /** Into the files below the other children of the level, by the order of the child they go to. */
-        siblings: Array<{
-          /** The dependency imports: every import but a re-export. 0 for an edge of re-exports alone, which is listed. */
-          count: number;
-          /** The re-exports: `use`s a visibility opens, which are no dependency. */
-          reexports: number;
-          /** Whether every one of them, dependency or re-export, is test code. */
-          test_only: boolean;
-          /** The address of the child they go to. */
-          to: string;
-        }>;
-      };
+      /** Its module path, its segments outermost first, where the node's path from its root module's directory does not spell it: a file a `#[path]` brings, or one in a directory of another name. */
+      path?: Array<string>;
     };
-    /** The last segment of its path: of a crate's or a root module's directory, `.` for the code root, a module's own name, a directory's or a file's; `outside_crates` for what lies outside every crate. */
-    name: string;
+    /** Present on a walked file at no module path alone, saying why; a Rust file at its module has `module`. `no_module`: a file of a language with no modules, or a manifest; `unreached`: a Rust file no target's mod declarations reach; `unresolved_several`: one reached at two or more module paths; `unresolved_in_item`: one a mod inside a function or another item declares; `unresolved_two_files`: one declared where both name.rs and name/mod.rs are. */
+    place?: "no_module" | "unreached" | "unresolved_several" | "unresolved_in_item" | "unresolved_two_files";
+    /** Present on the root file of a cargo target alone, as cargo finds it without a manifest table: the target's kind. */
+    target?: "lib" | "bin" | "build" | "test" | "bench" | "example";
     /** The Rust imports of the files at or below it that resolve to no file, re-exports included. */
-    unresolved_imports: number;
+    unresolved_imports?: number;
   }>;
-  /** The decisions anchored in the node whose level this is, each once; at the top, every decision of the graph. */
+  /** The decisions anchored at or below the node whose level this is, each once; at the code root, every decision of the graph. */
   decisions: {
     /** Of the proposed, those that ask the owner first: their component is one `[ownership] ask_first` lists. */
     asks_first: number;
@@ -315,24 +346,67 @@ export type MapResult = {
     /** The decisions. */
     total: number;
   };
-  /** Those of `decisions` anchored in no one child: through a directory whose walked files lie under two children or more, and at the top through no walked file. */
-  decisions_in_no_child: {
-    /** Of the proposed, those that ask the owner first: their component is one `[ownership] ask_first` lists. */
-    asks_first: number;
-    /** Of them, the decisions with an anchor that does not resolve in this tree, whatever their status: missing on a decision ever accepted, malformed or ambiguous. A count of decisions, as the counts beside it are, not of anchors. */
-    decisions_not_resolving: number;
-    /** Of them, the proposed. */
-    proposed: number;
-    /** Of the proposed, the revisions of accepted decisions; one that also asks first is counted under each. */
-    revised: number;
-    /** The decisions. */
-    total: number;
+  /** What the node whose level this is is beside its path, its dependencies left out and counted when it takes more than a quarter of the result. */
+  holder: {
+    /** Present on a directory that holds a walked Cargo.toml alone: the crate whose root it is. */
+    crate?: {
+      /** Its path and workspace dependencies, by the table of its manifest that states them, when its manifest is read. */
+      dependencies?: {
+        /** `[build-dependencies]`. */
+        build: Array<{
+          /** `crate`: a crate of the tree; `unwalked`: a path whose directory holds no walked manifest; `no_workspace_root`: a workspace dependency of a crate with no workspace root the walked manifests show; `not_in_workspace`: a workspace dependency its root does not name. */
+          endpoint: "crate" | "unwalked" | "no_workspace_root" | "not_in_workspace";
+          /** For `crate` the address of the crate's directory; for `unwalked` the path as the manifest writes it; for the other two the dependency's name. */
+          value: string;
+        }>;
+        /** `[dev-dependencies]`. */
+        dev: Array<{
+          /** `crate`: a crate of the tree; `unwalked`: a path whose directory holds no walked manifest; `no_workspace_root`: a workspace dependency of a crate with no workspace root the walked manifests show; `not_in_workspace`: a workspace dependency its root does not name. */
+          endpoint: "crate" | "unwalked" | "no_workspace_root" | "not_in_workspace";
+          /** For `crate` the address of the crate's directory; for `unwalked` the path as the manifest writes it; for the other two the dependency's name. */
+          value: string;
+        }>;
+        /** `[dependencies]`. */
+        normal: Array<{
+          /** `crate`: a crate of the tree; `unwalked`: a path whose directory holds no walked manifest; `no_workspace_root`: a workspace dependency of a crate with no workspace root the walked manifests show; `not_in_workspace`: a workspace dependency its root does not name. */
+          endpoint: "crate" | "unwalked" | "no_workspace_root" | "not_in_workspace";
+          /** For `crate` the address of the crate's directory; for `unwalked` the path as the manifest writes it; for the other two the dependency's name. */
+          value: string;
+        }>;
+        /** The dependencies the page left out of the tables, every one, when the crate passes a page with them. */
+        omitted?: number;
+      };
+      /** Its package name, when its manifest is read and names one. */
+      name?: string;
+      /** `member`: a package in a workspace, or in none and named by no walked crate outside its own directory, the project's own; `path_dependency`: a package in no workspace that a walked crate outside its own directory names; `workspace`: a virtual workspace's root; `not_a_manifest`: a Cargo.toml with neither a `[package]` nor a `[workspace]`, which cargo refuses; `unread`: its manifest has no index (a syntax error, a file past its size), so its name, standing and dependencies are unknown. */
+      standing: "member" | "path_dependency" | "workspace" | "not_a_manifest" | "unread";
+    };
+    /** The first paragraph of the doc the index holds of a file, or of a directory module's own file when it has one alone. */
+    doc?: {
+      /** Whether the paragraph runs on past `text`, the bytes of it the index holds. */
+      cut: boolean;
+      /** The paragraph, on one line. */
+      text: string;
+    };
+    /** `directory` or `file`, as on disk; `missing`: a path an anchor names where nothing is, or a directory above one where nothing is either. */
+    kind: "directory" | "file" | "missing";
+    /** Present on a Rust module alone: a file at its module path, or the directory whose files its mod declarations name. */
+    module?: {
+      /** Its module path, its segments outermost first, where the node's path from its root module's directory does not spell it: a file a `#[path]` brings, or one in a directory of another name. */
+      path?: Array<string>;
+    };
+    /** Present on a walked file at no module path alone, saying why; a Rust file at its module has `module`. `no_module`: a file of a language with no modules, or a manifest; `unreached`: a Rust file no target's mod declarations reach; `unresolved_several`: one reached at two or more module paths; `unresolved_in_item`: one a mod inside a function or another item declares; `unresolved_two_files`: one declared where both name.rs and name/mod.rs are. */
+    place?: "no_module" | "unreached" | "unresolved_several" | "unresolved_in_item" | "unresolved_two_files";
+    /** Present on the root file of a cargo target alone, as cargo finds it without a manifest table: the target's kind. */
+    target?: "lib" | "bin" | "build" | "test" | "bench" | "example";
   };
+  /** Present when `holder` holds its kind alone, as it passes a quarter of the result even with its dependencies left out. */
+  holder_too_large?: boolean;
   /** The address of the first child after the page: `from` lists from it. */
   next?: string;
   /** The children after the page, when it leaves any out. */
   omitted?: number;
-  /** The children between the page's first and `next` that no page lists: one whose record passes a page of its own even with its list left out, or whose address takes more than a quarter of the result. */
+  /** The children between the page's first and `next` that no page lists: one whose record passes a page of its own even with its lists left out, or whose address takes more than a quarter of the result. */
   too_large?: number;
   /** The children of the level, on every page. */
   total: number;
@@ -344,7 +418,7 @@ export type MapResult = {
 export type MapDecisionsQuery = {
   /** The position of the first decision to list: a previous page's `next`. */
   from_position?: number;
-  /** The address of the node, as a level gives it; every decision of the graph without it. */
+  /** The address of the node, its path from the code root, as a level gives it; every decision of the graph without it. */
   node?: string;
 };
 
@@ -356,7 +430,7 @@ export type MapDecisionsResult = {
     anchors_not_resolving: number;
     /** Whether it asks the owner first, whatever its status: its component is one `[ownership] ask_first` lists. */
     asks_first: boolean;
-    /** The addresses of the node's children it is anchored in, in the level's order, as `map` with `node` lists them; none when it lies in the node through no one child: a directory over two of them, or at the top no walked file. */
+    /** The addresses of the node's children it is anchored in, in the level's order, as `map` with `node` lists them; none when its anchors name the node itself alone, or at the code root when it has no anchor. */
     children: Array<string>;
     /** Its choice, cut with the marker `... [N bytes cut]` on a page it passes alone. */
     choice: string;
@@ -381,7 +455,7 @@ export type MapDecisionsResult = {
 
 /** The query of `/api/map/frame`. */
 export type MapFrameQuery = {
-  /** The address of a file, as a level gives it: `file:<path>`. */
+  /** The address of a file node, its path from the code root, as a level gives it. */
   file: string;
   /** The position of the first item to list: a previous page's `next`. */
   from_position?: number;
@@ -389,13 +463,44 @@ export type MapFrameQuery = {
 
 /** What `/api/map/frame` answers. */
 export type MapFrameResult = {
-  /** Its address, as a level gives it. */
+  /** Its address, its path from the code root, as a level gives it. */
   address: string;
-  /** Present when it is not `indexed`: why, as a sentence. */
+  /** Present when it is neither `indexed` nor `not_walked`: why, as a sentence. */
   cause?: string;
-  /** The addresses from the top down to the file, its own last, each holding the next. */
-  chain: Array<string>;
-  /** Each decision `on_file`, `unspanned_anchors` and the ranges name, once, with its choice and what the page marks it by. By name. */
+  /** Present on a directory that holds a walked Cargo.toml alone: the crate whose root it is. */
+  crate?: {
+    /** Its path and workspace dependencies, by the table of its manifest that states them, when its manifest is read. */
+    dependencies?: {
+      /** `[build-dependencies]`. */
+      build: Array<{
+        /** `crate`: a crate of the tree; `unwalked`: a path whose directory holds no walked manifest; `no_workspace_root`: a workspace dependency of a crate with no workspace root the walked manifests show; `not_in_workspace`: a workspace dependency its root does not name. */
+        endpoint: "crate" | "unwalked" | "no_workspace_root" | "not_in_workspace";
+        /** For `crate` the address of the crate's directory; for `unwalked` the path as the manifest writes it; for the other two the dependency's name. */
+        value: string;
+      }>;
+      /** `[dev-dependencies]`. */
+      dev: Array<{
+        /** `crate`: a crate of the tree; `unwalked`: a path whose directory holds no walked manifest; `no_workspace_root`: a workspace dependency of a crate with no workspace root the walked manifests show; `not_in_workspace`: a workspace dependency its root does not name. */
+        endpoint: "crate" | "unwalked" | "no_workspace_root" | "not_in_workspace";
+        /** For `crate` the address of the crate's directory; for `unwalked` the path as the manifest writes it; for the other two the dependency's name. */
+        value: string;
+      }>;
+      /** `[dependencies]`. */
+      normal: Array<{
+        /** `crate`: a crate of the tree; `unwalked`: a path whose directory holds no walked manifest; `no_workspace_root`: a workspace dependency of a crate with no workspace root the walked manifests show; `not_in_workspace`: a workspace dependency its root does not name. */
+        endpoint: "crate" | "unwalked" | "no_workspace_root" | "not_in_workspace";
+        /** For `crate` the address of the crate's directory; for `unwalked` the path as the manifest writes it; for the other two the dependency's name. */
+        value: string;
+      }>;
+      /** The dependencies the page left out of the tables, every one, when the crate passes a page with them. */
+      omitted?: number;
+    };
+    /** Its package name, when its manifest is read and names one. */
+    name?: string;
+    /** `member`: a package in a workspace, or in none and named by no walked crate outside its own directory, the project's own; `path_dependency`: a package in no workspace that a walked crate outside its own directory names; `workspace`: a virtual workspace's root; `not_a_manifest`: a Cargo.toml with neither a `[package]` nor a `[workspace]`, which cargo refuses; `unread`: its manifest has no index (a syntax error, a file past its size), so its name, standing and dependencies are unknown. */
+    standing: "member" | "path_dependency" | "workspace" | "not_a_manifest" | "unread";
+  };
+  /** Each decision with an anchor on the file, below it or on a directory above it, once, with its choice and what the page marks it by: those `on_file`, `unspanned_anchors` and the ranges name, and on a file with no lines one whose symbol resolves. By name. */
   decisions: Array<{
     /** Its anchors that do not resolve in this tree: missing on a decision ever accepted, malformed or ambiguous. `check` tells a stale one from a pending one. */
     anchors_not_resolving: number;
@@ -450,19 +555,24 @@ export type MapFrameResult = {
     /** Who may name it, where its source states it. */
     visibility?: "private" | "crate" | "super" | "in_path" | "public" | "protected";
   }>;
-  /** The first paragraph of its doc the index holds: a Rust file's. */
+  /** The first paragraph of the doc the index holds of a file, or of a directory module's own file when it has one alone. */
   doc?: {
     /** Whether the paragraph runs on past `text`, the bytes of it the index holds. */
     cut: boolean;
     /** The paragraph, on one line. */
     text: string;
   };
-  /** `indexed`, or why the index holds none of it, so it lists no definition: `too_large` (past the size a source file may have, or its kind is indexed within), `not_a_file`, `unreadable`, `no_thread` (no thread to index it on started), `not_utf8`, `syntax` (TOML or JSON that does not parse), `too_complex` (past its budget of work or size), `too_deep` (a path past the nesting bound), `grammar` (a grammar the parser does not load), `too_many_indentations` (a Python file). */
-  index_state: "indexed" | "too_large" | "not_a_file" | "unreadable" | "no_thread" | "not_utf8" | "syntax" | "too_complex" | "too_deep" | "grammar" | "too_many_indentations";
+  /** `indexed`, or why the index holds none of it, so it lists no definition: `not_walked` (a file an anchor names that the walk does not take, its lines not read either), `too_large` (past the size a source file may have, or its kind is indexed within), `not_a_file`, `unreadable`, `no_thread` (no thread to index it on started), `not_utf8`, `syntax` (TOML or JSON that does not parse), `too_complex` (past its budget of work or size), `too_deep` (a path past the nesting bound), `grammar` (a grammar the parser does not load), `too_many_indentations` (a Python file). */
+  index_state: "indexed" | "not_walked" | "too_large" | "not_a_file" | "unreadable" | "no_thread" | "not_utf8" | "syntax" | "too_complex" | "too_deep" | "grammar" | "too_many_indentations";
+  /** `directory` or `file`, as on disk; `missing`: a path an anchor names where nothing is, or a directory above one where nothing is either. */
+  kind: "directory" | "file" | "missing";
   /** Its line count; absent when its bytes were not read, which `index_state` says why. */
   line_count?: number;
-  /** Its file name, the last segment of its path. */
-  name: string;
+  /** Present on a Rust module alone: a file at its module path, or the directory whose files its mod declarations name. */
+  module?: {
+    /** Its module path, its segments outermost first, where the node's path from its root module's directory does not spell it: a file a `#[path]` brings, or one in a directory of another name. */
+    path?: Array<string>;
+  };
   /** The position of the first item after the page: `from_position` lists from it. */
   next?: number;
   /** The items after the page, when it leaves any out. */
@@ -474,6 +584,8 @@ export type MapFrameResult = {
     /** Its status. */
     status: "proposed" | "accepted";
   }>;
+  /** Present on a walked file at no module path alone, saying why; a Rust file at its module has `module`. `no_module`: a file of a language with no modules, or a manifest; `unreached`: a Rust file no target's mod declarations reach; `unresolved_several`: one reached at two or more module paths; `unresolved_in_item`: one a mod inside a function or another item declares; `unresolved_two_files`: one declared where both name.rs and name/mod.rs are. */
+  place?: "no_module" | "unreached" | "unresolved_several" | "unresolved_in_item" | "unresolved_two_files";
   /** Its lines cut into ranges, from line 1 to its line count with no gap or overlap, each covered by one set of the decisions not in `on_file`, through the spans their symbol anchors resolve to; a range ends where that set changes. None when its bytes were not read or it has no line. */
   ranges: Array<{
     /** The decisions one of whose symbol anchors resolves to a span covering each of its lines, by name; empty where none does. */
@@ -488,13 +600,17 @@ export type MapFrameResult = {
     /** Its last line. */
     last_line: number;
   }>;
+  /** Present on the root file of a cargo target alone, as cargo finds it without a manifest table: the target's kind. */
+  target?: "lib" | "bin" | "build" | "test" | "bench" | "example";
+  /** Whether `/api/text` gives its text: a file in a place the walk reaches, of a kind it reads or named by an anchor, regular and within its kind's bytes. */
+  text_given: boolean;
   /** The items between the page's first and `next` that no page lists, as one passes a page alone even with its impls left out. */
   too_large?: number;
   /** The items of the frame, on every page: the five lists below, over all pages. */
   total: number;
   /** Present only when the result was cut to fit the result budget: each cut, by JSON pointer, with what it omitted. */
   truncated?: Array<{ [key: string]: unknown }>;
-  /** The symbol anchors on the file that resolve to no definition in this tree, so they cover no line, with their finding. By decision. */
+  /** The anchors that cover no line, with their finding: a symbol on the file that resolves to no definition in this tree, and an anchor on a path below the file, where nothing can be. By decision. */
   unspanned_anchors: Array<{
     /** The anchor, `file::symbol`. */
     anchor: string;
@@ -528,12 +644,10 @@ export type MapSearchQuery = {
 
 /** What `/api/map/search` answers. */
 export type MapSearchResult = {
-  /** The page's hits, in rank: by `match`, the better first, then the shorter path, then the path's bytes; then a node before a definition, nodes by address, definitions by file, lines and kind. */
+  /** The page's hits, in rank: by `match`, the better first, then the shorter path, then the path's bytes; then a node before a definition, definitions by file, lines and kind. */
   hits: Array<{
     /** Present on a node's hit alone: its address, `node` of a level. */
     address?: string;
-    /** The addresses from the top down to the node, its own last, or to a definition's file: each holds the next. */
-    chain: Array<string>;
     /** Present on a hit of kind `definition` alone. */
     definition?: {
       /** Its file's address, `file` of a frame. */
@@ -548,13 +662,9 @@ export type MapSearchResult = {
       path: Array<string>;
     };
     /** A node's kind, as a level names it, or `definition`, with the key `definition`. */
-    kind: "crate" | "outside_crates" | "module" | "directory" | "file" | "definition";
-    /** `exact_name`: its name is the query; `name_prefix`: its name starts with it; `path_substring`: its path holds it. A node's path is a crate's, a directory's or a file's, a root module's root directory, any other module's segments joined by `::`, none for what lies outside every crate; a definition's is its segments joined by `::`. A file with `module` is matched by that module's last segment and path too, by the better. */
+    kind: "directory" | "file" | "missing" | "definition";
+    /** `exact_name`: its name is the query; `name_prefix`: its name starts with it; `path_substring`: its path holds it. A node's path is its address and its name the address's last segment; a definition's path is its segments joined by `::` and its name the last of them. */
     match: "exact_name" | "name_prefix" | "path_substring";
-    /** Present on the hit of a file that stands for a module of one file alone: the module's path, its segments outermost first. */
-    module?: Array<string>;
-    /** A node's name as a level gives it: the last segment of its path, `.` for the code root's crate, `outside_crates` for what lies outside every crate. A definition's last segment. */
-    name: string;
   }>;
   /** The position of the first hit after the page: `from_position` lists from it. */
   next?: number;
@@ -978,7 +1088,7 @@ export type StatusResult = {
 
 /** The query of `/api/text`. */
 export type TextQuery = {
-  /** The address of a file: `file:<path>`, the path from the code root, as a level gives it or an anchor names it. */
+  /** The address of a file, its path from the code root, as a level gives it or an anchor names it. */
   file: string;
   /** The position of the first line to list, 0 for the file's first: a previous window's `next`. */
   from_position?: number;

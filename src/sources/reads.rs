@@ -90,34 +90,67 @@ pub(super) fn read_tree<'a>(
 /// What is at each of `anchored` under `root`: the entries of the
 /// directories and of the files no resolver reads, and the files to read,
 /// with, for `Scope::Tree`, the manifests above each anchored Rust file
-/// the walk does not take, which its crate is read from.
+/// the walk does not take, which its crate is read from. For `Scope::Tree`
+/// an anchored path that is absent is followed up its directories to the
+/// first one something is at, each judged as an anchored path is, so the
+/// code tree tells a directory that exists above it from one that does
+/// not: at most one judgement a segment of the path.
 fn probe_anchored<'a>(
     root: &Path,
     anchored: impl Iterator<Item = &'a str>,
     walked: &BTreeMap<String, FileKind>,
     scope: Scope,
 ) -> (BTreeMap<String, Entry>, BTreeMap<String, FileKind>) {
-    let mut entries = BTreeMap::new();
-    let mut to_read = BTreeMap::new();
+    let mut probed = Probed::default();
     for path in anchored {
-        match (walk::probe(root, path), FileKind::of(path)) {
+        let mut next = Some(path);
+        while let Some(path) = next {
+            next = match (probed.judge(root, path, walked, scope), scope) {
+                (Probe::Absent, Scope::Tree) => path.rsplit_once('/').map(|(above, _)| above),
+                (Probe::Absent, Scope::Anchored) | (Probe::Directory | Probe::Other, _) => None,
+            };
+        }
+    }
+    (probed.entries, probed.to_read)
+}
+
+/// What the probes of anchored paths found: the entries of the
+/// directories and of the files no resolver reads, and the files to read.
+#[derive(Default)]
+struct Probed {
+    entries: BTreeMap<String, Entry>,
+    to_read: BTreeMap<String, FileKind>,
+}
+
+impl Probed {
+    /// Add what is at `path` under `root`, the walk having taken `walked`,
+    /// and give what the probe found.
+    fn judge(
+        &mut self,
+        root: &Path,
+        path: &str,
+        walked: &BTreeMap<String, FileKind>,
+        scope: Scope,
+    ) -> Probe {
+        let probe = walk::probe(root, path);
+        match (probe, FileKind::of(path)) {
             (Probe::Absent, _) => {}
             (Probe::Directory, _) => {
-                entries.insert(path.to_owned(), Entry::Directory);
+                self.entries.insert(path.to_owned(), Entry::Directory);
             }
             (Probe::Other, Some(kind)) => {
                 let outside = kind == FileKind::Rust && !walked.contains_key(path);
                 if outside && scope == Scope::Tree {
-                    to_read.extend(walk::manifests_above(root, path));
+                    self.to_read.extend(walk::manifests_above(root, path));
                 }
-                to_read.insert(path.to_owned(), kind);
+                self.to_read.insert(path.to_owned(), kind);
             }
             (Probe::Other, None) => {
-                entries.insert(path.to_owned(), Entry::Unindexed);
+                self.entries.insert(path.to_owned(), Entry::Unindexed);
             }
         }
+        probe
     }
-    (entries, to_read)
 }
 
 /// What a call's reads share: the calling tree's walk, until its read

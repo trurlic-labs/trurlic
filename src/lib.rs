@@ -160,9 +160,9 @@ mod tests {
     #[test]
     fn the_imports_between_the_modules_of_src_are_the_arrows_of_the_map() {
         let (facts, _) = crate::sources::testing::this_repository();
-        let tree = CodeTree::of(facts);
+        let tree = CodeTree::of(facts, []);
 
-        let (imported, _) = tree.code_imports("src", "");
+        let (imported, _) = tree.code_imports("src");
 
         let arrows: BTreeSet<(&str, &str)> = MAP
             .iter()
@@ -183,9 +183,9 @@ mod tests {
     #[test]
     fn every_import_under_src_resolves() {
         let (facts, _) = crate::sources::testing::this_repository();
-        let tree = CodeTree::of(facts);
+        let tree = CodeTree::of(facts, []);
 
-        let (_, unresolved) = tree.code_imports("src", "");
+        let (_, unresolved) = tree.code_imports("src");
 
         assert_eq!(unresolved, 0);
     }

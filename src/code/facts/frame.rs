@@ -139,13 +139,13 @@ impl<'i> CodeTree<'i> {
             return BTreeMap::new();
         }
         let mut named = Named::default();
-        for (&other, &place) in &self.places {
+        for &other in self.places.keys() {
             let Some((FileKind::Rust, index)) = self.walked_index(other) else {
                 continue;
             };
             named.read_types(other, index, &names);
             if other != file {
-                let node = Node::File { path: other, place };
+                let node = Node::at(other);
                 named.read_trait_impls(node, index, &names);
                 named.read_inherent(node, index, &names);
             }
@@ -332,7 +332,7 @@ mod tests {
     /// of types of its name.
     fn impls(files: &[(&str, &str)], path: &str) -> Vec<String> {
         let facts = facts(files, &[]);
-        let tree = CodeTree::of(&facts);
+        let tree = CodeTree::of(&facts, []);
         let types = tree.file_definitions(path).into_iter();
         let types = types.filter_map(|definition| {
             let spelled = match definition.impls? {
@@ -342,7 +342,7 @@ mod tests {
                         let path = block.path.join("::");
                         format!(
                             "{} {path} {}-{}",
-                            tree.address(block.file),
+                            block.file.address(),
                             block.first_line,
                             block.last_line
                         )
@@ -374,10 +374,7 @@ mod tests {
 
         assert_eq!(
             impls(&files, "src/a.rs"),
-            [
-                "T: file:src/b.rs T::<Clone> 1-1",
-                "T: file:src/b.rs T::<Clone> 1-1"
-            ]
+            ["T: src/b.rs T::<Clone> 1-1", "T: src/b.rs T::<Clone> 1-1"]
         );
     }
 
@@ -394,7 +391,7 @@ mod tests {
         let b = "fn f() {\n    impl crate::a::T {\n        fn inner() {}\n    }\n}\n";
         let files = crate_of("pub struct T;\n", b);
 
-        assert_eq!(impls(&files, "src/a.rs"), ["T: file:src/b.rs f::T 3-3"]);
+        assert_eq!(impls(&files, "src/a.rs"), ["T: src/b.rs f::T 3-3"]);
     }
 
     #[test]
@@ -417,9 +414,7 @@ mod tests {
 
         assert_eq!(
             impls(&files, "src/a.rs"),
-            [
-                "Error: file:src/b.rs Error::<From<std::io::Error>> 1-3, file:src/b.rs Error::<Display> 7-7"
-            ]
+            ["Error: src/b.rs Error::<From<std::io::Error>> 1-3, src/b.rs Error::<Display> 7-7"]
         );
     }
 

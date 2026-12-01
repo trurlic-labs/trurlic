@@ -98,11 +98,11 @@ fn map(project: &Project, args: &[&str]) -> Value {
 }
 
 /// The decisions of `level`'s holder, all and proposed, then those that
-/// ask first, those revised and those that do not resolve, and the same of
-/// those in no child; then each child, one a line: its address, kind and
-/// name, its lines and unread files, its definitions, non-test ones and
-/// unindexed files, its decisions, its unresolved imports, then what its
-/// kind has.
+/// ask first, those revised and those that do not resolve, with what the
+/// holder is; then each child, one a line: its address and kind, its
+/// lines and unread files, its definitions, non-test ones and unindexed
+/// files, its decisions, its unresolved imports, what else it is, and its
+/// edges.
 fn spelled(level: &Value) -> Vec<String> {
     let counts = |counts: &Value| {
         format!(
@@ -114,50 +114,71 @@ fn spelled(level: &Value) -> Vec<String> {
             counts["decisions_not_resolving"]
         )
     };
-    let holder = format!(
-        "holder {} in no child {}",
-        counts(&level["decisions"]),
-        counts(&level["decisions_in_no_child"])
-    );
+    let holder = format!("holder {} {}", counts(&level["decisions"]), level["holder"]);
     let children = level["children"].as_array().unwrap().iter().map(|child| {
         let (lines, definitions) = (&child["lines"], &child["definitions"]);
-        let kind = child["kind"].as_str().unwrap();
+        let mut roles = child.as_object().unwrap().clone();
+        for key in [
+            "address",
+            "lines",
+            "definitions",
+            "decisions",
+            "unresolved_imports",
+            "edges",
+        ] {
+            roles.remove(key);
+        }
+        let sums = match child.get("lines") {
+            None => "no walked file".to_owned(),
+            Some(_) => format!(
+                "lines {}+{} definitions {}/{}+{} unresolved {}",
+                lines["counted"],
+                lines["unread_files"],
+                definitions["all"],
+                definitions["non_test"],
+                definitions["unindexed_files"],
+                child["unresolved_imports"],
+            ),
+        };
         format!(
-            "{} {kind} {}: lines {}+{} definitions {}/{}+{} decisions {} unresolved {} {}",
+            "{}: {sums} decisions {} {} {}",
             child["address"].as_str().unwrap(),
-            child["name"].as_str().unwrap(),
-            lines["counted"],
-            lines["unread_files"],
-            definitions["all"],
-            definitions["non_test"],
-            definitions["unindexed_files"],
             counts(&child["decisions"]),
-            child["unresolved_imports"],
-            child.get(kind).map_or_else(String::new, Value::to_string),
+            Value::Object(roles),
+            child["edges"],
         )
     });
     std::iter::once(holder).chain(children).collect()
 }
 
-/// The level of `app`'s crate, which the golden does not hold.
+/// The code root's level, which the golden holds too, as a reader checks
+/// it by hand: the crates' directories with no crate hop, a `src` that
+/// holds a target's root and is no module, the missing README an anchor
+/// names with no sums, and the dependency of `app` on `core` drawn from
+/// its manifest to the directory that holds `core`.
 #[test]
-fn a_level_holds_the_hand_checked_sums_decisions_and_what_each_kind_has() {
+fn a_level_holds_the_hand_checked_sums_decisions_roles_and_edges() {
     let project = project();
 
-    let app = map(&project, &["crate:."]);
+    let top = map(&project, &[]);
 
     assert_eq!(
-        spelled(&app),
+        spelled(&top),
         [
-            "holder 6/3 !3 M0 ?1 in no child 0/0 !0 M0 ?0",
-            "module:@src module src: lines 31+0 definitions 13/11+1 decisions 5/2 !2 M0 ?1 \
-             unresolved 1 {\"doc\":{\"cut\":false,\"text\":\"The app.\"},\
-             \"imports\":{\"outside_level\":0,\"siblings\":[]}}",
-            "directory:tools directory tools: lines 2+1 definitions 1/1+1 decisions 1/1 !1 M0 \
-             ?0 unresolved 0 ",
-            "file:Cargo.toml file Cargo.toml: lines 7+0 definitions 9/9+0 decisions 0/0 !0 M0 \
-             ?0 unresolved 0 {\"imports\":{\"outside_level\":0,\"siblings\":[]},\
-             \"place\":\"no_module\"}",
+            "holder 7/3 !3 M0 ?2 {\"crate\":{\"dependencies\":{\"build\":[],\"dev\":[{\"endpoint\":\
+             \"unwalked\",\"value\":\"../far\"}],\"normal\":[{\"endpoint\":\"crate\",\"value\":\
+             \"crates/core\"}]},\"name\":\"app\",\"standing\":\"member\"},\"kind\":\"directory\"}",
+            "crates: lines 5+0 definitions 3/3+1 unresolved 0 decisions 1/0 !0 M0 ?0 \
+             {\"kind\":\"directory\"} {\"outside\":[],\"siblings\":[]}",
+            "src: lines 31+0 definitions 13/11+1 unresolved 1 decisions 5/2 !2 M0 ?1 \
+             {\"kind\":\"directory\"} {\"outside\":[],\"siblings\":[]}",
+            "tools: lines 2+1 definitions 1/1+1 unresolved 0 decisions 1/1 !1 M0 ?0 \
+             {\"kind\":\"directory\"} {\"outside\":[],\"siblings\":[]}",
+            "Cargo.toml: lines 7+0 definitions 9/9+0 unresolved 0 decisions 0/0 !0 M0 ?0 \
+             {\"kind\":\"file\",\"place\":\"no_module\"} {\"outside\":[],\"siblings\":[{\
+             \"dependencies\":{\"build\":0,\"dev\":0,\"normal\":1},\"to\":\"crates\"}]}",
+            "README.md: no walked file decisions 1/0 !0 M0 ?1 \
+             {\"kind\":\"missing\"} {\"outside\":[],\"siblings\":[]}",
         ]
     );
 }
@@ -166,10 +187,7 @@ fn a_level_holds_the_hand_checked_sums_decisions_and_what_each_kind_has() {
 fn a_page_starts_at_the_child_from_names() {
     let project = project();
 
-    let tools = map(
-        &project,
-        &["directory:tools", "--from", "file:tools/huge.py"],
-    );
+    let tools = map(&project, &["tools", "--from", "tools/huge.py"]);
 
     assert_eq!(tools["total"], 2);
     let children = tools["children"].as_array().unwrap();
@@ -177,26 +195,31 @@ fn a_page_starts_at_the_child_from_names() {
         .iter()
         .map(|child| child["address"].as_str().unwrap())
         .collect();
-    assert_eq!(listed, ["file:tools/huge.py"]);
+    assert_eq!(listed, ["tools/huge.py"]);
     assert_eq!(tools.get("next"), None);
 }
 
 #[test]
-fn two_levels_match_golden() {
+fn three_levels_match_golden() {
     let project = project();
-    let levels = [map(&project, &[]), map(&project, &["module:@src"])];
+    let levels = [
+        map(&project, &[]),
+        map(&project, &["src"]),
+        map(&project, &["crates/core"]),
+    ];
 
     let rendered = serde_json::to_string_pretty(&levels).unwrap() + "\n";
 
     assert_golden("map_levels.json", &rendered);
 }
 
-/// `outside` names no walked file, so it lies under no crate.
+/// `outside` names a file that is not there: a missing node of the code
+/// root, where it is listed like any other, its anchor not resolving.
 #[test]
 fn the_decisions_of_a_node_are_each_listed_once_with_the_children_it_lies_in() {
     let project = project();
 
-    let listed = map(&project, &["crate:.", "--decisions"]);
+    let listed = map(&project, &["--decisions"]);
 
     let decisions = listed["decisions"].as_array().unwrap().iter();
     let spelled: Vec<String> = decisions
@@ -210,24 +233,26 @@ fn the_decisions_of_a_node_are_each_listed_once_with_the_children_it_lies_in() {
             )
         })
         .collect();
-    assert_eq!(listed["total"], 6);
+    assert_eq!(listed["total"], 7);
     assert_eq!(
         spelled,
         [
-            "all-of-src proposed ?0 [\"module:@src\"]",
-            "check-tools proposed ?0 [\"directory:tools\"]",
-            "help-util proposed ?0 [\"module:@src\"]",
-            "keep-store accepted ?0 [\"module:@src\"]",
-            "share-core accepted ?0 [\"module:@src\"]",
-            "write-disk accepted ?1 [\"module:@src\"]",
+            "all-of-src proposed ?0 [\"src\"]",
+            "check-tools proposed ?0 [\"tools\"]",
+            "help-util proposed ?0 [\"src\"]",
+            "keep-store accepted ?0 [\"src\"]",
+            "outside accepted ?1 [\"README.md\"]",
+            "share-core accepted ?0 [\"crates\",\"src\"]",
+            "write-disk accepted ?1 [\"src\"]",
         ]
     );
 }
 
 /// The walk takes no Markdown file, so the facts a level judges anchors
-/// by hold the files the anchors name besides the walk's.
+/// by hold the files the anchors name besides the walk's, and the level
+/// lists the one an anchor names.
 #[test]
-fn an_anchor_on_a_file_the_walk_does_not_take_resolves_in_a_level() {
+fn an_anchor_on_a_file_the_walk_does_not_take_resolves_in_a_level_and_is_a_node() {
     let project = Project::init();
     project.source("Cargo.toml", "[package]\nname = \"app\"\n");
     project.source("src/lib.rs", "pub fn run() {}\n");
@@ -239,19 +264,21 @@ fn an_anchor_on_a_file_the_walk_does_not_take_resolves_in_a_level() {
         "accepted",
     );
 
-    let level = map(&project, &[]);
+    let level = map(&project, &["docs"]);
 
     assert_eq!(level["decisions"]["decisions_not_resolving"], 0, "{level}");
+    assert_eq!(level["children"][0]["address"], "docs/notes.md");
+    assert_eq!(level["children"][0]["kind"], "file");
 }
 
-/// A file holds no node, and decisions are anchored on this one: its frame
-/// lists them, and the refusal names it.
+/// Decisions are anchored on this file: its frame lists them, and the
+/// refusal names it.
 #[test]
 fn the_decisions_of_a_file_address_are_refused_naming_its_frame() {
     let project = project();
 
     let output = trurlic(project.path())
-        .args(["map", "--json", "file:src/util.rs", "--decisions"])
+        .args(["map", "--json", "src/util.rs", "--decisions"])
         .output()
         .unwrap();
 
@@ -259,7 +286,7 @@ fn the_decisions_of_a_file_address_are_refused_naming_its_frame() {
     let refusal: Value = serde_json::from_slice(&output.stdout).unwrap();
     assert_eq!(refusal["error"]["field"], "node");
     let message = refusal["error"]["message"].as_str().unwrap();
-    assert!(message.contains("--frame file:src/util.rs"), "{message}");
+    assert!(message.contains("--frame src/util.rs"), "{message}");
 }
 
 #[test]
@@ -267,7 +294,7 @@ fn the_decisions_of_two_nodes_match_golden() {
     let project = project();
     let lists = [
         map(&project, &["--decisions"]),
-        map(&project, &["module:@src", "--decisions"]),
+        map(&project, &["src", "--decisions"]),
     ];
 
     let rendered = serde_json::to_string_pretty(&lists).unwrap() + "\n";
@@ -275,20 +302,31 @@ fn the_decisions_of_two_nodes_match_golden() {
     assert_golden("map_decisions.json", &rendered);
 }
 
+/// Every spelling of a node but its path, the old kinds of address among
+/// them, names no node; nor does a `from` that is no child.
 #[test]
 fn an_address_of_no_node_or_no_child_is_refused_as_json_naming_it() {
     let project = project();
-    for (args, field, address) in [
-        (&["module:gone@src"][..], "node", "module:gone@src"),
-        (
-            &["crate:.", "--from", "file:src/lib.rs"],
-            "from",
-            "file:src/lib.rs",
-        ),
-    ] {
+    let other_spellings = [
+        "./src",
+        "src/",
+        "/src",
+        "src//store",
+        "src/../src",
+        "src/./store",
+        "crate:.",
+        "file:src/lib.rs",
+        "directory:tools",
+        "module:store@src",
+        "outside_crates",
+        "src/gone",
+    ];
+    let nodes = other_spellings.map(|address| (vec![address], "node", address));
+    let from = (vec!["src", "--from", "src/gone.rs"], "from", "src/gone.rs");
+    for (args, field, address) in nodes.into_iter().chain([from]) {
         let output = trurlic(project.path())
             .args(["map", "--json"])
-            .args(args)
+            .args(&args)
             .output()
             .unwrap();
 
@@ -299,6 +337,7 @@ fn an_address_of_no_node_or_no_child_is_refused_as_json_naming_it() {
         let message = refusal["error"]["message"].as_str().unwrap();
         assert!(message.contains(&format!("`{address}`")), "{message}");
     }
+    assert_eq!(map(&project, &["."]), map(&project, &[]));
 }
 
 #[test]
@@ -391,7 +430,7 @@ fn decided(items: &Value) -> Vec<String> {
 fn a_frame_cuts_its_lines_where_the_spans_of_its_anchors_start_and_end() {
     let project = shapes();
 
-    let frame = map(&project, &["--frame", "file:src/shapes.rs"]);
+    let frame = map(&project, &["--frame", "src/shapes.rs"]);
 
     let ranges = frame["ranges"].as_array().unwrap().iter().map(|range| {
         let lines = format!("{}-{}", range["first_line"], range["last_line"]);
@@ -438,7 +477,7 @@ fn a_frame_cuts_its_lines_where_the_spans_of_its_anchors_start_and_end() {
 fn a_type_lists_the_impls_of_its_name_in_other_files_unless_another_type_has_it() {
     let project = shapes();
 
-    let frame = map(&project, &["--frame", "file:src/shapes.rs"]);
+    let frame = map(&project, &["--frame", "src/shapes.rs"]);
 
     let definitions = frame["definitions"].as_array().unwrap().iter();
     let types = definitions
@@ -447,9 +486,9 @@ fn a_type_lists_the_impls_of_its_name_in_other_files_unless_another_type_has_it(
     assert_eq!(
         types.collect::<Vec<String>>(),
         [
-            "[\"Square\"] {\"elsewhere\":[{\"file\":\"file:src/other.rs\",\"first_line\":3,\
+            "[\"Square\"] {\"elsewhere\":[{\"file\":\"src/other.rs\",\"first_line\":3,\
              \"last_line\":7,\"path\":[\"Square\",\"<Display>\"]},{\"file\":\
-             \"file:src/other.rs\",\"first_line\":10,\"last_line\":12,\"path\":[\"Square\"]}],\
+             \"src/other.rs\",\"first_line\":10,\"last_line\":12,\"path\":[\"Square\"]}],\
              \"types_named\":1}",
             "[\"Circle\"] {\"types_named\":2}",
         ]
@@ -480,16 +519,16 @@ fn a_search_ranks_an_exact_name_then_a_prefix_then_a_substring_the_shorter_path_
     assert_eq!(
         hits.collect::<Vec<String>>(),
         [
-            "exact_name file:src/shapes.rs [\"Square\"] 2",
-            "exact_name file:src/other.rs [\"Circle\",\"square\"] 18",
-            "name_prefix file:src/other.rs [\"squared\"] 21",
-            "name_prefix file:src/other.rs [\"square_root_of_a_number\"] 23",
-            "path_substring file:src/shapes.rs [\"Square\",\"area\"] 7",
-            "path_substring file:src/other.rs [\"Square\",\"more\"] 10",
-            "path_substring file:src/other.rs [\"Square\",\"most\"] 12",
-            "path_substring file:src/shapes.rs [\"Square\",\"side\"] 3",
-            "path_substring file:src/other.rs [\"Square\",\"<Display>\"] 3",
-            "path_substring file:src/other.rs [\"Square\",\"<Display>\",\"fmt\"] 4",
+            "exact_name src/shapes.rs [\"Square\"] 2",
+            "exact_name src/other.rs [\"Circle\",\"square\"] 18",
+            "name_prefix src/other.rs [\"squared\"] 21",
+            "name_prefix src/other.rs [\"square_root_of_a_number\"] 23",
+            "path_substring src/shapes.rs [\"Square\",\"area\"] 7",
+            "path_substring src/other.rs [\"Square\",\"more\"] 10",
+            "path_substring src/other.rs [\"Square\",\"most\"] 12",
+            "path_substring src/shapes.rs [\"Square\",\"side\"] 3",
+            "path_substring src/other.rs [\"Square\",\"<Display>\"] 3",
+            "path_substring src/other.rs [\"Square\",\"<Display>\",\"fmt\"] 4",
         ]
     );
     assert_eq!(found["total"], 10);
@@ -499,7 +538,7 @@ fn a_search_ranks_an_exact_name_then_a_prefix_then_a_substring_the_shorter_path_
 fn a_frame_and_a_search_match_golden() {
     let project = shapes();
     let units = [
-        map(&project, &["--frame", "file:src/other.rs"]),
+        map(&project, &["--frame", "src/other.rs"]),
         map(&project, &["--search", "CIRCLE"]),
     ];
 
@@ -514,7 +553,7 @@ fn a_frame_and_a_search_match_golden() {
 fn a_frame_of_a_file_the_index_refuses_says_why_and_lists_no_definition() {
     let project = project();
 
-    let frame = map(&project, &["--frame", "file:src/broken.rs"]);
+    let frame = map(&project, &["--frame", "src/broken.rs"]);
 
     let spelled = format!(
         "{} {} lines {} ranges {} definitions {}",
@@ -526,7 +565,7 @@ fn a_frame_of_a_file_the_index_refuses_says_why_and_lists_no_definition() {
     );
     assert_eq!(
         spelled,
-        "file:src/broken.rs not_utf8 lines 2 ranges [{\"decisions\":[],\"first_line\":1,\
+        "src/broken.rs not_utf8 lines 2 ranges [{\"decisions\":[],\"first_line\":1,\
          \"last_line\":2}] definitions []"
     );
     assert!(frame["cause"].is_string());
@@ -537,14 +576,19 @@ fn a_frame_of_no_file_a_position_past_the_end_and_a_query_out_of_bounds_are_refu
     let project = shapes();
     let long = "a".repeat(257);
     for (args, field, named) in [
-        (&["--frame", "crate:."][..], "file", "`crate:.`"),
+        (&["--frame", "."][..], "file", "`.`"),
         (
-            &["--frame", "src/shapes.rs"],
+            &["--frame", "src"],
+            "file",
+            "`src` is no file node of the code tree",
+        ),
+        (
+            &["--frame", "file:src/shapes.rs"],
             "file",
             "`file:src/shapes.rs`",
         ),
         (
-            &["--frame", "file:src/shapes.rs", "--from-position", "999"],
+            &["--frame", "src/shapes.rs", "--from-position", "999"],
             "from_position",
             "999",
         ),
@@ -570,17 +614,14 @@ fn a_frame_of_no_file_a_position_past_the_end_and_a_query_out_of_bounds_are_refu
 fn two_units_or_a_start_of_another_unit_s_kind_is_a_usage_error() {
     let project = shapes();
     for (args, flag) in [
-        (&["crate:.", "--frame", "file:src/shapes.rs"][..], "--frame"),
+        (&[".", "--frame", "src/shapes.rs"][..], "--frame"),
+        (&["--frame", "src/shapes.rs", "--search", "x"], "--search"),
         (
-            &["--frame", "file:src/shapes.rs", "--search", "x"],
-            "--search",
-        ),
-        (
-            &["--frame", "file:src/shapes.rs", "--from", "file:src/lib.rs"],
+            &["--frame", "src/shapes.rs", "--from", "src/lib.rs"],
             "--from <ADDRESS>",
         ),
         (&["crate:.", "--from-position", "1"], "--frame"),
-        (&["--decisions", "--frame", "file:src/shapes.rs"], "--frame"),
+        (&["--decisions", "--frame", "src/shapes.rs"], "--frame"),
         (&["--decisions", "--from", "crate:."], "--from <ADDRESS>"),
         (
             &["--search", "x", "--from-position", "next"],

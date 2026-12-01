@@ -3,10 +3,13 @@
 //! missing in it that the other live worktrees changed since their line
 //! forked from the calling tree's, and what git's history says of the
 //! stale anchors' files and their repairs; reads and fills the index's
-//! cache through the [`Store`](crate::store::Store); and hands the facts to `code` and `lint`
-//! as data, and builds what `map` shows of the tree: a level, a file's
-//! frame and a search, one decision's anchors (`anchored.rs`), a decision
-//! as a list of a node or a file shows it (`listed.rs`), and a file's bytes to show as its text (`text.rs`). `tools` (`status`, `apply`, `map`, `text`, the stamp) and `commands`
+//! cache through the [`Store`](crate::store::Store); and hands the facts
+//! to `code` and `lint` as data, and builds what `map` shows of the one
+//! code tree of the walk and the anchored paths: a level, what a node is
+//! (`roles.rs`), a file's frame and a search, one decision's anchors
+//! (`anchored.rs`), a decision as a list of a node or a file shows it
+//! (`listed.rs`), and a file's bytes to show as its text (`text.rs`).
+//! `tools` (`status`, `apply`, `map`, `text`, the stamp) and `commands`
 //! (`check`) stand on it. A caller holds no lock of the store while it
 //! runs: the cache's write takes the exclusive lock when it is free, and
 //! the caller's own shared lock would keep it busy.
@@ -41,6 +44,7 @@ mod lexical;
 mod listed;
 mod reads;
 mod repair;
+mod roles;
 mod search;
 mod source;
 mod text;
@@ -57,14 +61,17 @@ pub(crate) use frame::{
     LineRange, UnspannedAnchor, VISIBILITIES, frame,
 };
 pub(crate) use level::{
-    Child, ChildKind, CrateFacts, DecisionCounts, Definitions, Dependencies, Dependency, Doc,
-    EndpointKind, FileFacts, FilePlace, ImportEdge, Imports, Level, Lines, ManifestState,
-    ModuleFacts, level,
+    Child, DecisionCounts, Definitions, DependencyCounts, Edges, ImportCounts, Level, Lines,
+    OutsideEdge, SiblingEdge, Weights, level,
 };
 #[cfg(test)]
 pub(crate) use listed::Marks;
 pub(crate) use listed::{ListedDecision, NodeDecision, Unlisted, node_decisions};
 pub(crate) use repair::{Seen, still_holding};
+pub(crate) use roles::{
+    CargoTarget, CrateRole, CrateStanding, Dependencies, Dependency, Doc, EndpointKind, FilePlace,
+    ModuleRole, NodeKind, Roles,
+};
 pub(crate) use search::{
     Hit, HitDefinition, HitKind, MAX_QUERY_BYTES, MIN_QUERY_BYTES, Match, Query, QueryFault,
     Search, Window, search,
@@ -74,7 +81,7 @@ pub(crate) use walk::tree_sources;
 pub(crate) use worktrees::{UnreadLine, UnreadWorktree};
 
 #[cfg(test)]
-pub(crate) use findings::calling_facts;
+pub(crate) use findings::{anchor_paths, calling_facts, with_code_tree};
 #[cfg(test)]
 pub(crate) use frame::frame_in;
 #[cfg(test)]

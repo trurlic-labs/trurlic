@@ -1,0 +1,15 @@
+component = "sources"
+choice = "Every unit of map, a level, a node's decisions, a frame and a search, and so every route of the page, reads one code tree of the walk and every path the graph's anchors name"
+reason = "An address one unit gives is a node for every other: a search hit opens the level that lists it, and a level's child opens its frame or its own level. So with_code_tree is the one function that reads the calling tree's facts, the walked files and every file an anchor names, and builds CodeTree::of from them and the anchors' paths, and every unit reads through it. A search reads the anchored paths too, so a README an anchor names and the walk does not take is found as a level lists it. The anchored files cost a probe of each path and a read of those of a kind the index reads, beside the walk every unit pays already."
+alternatives = [
+    "A search over the walk alone: rejected because a hit's address and a level's would disagree on an anchored file, and a README an anchor names could not be found",
+]
+status = "accepted"
+origin = "the code tree is the directory tree"
+created = "2026-12-01T12:24:03.038450987Z"
+anchors = [
+    { file = "src/sources/findings.rs", symbol = "with_code_tree" },
+    { file = "src/sources/level.rs", symbol = "level" },
+    { file = "src/sources/listed.rs", symbol = "node_decisions" },
+    { file = "src/sources/search.rs", symbol = "search" },
+]
