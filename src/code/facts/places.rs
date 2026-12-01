@@ -5,11 +5,11 @@
 //! segment, so a state carries an id and the walk stays linear however
 //! deep the paths run; a path is spelled only when read.
 
-use std::collections::BTreeMap;
+use std::collections::{BTreeMap, BTreeSet};
 
 use super::crates::{Crates, Files};
 use super::path::parent;
-use super::walk::{Declared, Reach, walk};
+use super::walk::{Declared, Reach, Walked, walk};
 use crate::code::index::FileKind;
 
 /// Where a file of the tree stands.
@@ -120,15 +120,19 @@ impl<'i> ModulePaths<'i> {
 }
 
 /// The place of each of `files`, the walked files, those with no index
-/// standing as files with no declaration; `crates` is of the same files.
-/// The module paths the places hold are added to `paths`.
+/// standing as files with no declaration, and the files a `#[path]` is
+/// the only way into; `crates` is of the same files. The module paths the places
+/// hold are added to `paths`.
 pub(super) fn places<'i>(
     files: &Files<'i>,
     crates: &Crates<'i>,
     paths: &mut ModulePaths<'i>,
-) -> BTreeMap<&'i str, Place<'i>> {
-    let mut reached = walk::<ReachedAt<'_>>(files, &Files::new(), crates, paths);
-    files
+) -> (BTreeMap<&'i str, Place<'i>>, BTreeSet<&'i str>) {
+    let Walked {
+        mut reached,
+        path_only,
+    } = walk::<ReachedAt<'_>>(files, &Files::new(), crates, paths);
+    let places = files
         .iter()
         .map(|(&path, (kind, _))| {
             let at_directory = |module| Place {
@@ -153,11 +157,13 @@ pub(super) fn places<'i>(
             };
             (path, place)
         })
-        .collect()
+        .collect();
+    (places, path_only)
 }
 
 /// The module the walk reaches a file at. A state rises once, to
-/// `Unresolved(Several)`, so a file is followed at most twice.
+/// `Unresolved(Several)`, so a file is followed at most twice each way it
+/// is reached ([`walk`]).
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 enum ReachedAt<'i> {
     /// A [`Module::Rust`] of the crate `crate_dir`.

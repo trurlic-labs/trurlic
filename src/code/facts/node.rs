@@ -7,15 +7,18 @@
 //! target's root is its root module whole, so it claims no directory: a
 //! directory holding the roots of several targets is no module. A
 //! directory is the module whose children it holds when a module file that
-//! is no target's root names it, `x/mod.rs` or `x.rs` beside `x/`, as the
-//! `mod` walk reads a declaration (`walk.rs`); one two such files claim is
-//! no one module's. A module's path is stated only where the node's own
-//! path, from its root module's directory, does not spell it: a file a
-//! `#[path]` brings from elsewhere, or one in a directory of another name.
+//! is no target's root names it, `x/mod.rs` or a plain `x.rs` beside
+//! `x/`, as the `mod` walk reads a declaration (`walk.rs`). A file a
+//! `#[path]` is the only way into claims no directory, a `mod.rs` among
+//! them, its module path a mark on the file alone, as a path may name a
+//! file anywhere. No two files claim one directory, as a plain
+//! `x.rs` beside `x/mod.rs` is at no module and rustc refuses the two. A
+//! module's path is stated only where the node's own path, from its root
+//! module's directory, does not spell it: a file a `#[path]` brings from
+//! elsewhere, or one in a directory of another name.
 //! A file is a target's root only in a directory holding a read package.
 
-use std::collections::BTreeMap;
-use std::collections::btree_map;
+use std::collections::{BTreeMap, BTreeSet};
 
 use super::crate_graph::Crate;
 use super::entry::Entry;
@@ -34,23 +37,15 @@ pub(crate) struct ModuleRole<'i> {
     own_file: &'i str,
 }
 
-/// The module file that claims a directory as the one its children are
-/// in.
-#[derive(Debug, Clone, Copy)]
-pub(super) enum DirectoryModule<'i> {
-    /// One module file, by its path.
-    One(&'i str),
-    /// Two module files.
-    Disputed,
-}
-
 /// The module file each directory node of `nodes`, or the code root, is
 /// the children directory of, from the module files of `places` that are
-/// no target's root.
+/// neither a target's root nor of `path_only`, those a `#[path]` is the
+/// only way into.
 pub(super) fn directory_modules<'i>(
     nodes: &BTreeMap<&'i str, Shape>,
     places: &BTreeMap<&'i str, Place<'i>>,
-) -> BTreeMap<&'i str, DirectoryModule<'i>> {
+    path_only: &BTreeSet<&str>,
+) -> BTreeMap<&'i str, &'i str> {
     let mut modules = BTreeMap::new();
     for (&file, place) in places {
         let Module::Rust { path, .. } = place.module else {
@@ -58,6 +53,11 @@ pub(super) fn directory_modules<'i>(
         };
         // A target's root, at the root module, claims no directory.
         if path == ModulePath::ROOT {
+            continue;
+        }
+        // A file a `#[path]` alone reaches stands where it lies, its module
+        // path its mark: it is no directory's module.
+        if path_only.contains(file) {
             continue;
         }
         let Some(dir) = children_directory(file, false) else {
@@ -69,14 +69,7 @@ pub(super) fn directory_modules<'i>(
             None if dir.is_empty() => "",
             None => continue,
         };
-        match modules.entry(dir) {
-            btree_map::Entry::Vacant(vacant) => {
-                vacant.insert(DirectoryModule::One(file));
-            }
-            btree_map::Entry::Occupied(mut occupied) => {
-                occupied.insert(DirectoryModule::Disputed);
-            }
-        }
+        modules.insert(dir, file);
     }
     modules
 }
@@ -105,10 +98,7 @@ impl<'i> CodeTree<'i> {
     pub(crate) fn module(&self, node: Node<'_>) -> Option<ModuleRole<'i>> {
         let own_file = match self.shape(node) {
             Shape::File => node.path(),
-            Shape::Directory => match *self.modules.get(node.path())? {
-                DirectoryModule::One(file) => file,
-                DirectoryModule::Disputed => return None,
-            },
+            Shape::Directory => *self.modules.get(node.path())?,
             Shape::Missing => return None,
         };
         let (&own_file, place) = self.places.get_key_value(own_file)?;
@@ -292,22 +282,70 @@ mod tests {
         );
     }
 
+    /// A `#[path]` file in `src`, one above it, a `mod.rs` beside its
+    /// declarer and one in a directory of its own, and a plain `x.rs`
+    /// beside `x/mod.rs`, which rustc refuses.
     #[test]
-    fn a_directory_two_modules_of_different_paths_claim_is_no_one_module_s() {
+    fn a_file_a_path_names_stands_where_it_lies_and_claims_no_directory() {
         let files = [
-            ("Cargo.toml", "[package]\n"),
-            ("src/lib.rs", "#[path = \"a/mod.rs\"]\nmod a;\n"),
-            ("src/main.rs", "#[path = \"a.rs\"]\nmod b;\n"),
-            ("src/a/mod.rs", ""),
-            ("src/a.rs", ""),
+            ("Cargo.toml", "[package]\nname = 'app'\n"),
+            (
+                "src/lib.rs",
+                "#[path = \"a.rs\"]\nmod b;\n#[path = \"../shared.rs\"]\nmod shared;\n\
+                 #[path = \"n/mod.rs\"]\nmod nn;\nmod x;\n#[path = \"mod.rs\"]\nmod m;\nmod c;\n",
+            ),
+            ("src/a.rs", "//! A.\n"),
+            ("src/mod.rs", "//! M.\n"),
+            ("src/c.rs", ""),
+            ("shared.rs", "//! Shared.\n"),
+            ("src/n/mod.rs", "//! N.\n"),
+            ("src/x.rs", ""),
+            ("src/x/mod.rs", ""),
         ];
         let facts = facts(&files, &[]);
         let tree = CodeTree::of(&facts, []);
 
-        let src_a = tree.node("src/a").unwrap();
-        assert_eq!(tree.module(src_a), None);
-        let b = tree.module(tree.node("src/a.rs").unwrap()).unwrap();
-        assert_eq!(b.path.map(|path| tree.module_path(path)), Some(vec!["b"]));
+        assert_eq!(
+            roles(&tree),
+            [
+                ".: crate Some(\"app\") Member",
+                "shared.rs: module shared",
+                "src/a.rs: module b",
+                "src/c.rs: module",
+                "src/lib.rs: module, target Lib",
+                "src/mod.rs: module m",
+                "src/n/mod.rs: module nn",
+            ]
+        );
+        let doc = |address: &str| tree.doc(tree.node(address).unwrap()).map(Doc::text);
+        assert_eq!([".", "src", "src/n"].map(doc), [None, None, None]);
+    }
+
+    /// `n/mod.rs` reached by the library's plain `mod n;` and by the
+    /// binary's `#[path]`.
+    #[test]
+    fn a_file_a_plain_declaration_reaches_claims_its_directory_though_a_path_names_it_too() {
+        let files = [
+            ("Cargo.toml", "[package]\nname = 'app'\n"),
+            ("src/lib.rs", "mod n;\n"),
+            ("src/main.rs", "#[path = \"n/mod.rs\"]\nmod n;\n"),
+            ("src/n/mod.rs", "//! N.\n"),
+        ];
+        let facts = facts(&files, &[]);
+        let tree = CodeTree::of(&facts, []);
+
+        assert_eq!(
+            roles(&tree),
+            [
+                ".: crate Some(\"app\") Member",
+                "src/lib.rs: module, target Lib",
+                "src/main.rs: module, target Bin",
+                "src/n: module",
+                "src/n/mod.rs: module",
+            ]
+        );
+        let doc = tree.doc(tree.node("src/n").unwrap()).map(Doc::text);
+        assert_eq!(doc, Some("N."));
     }
 
     #[test]

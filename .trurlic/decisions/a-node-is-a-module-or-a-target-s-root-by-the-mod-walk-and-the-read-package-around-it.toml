@@ -1,12 +1,13 @@
 component = "code"
 choice = "A directory is a module only as the children directory of one module file that is no target's root; a file is a target's root only in a read package's directory, by cargo's defaults"
-reason = "A target's root is its root module whole: the directory it stands in may hold the roots of several targets, src of a library and a binary, tests of every test, so it claims no directory. A directory is the module of the one module file that is no target's root whose mod declarations name files in it, x/mod.rs or x.rs beside x/, by the walk's own rule (children_directory); two such files claiming one directory leave it no module's, and its doc is that one file's. A module's path is stated only where the node's own path from its root module's directory does not spell it. Cargo builds targets of a package alone, so a file is a target's root only where the crate of its directory is a read package: a virtual workspace's root, a Cargo.toml with neither table and an unread manifest give none. The target tables of a manifest are not read, so a root a table places elsewhere is read by cargo's defaults."
+reason = "A target's root is its root module whole: the directory it stands in may hold the roots of several targets, src of a library and a binary, tests of every test, so it claims no directory. A directory is the module of the module file that is no target's root whose mod declarations name files in it, x/mod.rs or a plain x.rs beside x/, by the walk's own rule (children_directory), and its doc is that file's. A file a #[path] is the only way into claims no directory, a mod.rs among them: a path may name a file anywhere, so its module path is a mark on the file alone; one a plain declaration reaches too claims its directory as that declaration reads it. No two files claim one directory, as a plain x.rs beside x/mod.rs is at no module. Cargo builds targets of a package alone, so a file is a target's root only where the crate of its directory is a read package: a virtual workspace's root, a Cargo.toml with neither table and an unread manifest give none. The target tables of a manifest are not read, so a root a table places elsewhere is read by cargo's defaults."
 alternatives = [
     "A directory holding a target's root as that target's module: rejected because tests holds the roots of every test and src those of a library and a binary, and one root's doc spoke for them all",
+    "A file a #[path] alone reaches as the module of its directory, a mod.rs among them: rejected because a path may name a file anywhere, so #[path = \"mod.rs\"] in src/lib.rs would make src the module of one file it brings",
     "A target's root wherever its manifest lies: rejected because a virtual workspace's root has no package, and cargo builds no target of it",
 ]
-status = "proposed"
-origin = "the code tree is the directory tree"
+status = "accepted"
+origin = "a mod.rs a plain declaration reaches keeps its directory though a path attribute names it too"
 created = "2026-12-01T13:12:29.849743678Z"
 anchors = [
     { file = "src/code/facts/node.rs", symbol = "CodeTree::module" },

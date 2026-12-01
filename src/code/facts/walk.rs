@@ -11,7 +11,10 @@
 //! of the tree); the module's directory takes a segment for each inline
 //! `mod` around the declaration, none for a function or any other item
 //! it stands in. With both `name.rs` and `name/mod.rs` present it follows
-//! `name.rs`, and names the other to the state, which rustc refuses.
+//! `name.rs`, and names the other to the state, which rustc refuses. A
+//! module's directory is its file's own for a target's root, a `mod.rs`
+//! and a file a `#[path]` names, which rustc reads as a `mod.rs`, and
+//! `name/` beside any other `name.rs`.
 //!
 //! A file an anchor brings in from outside the walk is a root or a
 //! module like any other, but the walk does not follow its own
@@ -66,7 +69,8 @@ impl TargetRoot {
 /// What the walk carries to each file: a state that only rises, so a file
 /// is followed again only when the state it is reached with rises. Each
 /// implementor rises at most once, so a file is followed at most twice
-/// and the walk is linear in the tree.
+/// each way it is reached, by a `#[path]` or not, four times in all, and
+/// the walk is linear in the tree.
 pub(super) trait Reach<'i>: Sized {
     /// What every state of one walk builds on.
     type Shared;
@@ -98,18 +102,33 @@ pub(super) struct Declared<'i> {
     /// its own; `None` when a function or another item that is no module
     /// encloses it, as such a block's module has no path.
     pub(super) segments: Option<Vec<&'i str>>,
+    /// Whether a `#[path]` names its file, which then holds its own `mod`
+    /// declarations' files beside it, as a `mod.rs` does.
+    pub(super) by_path: bool,
+}
+
+/// What a walk found: the state each reached file is reached with, and
+/// the files a `#[path]` is the only way into.
+pub(super) struct Walked<'i, R> {
+    pub(super) reached: BTreeMap<&'i str, R>,
+    pub(super) path_only: BTreeSet<&'i str>,
 }
 
 /// The state each Rust file of `files` and `outside` that a target's walk
 /// reaches is reached with, joined over every declaration that reaches
-/// it; `crates` is of the same files. The declarations of `outside`'s
-/// files are not followed.
+/// it, and the files a `#[path]` is the only way into; `crates` is of the
+/// same files. The
+/// declarations of `outside`'s files are not followed. A file is followed
+/// apart as a `#[path]` names it and as a plain declaration does, as rustc
+/// reads its declarations from another directory in each, each way with
+/// the state of the declarations that reach it that way alone: at most
+/// four times.
 pub(super) fn walk<'i, R: Reach<'i>>(
     files: &Files<'i>,
     outside: &Files<'i>,
     crates: &Crates<'i>,
     shared: &mut R::Shared,
-) -> BTreeMap<&'i str, R> {
+) -> Walked<'i, R> {
     let roots = roots(files, outside, crates);
     let find = |candidate: &str| {
         files
@@ -117,26 +136,19 @@ pub(super) fn walk<'i, R: Reach<'i>>(
             .or_else(|| outside.get_key_value(candidate))
             .map(|(&found, _)| found)
     };
-    let mut reached: BTreeMap<&str, R> = BTreeMap::new();
-    let mut pending: Vec<(&str, R)> = roots
+    let mut states: BTreeMap<(&str, bool), R> = BTreeMap::new();
+    let mut pending: Vec<(&str, R, bool)> = roots
         .iter()
-        .map(|&root| (root, R::root(root, crates)))
+        .map(|&root| (root, R::root(root, crates), false))
         .collect();
-    while let Some((path, state)) = pending.pop() {
-        let state = match reached.entry(path) {
-            btree_map::Entry::Vacant(vacant) => vacant.insert(state),
-            btree_map::Entry::Occupied(occupied) => {
-                let joined = occupied.into_mut();
-                if !joined.join(state) {
-                    continue;
-                }
-                joined
-            }
+    while let Some((path, state, named_by_path)) = pending.pop() {
+        let Some(state) = rising(&mut states, (path, named_by_path), state) else {
+            continue;
         };
         let Some((_, index)) = files.get(path) else {
             continue;
         };
-        let declaring = Declaring::of(path, roots.contains(path), index);
+        let declaring = Declaring::of(path, named_by_path || roots.contains(path), index);
         for module in &index.rust.module_files {
             let Some(declared) = declaring.declared(module, find) else {
                 continue;
@@ -144,12 +156,50 @@ pub(super) fn walk<'i, R: Reach<'i>>(
             if let Some(second) = declared.second_file
                 && let Some(reached) = state.second_file(&declared, shared)
             {
-                pending.push((second, reached));
+                pending.push((second, reached, false));
             }
-            pending.push((declared.file, state.through(&declared, shared)));
+            let reached = state.through(&declared, shared);
+            pending.push((declared.file, reached, declared.by_path));
         }
     }
-    reached
+    walked(states)
+}
+
+/// The state at `key` of `states` with `state` joined in, when it is new
+/// or rose; `None` when it did not, and its file is not followed again.
+fn rising<'m, 'i, R: Reach<'i>>(
+    states: &'m mut BTreeMap<(&'i str, bool), R>,
+    key: (&'i str, bool),
+    state: R,
+) -> Option<&'m mut R> {
+    match states.entry(key) {
+        btree_map::Entry::Vacant(vacant) => Some(vacant.insert(state)),
+        btree_map::Entry::Occupied(occupied) => {
+            let joined = occupied.into_mut();
+            joined.join(state).then_some(joined)
+        }
+    }
+}
+
+/// What `states`, each file's state by whether a `#[path]` names it,
+/// give: the two states of a file joined, and the files a `#[path]` names.
+fn walked<'i, R: Reach<'i>>(states: BTreeMap<(&'i str, bool), R>) -> Walked<'i, R> {
+    let path_only = states
+        .keys()
+        .filter(|&&(path, by)| by && !states.contains_key(&(path, false)));
+    let path_only = path_only.map(|(path, _)| *path).collect();
+    let mut reached: BTreeMap<&str, R> = BTreeMap::new();
+    for ((path, _), state) in states {
+        match reached.entry(path) {
+            btree_map::Entry::Vacant(vacant) => {
+                vacant.insert(state);
+            }
+            btree_map::Entry::Occupied(mut occupied) => {
+                occupied.get_mut().join(state);
+            }
+        }
+    }
+    Walked { reached, path_only }
 }
 
 /// The Rust files of `files` and `outside` that are a target's root.
@@ -182,12 +232,13 @@ pub(super) fn target_root(relative: &str) -> Option<TargetRoot> {
 }
 
 /// The directory whose files the `mod` declarations of the Rust file at
-/// `file` name: a target's root and a `mod.rs` hold their modules beside
-/// them, any other `x.rs` holds them in `x/`. `None` for a file whose
-/// name does not end in `.rs`.
-pub(super) fn children_directory(file: &str, is_root: bool) -> Option<String> {
+/// `file` name: a file that owns its directory, a target's root or one a
+/// `#[path]` names, and a `mod.rs` hold their modules beside them, any
+/// other `x.rs` holds them in `x/`, as rustc reads them. `None` for a file
+/// whose name does not end in `.rs`.
+pub(super) fn children_directory(file: &str, owns_directory: bool) -> Option<String> {
     let dir = parent(file);
-    match is_root || file_name(file) == "mod.rs" {
+    match owns_directory || file_name(file) == "mod.rs" {
         true => Some(dir.to_owned()),
         false => Some(join(dir, file_name(file).strip_suffix(".rs")?)),
     }
@@ -206,7 +257,8 @@ pub(super) fn relative_to_crate<'p>(path: &'p str, crates: &Crates<'_>) -> Optio
 /// A file whose module declarations are followed.
 struct Declaring<'i> {
     path: &'i str,
-    is_root: bool,
+    /// Whether its `mod` declarations name files beside it.
+    owns_directory: bool,
     index: &'i FileIndex,
     /// Its scopes that are modules: the directories of a module file
     /// declared inside them.
@@ -214,7 +266,7 @@ struct Declaring<'i> {
 }
 
 impl<'i> Declaring<'i> {
-    fn of(path: &'i str, is_root: bool, index: &'i FileIndex) -> Self {
+    fn of(path: &'i str, owns_directory: bool, index: &'i FileIndex) -> Self {
         let modules = index
             .definitions
             .iter()
@@ -223,7 +275,7 @@ impl<'i> Declaring<'i> {
             .collect();
         Self {
             path,
-            is_root,
+            owns_directory,
             index,
             modules,
         }
@@ -238,7 +290,7 @@ impl<'i> Declaring<'i> {
     ) -> Option<Declared<'i>> {
         let name = self.name_of(module.scope)?;
         let inline_names = self.inline_modules(module.scope);
-        let dir = children_directory(self.path, self.is_root)?;
+        let dir = children_directory(self.path, self.owns_directory)?;
         let inline = inline_names
             .iter()
             .fold(dir, |dir, module| join(&dir, module));
@@ -264,6 +316,7 @@ impl<'i> Declaring<'i> {
             second_file: found.next(),
             role: module.role,
             segments,
+            by_path: module.path.is_some(),
         })
     }
 

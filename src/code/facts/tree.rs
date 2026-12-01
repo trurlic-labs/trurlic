@@ -22,7 +22,7 @@ use super::crates::{Crates, Files};
 use super::entry::Entry;
 use super::imports::{FileEdge, file_edges};
 use super::links::Links;
-use super::node::{DirectoryModule, directory_modules};
+use super::node::directory_modules;
 use super::path::ancestors;
 use super::places::{ModulePath, ModulePaths, Place, places};
 use crate::code::index::FileIndex;
@@ -48,9 +48,9 @@ pub(crate) struct CodeTree<'i> {
     /// The edges of each Rust file that imports anything, by its path.
     pub(super) imports: BTreeMap<&'i str, Vec<FileEdge<'i>>>,
     pub(super) links: Links<'i>,
-    /// The module each directory, the code root's `""` included, is the
-    /// directory of, by its path (`node.rs`).
-    pub(super) modules: BTreeMap<&'i str, DirectoryModule<'i>>,
+    /// The module file whose children each directory, the code root's
+    /// `""` included, holds, by the directory's path (`node.rs`).
+    pub(super) modules: BTreeMap<&'i str, &'i str>,
 }
 
 /// A node of the code tree: its path, `""` for the code root. Only the
@@ -105,10 +105,10 @@ impl<'i> CodeTree<'i> {
         let (files, unread) = walked_files(facts);
         let layout = Crates::of(files.keys().copied(), []);
         let mut paths = ModulePaths::default();
-        let places = places(&files, &layout, &mut paths);
+        let (places, path_only) = places(&files, &layout, &mut paths);
         let imports = file_edges(&files, &places, &mut paths, |path| facts.file_role(path));
         let nodes = nodes(facts, &places, anchored);
-        let modules = directory_modules(&nodes, &places);
+        let modules = directory_modules(&nodes, &places, &path_only);
         let mut tree = Self {
             facts,
             nodes,
@@ -490,12 +490,13 @@ mod tests {
     }
 
     #[test]
-    fn a_file_reached_at_two_modules_is_at_several_and_so_is_what_it_declares() {
+    fn a_file_reached_at_two_modules_is_at_several_and_so_is_what_both_ways_declare() {
         let files = [
             ("Cargo.toml", "[package]\n"),
             ("src/lib.rs", "mod a;\n#[path = \"a.rs\"]\nmod b;\n"),
-            ("src/a.rs", "mod c;\n"),
-            ("src/a/c.rs", ""),
+            ("src/a.rs", "#[path = \"c.rs\"]\nmod c;\nmod d;\n"),
+            ("src/c.rs", ""),
+            ("src/a/d.rs", ""),
         ];
 
         assert_eq!(
@@ -504,7 +505,47 @@ mod tests {
                 "Cargo.toml: . directory",
                 "src/lib.rs: . src > ",
                 "src/a.rs: . Several",
-                "src/a/c.rs: . Several",
+                "src/c.rs: . Several",
+                "src/a/d.rs: . src > a::d",
+            ],
+            "a `#[path]` reads `d` from `src/`, where none is, and a `mod a` from `src/a/`"
+        );
+    }
+
+    /// The three ways rustc places the modules a `#[path]` file declares,
+    /// each checked against rustc: a file a `#[path]` names holds them
+    /// beside it, as a `mod.rs` does, wherever the `#[path]` stands.
+    #[test]
+    fn a_file_a_path_names_declares_its_modules_beside_it() {
+        let files = [
+            ("Cargo.toml", "[package]\n"),
+            (
+                "src/lib.rs",
+                "#[path = \"a.rs\"]\nmod b;\n\
+                 mod inner {\n    #[path = \"x/y.rs\"]\n    mod m;\n}\nmod d;\n",
+            ),
+            ("src/a.rs", "mod c;\n"),
+            ("src/c.rs", ""),
+            ("src/inner/x/y.rs", "mod z;\n"),
+            ("src/inner/x/z.rs", ""),
+            (
+                "src/d.rs",
+                "mod inner {\n    #[path = \"q.rs\"]\n    mod m;\n}\n",
+            ),
+            ("src/d/inner/q.rs", "mod r;\n"),
+            ("src/d/inner/r.rs", ""),
+        ];
+
+        assert_eq!(
+            places_of(&files)[2..],
+            [
+                "src/a.rs: . src > b",
+                "src/c.rs: . src > b::c",
+                "src/inner/x/y.rs: . src > inner::m",
+                "src/inner/x/z.rs: . src > inner::m::z",
+                "src/d.rs: . src > d",
+                "src/d/inner/q.rs: . src > d::inner::m",
+                "src/d/inner/r.rs: . src > d::inner::m::r",
             ]
         );
     }
