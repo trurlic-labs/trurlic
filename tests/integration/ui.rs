@@ -591,6 +591,28 @@ fn a_file_s_text_is_given_by_window_and_a_file_the_walk_skips_or_outside_the_roo
     }
 }
 
+/// A server that waits on the FIFO answers past the client's patience,
+/// which fails the test.
+#[cfg(unix)]
+#[test]
+fn a_fifo_at_an_anchored_path_is_refused_as_no_regular_file_at_once() {
+    let project = project();
+    let made = std::process::Command::new("mkfifo")
+        .arg(project.path().join("pipe.txt"))
+        .status()
+        .unwrap();
+    assert!(made.success());
+    anchored(&project, "piped", &["pipe.txt"], "proposed");
+    let ui = Ui::start(project.path(), &[]);
+
+    let answer = ui.get("/api/text?file=file:pipe.txt");
+
+    assert_eq!(answer.status, 422, "{}", answer.body);
+    let refusal: Value = serde_json::from_str(&answer.body).unwrap();
+    let message = refusal["error"]["message"].as_str().unwrap();
+    assert!(message.contains("is not a regular file"), "{message}");
+}
+
 #[test]
 fn a_hand_edit_of_a_decision_and_a_commit_each_move_the_stamp_and_the_index_cache_does_not() {
     let project = project();

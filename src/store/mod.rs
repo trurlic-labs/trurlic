@@ -36,6 +36,7 @@ pub(crate) use format::{
     Fact, Loss, MigrationReport, PatternRecord, PlacementBasis, PlacementSource,
 };
 pub(crate) use format::{PlacementDoubt, StorePathFault};
+pub(crate) use format::{ReadFailure, read_regular, read_regular_nofollow};
 pub use graph::ProjectState;
 pub(crate) use graph::{
     Issue, IssueKind, LinkedGraph, MainWorktree, Named, PlacementFacts, WorkTreeFacts, anchors_in,

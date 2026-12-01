@@ -11,9 +11,10 @@
 //! runs: the cache's write takes the exclusive lock when it is free, and
 //! the caller's own shared lock would keep it busy.
 //!
-//! A file is read in one bounded read, refused past
-//! [`MAX_SOURCE_FILE_BYTES`](source::MAX_SOURCE_FILE_BYTES) and when it is
-//! no regular file, and indexed from the cache when an entry holds its key
+//! A file is opened once without waiting on a FIFO and read from that
+//! handle in one bounded read (`store::read_regular`), refused past
+//! [`MAX_SOURCE_BYTES`](crate::code::MAX_SOURCE_BYTES) and when it is no
+//! regular file, and indexed from the cache when an entry holds its key
 //! (`source.rs`); a C or C++ file's key holds the part of the tree's blank
 //! sets it writes, which its lexical pass, cached by content, says
 //! (`lexical.rs`). Every read of a call, of the calling tree, another

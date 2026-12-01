@@ -7,8 +7,9 @@ use tempfile::TempDir;
 use super::findings::{checked_findings, tree_findings};
 use super::reads::{Reads, Scope, read_paths, read_tree};
 use super::repair::{Seen, still_holding};
-use super::source::MAX_SOURCE_FILE_BYTES;
-use crate::code::{CodeFacts, CodeTree, Entry, FileKind, Node, Resolution, SpanHash, Target};
+use crate::code::{
+    CodeFacts, CodeTree, Entry, FileKind, MAX_SOURCE_BYTES, Node, Resolution, SpanHash, Target,
+};
 use crate::store::corpus::Corpus;
 use crate::store::testing::setup_store;
 use crate::store::{Anchor, Store, SymbolsKey};
@@ -551,7 +552,8 @@ fn a_symbol_of_one_path_resolves_to_each_of_its_definitions_with_one_hash() {
 fn hostile_files_are_refused_with_their_cause() {
     let (tmp, store) = fixture_tree();
     let big = File::create(tmp.path().join("big.json")).unwrap();
-    big.set_len(MAX_SOURCE_FILE_BYTES + 1).unwrap();
+    big.set_len(u64::try_from(MAX_SOURCE_BYTES).unwrap() + 1)
+        .unwrap();
     fs::write(tmp.path().join("bytes.md"), b"# Title\n\xff\n").unwrap();
     let mut cases = vec![
         (
@@ -639,7 +641,8 @@ fn a_file_read_has_its_line_count_cold_and_warm_refused_or_not_and_one_unread_ha
     let (tmp, store) = tree_of(&[("final.rs", "fn a() {}\nfn b() {}\n"), ("empty.rs", "")]);
     fs::write(tmp.path().join("bytes.rs"), b"fn a() {}\n\xff\n").unwrap();
     let big = File::create(tmp.path().join("big.json")).unwrap();
-    big.set_len(MAX_SOURCE_FILE_BYTES + 1).unwrap();
+    big.set_len(u64::try_from(MAX_SOURCE_BYTES).unwrap() + 1)
+        .unwrap();
     let read = |count| (Some(count), None);
     let expected = BTreeMap::from([
         (

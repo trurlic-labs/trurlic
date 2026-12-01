@@ -210,6 +210,7 @@ src/store/format/migration/steps.rs: . src > store::format::migration::steps
 src/store/format/migration/testing.rs: . src > store::format::migration::testing
 src/store/format/migration/tree.rs: . src > store::format::migration::tree
 src/store/format/mod.rs: . src > store::format
+src/store/format/regular.rs: . src > store::format::regular
 src/store/format/standing.rs: . src > store::format::standing
 src/store/graph/cycles.rs: . src > store::graph::cycles
 src/store/graph/mod.rs: . src > store::graph

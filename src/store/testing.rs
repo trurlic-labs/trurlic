@@ -312,3 +312,20 @@ pub(super) fn rename(name: &str, to: &str) -> Rename {
 pub(super) fn named(refusal: &Refusal) -> (&'static str, String, String) {
     (refusal.rule.as_str(), refusal.path(), refusal.to_string())
 }
+
+/// `mkfifo <path>`: std makes no FIFO.
+pub(crate) fn fifo(path: &Path) {
+    let made = std::process::Command::new("mkfifo").arg(path).status();
+    assert!(made.unwrap().success(), "mkfifo {}", path.display());
+}
+
+/// What `read` returns, run on a thread of its own: a read that waits on
+/// a FIFO fails the test at the bound instead of holding it.
+pub(crate) fn within_bound<T: Send + 'static>(read: impl FnOnce() -> T + Send + 'static) -> T {
+    let (sent, received) = std::sync::mpsc::channel();
+    std::thread::spawn(move || sent.send(read()));
+    let bound = std::time::Duration::from_secs(10);
+    received
+        .recv_timeout(bound)
+        .expect("the read waited past the bound")
+}

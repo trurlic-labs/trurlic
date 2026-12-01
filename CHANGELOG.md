@@ -69,7 +69,7 @@ This project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.htm
 - A panic no longer ends the MCP session: the request is answered `-32603`. A panicking CLI command exits 101.
 - A read never sees half of a commit: reads take the shared lock and finish an interrupted write first.
 - A finished write's journal cannot reappear after a power loss.
-- No read blocks on a FIFO in the graph.
+- **No read of the graph, the code tree or an ignore file `init` appends to waits on a FIFO.** A node file, the journal, an entry of the index's cache, each file the index or the page reads and the `.gitignore` or `info/exclude` of `init` are opened once, with `libc`'s `O_NONBLOCK` on Unix, and refused as not a regular file unless that handle is one, a socket included. The page's text also refuses a symlink put at the file's name after its real path was judged (`O_NOFOLLOW`).
 - `trurlic install --dry-run` works without Claude Code installed.
 - A closed output pipe exits 1 instead of aborting.
 - I/O and TOML errors name their file.

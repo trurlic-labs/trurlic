@@ -77,9 +77,10 @@ pub enum Error {
     },
 
     /// A file trurlic reads at a fixed name (a node file, `project.toml`, the
-    /// journal, the lock, the graph repository's `info/attributes`) that is
-    /// no regular file once its symlinks are followed, refused before it is
-    /// read.
+    /// journal, a staged file, the lock, the graph repository's
+    /// `info/attributes`, the ignore file `init` appends to) that is no
+    /// regular file once its symlinks are followed, refused before its
+    /// bytes are read.
     #[error(
         "{}: not a regular file (a directory, a FIFO, a device or a socket), so it is not \
          read; replace it with a file or remove it",
@@ -100,6 +101,12 @@ pub enum Error {
     /// before it is parsed.
     #[error("{}: larger than the {max} bytes a node file may hold", path.display())]
     NodeTooLarge { path: PathBuf, max: usize },
+
+    /// A file trurlic reads at a fixed name, other than a node file, larger
+    /// than the cap its read holds it to, refused before its bytes are
+    /// read past it.
+    #[error("{}: larger than the {max} bytes trurlic reads of it, so it is not read", path.display())]
+    FileTooLarge { path: PathBuf, max: usize },
 
     /// The canonical text of a value for `path` is over the cap a load
     /// reads: nothing is written, since no later load could read it.

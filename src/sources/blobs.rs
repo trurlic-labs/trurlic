@@ -6,13 +6,13 @@
 use std::collections::BTreeSet;
 use std::path::Path;
 
-use crate::code::{Entry, FileKind};
+use crate::code::{Entry, FileKind, MAX_SOURCE_BYTES};
 use crate::git;
 use crate::store::Store;
 
 use super::lexical::Cached;
 use super::reads::Reads;
-use super::source::{MAX_SOURCE_FILE_BYTES, Sourced, index_bytes};
+use super::source::{Sourced, index_bytes};
 
 /// Files of the repository's history, read from git.
 pub(super) struct Blobs<'r> {
@@ -40,7 +40,8 @@ impl Blobs<'_> {
         let names = files.iter().map(|(name, _)| name);
         // clone: git is handed the names as a list, each once.
         let names: Vec<String> = names.filter(|name| seen.insert(*name)).cloned().collect();
-        let Ok(blobs) = git::renames::blobs(self.root, &names, MAX_SOURCE_FILE_BYTES) else {
+        let max = u64::try_from(MAX_SOURCE_BYTES).unwrap_or(u64::MAX);
+        let Ok(blobs) = git::renames::blobs(self.root, &names, max) else {
             return Vec::new();
         };
         let found: Vec<(FileKind, &String, &String, &[u8])> = files

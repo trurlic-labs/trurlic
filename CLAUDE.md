@@ -11,7 +11,8 @@ Single crate (`src/lib.rs`). `pub` only on `main` (the CLI entry), `FORMAT_VERSI
 ```
 store      → git                         graph files: schema, canonical form, validation, text and
                                          quality rules, apply, commit/journal/recovery, lock,
-                                         migrations, a shared graph's history
+                                         migrations, a shared graph's history, the read of a file
+                                         by a name another process could replace
 tools      → store, lint, sources,       the tools, known to no surface: specs (schema = parser),
              budget, discovery           `apply`, `status`, `map` (listed by no MCP client), the
                                          hand-written tools, registry, result cap; `check`'s
@@ -61,6 +62,7 @@ purity     → code (tests only)           what a module's non-test code may nam
 | Shared-graph history | `store/write/history.rs`, `git/graph/` |
 | Format version check / migration registry / carrying one out | `store/format/standing.rs` / `store/format/migration/` / `store/write/migrate.rs` |
 | Size and count limits | `store/model/limits.rs` |
+| A file's read by a name another process could replace, judged on its handle (all but `git`'s `info/attributes` and `apply`'s batch file): no FIFO waited on, and for the page's text no symlink followed at its name (`libc`'s flags on Unix) | `store/format/regular.rs` |
 | `[ownership] ask_first` / whether a decision asks the owner first | `store/model/ownership.rs` / `store/graph/ownership.rs` |
 | Tool specs (schema = parser) | `tools/spec/` |
 | Refusal JSON, result fitting | `tools/result.rs`, `tools/truncate.rs` |
