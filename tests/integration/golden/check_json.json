@@ -78,6 +78,7 @@
       "counts": {
         "anchor_errors": 3,
         "errors": 6,
+        "graph_errors": 3,
         "notes": 2,
         "warnings": 5
       },
@@ -85,24 +86,28 @@
       "history": [
         {
           "kind": "uncommitted",
-          "message": "<project>/.trurlic: 2 file(s) differ from the last commit of the graph's history: decisions/kept-rule.toml, project.toml; `trurlic fmt`, or the next write, commits them as `hand edit`"
+          "message": "<project>/.trurlic: 2 file(s) differ from the last commit of the graph's history: decisions/kept-rule.toml, project.toml; `trurlic fmt`, or the next write, commits them as `hand edit`",
+          "severity": "warning"
         }
       ],
       "issues": [
         {
           "kind": "component_missing",
           "message": "decisions/orphan-rule.toml: component `nowhere` does not exist",
+          "severity": "error",
           "subject": "orphan-rule"
         }
       ],
       "non_canonical": [
         {
-          "file": "decisions/kept-rule.toml"
+          "file": "decisions/kept-rule.toml",
+          "severity": "warning"
         }
       ],
       "patterns": [
         {
-          "message": "<project>/.trurlic/project.toml: `[quality] patterns[0].pattern` does not compile: regex parse error:\n    (\n    ^\nerror: unclosed group"
+          "message": "<project>/.trurlic/project.toml: `[quality] patterns[0].pattern` does not compile: regex parse error:\n    (\n    ^\nerror: unclosed group",
+          "severity": "error"
         }
       ],
       "placement": "shared",
@@ -110,6 +115,7 @@
         {
           "kind": "shared_versioned",
           "message": "<project>/.trurlic: placement = \"shared\", but git tracks 1 of its 10 files: project.toml; take them out of the index with `git rm -r --cached`, or state placement = \"tracked\" in project.toml",
+          "severity": "error",
           "subject": "<project>/.trurlic"
         }
       ],
@@ -117,6 +123,7 @@
       "unread_worktrees": [
         {
           "cause": "`git merge-base <head> 1111111111111111111111111111111111111111` in <project> failed (exit status: 128): fatal: Not a valid commit name 1111111111111111111111111111111111111111",
+          "severity": "warning",
           "worktree": "<worktrees>/broken"
         }
       ]
@@ -129,6 +136,7 @@
       "counts": {
         "anchor_errors": 0,
         "errors": 0,
+        "graph_errors": 0,
         "notes": 0,
         "warnings": 0
       },
@@ -159,6 +167,7 @@
       "counts": {
         "anchor_errors": 0,
         "errors": 1,
+        "graph_errors": 1,
         "notes": 0,
         "warnings": 0
       },
@@ -166,7 +175,8 @@
       "history": [
         {
           "kind": "index_locked",
-          "message": "<project>/.trurlic/.git/index.lock: git holds the index of the graph's repository, or a git process that stopped left this lock; every write is refused until it is gone: remove it once no git process runs there"
+          "message": "<project>/.trurlic/.git/index.lock: git holds the index of the graph's repository, or a git process that stopped left this lock; every write is refused until it is gone: remove it once no git process runs there",
+          "severity": "error"
         }
       ],
       "issues": [],
@@ -206,6 +216,7 @@
       "counts": {
         "anchor_errors": 1,
         "errors": 1,
+        "graph_errors": 0,
         "notes": 0,
         "warnings": 0
       },
@@ -239,6 +250,7 @@
       "counts": {
         "anchor_errors": 0,
         "errors": 0,
+        "graph_errors": 0,
         "notes": 1,
         "warnings": 1
       },
@@ -247,7 +259,8 @@
       "issues": [],
       "non_canonical": [
         {
-          "file": "decisions/planned-rule.toml"
+          "file": "decisions/planned-rule.toml",
+          "severity": "warning"
         }
       ],
       "patterns": [],

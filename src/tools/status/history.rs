@@ -8,10 +8,6 @@ use crate::tools::spec::{Output, Shown};
 pub(crate) struct HistoryItem {
     kind: HistoryKind,
     pub(crate) message: String,
-    /// Whether it refuses every write, which fails `check`: the store's
-    /// `HistoryFinding::is_error`. No result field states it; `kind`
-    /// implies it.
-    pub(in crate::tools) refuses_writes: bool,
 }
 
 /// The kind of a history finding, one per `HistoryFinding` variant.
@@ -43,7 +39,6 @@ pub(in crate::tools) fn history_item(finding: &HistoryFinding) -> HistoryItem {
     HistoryItem {
         kind,
         message: finding.to_string(),
-        refuses_writes: finding.is_error(),
     }
 }
 

@@ -94,6 +94,22 @@ impl<T: ?Sized> Shown<'_, T> {
             }
         }
     }
+
+    /// The fields `O` declares, of what `get` gives, as fields of this
+    /// object.
+    pub(crate) fn inline<O: Output>(&mut self, get: impl Fn(&T) -> &O) {
+        match &mut self.walk {
+            Walk::Schema(walk) => O::declare(&mut Shown {
+                walk: Walk::Schema(walk),
+            }),
+            Walk::Value { value, object } => O::declare(&mut Shown {
+                walk: Walk::Value {
+                    value: get(value),
+                    object,
+                },
+            }),
+        }
+    }
 }
 
 fn declare(walk: &mut SchemaWalk, name: &str, description: &str, kind: &impl Show) {
@@ -370,5 +386,33 @@ mod tests {
         );
         report.mood = None;
         assert!(to_value(&report).get("mood").is_none());
+    }
+
+    /// A part beside a count, its fields inline.
+    struct Counted {
+        count: usize,
+        part: Part,
+    }
+
+    impl Output for Counted {
+        fn declare(fields: &mut Shown<'_, Self>) {
+            fields.required("count", "How many.", &Count, |counted| &counted.count);
+            fields.inline(|counted| &counted.part);
+        }
+    }
+
+    #[test]
+    fn an_inline_object_s_fields_are_declared_and_written_in_the_object() {
+        let counted = Counted {
+            count: 1,
+            part: Part {
+                label: "one".into(),
+            },
+        };
+
+        let schema = Value::Object(output_schema::<Counted>());
+
+        assert_eq!(schema["required"], json!(["count", "label"]));
+        assert_eq!(to_value(&counted), json!({ "count": 1, "label": "one" }));
     }
 }

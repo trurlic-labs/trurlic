@@ -35,6 +35,8 @@ export type CheckResult = {
     anchor_errors: number;
     /** The items that fail `check`. */
     errors: number;
+    /** Of `errors`, the rest, the graph's own: a validation or placement issue, a `[quality]` pattern that does not compile, a lock on its history. */
+    graph_errors: number;
     /** The notes, which need no action now. */
     notes: number;
     /** The warnings. */
@@ -48,6 +50,8 @@ export type CheckResult = {
     kind: "missing" | "index_locked" | "uncommitted";
     /** What is lacking and what mends it. */
     message: string;
+    /** `error`, which fails `trurlic check`, or `warning`. */
+    severity: "error" | "warning";
   }>;
   /** The graph's validation issues, sorted; each an error. */
   issues: Array<{
@@ -55,6 +59,8 @@ export type CheckResult = {
     kind: "name_invalid" | "name_reserved" | "name_shared" | "component_missing" | "dependency_missing" | "ask_first_missing" | "self_edge" | "depends_on_cycle" | "invalid_choice" | "invalid_reason" | "invalid_alternative" | "invalid_origin" | "invalid_description" | "tracked_unversioned" | "tracked_ignored" | "shared_versioned" | "shared_off_main" | "second_graph";
     /** The file at fault, then the fault. */
     message: string;
+    /** `error`, which fails `trurlic check`, or `warning`. */
+    severity: "error" | "warning";
     /** What it is about, the same however its message reads: a node's name, an edge as `from -> to (depends_on)`, a cycle's members by name, comma-separated, or the graph directory of a placement issue. */
     subject: string;
   }>;
@@ -64,6 +70,8 @@ export type CheckResult = {
   non_canonical: Array<{
     /** Its path under the graph directory. */
     file: string;
+    /** `error`, which fails `trurlic check`, or `warning`. */
+    severity: "error" | "warning";
   }>;
   /** The items after the page, when it leaves any out. */
   omitted?: number;
@@ -71,6 +79,8 @@ export type CheckResult = {
   patterns: Array<{
     /** The pattern, by its place in `[quality] patterns`, and why it does not compile. */
     message: string;
+    /** `error`, which fails `trurlic check`, or `warning`. */
+    severity: "error" | "warning";
   }>;
   /** The placement project.toml states, which git is held to: `tracked` when the project's git versions the graph, `shared` when the graph is a repository of its own. */
   placement: "tracked" | "shared";
@@ -80,6 +90,8 @@ export type CheckResult = {
     kind: "name_invalid" | "name_reserved" | "name_shared" | "component_missing" | "dependency_missing" | "ask_first_missing" | "self_edge" | "depends_on_cycle" | "invalid_choice" | "invalid_reason" | "invalid_alternative" | "invalid_origin" | "invalid_description" | "tracked_unversioned" | "tracked_ignored" | "shared_versioned" | "shared_off_main" | "second_graph";
     /** The file at fault, then the fault. */
     message: string;
+    /** `error`, which fails `trurlic check`, or `warning`. */
+    severity: "error" | "warning";
     /** What it is about, the same however its message reads: a node's name, an edge as `from -> to (depends_on)`, a cycle's members by name, comma-separated, or the graph directory of a placement issue. */
     subject: string;
   }>;
@@ -93,6 +105,8 @@ export type CheckResult = {
   unread_worktrees: Array<{
     /** Why it went unread. */
     cause: string;
+    /** `error`, which fails `trurlic check`, or `warning`. */
+    severity: "error" | "warning";
     /** The worktree's path; absent when git listed none to read, so none was. */
     worktree?: string;
   }>;

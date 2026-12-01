@@ -3,8 +3,8 @@
 //! graph's history findings, the files not in canonical form, the anchor
 //! findings with the other worktrees asked, and the other worktrees that
 //! went unread. Each is kept as the item a result lists, in the shape
-//! `status` gives the same finding; the line the text form prints is
-//! composed from it by the finding's own composer.
+//! `status` gives the same finding, with its severity; the line the text
+//! form prints is composed from it by the finding's own composer.
 
 use std::borrow::Cow;
 use std::fmt;
@@ -13,7 +13,7 @@ use crate::Error;
 use crate::lint::anchors::{Checked, Finding, FindingLine, Severity};
 use crate::sources::{self, UnreadLine, UnreadWorktree};
 use crate::store::{Placement, PlacementFacts, ProjectState, Store};
-use crate::tools::spec::output::{Count, Str};
+use crate::tools::spec::output::{Count, Str, Tag};
 use crate::tools::spec::{Output, Shown};
 use crate::tools::status::{AnchorItem, HistoryItem, IssueItem, history_item, issue_item};
 
@@ -25,24 +25,31 @@ pub(crate) struct Verdict {
     pub(super) items: Vec<Item>,
 }
 
-/// An item of the verdict, in the part it belongs to.
+/// An item of the verdict, in the part it belongs to, with its severity.
 pub(super) enum Item {
     /// A validation issue of the graph: an error.
-    Issue(IssueItem),
+    Issue(Judged<IssueItem>),
     /// A way git contradicts the placement: an error.
-    Placement(IssueItem),
+    Placement(Judged<IssueItem>),
     /// The first `[quality]` pattern that does not compile, which refuses
     /// every write: an error.
-    Pattern(PatternItem),
+    Pattern(Judged<PatternItem>),
     /// What a shared graph's own history lacks: an error for a lock left
     /// on its index, which refuses every write, else a warning.
-    History(HistoryItem),
+    History(Judged<HistoryItem>),
     /// A file not in canonical form: a warning.
-    NonCanonical(FileItem),
-    /// An anchor finding, with its severity.
+    NonCanonical(Judged<FileItem>),
+    /// An anchor finding, its severity in it.
     Anchor(AnchorItem<Severity>),
     /// Other worktrees not read for pending anchors: a warning.
-    Unread(UnreadItem),
+    Unread(Judged<UnreadItem>),
+}
+
+/// An item whose own fields hold no severity, beside the severity its
+/// part of [`Item`] gives it, which a result lists among its fields.
+pub(super) struct Judged<T> {
+    pub(super) severity: Severity,
+    pub(super) item: T,
 }
 
 /// A `[quality]` pattern that does not compile: its message is all of it.
@@ -63,33 +70,38 @@ pub(super) struct UnreadItem {
     pub(super) cause: String,
 }
 
-/// The items of a verdict by severity, and of the errors the anchors.
+/// The items of a verdict by severity, and the errors by whether they are
+/// anchors.
 #[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]
 pub(crate) struct Counts {
     pub(crate) errors: usize,
     warnings: usize,
     notes: usize,
     anchor_errors: usize,
+    graph_errors: usize,
 }
 
 impl Item {
     pub(super) const fn severity(&self) -> Severity {
         match self {
-            Self::Issue(_) | Self::Placement(_) | Self::Pattern(_) => Severity::Error,
-            Self::History(finding) if finding.refuses_writes => Severity::Error,
-            Self::History(_) | Self::NonCanonical(_) | Self::Unread(_) => Severity::Warning,
+            Self::Issue(issue) | Self::Placement(issue) => issue.severity,
+            Self::Pattern(pattern) => pattern.severity,
+            Self::History(finding) => finding.severity,
+            Self::NonCanonical(file) => file.severity,
             Self::Anchor(anchor) => anchor.finding.severity,
+            Self::Unread(unread) => unread.severity,
         }
     }
 
     /// The line `check` prints of it, after its severity.
     pub(super) fn line(&self) -> Cow<'_, str> {
         match self {
-            Self::Issue(issue) | Self::Placement(issue) => Cow::Borrowed(&issue.message),
-            Self::Pattern(pattern) => Cow::Borrowed(&pattern.message),
-            Self::History(finding) => Cow::Borrowed(&finding.message),
-            Self::NonCanonical(FileItem { file }) => Cow::Owned(format!(
-                "{file} is not in canonical form; run `trurlic fmt`"
+            Self::Issue(issue) | Self::Placement(issue) => Cow::Borrowed(&issue.item.message),
+            Self::Pattern(pattern) => Cow::Borrowed(&pattern.item.message),
+            Self::History(finding) => Cow::Borrowed(&finding.item.message),
+            Self::NonCanonical(file) => Cow::Owned(format!(
+                "{} is not in canonical form; run `trurlic fmt`",
+                file.item.file
             )),
             Self::Anchor(anchor) => {
                 let finding = &anchor.finding;
@@ -103,10 +115,10 @@ impl Item {
                 Cow::Owned(line.to_string())
             }
             Self::Unread(unread) => {
-                let worktree = unread.worktree.as_ref();
+                let worktree = unread.item.worktree.as_ref();
                 let line = UnreadLine {
                     worktree: worktree.map(|path| path as &dyn fmt::Display),
-                    cause: &unread.cause,
+                    cause: &unread.item.cause,
                 };
                 Cow::Owned(line.to_string())
             }
@@ -114,11 +126,12 @@ impl Item {
     }
 
     /// Whether it refuses every write, whatever the write would hold: a
-    /// pattern that does not compile, or a lock git left on the index.
-    pub(super) const fn refuses_writes(&self) -> bool {
+    /// pattern that does not compile, or a lock git left on the index,
+    /// the one history finding that is an error.
+    pub(super) fn refuses_writes(&self) -> bool {
         match self {
             Self::Pattern(_) => true,
-            Self::History(finding) => finding.refuses_writes,
+            Self::History(finding) => finding.severity == Severity::Error,
             Self::Issue(_)
             | Self::Placement(_)
             | Self::NonCanonical(_)
@@ -145,8 +158,17 @@ impl Verdict {
                 Severity::Note => &mut counts.notes,
             };
             *count += 1;
-            if let (Item::Anchor(_), Severity::Error) = (item, severity) {
-                counts.anchor_errors += 1;
+            if severity == Severity::Error {
+                let errors = match item {
+                    Item::Anchor(_) => &mut counts.anchor_errors,
+                    Item::Issue(_)
+                    | Item::Placement(_)
+                    | Item::Pattern(_)
+                    | Item::History(_)
+                    | Item::NonCanonical(_)
+                    | Item::Unread(_) => &mut counts.graph_errors,
+                };
+                *errors += 1;
             }
         }
         counts
@@ -201,14 +223,16 @@ pub(crate) fn verdict(
     placement: &PlacementFacts,
 ) -> Result<Verdict, Error> {
     let issues = state.validate().into_iter();
-    let mut items: Vec<Item> = issues.map(|issue| Item::Issue(issue_item(issue))).collect();
+    let mut items: Vec<Item> = issues
+        .map(|issue| Item::Issue(error(issue_item(issue))))
+        .collect();
     let placed = state.placement_issues(store.root(), placement).into_iter();
-    items.extend(placed.map(|issue| Item::Placement(issue_item(issue))));
+    items.extend(placed.map(|issue| Item::Placement(error(issue_item(issue)))));
     // Before the history findings: a file not in canonical form is the
     // first warning the text prints.
     items.extend(state.non_canonical.iter().map(|file| {
         let file = file.to_string();
-        Item::NonCanonical(FileItem { file })
+        Item::NonCanonical(warning(FileItem { file }))
     }));
     items.extend(write_items(store, state)?);
     let found = sources::checked_findings(store, &state.decisions);
@@ -222,7 +246,7 @@ pub(crate) fn verdict(
         found
             .unread
             .iter()
-            .map(|unread| Item::Unread(unread_item(unread))),
+            .map(|unread| Item::Unread(warning(unread_item(unread)))),
     );
     items.sort_by_key(Item::severity);
     Ok(Verdict {
@@ -237,17 +261,35 @@ pub(crate) fn verdict(
 /// refusing every write. A history that cannot be read fails it.
 pub(super) fn write_items(store: &Store, state: &ProjectState) -> Result<Vec<Item>, Error> {
     let mut items = Vec::new();
-    if let Err(error) = store.bar(&state.project.quality) {
-        let message = error.to_string();
-        items.push(Item::Pattern(PatternItem { message }));
+    if let Err(refused) = store.bar(&state.project.quality) {
+        let message = refused.to_string();
+        items.push(Item::Pattern(error(PatternItem { message })));
     }
     let history = store.history_findings(state.project.placement)?;
-    items.extend(
-        history
-            .iter()
-            .map(|finding| Item::History(history_item(finding))),
-    );
+    items.extend(history.iter().map(|finding| {
+        let item = history_item(finding);
+        Item::History(match finding.is_error() {
+            true => error(item),
+            false => warning(item),
+        })
+    }));
     Ok(items)
+}
+
+/// `item`, an error.
+const fn error<T>(item: T) -> Judged<T> {
+    Judged {
+        severity: Severity::Error,
+        item,
+    }
+}
+
+/// `item`, a warning.
+const fn warning<T>(item: T) -> Judged<T> {
+    Judged {
+        severity: Severity::Warning,
+        item,
+    }
 }
 
 /// `finding` as a result lists it, with its severity.
@@ -263,6 +305,20 @@ pub(super) fn unread_item(unread: &UnreadWorktree) -> UnreadItem {
             .as_ref()
             .map(|path| path.display().to_string()),
         cause: unread.cause.to_string(),
+    }
+}
+
+/// The severities a part of [`Item`] gives: no part but the anchors has notes.
+const JUDGED: Tag<Severity> = Tag {
+    all: &[Severity::Error, Severity::Warning],
+    name: Severity::as_str,
+};
+
+impl<T: Output> Output for Judged<T> {
+    fn declare(fields: &mut Shown<'_, Self>) {
+        let severity = "`error`, which fails `trurlic check`, or `warning`.";
+        fields.required("severity", severity, &JUDGED, |judged| &judged.severity);
+        fields.inline(|judged| &judged.item);
     }
 }
 
@@ -304,6 +360,9 @@ impl Output for Counts {
         fields.required("anchor_errors", anchors, &Count, |counts| {
             &counts.anchor_errors
         });
+        let graph = "Of `errors`, the rest, the graph's own: a validation or placement issue, \
+                     a `[quality]` pattern that does not compile, a lock on its history.";
+        fields.required("graph_errors", graph, &Count, |counts| &counts.graph_errors);
     }
 }
 
@@ -373,23 +432,30 @@ mod tests {
         }
     }
 
-    /// A pattern that does not compile is an error and no anchor; a weak
-    /// anchor is an anchor and no error.
+    /// A pattern that does not compile is an error of the graph; a weak
+    /// anchor is an anchor and no error, a file not in canonical form no
+    /// error of the graph.
     #[test]
-    fn the_anchor_errors_are_the_anchors_among_the_errors() {
-        let pattern = Item::Pattern(PatternItem {
+    fn the_errors_are_the_anchors_and_the_graph_s() {
+        let pattern = Item::Pattern(error(PatternItem {
             message: "patterns[0] does not compile".to_owned(),
-        });
+        }));
+        let file = Item::NonCanonical(warning(FileItem {
+            file: "decisions/d.toml".to_owned(),
+        }));
         let at = Anchor::new("src/a.rs".to_owned(), Some("f".to_owned())).unwrap();
         let [_, weak] = findings(&at);
         let verdict = Verdict {
             placement: Placement::Tracked,
-            items: vec![stale(), pattern, Item::Anchor(anchor_item(&weak))],
+            items: vec![stale(), pattern, Item::Anchor(anchor_item(&weak)), file],
         };
 
         let counts = verdict.counts();
 
-        assert_eq!((counts.errors, counts.anchor_errors), (2, 1));
+        assert_eq!(
+            (counts.errors, counts.anchor_errors, counts.graph_errors),
+            (2, 1, 1)
+        );
     }
 
     /// The prompt is offered while `apply` could write a repair; a
@@ -397,13 +463,13 @@ mod tests {
     /// index, refuses every write, and no prompt is offered beside it.
     #[test]
     fn the_repair_prompt_is_absent_while_an_item_refuses_every_write() {
-        let pattern = Item::Pattern(PatternItem {
+        let pattern = Item::Pattern(error(PatternItem {
             message: "patterns[0] does not compile".to_owned(),
-        });
+        }));
         let lock = HistoryFinding::IndexLocked {
             lock: PathBuf::from("/g/.git/index.lock"),
         };
-        let locked = Item::History(history_item(&lock));
+        let locked = Item::History(error(history_item(&lock)));
 
         let offered = repairable(None).repair_prompt();
         let refused = [pattern, locked].map(|item| repairable(Some(item)).repair_prompt());

@@ -24,7 +24,7 @@ use crate::tools::spec::{Output, Shown, to_value};
 use crate::tools::status::{AnchorItem, HistoryItem, IssueItem, PLACEMENT};
 use crate::tools::truncate::json_len;
 
-use super::verdict::{Counts, FileItem, Item, PatternItem, UnreadItem, Verdict};
+use super::verdict::{Counts, FileItem, Item, Judged, PatternItem, UnreadItem, Verdict};
 
 /// What `trurlic check --json` prints: a page of the verdict.
 pub(crate) struct CheckPage {
@@ -34,13 +34,13 @@ pub(crate) struct CheckPage {
     counts: Counts,
     /// The items of the verdict.
     total: usize,
-    issues: Vec<IssueItem>,
-    placement_issues: Vec<IssueItem>,
-    patterns: Vec<PatternItem>,
-    history: Vec<HistoryItem>,
-    non_canonical: Vec<FileItem>,
+    issues: Vec<Judged<IssueItem>>,
+    placement_issues: Vec<Judged<IssueItem>>,
+    patterns: Vec<Judged<PatternItem>>,
+    history: Vec<Judged<HistoryItem>>,
+    non_canonical: Vec<Judged<FileItem>>,
     anchors: Vec<AnchorItem<Severity>>,
-    unread_worktrees: Vec<UnreadItem>,
+    unread_worktrees: Vec<Judged<UnreadItem>>,
     repair_prompt: Option<String>,
     /// The items after the page.
     omitted: usize,
@@ -126,14 +126,16 @@ fn bytes(item: &Item) -> usize {
 /// graph, a kind, an anchor or a repair.
 fn texts(item: &mut Item) -> Vec<&mut String> {
     match item {
-        Item::Issue(issue) | Item::Placement(issue) => vec![&mut issue.subject, &mut issue.message],
-        Item::Pattern(pattern) => vec![&mut pattern.message],
-        Item::History(finding) => vec![&mut finding.message],
+        Item::Issue(issue) | Item::Placement(issue) => {
+            vec![&mut issue.item.subject, &mut issue.item.message]
+        }
+        Item::Pattern(pattern) => vec![&mut pattern.item.message],
+        Item::History(finding) => vec![&mut finding.item.message],
         Item::NonCanonical(_) => Vec::new(),
         Item::Anchor(anchor) => vec![&mut anchor.finding.cause],
         Item::Unread(unread) => {
-            let worktree = unread.worktree.as_mut();
-            [Some(&mut unread.cause), worktree]
+            let worktree = unread.item.worktree.as_mut();
+            [Some(&mut unread.item.cause), worktree]
                 .into_iter()
                 .flatten()
                 .collect()
@@ -200,7 +202,7 @@ impl Output for CheckPage {
 /// the page's items of that part.
 fn declare_lists(fields: &mut Shown<'_, CheckPage>) {
     let issues = "The graph's validation issues, sorted; each an error.";
-    let kind = list::<IssueItem>();
+    let kind = list::<Judged<IssueItem>>();
     fields.required("issues", issues, &kind, |page| &page.issues);
     let placement = "Each way git contradicts the placement, and a second graph beside a \
                      shared one; each an error.";
@@ -209,16 +211,16 @@ fn declare_lists(fields: &mut Shown<'_, CheckPage>) {
     });
     let patterns = "The first `[quality]` pattern that does not compile, an error: it refuses \
                     every write.";
-    let kind = list::<PatternItem>();
+    let kind = list::<Judged<PatternItem>>();
     fields.required("patterns", patterns, &kind, |page| &page.patterns);
     let history = "What a shared graph's own history lacks, empty under `tracked`: \
                    `index_locked` is an error, as it refuses every write, the other kinds \
                    warnings the next write mends.";
-    let kind = list::<HistoryItem>();
+    let kind = list::<Judged<HistoryItem>>();
     fields.required("history", history, &kind, |page| &page.history);
     let non_canonical = "The graph's files not in canonical form, by path; each a warning, \
                          which `trurlic fmt` mends.";
-    let kind = list::<FileItem>();
+    let kind = list::<Judged<FileItem>>();
     fields.required("non_canonical", non_canonical, &kind, |page| {
         &page.non_canonical
     });
@@ -228,7 +230,7 @@ fn declare_lists(fields: &mut Shown<'_, CheckPage>) {
     fields.required("anchors", anchors, &kind, |page| &page.anchors);
     let unread = "The other worktrees that went unread, where an anchor stale here may be \
                   pending; each a warning.";
-    let kind = list::<UnreadItem>();
+    let kind = list::<Judged<UnreadItem>>();
     fields.required("unread_worktrees", unread, &kind, |page| {
         &page.unread_worktrees
     });
@@ -271,7 +273,10 @@ mod tests {
     /// A file of decision `n` not in canonical form.
     fn non_canonical(n: usize) -> Item {
         let file = format!("decisions/a-decision-whose-name-runs-as-long-as-most-do-{n:04}.toml");
-        Item::NonCanonical(FileItem { file })
+        Item::NonCanonical(Judged {
+            severity: Severity::Warning,
+            item: FileItem { file },
+        })
     }
 
     /// A verdict of `items`.
@@ -358,8 +363,9 @@ mod tests {
                 [&page["exit_code"], &page["total"]],
                 [&json!(1), &json!(600)]
             );
-            let counts =
-                json!({ "errors": 500, "warnings": 100, "notes": 0, "anchor_errors": 500 });
+            let counts = json!({
+                "errors": 500, "warnings": 100, "notes": 0, "anchor_errors": 500, "graph_errors": 0
+            });
             assert_eq!(page["counts"], counts);
             let prompt = page["repair_prompt"].as_str().unwrap();
             assert!(prompt.contains("(167 now)"), "{prompt}");
@@ -402,11 +408,21 @@ mod tests {
                 worktree: Some(long.clone()),
                 cause: long.clone(),
             };
+            let error = Severity::Error;
             verdict(vec![
-                Item::Issue(issue_item(issue.clone())),
-                Item::History(history),
+                Item::Issue(Judged {
+                    severity: error,
+                    item: issue_item(issue.clone()),
+                }),
+                Item::History(Judged {
+                    severity: error,
+                    item: history,
+                }),
                 anchor(1, &long),
-                Item::Unread(unread),
+                Item::Unread(Judged {
+                    severity: Severity::Warning,
+                    item: unread,
+                }),
             ])
         };
 

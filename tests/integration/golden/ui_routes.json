@@ -98,6 +98,11 @@
               "minimum": 0,
               "type": "integer"
             },
+            "graph_errors": {
+              "description": "Of `errors`, the rest, the graph's own: a validation or placement issue, a `[quality]` pattern that does not compile, a lock on its history.",
+              "minimum": 0,
+              "type": "integer"
+            },
             "notes": {
               "description": "The notes, which need no action now.",
               "minimum": 0,
@@ -113,7 +118,8 @@
             "errors",
             "warnings",
             "notes",
-            "anchor_errors"
+            "anchor_errors",
+            "graph_errors"
           ],
           "type": "object"
         },
@@ -139,9 +145,18 @@
               "message": {
                 "description": "What is lacking and what mends it.",
                 "type": "string"
+              },
+              "severity": {
+                "description": "`error`, which fails `trurlic check`, or `warning`.",
+                "enum": [
+                  "error",
+                  "warning"
+                ],
+                "type": "string"
               }
             },
             "required": [
+              "severity",
               "kind",
               "message"
             ],
@@ -182,12 +197,21 @@
                 "description": "The file at fault, then the fault.",
                 "type": "string"
               },
+              "severity": {
+                "description": "`error`, which fails `trurlic check`, or `warning`.",
+                "enum": [
+                  "error",
+                  "warning"
+                ],
+                "type": "string"
+              },
               "subject": {
                 "description": "What it is about, the same however its message reads: a node's name, an edge as `from -> to (depends_on)`, a cycle's members by name, comma-separated, or the graph directory of a placement issue.",
                 "type": "string"
               }
             },
             "required": [
+              "severity",
               "kind",
               "subject",
               "message"
@@ -209,9 +233,18 @@
               "file": {
                 "description": "Its path under the graph directory.",
                 "type": "string"
+              },
+              "severity": {
+                "description": "`error`, which fails `trurlic check`, or `warning`.",
+                "enum": [
+                  "error",
+                  "warning"
+                ],
+                "type": "string"
               }
             },
             "required": [
+              "severity",
               "file"
             ],
             "type": "object"
@@ -231,9 +264,18 @@
               "message": {
                 "description": "The pattern, by its place in `[quality] patterns`, and why it does not compile.",
                 "type": "string"
+              },
+              "severity": {
+                "description": "`error`, which fails `trurlic check`, or `warning`.",
+                "enum": [
+                  "error",
+                  "warning"
+                ],
+                "type": "string"
               }
             },
             "required": [
+              "severity",
               "message"
             ],
             "type": "object"
@@ -281,12 +323,21 @@
                 "description": "The file at fault, then the fault.",
                 "type": "string"
               },
+              "severity": {
+                "description": "`error`, which fails `trurlic check`, or `warning`.",
+                "enum": [
+                  "error",
+                  "warning"
+                ],
+                "type": "string"
+              },
               "subject": {
                 "description": "What it is about, the same however its message reads: a node's name, an edge as `from -> to (depends_on)`, a cycle's members by name, comma-separated, or the graph directory of a placement issue.",
                 "type": "string"
               }
             },
             "required": [
+              "severity",
               "kind",
               "subject",
               "message"
@@ -320,12 +371,21 @@
                 "description": "Why it went unread.",
                 "type": "string"
               },
+              "severity": {
+                "description": "`error`, which fails `trurlic check`, or `warning`.",
+                "enum": [
+                  "error",
+                  "warning"
+                ],
+                "type": "string"
+              },
               "worktree": {
                 "description": "The worktree's path; absent when git listed none to read, so none was.",
                 "type": "string"
               }
             },
             "required": [
+              "severity",
               "cause"
             ],
             "type": "object"
