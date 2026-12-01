@@ -255,32 +255,17 @@ pub(crate) enum Field {
 }
 
 impl Field {
-    /// The fields a `revise` of a decision reports as changed, in the order
-    /// of the decision file's keys.
-    pub(crate) const DECISION_CHANGEABLE: [Self; 6] = [
+    /// Every field a revise reports as changed: a decision's, in the order
+    /// of the decision file's keys, then a component's description.
+    pub(crate) const CHANGEABLE: [Self; 7] = [
         Self::Component,
         Self::Choice,
         Self::Reason,
         Self::Alternatives,
         Self::Anchors,
         Self::DependsOn,
+        Self::Description,
     ];
-
-    /// Every field a revise reports as changed: a decision's, then a
-    /// component's description.
-    pub(crate) const CHANGEABLE: [Self; 7] = {
-        let [component, choice, reason, alternatives, anchors, depends_on] =
-            Self::DECISION_CHANGEABLE;
-        [
-            component,
-            choice,
-            reason,
-            alternatives,
-            anchors,
-            depends_on,
-            Self::Description,
-        ]
-    };
 
     #[must_use]
     pub(crate) const fn as_str(self) -> &'static str {

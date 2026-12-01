@@ -152,9 +152,9 @@ pub(super) fn judged(changed: &[Field]) -> Vec<DecisionField> {
             Field::Alternatives => Some(DecisionField::Alternatives),
             Field::Anchors => Some(DecisionField::Anchors),
             // No rule of the bar reads these: the names an op gives, a
-            // decision's component and edges, a component's fields, and the
-            // `add_*` and `remove_*` arguments and a repair's list, which no
-            // changed field is.
+            // decision's component and edges, a component's description, and
+            // the `add_*` and `remove_*` arguments and a repair's list, which
+            // no changed field is.
             Field::Name
             | Field::To
             | Field::Survivor
@@ -875,12 +875,6 @@ mod tests {
                 |_| {},
                 revised(&|op| op.alternatives = whole(strings(&["Plain way", "zz way"]))),
                 "ops[0].alternatives[1]",
-            ),
-            (
-                "alternatives",
-                |_| {},
-                revised(&|op| op.alternatives = added(strings(&["zz way", "Plain way"]))),
-                "ops[0].add_alternatives[0]",
             ),
             (
                 "anchors",

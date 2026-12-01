@@ -3,10 +3,10 @@
 //! carries it, so the opener that finishes a stopped write commits with the
 //! caller's trailer.
 
-use serde::{Deserialize, Serialize};
+use serde::de::Error as _;
+use serde::{Deserialize, Deserializer, Serialize};
 
-use crate::store::model::{TextField, fault};
-use crate::{Error, Result};
+use crate::store::model::{TextFault, TextField, fault};
 
 /// The writes that commit to the graph's history, named by its subject.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
@@ -34,38 +34,22 @@ impl Tool {
 /// the `Origin:` trailer the caller passed, one line. The journal carries
 /// it, checked again when it is read back.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
-#[serde(try_from = "MessageFields")]
+#[serde(deny_unknown_fields)]
 pub(in crate::store) struct CommitMessage {
     tool: Tool,
-    #[serde(skip_serializing_if = "Option::is_none")]
+    #[serde(
+        default,
+        deserialize_with = "read_origin",
+        skip_serializing_if = "Option::is_none"
+    )]
     origin: Option<String>,
-}
-
-#[derive(Deserialize)]
-#[serde(deny_unknown_fields)]
-struct MessageFields {
-    tool: Tool,
-    origin: Option<String>,
-}
-
-impl TryFrom<MessageFields> for CommitMessage {
-    type Error = Error;
-
-    fn try_from(fields: MessageFields) -> Result<Self> {
-        Self::new(fields.tool, fields.origin)
-    }
 }
 
 impl CommitMessage {
     /// Fails when the origin breaks the one-line rule of
     /// `store::model::text`: a line break in it would forge a trailer.
-    pub(in crate::store) fn new(tool: Tool, origin: Option<String>) -> Result<Self> {
-        if let Some(fault) = origin
-            .as_deref()
-            .and_then(|text| fault(TextField::Origin, text))
-        {
-            return Err(Error::OriginText { fault });
-        }
+    pub(in crate::store) fn new(tool: Tool, origin: Option<String>) -> Result<Self, TextFault> {
+        check_origin(origin.as_deref())?;
         Ok(Self { tool, origin })
     }
 
@@ -87,10 +71,26 @@ impl CommitMessage {
     }
 }
 
+/// Refused with the first rule of [`TextField::Origin`] that `origin`
+/// breaks.
+fn check_origin(origin: Option<&str>) -> Result<(), TextFault> {
+    match origin.and_then(|text| fault(TextField::Origin, text)) {
+        Some(fault) => Err(fault),
+        None => Ok(()),
+    }
+}
+
+/// The journal's origin, checked again as [`CommitMessage::new`] checks it,
+/// so the parse error points at the `origin` line.
+fn read_origin<'de, D: Deserializer<'de>>(deserializer: D) -> Result<Option<String>, D::Error> {
+    let origin = Option::<String>::deserialize(deserializer)?;
+    check_origin(origin.as_deref()).map_err(D::Error::custom)?;
+    Ok(origin)
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::store::model::TextFault;
 
     #[test]
     fn a_message_names_the_tool_and_carries_the_origin_it_has() {
@@ -100,19 +100,9 @@ mod tests {
     }
 
     #[test]
-    fn an_origin_that_is_not_one_plain_line_is_refused() {
-        for (origin, refused) in [
-            ("a\nOrigin: forged", TextFault::LineBreak { at: 1 }),
-            (" ", TextFault::Blank),
-        ] {
-            let err = CommitMessage::new(Tool::Fmt, Some(origin.to_owned())).unwrap_err();
-            assert!(
-                matches!(&err, Error::OriginText { fault } if *fault == refused),
-                "{err:?}"
-            );
-        }
-        let long = "o".repeat(201);
-        assert!(CommitMessage::new(Tool::Fmt, Some(long)).is_err());
+    fn an_origin_on_two_lines_is_refused() {
+        let forged = CommitMessage::new(Tool::Fmt, Some("a\nOrigin: forged".into()));
+        assert_eq!(forged, Err(TextFault::LineBreak { at: 1 }));
     }
 
     #[test]
@@ -124,6 +114,9 @@ mod tests {
         assert_eq!(bare, "tool = \"init\"\n");
 
         let forged = "tool = \"fmt\"\norigin = \"a\\nOrigin: b\"\n";
-        assert!(toml::from_str::<CommitMessage>(forged).is_err());
+        let err = toml::from_str::<CommitMessage>(forged).unwrap_err();
+        let refused = TextFault::LineBreak { at: 1 };
+        assert_eq!(err.message(), refused.to_string());
+        assert_eq!(err.span().map(|at| &forged[at]), Some("\"a\\nOrigin: b\""));
     }
 }

@@ -243,15 +243,14 @@ pub(super) fn get_decisions_for_file(state: &ProjectState, file: &str) -> Result
         .decisions_in(&path)
         .into_iter()
         .map(|(name, d)| {
-            let mut entry = Map::new();
-            entry.insert("name".into(), json!(name));
-            entry.insert("component".into(), json!(d.component));
-            entry.insert("choice".into(), json!(d.choice));
-            entry.insert("reason".into(), json!(d.reason));
-            entry.insert("status".into(), json!(d.status.name()));
-            let matching = anchors_json(store::anchors_in(d, &path));
-            entry.insert("matching_anchors".into(), matching);
-            Value::Object(entry)
+            json!({
+                "name": name,
+                "component": d.component,
+                "choice": d.choice,
+                "reason": d.reason,
+                "status": d.status.name(),
+                "matching_anchors": anchors_json(store::anchors_in(d, &path)),
+            })
         })
         .collect();
     Ok(json!({

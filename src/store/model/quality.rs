@@ -325,7 +325,6 @@ mod tests {
             "alternatives_max = -1",
             "require_origin = \"yes\"",
             "[[patterns]]\npattern = 'x'\nfields = [\"name\"]\nlevel = \"warn\"\nmessage = \"M\"",
-            "[[patterns]]\npattern = 'x'\nfields = [\"tags\"]\nlevel = \"warn\"\nmessage = \"M\"",
             "[[patterns]]\npattern = 'x'\nfields = [\"choice\"]\nlevel = \"block\"\nmessage = \"M\"",
             "[[patterns]]\npattern = 'x'\nfields = [\"choice\"]\nlevel = \"warn\"",
             &format!("[[patterns]]\n{PATTERN}weight = 1"),

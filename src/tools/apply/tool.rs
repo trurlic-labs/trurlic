@@ -4,7 +4,7 @@
 
 use crate::failpoint::{self, Site};
 use crate::sources::{self, Seen};
-use crate::store::limits::MAX_TRAILER_BYTES;
+use crate::store::limits::MAX_ORIGIN_BYTES;
 use crate::store::{Batch, Op, PreparedBar, RepairAnchors, Store, Writer};
 use crate::tools::spec::kinds::Text;
 use crate::tools::spec::tool::{Access, Destructive, Outcome, ToolSpec};
@@ -77,7 +77,7 @@ impl Args for ApplyArgs {
                  the proposals by it. Stored on each decision the batch records and named in \
                  the graph's history.",
                 &Text {
-                    max_bytes: MAX_TRAILER_BYTES,
+                    max_bytes: MAX_ORIGIN_BYTES,
                 },
             ),
             seen: Seen::default(),

@@ -112,9 +112,10 @@ impl IssueKind {
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Issue {
     pub(crate) kind: IssueKind,
-    /// What the issue is about: a node name, an edge as `from -> to (kind)`,
-    /// or a cycle's members, sorted and comma-separated. Stable across
-    /// validations of the same graph, unlike `message`.
+    /// What the issue is about: a node name, an edge as
+    /// `from -> to (depends_on)`, or a cycle's members, sorted and
+    /// comma-separated. Stable across validations of the same graph, unlike
+    /// `message`.
     pub(crate) subject: String,
     /// The file at fault, then what is wrong with it.
     pub(crate) message: String,
@@ -155,9 +156,9 @@ impl Issue {
 
     /// The subject with each node name in `carried` replaced by the name it
     /// maps to, a cycle's members as [`carry_members`] gives them. The
-    /// target of a missing edge names no node of the edge's kind, so no
-    /// node a write carries, and stays as written; so does a subject that
-    /// is no edge, so a write that renames its node is refused.
+    /// target of a missing edge names no decision, so no node a write
+    /// carries, and stays as written; so does a subject that is no edge,
+    /// so a write that renames its node is refused.
     fn carried(&self, carried: &BTreeMap<String, String>) -> String {
         let subject = self.subject.as_str();
         match self.kind {
@@ -174,14 +175,13 @@ impl Issue {
                 Some((from, rest)) => format!("{} -> {rest}", carried_name(from, carried)),
                 None => subject.to_owned(),
             },
-            IssueKind::SelfEdge => {
-                let edge = subject.split_once(" -> ").and_then(|(node, rest)| {
-                    let (_, field) = rest.rsplit_once(" (")?;
+            IssueKind::SelfEdge => match subject.split_once(" -> ") {
+                Some((node, _)) => {
                     let node = carried_name(node, carried);
-                    Some(format!("{node} -> {node} ({field}"))
-                });
-                edge.unwrap_or_else(|| subject.to_owned())
-            }
+                    format!("{node} -> {node} ({DEPENDS_ON})")
+                }
+                None => subject.to_owned(),
+            },
             IssueKind::DependsOnCycle => carry_members(subject.split(", "), carried).join(", "),
             // A listed name that names no component: no node a write
             // carries, and a component's rename rewrites the list itself.
@@ -279,10 +279,28 @@ impl ProjectState {
                 ));
             }
             for target in &decision.depends_on {
-                let exists = self.decisions.contains_key(target);
-                check_edge(issues, name, target, exists);
+                self.check_edge(issues, name, target);
             }
             check_text(issues, name, decision);
+        }
+    }
+
+    /// The edge `from -> to` of `depends_on` names a decision, not `from`.
+    fn check_edge(&self, issues: &mut Vec<Issue>, from: &str, to: &str) {
+        let file = decision_file(from);
+        let subject = format!("{from} -> {to} ({DEPENDS_ON})");
+        if from == to {
+            issues.push(issue(
+                IssueKind::SelfEdge,
+                &subject,
+                format!("{file}: `{DEPENDS_ON}` names the node itself"),
+            ));
+        } else if !self.decisions.contains_key(to) {
+            issues.push(issue(
+                IssueKind::DependencyMissing,
+                &subject,
+                format!("{file}: `{DEPENDS_ON}` names `{to}`, which is no decision"),
+            ));
         }
     }
 
@@ -316,26 +334,6 @@ impl ProjectState {
                 format!("depends_on cycle among {}", listed.join(", ")),
             ));
         }
-    }
-}
-
-/// The edge `from -> to` of `depends_on`; `exists` is whether `to` is a
-/// decision.
-fn check_edge(issues: &mut Vec<Issue>, from: &str, to: &str, exists: bool) {
-    let file = decision_file(from);
-    let subject = format!("{from} -> {to} ({DEPENDS_ON})");
-    if from == to {
-        issues.push(issue(
-            IssueKind::SelfEdge,
-            &subject,
-            format!("{file}: `{DEPENDS_ON}` names the node itself"),
-        ));
-    } else if !exists {
-        issues.push(issue(
-            IssueKind::DependencyMissing,
-            &subject,
-            format!("{file}: `{DEPENDS_ON}` names `{to}`, which is no decision"),
-        ));
     }
 }
 
@@ -761,6 +759,17 @@ mod tests {
                 IssueKind::DependsOnCycle,
                 IssueKind::DependsOnCycle,
             ]
+        );
+    }
+
+    #[test]
+    fn a_self_edge_the_graph_had_is_carried_through_a_rename_of_its_node() {
+        let before = depends_on_state(&[("a", "a")]);
+        let after = depends_on_state(&[("b", "b")]);
+        let carried = BTreeMap::from([("a".to_owned(), "b".to_owned())]);
+        assert_eq!(
+            introduced(after.validate(), &before.validate(), &carried),
+            []
         );
     }
 

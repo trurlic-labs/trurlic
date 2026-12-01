@@ -320,7 +320,8 @@ mod tests {
                     OpKind::Merge => done.absorbed = Some(name()),
                     OpKind::Remove => done.repoint_to = Some(name()),
                     OpKind::Revise => {
-                        done.changed = Field::DECISION_CHANGEABLE.to_vec();
+                        let decision = |&field: &Field| field != Field::Description;
+                        done.changed = Field::CHANGEABLE.into_iter().filter(decision).collect();
                         done.status = Some(StatusName::Proposed);
                     }
                     OpKind::ReviseComponent => done.changed = vec![Field::Description],

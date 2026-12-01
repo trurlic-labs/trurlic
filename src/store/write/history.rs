@@ -1,8 +1,8 @@
 //! The history step of the writer protocol. Under `shared` placement the
 //! graph directory is a git repository of its own (`git::graph`), and each
 //! write ends with one commit to it, whose message names the tool and whose
-//! trailer carries `Origin:`. Under `tracked` the project's
-//! git holds the history, and trurlic commits nothing.
+//! trailer carries `Origin:`. Under `tracked` the project's git holds the
+//! history, and trurlic commits nothing.
 //!
 //! Before a write reaches its commit point, the graph files the last commit
 //! does not hold as they are on disk are committed as `hand edit`, so the
@@ -485,7 +485,7 @@ mod tests {
     }
 
     #[test]
-    fn each_write_is_one_commit_of_its_files_with_its_trailers() {
+    fn each_write_is_one_commit_of_its_files_with_its_origin() {
         let tmp = TempDir::new().unwrap();
         let store = shared_store(tmp.path());
 

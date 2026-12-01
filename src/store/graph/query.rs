@@ -133,8 +133,8 @@ mod tests {
         found.iter().map(|(name, _)| (*name).to_owned()).collect()
     }
 
-    /// Three components of two decisions each, and a project rule.
-    fn neighbourhood() -> ProjectState {
+    #[test]
+    fn a_component_has_its_own_decisions_by_name() {
         let mut state = empty_state();
         for name in ["auth", "gateway", "store"] {
             state.components.insert(name.into(), sample_component());
@@ -147,12 +147,7 @@ mod tests {
         state
             .decisions
             .insert("rule".into(), sample_decision(PROJECT_COMPONENT));
-        state
-    }
 
-    #[test]
-    fn a_component_has_its_own_decisions_by_name() {
-        let state = neighbourhood();
         assert_eq!(names(&state.decisions_of("auth")), ["auth-1", "auth-2"]);
         assert_eq!(names(&state.project_decisions()), ["rule"]);
         assert!(state.decisions_of("nothing").is_empty());

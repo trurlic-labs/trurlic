@@ -44,7 +44,7 @@ pub(crate) use graph::{
 pub(crate) use model::limits;
 pub(crate) use model::{
     Anchor, AnchorFault, Component, Decision, FormatVersion, Level, PROJECT_COMPONENT,
-    PROJECT_FILE, Quality, STORE_DIR, Status, StatusName, TextFault, Timestamp, TimestampError,
+    PROJECT_FILE, Quality, STORE_DIR, Status, StatusName, Timestamp, TimestampError,
 };
 pub use model::{FORMAT_VERSION, Placement};
 pub(crate) use quality::Bar;
@@ -58,7 +58,7 @@ pub(crate) use apply::{NodeKind, OpAt, Rule};
 pub(crate) use graph::NodeFile;
 #[cfg(test)]
 pub(crate) use model::{
-    AcceptedText, DecisionField, NameFault, Pattern, STATE_DIR, TextField, WordRange,
+    AcceptedText, DecisionField, NameFault, Pattern, STATE_DIR, TextFault, TextField, WordRange,
 };
 #[cfg(test)]
 pub(crate) use quality::PatternMatch;

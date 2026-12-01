@@ -2,7 +2,7 @@
 //! each section asked for from the graph and fits the report to the
 //! budget.
 
-use crate::store::limits::{MAX_LISTED_NAME_BYTES, MAX_TRAILER_BYTES};
+use crate::store::limits::{MAX_LISTED_NAME_BYTES, MAX_ORIGIN_BYTES};
 use crate::store::{ProjectState, Store};
 use crate::tools::result::ToolError;
 use crate::tools::spec::kinds::{Choice, Text};
@@ -73,7 +73,7 @@ impl Args for StatusArgs {
                 "origin",
                 "Count only the decisions recorded under this origin.",
                 &Text {
-                    max_bytes: MAX_TRAILER_BYTES,
+                    max_bytes: MAX_ORIGIN_BYTES,
                 },
             ),
             from: fields.optional(

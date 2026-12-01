@@ -11,8 +11,7 @@ use std::path::{Path, PathBuf};
 use std::process::ExitStatus;
 
 use crate::store::{
-    AnchorFault, FormatVersion, Placement, PlacementDoubt, Refusal, StorePathFault, TextFault,
-    TimestampError,
+    AnchorFault, FormatVersion, Placement, PlacementDoubt, Refusal, StorePathFault, TimestampError,
 };
 
 pub(crate) type Result<T> = std::result::Result<T, Error>;
@@ -288,11 +287,6 @@ pub enum Error {
         lock.display()
     )]
     GraphIndexLocked { lock: PathBuf },
-
-    /// An `Origin:` for a history commit that breaks the one-line rule of
-    /// `store::model::text`.
-    #[error("`origin` {fault}")]
-    OriginText { fault: TextFault },
 
     #[error(
         "cannot apply the commit recorded in {}: {detail}; delete that file to drop \

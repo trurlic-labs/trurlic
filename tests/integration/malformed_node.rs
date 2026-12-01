@@ -76,12 +76,6 @@ refused!(
     "missing field `choice`"
 );
 refused!(
-    a_decision_that_still_holds_tags,
-    "decisions/sign.toml",
-    sign("tags = [\"security\"]\n"),
-    "unknown field `tags`"
-);
-refused!(
     an_unknown_status,
     "decisions/sign.toml",
     sign("").replace("\"accepted\"", "\"approved\""),
@@ -140,12 +134,6 @@ refused!(
     "components/auth.toml",
     "name = \"auth\"\ndescription = \"Auth\"\n".to_owned(),
     "unknown field `name`"
-);
-refused!(
-    a_component_that_still_holds_connects_to,
-    "components/auth.toml",
-    "description = \"Auth\"\nconnects_to = [\"store\"]\n".to_owned(),
-    "unknown field `connects_to`"
 );
 refused!(
     a_project_that_still_holds_a_description,

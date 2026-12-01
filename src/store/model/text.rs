@@ -10,7 +10,7 @@
 //! | a decision's `choice` | no | one | at most [`MAX_CHOICE_BYTES`] |
 //! | a decision's `reason` | no | many | [`MIN_REASON_BYTES`] of reasoning to [`MAX_TEXT_FIELD_BYTES`] |
 //! | an alternative | no | one | at most [`MAX_ALTERNATIVE_BYTES`] |
-//! | an `origin` | no | one | at most [`MAX_TRAILER_BYTES`] |
+//! | an `origin` | no | one | at most [`MAX_ORIGIN_BYTES`] |
 //! | a component's `description` | yes | many | at most [`MAX_TEXT_FIELD_BYTES`] |
 //! | a `[quality]` pattern's message | no | one | at most [`MAX_PATTERN_MESSAGE_BYTES`] |
 //!
@@ -24,8 +24,8 @@
 use std::fmt;
 
 use super::limits::{
-    MAX_ALTERNATIVE_BYTES, MAX_CHOICE_BYTES, MAX_PATTERN_MESSAGE_BYTES, MAX_TEXT_FIELD_BYTES,
-    MAX_TRAILER_BYTES, MIN_REASON_BYTES,
+    MAX_ALTERNATIVE_BYTES, MAX_CHOICE_BYTES, MAX_ORIGIN_BYTES, MAX_PATTERN_MESSAGE_BYTES,
+    MAX_TEXT_FIELD_BYTES, MIN_REASON_BYTES,
 };
 
 /// The field a [`TextFault`] was found in: a decision's or a component's,
@@ -89,7 +89,7 @@ impl TextField {
                 Lines::Many,
             ),
             Self::Alternative => (MAX_ALTERNATIVE_BYTES, 0, Blank::Refused, Lines::One),
-            Self::Origin => (MAX_TRAILER_BYTES, 0, Blank::Refused, Lines::One),
+            Self::Origin => (MAX_ORIGIN_BYTES, 0, Blank::Refused, Lines::One),
             Self::Description => (MAX_TEXT_FIELD_BYTES, 0, Blank::Allowed, Lines::Many),
             Self::Message => (MAX_PATTERN_MESSAGE_BYTES, 0, Blank::Refused, Lines::One),
         };

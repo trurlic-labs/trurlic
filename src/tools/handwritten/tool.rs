@@ -21,9 +21,9 @@ pub(crate) enum Handwritten {
 }
 
 const CONTEXT_DESCRIPTION: &str = "Get the architectural context for a component: its \
-    decisions, the project-wide rules, the decisions of connected components and of what its \
-    decisions depend on, and an authoritative brief for coding agents. Use \
-    depth=\"constraints\" for a compact brief of choices only.";
+    decisions, the project-wide rules, the decisions its decisions depend on, and an \
+    authoritative brief for coding agents. Use depth=\"constraints\" for a compact brief of \
+    choices only.";
 
 const DECISIONS_FOR_FILE_DESCRIPTION: &str = "Reverse lookup: given a file or directory path, \
     find every decision anchored there: on the file itself, on a file under the directory, or \
@@ -71,8 +71,7 @@ impl Handwritten {
                         "type": "string",
                         "enum": ["full", "constraints"],
                         "description": "full (default): complete context with reasoning. \
-                            constraints: choice text only, compact brief, no related \
-                            decisions."
+                            constraints: choice text only, compact brief, no dependencies."
                     }
                 },
                 "required": ["component"]

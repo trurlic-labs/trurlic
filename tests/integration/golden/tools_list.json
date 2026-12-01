@@ -2006,7 +2006,7 @@
         "readOnlyHint": true,
         "title": "Get context"
       },
-      "description": "Get the architectural context for a component: its decisions, the project-wide rules, the decisions of connected components and of what its decisions depend on, and an authoritative brief for coding agents. Use depth=\"constraints\" for a compact brief of choices only.",
+      "description": "Get the architectural context for a component: its decisions, the project-wide rules, the decisions its decisions depend on, and an authoritative brief for coding agents. Use depth=\"constraints\" for a compact brief of choices only.",
       "inputSchema": {
         "properties": {
           "component": {
@@ -2014,7 +2014,7 @@
             "type": "string"
           },
           "depth": {
-            "description": "full (default): complete context with reasoning. constraints: choice text only, compact brief, no related decisions.",
+            "description": "full (default): complete context with reasoning. constraints: choice text only, compact brief, no dependencies.",
             "enum": [
               "full",
               "constraints"

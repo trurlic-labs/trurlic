@@ -79,8 +79,7 @@ pub(super) fn revise(
 ) -> Result<Done, Fault> {
     // clone: the op is consumed by its revision, and the result names it.
     let name = op.name.clone();
-    let mut sources = revise_sources(&op);
-    let mut after = revised(edit, op, &mut sources)?;
+    let (mut after, sources) = revised(edit, op)?;
     let before = existing(edit, &name, Field::Name)?;
     if after == *before {
         return Err(Fault::op(Rule::NoChange));
@@ -102,25 +101,10 @@ pub(super) fn revise(
     })
 }
 
-/// The text list of `op` that brings elements into the decision; its
-/// anchors join it once they are read as anchors (`revised`).
-fn revise_sources(op: &Revise) -> Sources {
-    let mut sources = Sources::default();
-    // clone: the sources keep the caller's text beside the revision.
-    let text = |text: &String| text.clone();
-    sources.add_edit(
-        DecisionField::Alternatives,
-        Field::Alternatives,
-        &op.alternatives,
-        text,
-    );
-    sources
-}
-
 /// The decision `op` names with each field `op` gives, its names and
-/// lists checked; its status is the old one. Its anchors join `sources`,
-/// as the bar reads them.
-fn revised(edit: &Edit<'_>, op: Revise, sources: &mut Sources) -> Result<Decision, Fault> {
+/// lists checked, its status the old one; and the lists of `op` that bring
+/// elements into it, as the bar reads them.
+fn revised(edit: &Edit<'_>, op: Revise) -> Result<(Decision, Sources), Fault> {
     // clone: the revision is built beside the value it is judged against.
     let mut after = existing(edit, &op.name, Field::Name)?.clone();
     if let Some(component) = op.component
@@ -135,6 +119,10 @@ fn revised(edit: &Edit<'_>, op: Revise, sources: &mut Sources) -> Result<Decisio
     if let Some(reason) = op.reason {
         after.reason = reason;
     }
+    let mut sources = Sources::default();
+    // clone: the sources keep the caller's text beside the revision.
+    let (field, render) = (DecisionField::Alternatives, String::clone);
+    sources.add_edit(field, Field::Alternatives, &op.alternatives, render);
     edit_list(
         &mut after.alternatives,
         op.alternatives,
@@ -151,7 +139,7 @@ fn revised(edit: &Edit<'_>, op: Revise, sources: &mut Sources) -> Result<Decisio
         Field::DependsOn,
         |target| dependency(edit, &op.name, target),
     )?;
-    Ok(after)
+    Ok((after, sources))
 }
 
 pub(super) fn rename(edit: &mut Edit<'_>, op: Rename) -> Result<Done, Fault> {
@@ -194,13 +182,15 @@ pub(super) fn merge(
         survivor.depends_on.extend(absorbed.depends_on);
         survivor.depends_on.remove(&op.survivor);
         survivor.depends_on.remove(&op.absorbed);
-        let held: &[DecisionField] = if grown {
-            &[DecisionField::Anchors]
-        } else {
-            &[]
-        };
-        // A merge brings no argument's elements: a fault names the field.
-        check::bar(batch, survivor, held, &Sources::default())?;
+        if grown {
+            // A merge brings no argument's elements: a fault names the field.
+            check::bar(
+                batch,
+                survivor,
+                &[DecisionField::Anchors],
+                &Sources::default(),
+            )?;
+        }
     }
     let rewrote = repoint_dependents(edit, &op.absorbed, Some(&op.survivor));
     closes_no_cycle(edit, &op.survivor, Field::Absorbed)?;

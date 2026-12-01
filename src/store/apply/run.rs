@@ -10,22 +10,22 @@ use super::edit::Edit;
 use super::ops::{Batch, Op};
 use super::refusal::{OpAt, Rule, refused};
 use super::{component, decision, repair, warning};
+use crate::Result;
 use crate::store::model::{DecisionField, TextField};
 use crate::store::quality::{Bar, Hit, PreparedBar, Scan};
 use crate::store::write::{CommitMessage, Tool, Writer};
-use crate::{Error, Result};
 
 impl Writer<'_> {
     /// Apply `batch` to the graph and commit it in one write, or refuse it
-    /// whole with [`Error::Refused`], writing nothing. Every decision it
-    /// records is `proposed`, with the batch's origin and one instant.
-    /// The writer's graph follows the commit; a refused batch, or a commit
-    /// that fails before its commit point, leaves it as it was. The batch
-    /// is held to `prepared`, the bar compiled before the lock, when the
-    /// `[quality]` loaded under the lock is the one it was compiled from;
-    /// else, the table edited in between, to that table compiled here. A
-    /// `[quality]` pattern that does not compile refuses every batch with
-    /// [`Error::QualityPattern`].
+    /// whole with [`crate::Error::Refused`], writing nothing. Every
+    /// decision it records is `proposed`, with the batch's origin and one
+    /// instant. The writer's graph follows the commit; a refused batch, or
+    /// a commit that fails before its commit point, leaves it as it was.
+    /// The batch is held to `prepared`, the bar compiled before the lock,
+    /// when the `[quality]` loaded under the lock is the one it was
+    /// compiled from; else, the table edited in between, to that table
+    /// compiled here. A `[quality]` pattern that does not compile refuses
+    /// every batch with [`crate::Error::QualityPattern`].
     pub(crate) fn apply(&mut self, batch: Batch, prepared: &PreparedBar) -> Result<Applied> {
         let message = commit_message(&batch)?;
         let compiled;
@@ -149,12 +149,8 @@ fn apply_op(
 /// of a trailer refuses the batch, naming it.
 fn commit_message(batch: &Batch) -> Result<CommitMessage> {
     // clone: the message and the recorded decisions each own the origin.
-    let message = CommitMessage::new(Tool::Apply, batch.origin.clone());
-    message.map_err(|error| match error {
-        Error::OriginText { fault } => {
-            let field = TextField::Origin;
-            refused(None, Some(field.to_string()), Rule::Text { field, fault })
-        }
-        other => other,
+    CommitMessage::new(Tool::Apply, batch.origin.clone()).map_err(|fault| {
+        let field = TextField::Origin;
+        refused(None, Some(field.to_string()), Rule::Text { field, fault })
     })
 }

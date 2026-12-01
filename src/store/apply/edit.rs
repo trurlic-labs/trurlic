@@ -505,10 +505,7 @@ mod tests {
 
         apply(
             &store,
-            vec![
-                Op::Rename(rename("sign", "signing")),
-                Op::RenameComponent(rename("auth", "identity")),
-            ],
+            vec![Op::RenameComponent(rename("auth", "identity"))],
         )
         .unwrap();
 

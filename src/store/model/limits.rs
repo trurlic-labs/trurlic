@@ -32,9 +32,9 @@ pub(crate) const MAX_ANCHOR_PATH_BYTES: usize = 500;
 /// Maximum byte length of an anchor's symbol.
 pub(crate) const MAX_ANCHOR_SYMBOL_BYTES: usize = 200;
 
-/// Maximum byte length of the `Origin:` a history commit carries, one
-/// line.
-pub(crate) const MAX_TRAILER_BYTES: usize = 200;
+/// Maximum byte length of a batch's `origin`, one line: each decision the
+/// batch records keeps it, and its history commit carries it as `Origin:`.
+pub(crate) const MAX_ORIGIN_BYTES: usize = 200;
 
 /// Maximum byte length of a node's name, its file stem: within the 255
 /// bytes most file systems allow a file name, `.toml` included, so no write
@@ -175,7 +175,7 @@ mod tests {
             })
             .collect();
         decision.depends_on = (0..MAX_LIST_ITEMS).map(name).collect();
-        decision.origin = Some(text(MAX_TRAILER_BYTES));
+        decision.origin = Some(text(MAX_ORIGIN_BYTES));
         decision.status = Status::Proposed {
             accepted_text: Some(AcceptedText {
                 choice: decision.choice.clone(),
