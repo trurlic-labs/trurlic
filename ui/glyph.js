@@ -8,7 +8,7 @@ import { h } from './dom.js';
 import { diff } from './logic/diff.js';
 
 /** Each state's glyph. @type {Record<State, string>} */
-const GLYPH = { unres: '?', ask: '!', rev: 'M', prop: 'P', acc: '·' };
+const GLYPH = { unres: '?', ask: '!', rev: 'M', prop: 'P', acc: '\u00b7' };
 
 /** Each state's word, of one decision. @type {Record<State, string>} */
 export const WORD = {

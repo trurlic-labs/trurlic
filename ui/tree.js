@@ -8,7 +8,6 @@
 /** @import { Child } from './logic/names.js' */
 /** @import { Stop } from './api.js' */
 /** @import { Where } from './shell.js' */
-/** @import { Route } from './logic/route.js' */
 
 import { h } from './dom.js';
 import { countChip } from './glyph.js';
@@ -18,19 +17,18 @@ import { signalOf } from './logic/state.js';
 import { stopped } from './shell.js';
 
 /**
- * Where a node of the code tree stands in the frame: the System tab and a
- * crumb for each node of `chain`, by its name in `names` or its address,
- * the last opening `last`.
+ * Where a node of the code tree stands in the frame: the System tab, the
+ * top and a crumb for each node of `chain`, by its name in `names` or its
+ * address, each but the last, the node shown, a door to its level.
  * @param {string[]} chain
  * @param {Map<string, string>} names
- * @param {'system' | 'file'} last
  * @returns {Where}
  */
-export function standing(chain, names, last) {
-  /** @param {string} at @param {number} depth @returns {Route} */
-  const route = (at, depth) => (depth === chain.length - 1 && last === 'file' ? { place: 'file', file: at, line: null } : { place: 'system', node: at });
-  const crumbs = chain.map((at, depth) => ({ label: names.get(at) ?? at, href: href(route(at, depth)) }));
-  return { tab: 'system', crumbs: [{ label: 'System', href: href({ place: 'system', node: null }) }, ...crumbs] };
+export function standing(chain, names) {
+  /** @type {Array<{ label: string, node: string | null }>} */
+  const steps = [{ label: 'System', node: null }, ...chain.map((at) => ({ label: names.get(at) ?? at, node: at }))];
+  const crumbs = steps.map(({ label, node }, at) => (at === steps.length - 1 ? { label } : { label, href: href({ place: 'system', node }) }));
+  return { tab: 'system', crumbs };
 }
 
 /**

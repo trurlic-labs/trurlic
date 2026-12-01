@@ -1,7 +1,8 @@
-// The frame every place sits in: the tabs, where you are, the walk's
-// stepper, the status line of the keys acting on the place, the one
-// rendering of an answer that is no result, a command's refusal or the
-// server's failure, and the line that says what a command cut to fit.
+// The frame every place sits in: the tabs, the proposed decisions on
+// Review's, where you are, the walk's stepper, the project's name and the
+// keys acting on the place; the one rendering of an answer that is no
+// result, a command's refusal or the server's failure, and the line that
+// says what a command cut to fit.
 
 /** @import { Answer, Stop } from './api.js' */
 
@@ -59,14 +60,14 @@ function setTab(place) {
 }
 
 /**
- * Where you are, each step but the last a link.
+ * Where you are, a step with an `href` a link, the last the place shown.
  * @param {Crumb[]} crumbs
  */
 function setCrumbs(crumbs) {
   const steps = crumbs.flatMap((crumb, at) => {
     const last = at === crumbs.length - 1;
     const label = visible(crumb.label);
-    const step = crumb.href && !last
+    const step = crumb.href
       ? h('a', { class: 'cc', href: crumb.href }, label)
       : h('span', { class: 'cc', 'aria-current': last ? 'location' : false }, label);
     return at === 0 ? [step] : [h('span', { class: 'sep', 'aria-hidden': 'true' }, '/'), step];

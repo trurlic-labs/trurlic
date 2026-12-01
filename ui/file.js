@@ -79,7 +79,7 @@ export async function file(address, line) {
   const read = await readAll('/api/map/frame', { file: address }, afterPosition);
   const chain = read.kind === 'result' ? read.results[0].chain : [address];
   const { levels, names } = await readLevels(chain.slice(0, -1));
-  const where = standing(chain, names, 'file');
+  const where = standing(chain, names);
   const up = href({ place: 'system', node: chain[chain.length - 2] ?? null });
   /** @param {Node[]} content */
   const page = (...content) => h('div', { class: 'sysw' }, tree(chain, levels),

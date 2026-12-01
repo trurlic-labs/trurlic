@@ -44,7 +44,7 @@ export async function system(route) {
   const own = await readLevel(node);
   const chain = own.kind === 'result' ? own.results[0].chain : [];
   const { levels, names } = await readLevels(chain);
-  const where = standing(chain, names, 'system');
+  const where = standing(chain, names);
   const up = href(chain.length === 0 ? { place: 'review' } : { place: 'system', node: chain[chain.length - 2] ?? null });
   if (own.kind !== 'result') return { where, node: frame(chain, levels, stopped(own)), keys: [], up };
   const { children } = own;
