@@ -167,7 +167,7 @@ function where(whole, rows) {
   const duplicate = whole.duplicates[0];
   const anchors = whole.anchors.flatMap((anchor) => rows.get(anchor.anchor) ?? []);
   return h('aside', { class: 'where', 'aria-label': 'Where it sits' },
-    h('p', { class: 'wme on' }, h('span', { class: 'wnm' }, visible(whole.decision))),
+    h('p', { class: 'wme' }, h('span', { class: 'wnm' }, visible(whole.decision))),
     branch('leans on', whole.depends_on.map(named), false),
     branch('leaned on by', leaned, false),
     branch('anchored to', anchors, !duplicate),

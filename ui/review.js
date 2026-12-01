@@ -66,7 +66,7 @@ function band(total, decisions, counts, failing) {
     .map(([state, count, word]) => h('li', { class: `bc s-${state}` }, bareGlyph(state), h('b', {}, String(count)), word));
   const fill = h('i', {});
   fill.style.width = `${decisions === 0 ? 0 : (100 * counts.accepted) / decisions}%`;
-  const meter = h('span', { class: 'mt', role: 'img', 'aria-label': `${counts.accepted} of ${decisions} accepted` }, fill);
+  const meter = h('span', { class: 'mt', 'aria-hidden': 'true' }, fill);
   return h('section', { class: 'hband', 'aria-label': 'What waits' },
     h('div', { class: 'hero' },
       h('p', { class: 'hh' }, h('span', { class: 'hn' }, String(total)), 'to answer'),

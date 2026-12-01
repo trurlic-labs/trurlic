@@ -150,7 +150,7 @@ function tile(child, pill) {
   const signal = signalOf(child.decisions);
   const bare = child.decisions.total === 0;
   return h('a', {
-    class: `ctile${pill ? ' p' : ''}${enterable(child) ? ' dir' : ''}${bare ? ' none' : ''}${signal ? ` s-${signal.state}` : ''}`,
+    class: `ctile${pill ? ' p' : ''}${bare ? ' none' : ''}${signal ? ` s-${signal.state}` : ''}`,
     href: childHref(child),
     'data-address': child.address,
   },

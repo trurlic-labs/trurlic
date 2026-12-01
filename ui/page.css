@@ -6,21 +6,19 @@
   color-scheme: light;
   --bg: #F8F6F1; --panel: #FDFCF9; --raised: #F0ECE4; --line: #E6E1D6; --line2: #D2CABB;
   --text: #26251F; --muted: #565042; --faint: #6A6051; --prose: #3A362E;
-  --acc: #2A5F9E; --acc-bg: rgba(42,95,158,.08); --acc-line: rgba(42,95,158,.40);
+  --acc: #2A5F9E; --acc-bg: rgba(42,95,158,.08);
   --ask: #D9A12A; --ask-text: #7A5800; --ask-bg: rgba(217,161,42,.17); --ask-line: rgba(176,124,12,.55); --ask-rim: rgba(122,88,0,.50);
   --rev: #6A48B0; --rev-bg: rgba(106,72,176,.09); --rev-line: rgba(106,72,176,.40);
-  --bad: #B7322C; --bad-bg: rgba(183,50,44,.09); --bad-line: rgba(183,50,44,.45);
-  --ok: #2A7045; --ok-bg: rgba(42,112,69,.10); --ok-line: rgba(42,112,69,.42);
-  --on-st: #FAF6EE; --on-ask: #26251F;
-  --brand: #9C4E19; --brand-mark: #C36F31; --brand-bg: rgba(195,111,49,.13);
-  --btn: #2B2A24; --btn-text: #F8F4EB;
+  --on-ask: #26251F;
+  --brand: #9C4E19; --brand-mark: #C36F31;
   --ins-line: rgba(42,112,69,.60); --del-line: rgba(183,50,44,.70);
   --spine: #A69A82; --sel: rgba(195,111,49,.22);
   --dot: rgba(120,103,73,.13);
   --board: linear-gradient(90deg, var(--dot) 1px, transparent 1px), linear-gradient(var(--dot) 1px, transparent 1px);
   --top-edge: rgba(255,253,247,.70);
   --hatch: rgba(120,103,73,.10);
-  --edge: #A39B8C; --edge-dim: #E8E3D9;
+  --edge: #A39B8C;
+  --backdrop: rgba(58,44,22,.26);
   --syn-text: #1B1A16; --syn-kw: #A80F5C; --syn-ty: #00625A; --syn-fn: #1A45B0; --syn-str: #2F6B12; --syn-num: #8F4E00;
   --syn-com: #5C6470; --syn-attr: #5B3FA8; --syn-def: #000000; --code-w: 500; --code-kw-w: 700;
   --hl: rgba(195,111,49,.16);
@@ -34,21 +32,19 @@
     color-scheme: dark;
     --bg: #0B0C0E; --panel: #121418; --raised: #1A1D23; --line: #23272E; --line2: #333943;
     --text: #E6E8EB; --muted: #A6ACB5; --faint: #8C939D; --prose: #C9CDD3;
-    --acc: #8AB4FF; --acc-bg: rgba(138,180,255,.12); --acc-line: rgba(138,180,255,.38);
+    --acc: #8AB4FF; --acc-bg: rgba(138,180,255,.12);
     --ask: #F4B65C; --ask-text: #F4B65C; --ask-bg: rgba(244,182,92,.13); --ask-line: rgba(244,182,92,.40); --ask-rim: transparent;
     --rev: #C6A8FF; --rev-bg: rgba(198,168,255,.13); --rev-line: rgba(198,168,255,.42);
-    --bad: #FF7B6B; --bad-bg: rgba(255,123,107,.15); --bad-line: rgba(255,123,107,.42);
-    --ok: #5ED1B6; --ok-bg: rgba(94,209,182,.12); --ok-line: rgba(94,209,182,.38);
-    --on-st: #0C0D0F; --on-ask: #0C0D0F;
-    --brand: #C9743C; --brand-mark: #D27D40; --brand-bg: rgba(201,116,60,.16);
-    --btn: #E6E8EB; --btn-text: #0C0D0F;
+    --on-ask: #0C0D0F;
+    --brand: #C9743C; --brand-mark: #D27D40;
     --ins-line: rgba(94,209,182,.70); --del-line: rgba(255,129,112,.75);
     --spine: #4B525C; --sel: rgba(201,116,60,.32);
     --dot: #2B3039;
     --board: radial-gradient(var(--dot) 1.1px, transparent 1.7px);
     --top-edge: rgba(255,255,255,.045);
     --hatch: rgba(255,255,255,.03);
-    --edge: #3E444E; --edge-dim: #1C2026;
+    --edge: #3E444E;
+    --backdrop: rgba(0,0,0,.55);
     --syn-text: #C9CDD3; --syn-kw: #CF9FC0; --syn-ty: #C9C48C; --syn-fn: #8FC6D4; --syn-str: #9DC49A; --syn-num: #D2B494;
     --syn-com: #7F8893; --syn-attr: #A9AD96; --syn-def: #F0F2F5; --code-w: 400; --code-kw-w: 500;
     --hl: rgba(201,116,60,.20);
@@ -67,7 +63,6 @@ button { font: inherit; color: inherit; cursor: pointer; background: none; borde
 :focus-visible { outline: 2px solid var(--brand); outline-offset: 2px; }
 [hidden] { display: none !important; }
 .mono { font-family: var(--mono); }
-.sr { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; }
 kbd { display: inline-block; min-width: 18px; padding: 0 5px; border: 1px solid var(--line2); border-bottom-width: 2px; border-radius: 5px; font-family: var(--mono); font-size: 11px; font-weight: 500; line-height: 17px; color: var(--muted); text-align: center; }
 ins { color: inherit; text-decoration: underline; text-decoration-color: var(--ins-line); text-decoration-thickness: .09em; text-underline-offset: .3em; }
 del { color: var(--faint); text-decoration: line-through; text-decoration-color: var(--del-line); }
@@ -109,6 +104,7 @@ del { color: var(--faint); text-decoration: line-through; text-decoration-color:
 .scroll { height: 100%; overflow-y: auto; overflow-x: hidden; padding: 28px var(--gut) 64px; }
 .stopped { max-width: 640px; margin: 28px auto; padding: 16px 20px; border: 1px dashed var(--line2); border-radius: 10px; color: var(--muted); }
 .stopped .mono { font-size: 12px; color: var(--faint); }
+.cuts { margin: 12px 0 0; padding: 8px 12px; border: 1px dashed var(--line2); border-radius: 8px; font-size: 12px; color: var(--muted); }
 
 /* a state: a filled chip where it stops you, tinted where it waits on you, quiet once it is yours */
 .g { flex: none; display: inline-grid; place-items: center; width: 20px; height: 20px; border-radius: 5px; font-family: var(--mono); font-size: 11.5px; font-weight: 700; line-height: 1; }
@@ -238,9 +234,9 @@ a.srow:hover { background: var(--raised); border-color: var(--line2); }
 a.srow:hover b { text-decoration: underline; text-underline-offset: 3px; }
 .srow.unres { box-shadow: inset 3px 0 0 var(--ask-text); background: color-mix(in srgb, var(--ask) 8%, var(--panel)); }
 .srow.unres b { color: var(--muted); text-decoration: line-through; }
-.srow.quiet b { color: var(--muted); }
+.srow.quiet b, .srow.quiet .fw { color: var(--muted); }
+.srow.quiet .fw { font-weight: 400; }
 .srow .fw { font-family: var(--mono); font-weight: 600; color: var(--ask-text); }
-.srow .cw:empty { display: none; }
 .fq { font-family: var(--mono); color: var(--faint); }
 .fq.k-error { color: var(--ask-text); font-weight: 600; }
 
@@ -345,6 +341,7 @@ a.dgo:hover { text-decoration: underline; text-underline-offset: 4px; }
 .t-unres { --rc: var(--ask-text); } .t-ask { --rc: var(--ask); } .t-rev { --rc: var(--rev); } .t-prop { --rc: var(--acc); } .t-acc { --rc: var(--line2); }
 .fsrc { position: relative; flex: 1 0 auto; font-family: var(--mono); font-size: 13px; font-weight: var(--code-w); line-height: 20px; color: var(--syn-text); font-variant-ligatures: none; tab-size: 4; }
 .cl { position: absolute; left: 0; height: 20px; padding: 0 24px 0 10px; white-space: pre; }
+.cl .cut { font-family: var(--sans); font-size: 12px; font-style: italic; color: var(--faint); }
 .fsrc .tc { color: var(--syn-com); font-style: italic; }
 .fsrc .ts { color: var(--syn-str); }
 .fsrc .tk { color: var(--syn-kw); font-weight: var(--code-kw-w); }
@@ -369,7 +366,7 @@ a.dgo:hover { text-decoration: underline; text-underline-offset: 4px; }
 /* the dialogs: go to, and the keys */
 dialog.box { width: min(640px, calc(100vw - 32px)); max-height: 72vh; padding: 0; border: 1px solid var(--line2); border-radius: 12px; background: var(--panel); color: var(--text); flex-direction: column; overflow: hidden; }
 dialog.box[open] { display: flex; }
-dialog.box::backdrop { background: rgba(58,44,22,.26); }
+dialog.box::backdrop { background: var(--backdrop); }
 .pqw { display: flex; align-items: center; gap: 12px; height: 54px; padding: 0 16px; border-bottom: 1px solid var(--line); color: var(--faint); }
 .pqw input { flex: 1; min-width: 0; height: 52px; border: 0; background: none; color: var(--text); font-family: var(--mono); font-size: 14px; }
 .pqw input:focus-visible { outline: none; }
@@ -400,8 +397,3 @@ dialog.box::backdrop { background: rgba(58,44,22,.26); }
   .palbtn .w, .tab kbd, .sl .r { display: none; }
   .fnotes { width: 200px; }
 }
-.cl .cut { font-family: var(--sans); font-size: 12px; font-style: italic; color: var(--faint); }
-ul.hchips { margin: 0; padding: 0; list-style: none; }
-.cuts { margin: 12px 0 0; padding: 8px 12px; border: 1px dashed var(--line2); border-radius: 8px; list-style: none; font-size: 12px; color: var(--muted); }
-.srow.quiet b, .srow.quiet .fw { color: var(--muted); }
-.srow.quiet .fw { font-weight: 400; }
