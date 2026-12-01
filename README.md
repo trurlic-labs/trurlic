@@ -242,6 +242,8 @@ trurlic check --json        # the same verdict as JSON: each item by part, the c
 trurlic fmt                 # rewrite the files that are not in canonical form
 ```
 
+A frame lists, for a Rust struct, enum or union, the impls of its name in other files: every inherent impl, and a trait impl whose self type has no path before the name (`T`, `&T`, `T<U>`, `dyn T`, never `std::io::Error` or `crate::x::T`), and none when a type, trait or type alias elsewhere shares the name. A search takes 1 to 256 bytes and matches names and paths with ASCII case aside: an exact name first, then a name's prefix, then a path's substring, the shorter path first, then by path.
+
 ## Documentation
 
 Full documentation lives at **[trurlic-docs.pages.dev](https://trurlic-docs.pages.dev/)**:
