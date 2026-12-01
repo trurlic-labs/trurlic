@@ -1,7 +1,7 @@
 import { deepEqual } from 'node:assert/strict';
 import { test } from 'node:test';
 
-import { MAX_CELLS, diff } from '../diff.js';
+import { MAX_CELLS, diff } from '../logic/diff.js';
 
 test('a changed run gives its dropped words before its added ones, between the runs kept', () => {
   deepEqual(diff('a store holds the graph', 'a store keeps the whole graph'), [

@@ -2,17 +2,17 @@ import { deepEqual, equal } from 'node:assert/strict';
 import { test } from 'node:test';
 
 import { ask, stampAfter } from '../api.js';
-import { signalOf, stateOf } from '../glyph.js';
+import { target } from '../logic/query.js';
+import { href, parse } from '../logic/route.js';
+import { signalOf, stateOf } from '../logic/state.js';
 import { afterLevel, afterPosition, afterQueue, readAll } from '../pages.js';
-import { target } from '../query.js';
-import { href, parse } from '../route.js';
 
 /** @import { StatusResult, MapResult, MapFrameQuery } from '../types/routes.js' */
 /** @import { Answer } from '../api.js' */
 
-test('a target names its arguments by name, one absent left out, the text form-encoded', () => {
+test('a target names its arguments by name, one absent left out, the text percent-encoded', () => {
   equal(target('/api/map', {}), '/api/map');
-  equal(target('/api/status', { section: 'decision', name: 'a b&c' }), '/api/status?name=a+b%26c&section=decision');
+  equal(target('/api/status', { section: 'decision', name: 'a b&c' }), '/api/status?name=a%20b%26c&section=decision');
   equal(target('/api/text', { from_position: 40, file: 'file:src/a.rs' }), '/api/text?file=file%3Asrc%2Fa.rs&from_position=40');
 });
 

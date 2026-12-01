@@ -1,6 +1,7 @@
-// The layout of a level of the map: its tiles in rows by the edges the
-// level gives, users above what they use, and each tile's place on the
-// board. Layout alone: no edge, count or state is made here.
+// The layout of a level of the map: the edges the command gives among the
+// level's children, its tiles in rows by them, users above what they use,
+// and each tile's place on the board. Layout alone: no count or state is
+// made here, and an edge is one a child's imports or manifest name.
 //
 // A row is a tile's height above what nothing it uses: 0 for a tile that
 // uses no other, else one more than the highest it uses, an edge that
@@ -9,6 +10,8 @@
 // so its edges are short. A row wider than the board is split into rows
 // in turn. In each row tiles go by the mean place of their neighbours in
 // the rows above, then below, a few sweeps, which crosses fewer edges.
+
+/** @import { Child } from './names.js' */
 
 /** @typedef {{ from: string, to: string }} Edge */
 /** @typedef {{ x: number, y: number, w: number, h: number }} Box */
@@ -175,4 +178,21 @@ export function place(layered, geometry) {
   });
   const height = layered.length * tileHeight + Math.max(0, layered.length - 1) * rowGap;
   return { boxes, width, height };
+}
+
+/**
+ * The edges among `children` the command gives: a module's or a file's
+ * imports into a sibling that carry a dependency, and the crates a
+ * crate's dependencies name.
+ * @param {Child[]} children
+ * @returns {Edge[]}
+ */
+export function edgesOf(children) {
+  return children.flatMap((child) => {
+    const imports = child.module?.imports.siblings ?? child.file?.imports.siblings ?? [];
+    return [
+      ...imports.filter((edge) => edge.count > 0).map((edge) => ({ from: child.address, to: edge.to })),
+      ...(child.crate?.crates ?? []).map((to) => ({ from: child.address, to })),
+    ];
+  });
 }

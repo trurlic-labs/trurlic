@@ -647,7 +647,7 @@ fn a_panic_in_a_request_is_answered_500_and_the_next_request_is_served() {
 
 /// The paths a page's file refers to: in the document, each `src` and
 /// `href` but a fragment; in a module, the specifier of each `import`
-/// statement, resolved against the root, where every module sits.
+/// statement, resolved against the module's own directory.
 fn references(path: &str, body: &str) -> Vec<String> {
     let quoted = |marker: &str| -> Vec<String> {
         let found = body.match_indices(marker).map(|(at, _)| {
@@ -665,8 +665,9 @@ fn references(path: &str, body: &str) -> Vec<String> {
     let statements = body.lines().filter(|line| {
         line.starts_with("} from ") || (line.starts_with("import ") && line.contains('\''))
     });
+    let directory = &path[..path.rfind('/').unwrap_or(0)];
     let specifiers = statements.map(|line| match line.split('\'').nth(1) {
-        Some(specifier) => format!("/{}", specifier.trim_start_matches("./")),
+        Some(specifier) => format!("{directory}/{}", specifier.trim_start_matches("./")),
         None => panic!("{path}: an import with no quoted specifier: {line}"),
     });
     specifiers.collect()

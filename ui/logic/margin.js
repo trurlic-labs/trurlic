@@ -4,6 +4,9 @@
 // the gutter, in the lowest lane free along it, rails taken by their first
 // line and the longest first, so nesting reads as brackets. A note wants
 // the top of its line and slides under the note above where they meet.
+// The strip over the text names the innermost definition at its top line.
+
+/** @import { MapFrameResult } from '../types/routes.js' */
 
 /** A line's height, in pixels. */
 export const LINE = 20;
@@ -103,4 +106,20 @@ export function pinned(notes, gap) {
     floor = at + height + gap;
     return at;
   });
+}
+
+/**
+ * The innermost definition of `definitions` whose span holds `line`.
+ * @param {MapFrameResult['definitions']} definitions
+ * @param {number} line
+ * @returns {MapFrameResult['definitions'][number] | undefined}
+ */
+export function definitionAt(definitions, line) {
+  /** @type {MapFrameResult['definitions'][number] | undefined} */
+  let inner;
+  for (const definition of definitions) {
+    const holds = definition.first_line <= line && line <= definition.last_line;
+    if (holds && (!inner || definition.last_line - definition.first_line < inner.last_line - inner.first_line)) inner = definition;
+  }
+  return inner;
 }

@@ -9,5 +9,5 @@ status = "proposed"
 origin = "the owner's page: Review, Decision, System and File"
 created = "2026-12-01T03:50:32.923230660Z"
 anchors = [
-    { file = "ui/edges.js", symbol = "route" },
+    { file = "ui/logic/edges.js", symbol = "route" },
 ]

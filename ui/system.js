@@ -9,20 +9,22 @@
 
 /** @import { MapResult, MapDecisionsResult } from './types/routes.js' */
 /** @import { View, Key, Where } from './shell.js' */
-/** @import { Route } from './route.js' */
-/** @import { Box, Edge } from './layout.js' */
-/** @import { Child } from './tree.js' */
-/** @import { State } from './glyph.js' */
+/** @import { Route } from './logic/route.js' */
+/** @import { Box, Edge } from './logic/layout.js' */
+/** @import { Child } from './logic/names.js' */
+/** @import { State } from './logic/state.js' */
 /** @import { Stop } from './api.js' */
 
-import { chevron, h, kbd, svg, visible } from './dom.js';
-import { route as routed, pathData } from './edges.js';
-import { COUNTED, countChip, glyph, signalOf, stateOf } from './glyph.js';
-import { place, rows } from './layout.js';
+import { h, kbd, svg } from './dom.js';
+import { COUNTED, countChip, glyph } from './glyph.js';
+import { arrowData, pathData, route as routed } from './logic/edges.js';
+import { edgesOf, place, rows } from './logic/layout.js';
+import { enterable, visible, written } from './logic/names.js';
+import { childHref, href } from './logic/route.js';
+import { signalOf, stateOf } from './logic/state.js';
 import { afterPosition, readAll } from './pages.js';
-import { href } from './route.js';
 import { cuts, stopped } from './shell.js';
-import { childHref, enterable, readLevel, readLevels, tree, written } from './tree.js';
+import { readLevel, readLevels, tree } from './tree.js';
 
 /** The children a map shows all as tiles. */
 const MAX_TILES = 12;
@@ -34,23 +36,6 @@ const GROUP_ROWS = 5;
 const GEOMETRY = { tileWidth: 240, tileHeight: 36, columnGap: 40, rowGap: 34, pitch: 20 };
 
 /** @typedef {MapDecisionsResult['decisions'][number]} Listed */
-
-/**
- * The edges among `children` the command gives: a module's or a file's
- * imports into a sibling that carry a dependency, and the crates a
- * crate's dependencies name.
- * @param {Child[]} children
- * @returns {Edge[]}
- */
-export function edgesOf(children) {
-  return children.flatMap((child) => {
-    const imports = child.module?.imports.siblings ?? child.file?.imports.siblings ?? [];
-    return [
-      ...imports.filter((edge) => edge.count > 0).map((edge) => ({ from: child.address, to: edge.to })),
-      ...(child.crate?.crates ?? []).map((to) => ({ from: child.address, to })),
-    ];
-  });
-}
 
 /**
  * The System place: the map, or with `route.place` `decisions` the
@@ -158,7 +143,10 @@ function tile(child, pill) {
   h('span', { class: 'mw' },
     signal && signal.state !== 'prop' ? countChip(signal.state, signal.count) : null,
     bare ? null : h('span', { class: 'wt', title: `${child.decisions.total} decisions` }, String(child.decisions.total))),
-  enterable(child) ? h('span', { class: 'go' }, chevron()) : null);
+  enterable(child)
+    ? h('span', { class: 'go' }, svg('svg', { class: 'tw', 'aria-hidden': 'true', width: 12, height: 12, viewBox: '0 0 16 16' },
+      svg('path', { d: 'M6 3l5 5-5 5', fill: 'none', stroke: 'currentColor', 'stroke-width': 2 })))
+    : null);
 }
 
 /**
@@ -221,7 +209,7 @@ function focus(node, drawing, board, edges, byAddress, address) {
   const routes = routed(board.boxes, own, address, board);
   drawing.replaceChildren(...routes.map((edge) => svg('g', { class: `me ${edge.from === address ? 'out' : 'in'}` },
     svg('path', { class: 'ln', d: pathData(edge.points) }),
-    arrowHead(edge.points))));
+    svg('path', { class: 'ah', d: arrowData(edge.points) }))));
   node.querySelector('.map')?.classList.add('focus');
   const near = new Set(own.flatMap((edge) => [edge.from, edge.to]));
   for (const element of node.querySelectorAll('.ctile')) {
@@ -244,20 +232,6 @@ function focus(node, drawing, board, edges, byAddress, address) {
       uses.length > 0 ? ['uses ', h('b', {}, uses.join(', '))] : 'uses nothing here',
       h('i', {}, '\u00b7'),
       users.length > 0 ? ['used by ', h('b', {}, users.join(', '))] : 'used by nothing here'));
-}
-
-/**
- * The arrowhead at the end of `points`.
- * @param {Array<[number, number]>} points
- * @returns {SVGPathElement | null}
- */
-function arrowHead(points) {
-  const end = points[points.length - 1];
-  const before = points[points.length - 2];
-  if (!end || !before) return null;
-  const down = end[1] >= before[1] ? 1 : -1;
-  const [x, y] = end;
-  return svg('path', { class: 'ah', d: `M${x - 4},${y - 6 * down} L${x},${y} L${x + 4},${y - 6 * down} Z` });
 }
 
 /**

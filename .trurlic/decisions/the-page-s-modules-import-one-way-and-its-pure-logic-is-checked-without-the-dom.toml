@@ -1,0 +1,15 @@
+component = "commands"
+choice = "Pure logic sits in ui/logic/, checked by tsc without the DOM and importing only itself; requests import logic, DOM pieces no request, a place no other place, and only main.js a place"
+reason = "Layout, routing, diffing, tokenizing, placing and the parse of a hash take values and return values, so a unit test runs them under Node with no document; logic kept inside a module that builds elements is tested through a place or not at all. ui/logic/tsconfig.json checks the directory with the ES library alone: a DOM name in a logic module fails the check there, and an import of a module that uses the DOM fails it at that name inside the imported module. The server's table serves ui/logic/ beside ui/, and its scan reads each import as a file beside the module that makes it and refuses a specifier that does not start with ./, so no logic module imports from outside ui/logic/. The rest imports one way too. The request modules, api.js and pages.js, import logic and api.js. The element builder, the frame, the glyphs and the tree column import logic and each other, never a request. A place imports logic, the requests and those pieces, never another place; Go-to, a dialog that reads, imports as a place does. Only main.js imports a place. Nothing mechanical holds these directions outside ui/logic/: a review of each import does."
+alternatives = [
+    "One flat directory with a second tsconfig that lists the pure files by name: rejected because a pure file left off the list goes unchecked without a word",
+    "A test that reads every module's imports against a table of layers: rejected because the table is a second list to keep, and it cannot see a DOM global used with no import",
+    "One flat directory and no check: rejected because the word diff built elements and every test still passed",
+]
+status = "proposed"
+origin = "the page's pure logic moves under ui/logic"
+created = "2026-12-01T07:24:00.470701852Z"
+anchors = [
+    { file = "Makefile", symbol = "page" },
+    { file = "ui/logic/tsconfig.json" },
+]

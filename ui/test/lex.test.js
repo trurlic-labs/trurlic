@@ -1,9 +1,9 @@
 import { deepEqual, equal } from 'node:assert/strict';
 import { test } from 'node:test';
 
-import { languageOf, tokenize } from '../lex.js';
+import { languageOf, tokenize } from '../logic/lex.js';
 
-/** @typedef {import('../lex.js').Language} Language */
+/** @typedef {import('../logic/lex.js').Language} Language */
 
 /**
  * The coloured tokens of `line`, plain text left out.

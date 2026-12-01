@@ -1,14 +1,13 @@
 import { deepEqual, equal, ok } from 'node:assert/strict';
 import { test } from 'node:test';
 
-import { CELL, corners, pathData, route } from '../edges.js';
-import { heights, place, rows } from '../layout.js';
-import { lanes, pinned, spans } from '../margin.js';
-import { edgesOf } from '../system.js';
+import { CELL, corners, pathData, route } from '../logic/edges.js';
+import { edgesOf, heights, place, rows } from '../logic/layout.js';
+import { lanes, pinned, spans } from '../logic/margin.js';
 
-/** @import { Box } from '../layout.js' */
-/** @import { Child } from '../tree.js' */
-/** @import { Point } from '../edges.js' */
+/** @import { Box } from '../logic/layout.js' */
+/** @import { Child } from '../logic/names.js' */
+/** @import { Point } from '../logic/edges.js' */
 
 /** @param {string} from @param {string} to */
 const edge = (from, to) => ({ from, to });

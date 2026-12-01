@@ -9,7 +9,7 @@
 /** @import { Stop } from './api.js' */
 
 import { ask } from './api.js';
-import { target } from './query.js';
+import { target } from './logic/query.js';
 
 /**
  * Every page of `P`, or the first refusal or failure.

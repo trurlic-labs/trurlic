@@ -5,20 +5,17 @@
 // read to their end, as the tree shows every node of them; a level that
 // is no result shows that answer in place of its rows.
 
-/** @import { MapResult } from './types/routes.js' */
+/** @import { Child } from './logic/names.js' */
 /** @import { Pages } from './pages.js' */
 /** @import { Stop } from './api.js' */
 
-import { h, visible } from './dom.js';
-import { countChip, signalOf } from './glyph.js';
+import { h } from './dom.js';
+import { countChip } from './glyph.js';
+import { written } from './logic/names.js';
+import { childHref } from './logic/route.js';
+import { signalOf } from './logic/state.js';
 import { afterLevel, readAll } from './pages.js';
-import { href } from './route.js';
 import { stopped } from './shell.js';
-
-/** @typedef {MapResult['children'][number]} Child */
-
-/** Whether a node of each kind holds nodes a level lists. @type {Record<Child['kind'], boolean>} */
-const HOLDS = { crate: true, outside_crates: true, module: true, directory: true, file: false };
 
 /**
  * The level below the node at `node`, the top for `null`, every page.
@@ -41,35 +38,6 @@ export async function readLevels(holders) {
   const levels = reads.map((read) => (read.kind === 'result' ? read.results.flatMap((page) => page.children) : read));
   const names = new Map(levels.flatMap((level) => (Array.isArray(level) ? level : [])).map((child) => [child.address, written(child)]));
   return { levels, names };
-}
-
-/**
- * The name the map writes of `child`, every name through [`visible`]: a
- * node that holds others ends in `/`.
- * @param {Child} child
- * @returns {string}
- */
-export function written(child) {
-  const name = visible(child.name);
-  return HOLDS[child.kind] ? `${name}/` : name;
-}
-
-/**
- * Whether `child` holds nodes a level lists: all but a file.
- * @param {Child} child
- * @returns {boolean}
- */
-export function enterable(child) {
-  return HOLDS[child.kind];
-}
-
-/**
- * The hash of `child`: its level, or a file's place.
- * @param {Child} child
- * @returns {string}
- */
-export function childHref(child) {
-  return href(enterable(child) ? 'system' : 'file', child.address);
 }
 
 /**

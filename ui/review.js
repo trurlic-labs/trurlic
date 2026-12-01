@@ -7,13 +7,13 @@
 
 /** @import { StatusResult, CheckResult } from './types/routes.js' */
 /** @import { View, Where } from './shell.js' */
-/** @import { State } from './glyph.js' */
+/** @import { State } from './logic/state.js' */
 
-import { marked } from './diff.js';
-import { h, promptBlock, visible } from './dom.js';
-import { COUNTED, bareGlyph, glyph } from './glyph.js';
+import { h, promptBlock } from './dom.js';
+import { COUNTED, bareGlyph, glyph, marked } from './glyph.js';
+import { visible } from './logic/names.js';
+import { href } from './logic/route.js';
 import { afterPosition, afterQueue, readAll } from './pages.js';
-import { href } from './route.js';
 import { cuts, stopped } from './shell.js';
 
 /** @typedef {NonNullable<StatusResult['queue']>['items'][number]} Item */

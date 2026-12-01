@@ -57,6 +57,7 @@ page:
 	cd ui && npm ci --ignore-scripts --no-audit --no-fund
 	cd ui && node tools/types.js --check
 	cd ui && npx tsc -p .
+	cd ui && npx tsc -p logic
 	cd ui && node --test test/*.test.js
 
 # ── CI gate (run before pushing) ──────────────────────────────────────────────

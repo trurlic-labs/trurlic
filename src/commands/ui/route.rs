@@ -32,9 +32,10 @@ use super::response::{Response, Status};
 const SCRIPT: &str = "text/javascript; charset=utf-8";
 
 /// The page's files, by the path each is served at, with its type: the
-/// files at the top of `ui/`, compiled into the binary as they are, so
-/// nothing is read from disk for them and no build step stands between.
-const PAGE: [(&str, &str, &[u8]); 22] = [
+/// files of `ui/` and of `ui/logic/`, compiled into the binary as they
+/// are, so nothing is read from disk for them and no build step stands
+/// between.
+const PAGE: [(&str, &str, &[u8]); 24] = [
     (
         "/",
         "text/html; charset=utf-8",
@@ -51,33 +52,17 @@ const PAGE: [(&str, &str, &[u8]); 22] = [
         SCRIPT,
         include_bytes!("../../../ui/decision.js"),
     ),
-    ("/diff.js", SCRIPT, include_bytes!("../../../ui/diff.js")),
     ("/dom.js", SCRIPT, include_bytes!("../../../ui/dom.js")),
-    ("/edges.js", SCRIPT, include_bytes!("../../../ui/edges.js")),
     ("/file.js", SCRIPT, include_bytes!("../../../ui/file.js")),
     ("/glyph.js", SCRIPT, include_bytes!("../../../ui/glyph.js")),
     ("/goto.js", SCRIPT, include_bytes!("../../../ui/goto.js")),
-    (
-        "/layout.js",
-        SCRIPT,
-        include_bytes!("../../../ui/layout.js"),
-    ),
-    ("/lex.js", SCRIPT, include_bytes!("../../../ui/lex.js")),
-    ("/lines.js", SCRIPT, include_bytes!("../../../ui/lines.js")),
     ("/main.js", SCRIPT, include_bytes!("../../../ui/main.js")),
-    (
-        "/margin.js",
-        SCRIPT,
-        include_bytes!("../../../ui/margin.js"),
-    ),
     ("/pages.js", SCRIPT, include_bytes!("../../../ui/pages.js")),
-    ("/query.js", SCRIPT, include_bytes!("../../../ui/query.js")),
     (
         "/review.js",
         SCRIPT,
         include_bytes!("../../../ui/review.js"),
     ),
-    ("/route.js", SCRIPT, include_bytes!("../../../ui/route.js")),
     ("/shell.js", SCRIPT, include_bytes!("../../../ui/shell.js")),
     (
         "/system.js",
@@ -85,6 +70,56 @@ const PAGE: [(&str, &str, &[u8]); 22] = [
         include_bytes!("../../../ui/system.js"),
     ),
     ("/tree.js", SCRIPT, include_bytes!("../../../ui/tree.js")),
+    (
+        "/logic/diff.js",
+        SCRIPT,
+        include_bytes!("../../../ui/logic/diff.js"),
+    ),
+    (
+        "/logic/edges.js",
+        SCRIPT,
+        include_bytes!("../../../ui/logic/edges.js"),
+    ),
+    (
+        "/logic/layout.js",
+        SCRIPT,
+        include_bytes!("../../../ui/logic/layout.js"),
+    ),
+    (
+        "/logic/lex.js",
+        SCRIPT,
+        include_bytes!("../../../ui/logic/lex.js"),
+    ),
+    (
+        "/logic/lines.js",
+        SCRIPT,
+        include_bytes!("../../../ui/logic/lines.js"),
+    ),
+    (
+        "/logic/margin.js",
+        SCRIPT,
+        include_bytes!("../../../ui/logic/margin.js"),
+    ),
+    (
+        "/logic/names.js",
+        SCRIPT,
+        include_bytes!("../../../ui/logic/names.js"),
+    ),
+    (
+        "/logic/query.js",
+        SCRIPT,
+        include_bytes!("../../../ui/logic/query.js"),
+    ),
+    (
+        "/logic/route.js",
+        SCRIPT,
+        include_bytes!("../../../ui/logic/route.js"),
+    ),
+    (
+        "/logic/state.js",
+        SCRIPT,
+        include_bytes!("../../../ui/logic/state.js"),
+    ),
 ];
 
 /// A route: the JSON of a command, or of a result the page alone reads.
@@ -261,14 +296,20 @@ mod tests {
         assert_golden("ui_routes.json", &actual);
     }
 
-    /// A file added to the top of `ui/` without its row, or a row whose
-    /// file is gone, fails here; `index.html` is served at `/`.
+    /// A file added to `ui/` or `ui/logic/` without its row, or a row
+    /// whose file is gone, fails here; `index.html` is served at `/`.
     #[test]
-    fn the_page_table_serves_each_html_css_and_js_file_at_the_top_of_ui() {
+    fn the_page_table_serves_each_html_css_and_js_file_of_ui_and_its_logic() {
         let ui = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("ui");
-        let on_disk: std::collections::BTreeSet<String> = std::fs::read_dir(&ui)
-            .unwrap()
-            .map(|entry| entry.unwrap().file_name().into_string().unwrap())
+        let on_disk: std::collections::BTreeSet<String> = ["", "logic/"]
+            .into_iter()
+            .flat_map(|directory| {
+                let names = std::fs::read_dir(ui.join(directory)).unwrap();
+                names.map(move |entry| {
+                    let name = entry.unwrap().file_name().into_string().unwrap();
+                    format!("{directory}{name}")
+                })
+            })
             .filter(|name| {
                 [".html", ".css", ".js"]
                     .iter()
@@ -307,10 +348,13 @@ mod tests {
         ("'//", "another origin, its scheme left out"),
     ];
 
-    /// The specifier of each static `import` of `module`: the line that
-    /// opens it, or for one over several lines the line that closes it,
-    /// `} from '...'`. A line that re-exports another module is refused.
+    /// The path each static `import` of `module`, served at `path`, names:
+    /// its specifier, read from the line that opens it or for one over
+    /// several lines from the line that closes it, `} from '...'`, beside
+    /// `path`. A specifier that leaves the module's directory and a line
+    /// that re-exports another module are refused.
     fn imports(path: &str, module: &str) -> Vec<String> {
+        let directory = &path[..path.rfind('/').unwrap_or(0)];
         let lines = module.lines().map(str::trim_start);
         let statements = lines.filter(|line| {
             assert!(
@@ -325,8 +369,8 @@ mod tests {
                 .unwrap_or_else(|| panic!("{path}: an import with no quoted specifier: {line}"));
             let relative = specifier.strip_prefix("./");
             let relative = relative
-                .unwrap_or_else(|| panic!("{path}: an import from outside the page: {line}"));
-            format!("/{relative}")
+                .unwrap_or_else(|| panic!("{path}: an import from outside its directory: {line}"));
+            format!("{directory}/{relative}")
         });
         specifiers.collect()
     }
@@ -335,7 +379,14 @@ mod tests {
     fn an_import_over_several_lines_is_read_from_the_line_that_closes_it() {
         let module = "import { a } from './a.js';\nimport {\n  b,\n  c,\n} from './b.js';\n";
 
-        assert_eq!(imports("m.js", module), ["/a.js", "/b.js"]);
+        assert_eq!(imports("/m.js", module), ["/a.js", "/b.js"]);
+    }
+
+    #[test]
+    fn an_import_of_a_module_under_logic_names_the_file_beside_it() {
+        let module = "import { a } from './a.js';\n";
+
+        assert_eq!(imports("/logic/m.js", module), ["/logic/a.js"]);
     }
 
     #[test]

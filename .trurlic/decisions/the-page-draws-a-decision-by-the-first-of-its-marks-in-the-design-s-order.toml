@@ -8,6 +8,6 @@ status = "proposed"
 origin = "the owner's page: Review, Decision, System and File"
 created = "2026-12-01T00:07:10.452627803Z"
 anchors = [
-    { file = "ui/glyph.js", symbol = "signalOf" },
-    { file = "ui/glyph.js", symbol = "stateOf" },
+    { file = "ui/logic/state.js", symbol = "signalOf" },
+    { file = "ui/logic/state.js", symbol = "stateOf" },
 ]

@@ -1,0 +1,7 @@
+{
+  "extends": "../tsconfig.json",
+  "compilerOptions": {
+    "lib": ["es2023"]
+  },
+  "include": ["*.js", "../types/routes.d.ts"]
+}

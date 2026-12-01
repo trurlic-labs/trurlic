@@ -1,8 +1,8 @@
 // The target of a route's request: its path and its query, each key the
-// argument's name and each value its text, as the server parses a
-// query into the command's arguments.
+// argument's name and each value its text percent-encoded, as the server
+// parses a query into the command's arguments.
 
-/** @import { Routes } from './types/routes.js' */
+/** @import { Routes } from '../types/routes.js' */
 
 /**
  * The target `path` is asked at with `query`: its arguments by name, one
@@ -17,7 +17,6 @@ export function target(path, query) {
   const given = Object.entries(query)
     .filter(([, value]) => value !== undefined)
     .sort(([a], [b]) => (a < b ? -1 : a > b ? 1 : 0))
-    .map(([key, value]) => [key, String(value)]);
-  const params = new URLSearchParams(given).toString();
-  return params === '' ? path : `${path}?${params}`;
+    .map(([key, value]) => `${encodeURIComponent(key)}=${encodeURIComponent(String(value))}`);
+  return given.length === 0 ? path : `${path}?${given.join('&')}`;
 }

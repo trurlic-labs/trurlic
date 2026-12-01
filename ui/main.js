@@ -8,7 +8,7 @@
 // refresh.
 
 /** @import { Held } from './api.js' */
-/** @import { Route } from './route.js' */
+/** @import { Route } from './logic/route.js' */
 /** @import { View } from './shell.js' */
 
 import { ask, forget, stampAfter } from './api.js';
@@ -17,7 +17,7 @@ import { openGoto } from './goto.js';
 import { decision } from './decision.js';
 import { file } from './file.js';
 import { review } from './review.js';
-import { parse } from './route.js';
+import { parse } from './logic/route.js';
 import { setProject, setReviewCount, showFrame, stopped } from './shell.js';
 import { system } from './system.js';
 

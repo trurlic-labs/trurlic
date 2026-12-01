@@ -11,8 +11,8 @@
 
 /** @import { Routes } from './types/routes.js' */
 
-import { exhausted } from './glyph.js';
-import { target } from './query.js';
+import { exhausted } from './logic/state.js';
+import { target } from './logic/query.js';
 
 /** The requests in flight at once: the stamp's poll, a place's reads and a file's window together stay under the server's eight connections. */
 const MAX_IN_FLIGHT = 4;

@@ -5,8 +5,9 @@
 
 /** @import { Stop } from './api.js' */
 
-import { byId, h, kbd, visible } from './dom.js';
-import { href } from './route.js';
+import { byId, h, kbd } from './dom.js';
+import { visible } from './logic/names.js';
+import { href } from './logic/route.js';
 
 /** @typedef {{ label: string, href?: string }} Crumb */
 /** @typedef {[string, string]} Key */

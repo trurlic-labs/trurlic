@@ -9,15 +9,17 @@
 
 /** @import { StatusResult, CheckResult } from './types/routes.js' */
 /** @import { View, Where } from './shell.js' */
-/** @import { Route } from './route.js' */
+/** @import { Route } from './logic/route.js' */
 /** @import { Pages } from './pages.js' */
 
 import { ask } from './api.js';
-import { diff, marked } from './diff.js';
-import { h, promptBlock, visible } from './dom.js';
-import { WORD, bareGlyph, exhausted, stateOf } from './glyph.js';
+import { h, promptBlock } from './dom.js';
+import { WORD, bareGlyph, marked } from './glyph.js';
+import { diff } from './logic/diff.js';
+import { visible } from './logic/names.js';
+import { href } from './logic/route.js';
+import { exhausted, stateOf } from './logic/state.js';
 import { afterPosition, afterQueue, readAll } from './pages.js';
-import { href } from './route.js';
 import { cuts, stopped } from './shell.js';
 
 /** @typedef {NonNullable<StatusResult['decision']>} Whole */

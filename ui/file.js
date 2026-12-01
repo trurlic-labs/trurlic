@@ -11,21 +11,23 @@
 
 /** @import { MapFrameResult } from './types/routes.js' */
 /** @import { View, Where } from './shell.js' */
-/** @import { Route } from './route.js' */
-/** @import { Token } from './lex.js' */
-/** @import { Span } from './margin.js' */
-/** @import { Shown } from './lines.js' */
-/** @import { State } from './glyph.js' */
+/** @import { Route } from './logic/route.js' */
+/** @import { Token } from './logic/lex.js' */
+/** @import { Span } from './logic/margin.js' */
+/** @import { Shown } from './logic/lines.js' */
+/** @import { State } from './logic/state.js' */
 /** @import { Stop } from './api.js' */
 
 import { ask } from './api.js';
-import { h, visible } from './dom.js';
-import { glyph, stateOf } from './glyph.js';
-import { languageOf } from './lex.js';
-import { Lines } from './lines.js';
-import { LANES, LINE, PAD, lanes, lineOf, pinned, spans, stepTop, topOf } from './margin.js';
+import { h } from './dom.js';
+import { glyph } from './glyph.js';
+import { languageOf } from './logic/lex.js';
+import { Lines } from './logic/lines.js';
+import { LANES, LINE, PAD, definitionAt, lanes, lineOf, pinned, spans, stepTop, topOf } from './logic/margin.js';
+import { visible } from './logic/names.js';
+import { href } from './logic/route.js';
+import { stateOf } from './logic/state.js';
 import { afterPosition, readAll } from './pages.js';
-import { href } from './route.js';
 import { cuts, stopped } from './shell.js';
 import { readLevels, tree } from './tree.js';
 
@@ -70,22 +72,6 @@ function joined(pages) {
     ranges: pages.flatMap((page) => page.ranges),
     definitions: pages.flatMap((page) => page.definitions),
   };
-}
-
-/**
- * The innermost definition of `definitions` whose span holds `line`.
- * @param {MapFrameResult['definitions']} definitions
- * @param {number} line
- * @returns {MapFrameResult['definitions'][number] | undefined}
- */
-export function definitionAt(definitions, line) {
-  /** @type {MapFrameResult['definitions'][number] | undefined} */
-  let inner;
-  for (const definition of definitions) {
-    const holds = definition.first_line <= line && line <= definition.last_line;
-    if (holds && (!inner || definition.last_line - definition.first_line < inner.last_line - inner.first_line)) inner = definition;
-  }
-  return inner;
 }
 
 /**

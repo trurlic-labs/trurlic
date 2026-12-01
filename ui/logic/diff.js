@@ -2,8 +2,6 @@
 // proposed: the words the proposal keeps, adds and drops, by the longest
 // common run of words. The page marks them and states no count of them.
 
-import { h } from './dom.js';
-
 /** The most cells of the table one diff fills: past it, the old text is dropped and the new added whole. */
 export const MAX_CELLS = 250_000;
 
@@ -97,19 +95,4 @@ function joined(parts) {
   }
   flush();
   return out;
-}
-
-/**
- * `after` with the words it adds and the words of `before` it drops
- * marked: `<ins>` and `<del>`, each holding its text as text, a space
- * between two runs.
- * @param {string} before
- * @param {string} after
- * @returns {Array<Node | string>}
- */
-export function marked(before, after) {
-  return diff(before, after).flatMap((part, at) => {
-    const run = part.op === 'same' ? part.text : h(part.op, {}, part.text);
-    return at === 0 ? [run] : [' ', run];
-  });
 }

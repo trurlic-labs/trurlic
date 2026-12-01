@@ -1,9 +1,8 @@
 import { deepEqual, equal } from 'node:assert/strict';
 import { test } from 'node:test';
 
-import { definitionAt } from '../file.js';
-import { Lines } from '../lines.js';
-import { stepTop, topOf } from '../margin.js';
+import { Lines } from '../logic/lines.js';
+import { definitionAt, stepTop, topOf } from '../logic/margin.js';
 
 /** @import { MapFrameResult } from '../types/routes.js' */
 

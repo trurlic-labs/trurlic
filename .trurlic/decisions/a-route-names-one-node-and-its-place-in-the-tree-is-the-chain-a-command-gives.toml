@@ -10,6 +10,6 @@ origin = "the owner's page: Review, Decision, System and File"
 created = "2026-12-01T00:07:10.452627803Z"
 anchors = [
     { file = "src/code/facts/address.rs", symbol = "CodeTree::chain" },
-    { file = "ui/route.js", symbol = "parse" },
+    { file = "ui/logic/route.js", symbol = "parse" },
     { file = "ui/tree.js", symbol = "tree" },
 ]

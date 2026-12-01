@@ -5,8 +5,9 @@
 /** @import { MapSearchResult } from './types/routes.js' */
 
 import { ask } from './api.js';
-import { byId, h, visible } from './dom.js';
-import { href } from './route.js';
+import { byId, h } from './dom.js';
+import { visible } from './logic/names.js';
+import { href } from './logic/route.js';
 import { stopped } from './shell.js';
 
 /** @typedef {MapSearchResult['hits'][number]} Hit */

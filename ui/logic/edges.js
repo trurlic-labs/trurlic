@@ -6,7 +6,7 @@
 // and the bottom of one beside it the other way about); the focused
 // tile's edges in share one port, its edges out leave from ports in the
 // order of their ends across the level. The drawing is orthogonal, each
-// corner rounded at `RADIUS`.
+// corner rounded at `RADIUS`, its end an arrowhead.
 
 /** @import { Box } from './layout.js' */
 
@@ -287,4 +287,19 @@ function length(a, b) {
  */
 function toward(from, to, r) {
   return [from[0] + Math.sign(to[0] - from[0]) * r, from[1] + Math.sign(to[1] - from[1]) * r];
+}
+
+/**
+ * The SVG path of the arrowhead at the end of `points`, pointing along
+ * its last run; empty for a path of one point.
+ * @param {Point[]} points
+ * @returns {string}
+ */
+export function arrowData(points) {
+  const end = points[points.length - 1];
+  const before = points[points.length - 2];
+  if (!end || !before) return '';
+  const down = end[1] >= before[1] ? 1 : -1;
+  const [x, y] = end;
+  return `M${x - 4},${y - 6 * down} L${x},${y} L${x + 4},${y - 6 * down} Z`;
 }

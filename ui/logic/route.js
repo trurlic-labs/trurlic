@@ -2,6 +2,10 @@
 // route names one node, a file, or a decision; where a node sits in the
 // tree is the chain a command gives with it, never read from its address.
 
+/** @import { Child } from './names.js' */
+
+import { enterable } from './names.js';
+
 /**
  * A route: the place, what it shows (a node's or a file's address, a
  * decision's name, none for the top), and a file's line.
@@ -39,7 +43,7 @@ export function parse(hash) {
   } catch {
     return review;
   }
-  const line = Number(new URLSearchParams(query).get('line'));
+  const line = Number(/^line=(\d+)$/.exec(query)?.[1]);
   return { place, target, line: Number.isInteger(line) && line > 0 ? line : null };
 }
 
@@ -54,4 +58,13 @@ export function parse(hash) {
 export function href(place, target, line = null) {
   const shown = target === null ? `#/${place}` : `#/${place}/${encodeURIComponent(target)}`;
   return line === null ? shown : `${shown}?line=${line}`;
+}
+
+/**
+ * The hash of `child`: its level, or a file's place.
+ * @param {Child} child
+ * @returns {string}
+ */
+export function childHref(child) {
+  return href(enterable(child) ? 'system' : 'file', child.address);
 }
