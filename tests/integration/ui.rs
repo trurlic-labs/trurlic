@@ -591,6 +591,25 @@ fn a_file_s_text_is_given_by_window_and_a_file_the_walk_skips_or_outside_the_roo
     }
 }
 
+#[test]
+fn an_anchored_private_key_is_refused_as_a_place_the_walk_does_not_reach() {
+    let project = project();
+    let paths = ["deploy/id_ed25519", ".env"];
+    for path in paths {
+        project.source(path, "kept from the page\n");
+    }
+    anchored(&project, "keys", &paths, "proposed");
+    let ui = Ui::start(project.path(), &[]);
+    let refusal = |path: &str| {
+        let answer = ui.get(&format!("/api/text?file=file:{path}"));
+        assert_eq!(answer.status, 422, "{path}: {}", answer.body);
+        let refusal: Value = serde_json::from_str(&answer.body).unwrap();
+        refusal["error"].to_string().replace(path, "<path>")
+    };
+
+    assert_eq!(refusal("deploy/id_ed25519"), refusal(".env"));
+}
+
 /// A server that waits on the FIFO answers past the client's patience,
 /// which fails the test.
 #[cfg(unix)]

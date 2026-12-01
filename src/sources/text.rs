@@ -4,13 +4,13 @@
 //!
 //! A path is judged by its real path, its symlinks followed: it must lie
 //! under the code root and outside the graph directory, and the walk's own
-//! rule must reach it, no hidden name and no directory the walk passes
-//! over on the way. An anchor widens the kinds of file served, never the
-//! places. The real path is then read through one handle
-//! ([`read_regular_nofollow`]), never following a symlink at its last
-//! name or waiting on a FIFO, so a symlink or a FIFO put at that name
-//! after the judgement is refused. A directory above it swapped for a
-//! symlink in between is followed.
+//! rule must reach it, no hidden name, no private key's name and no
+//! directory the walk passes over on the way. An anchor widens the kinds
+//! of file served, never the places. The real path is then read through
+//! one handle ([`read_regular_nofollow`]), never following a symlink at
+//! its last name or waiting on a FIFO, so a symlink or a FIFO put at that
+//! name after the judgement is refused. A directory above it swapped for
+//! a symlink in between is followed.
 
 use std::fmt;
 use std::path::{Path, PathBuf};
@@ -30,7 +30,7 @@ pub(crate) enum Unserved {
     Outside,
     /// It lies in the graph directory, whose files are the graph's.
     InGraph,
-    /// The walk does not reach its place.
+    /// The walk does not reach its place, or passes over its name.
     Unwalked,
     /// Its kind is none the walk takes, and no anchor names it.
     Unlisted,
@@ -55,7 +55,7 @@ impl fmt::Display for Unserved {
             Self::Outside => f.write_str("leads outside the code root"),
             Self::InGraph => f.write_str("lies in the graph directory"),
             Self::Unwalked => {
-                f.write_str("lies where the walk of the code tree does not reach, a hidden name or a skipped directory")
+                f.write_str("lies where the walk of the code tree does not reach, a hidden name, a private key's name or a skipped directory")
             }
             Self::Unlisted => {
                 f.write_str("is of no kind the walk of the code tree takes, and no anchor names it")

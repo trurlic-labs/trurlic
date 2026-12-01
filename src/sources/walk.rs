@@ -16,6 +16,11 @@
 //! loop cannot hold it. It runs no git, so a tree with no git is
 //! walked by the same rule and a call spawns no process. An anchor's own
 //! path is looked at wherever it is.
+//!
+//! A file named as a private key ([`KEY_NAMES`], [`KEY_EXTENSIONS`]) is
+//! of no kind the walk takes, and [`is_walked_place`] refuses its name
+//! too, so no anchor brings its text to the page. A directory so named is
+//! walked as any other.
 
 use std::fs;
 use std::io::ErrorKind;
@@ -30,6 +35,21 @@ pub(crate) type Source = (String, FileKind);
 /// language's tool installs or compiles, never a file a person wrote
 /// (npm's packages, CPython's bytecode, PDM's packages).
 const SKIPPED_NAMES: [&str; 3] = ["node_modules", "__pycache__", "__pypackages__"];
+
+/// The names of a private key's file, ASCII case aside: OpenSSH's own for
+/// a private key (ssh(1), `-i`).
+const KEY_NAMES: [&str; 6] = [
+    "id_rsa",
+    "id_dsa",
+    "id_ecdsa",
+    "id_ecdsa_sk",
+    "id_ed25519",
+    "id_ed25519_sk",
+];
+
+/// The extensions of a private key's file, ASCII case aside: those a
+/// PEM-encoded key is given.
+const KEY_EXTENSIONS: [&str; 2] = ["pem", "key"];
 
 /// The marker files of a directory the walk passes over: `.git` at the
 /// top of another work tree (a submodule, a nested clone, a linked
@@ -87,6 +107,20 @@ fn is_hidden(name: &str) -> bool {
     name.starts_with('.')
 }
 
+/// Whether a file named `name` is a private key's, by [`KEY_NAMES`] or
+/// [`KEY_EXTENSIONS`], ASCII case aside.
+fn is_private_key(name: &str) -> bool {
+    let is_key_extension = |extension: &str| {
+        KEY_EXTENSIONS
+            .iter()
+            .any(|key| extension.eq_ignore_ascii_case(key))
+    };
+    KEY_NAMES.iter().any(|key| name.eq_ignore_ascii_case(key))
+        || name
+            .rsplit_once('.')
+            .is_some_and(|(_, extension)| is_key_extension(extension))
+}
+
 /// Whether the walk passes over the directory `dir`, named `name`: by its
 /// name, or by a marker file in it.
 fn is_skipped_dir(dir: &Path, name: &str) -> bool {
@@ -97,9 +131,9 @@ fn is_skipped_dir(dir: &Path, name: &str) -> bool {
 }
 
 /// Whether the walk reaches `relative`, a path with no symlink in it under
-/// `root`: none of its names is hidden or not UTF-8, and no directory on
-/// the way is one the walk passes over. The walk's rule, read along one
-/// path.
+/// `root`: none of its names is hidden or not UTF-8, no directory on the
+/// way is one the walk passes over, and its last name is no private
+/// key's. The walk's rule, read along one path.
 pub(super) fn is_walked_place(root: &Path, relative: &Path) -> bool {
     let mut dir = root.to_path_buf();
     let mut names = relative.components().peekable();
@@ -111,7 +145,11 @@ pub(super) fn is_walked_place(root: &Path, relative: &Path) -> bool {
             return false;
         };
         dir.push(name);
-        if names.peek().is_some() && is_skipped_dir(&dir, name) {
+        let passed_over = match names.peek() {
+            Some(_) => is_skipped_dir(&dir, name),
+            None => is_private_key(name),
+        };
+        if passed_over {
             return false;
         }
     }
@@ -251,6 +289,46 @@ mod tests {
                 ),
             ]
         );
+    }
+
+    #[test]
+    fn a_private_keys_name_in_any_case_is_no_walked_place_wherever_it_lies() {
+        let tmp = TempDir::new().unwrap();
+        let names = KEY_NAMES.iter().map(|name| (*name).to_owned());
+        let named = KEY_EXTENSIONS
+            .iter()
+            .map(|extension| format!("server.{extension}"));
+
+        for name in names.chain(named) {
+            for name in [name.clone(), name.to_ascii_uppercase()] {
+                for path in [name.clone(), format!("deploy/{name}")] {
+                    assert!(!is_walked_place(tmp.path(), Path::new(&path)), "{path}");
+                }
+            }
+        }
+    }
+
+    #[test]
+    fn a_source_under_a_directory_named_as_a_key_is_walked() {
+        let tmp = TempDir::new().unwrap();
+        let sources = [
+            "certs.key/index.ts",
+            "id_rsa/lib.rs",
+            "src/keys.pem/inner.rs",
+        ];
+        for path in sources {
+            write(tmp.path(), path);
+        }
+
+        let walked: Vec<String> = tree_sources(tmp.path())
+            .into_iter()
+            .map(|(path, _)| path)
+            .collect();
+
+        for path in sources {
+            assert!(walked.iter().any(|walked| walked == path), "{path}");
+            assert!(is_walked_place(tmp.path(), Path::new(path)), "{path}");
+        }
     }
 
     #[test]
