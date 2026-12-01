@@ -7,13 +7,13 @@
 // names takes its severity, one it does not names what this tree says. A
 // decision of the queue has the walk's stepper, `j` and `k`.
 
-/** @import { StatusResult, CheckResult } from './types/routes.js' */
+/** @import { StatusResult } from './types/routes.js' */
 /** @import { View, Where } from './shell.js' */
 /** @import { Pages } from './pages.js' */
 
 import { ask } from './api.js';
 import { h, promptBlock } from './dom.js';
-import { WORD, bareGlyph, marked } from './glyph.js';
+import { WORD, bareGlyph, findingOf, marked } from './glyph.js';
 import { diff } from './logic/diff.js';
 import { visible } from './logic/names.js';
 import { href } from './logic/route.js';
@@ -25,9 +25,6 @@ import { cuts, stopped } from './shell.js';
 
 /** The head of the alternatives: options while the decision waits for the owner, rejected once accepted. @type {Record<Whole['status'], string>} */
 const OPTIONS = { proposed: 'Options', accepted: 'Rejected' };
-
-/** How an anchor's row reads by the severity `check` gives it: a note, `pending` among them, is quiet. @type {Record<CheckResult['anchors'][number]['severity'], string>} */
-const TONE = { error: 'unres', warning: 'quiet', note: 'quiet' };
 
 /**
  * The Decision place of the decision `name`.
@@ -179,9 +176,8 @@ function where(whole, rows) {
  */
 function anchorRow(anchor) {
   if (anchor.finding) {
-    const tone = anchor.finding.not_resolving ? 'unres' : 'quiet';
-    return h('p', { class: `srow ${tone}`, title: anchor.finding.cause },
-      h('b', {}, visible(anchor.anchor)), h('span', { class: 'fw' }, anchor.finding.kind));
+    return h('p', { class: `srow ${anchor.finding.not_resolving ? 'unres' : 'quiet'}` },
+      h('b', {}, visible(anchor.anchor)), findingOf(anchor.finding));
   }
   if (anchor.resolved) {
     const resolved = anchor.resolved;
@@ -211,11 +207,12 @@ function fill(whole, check, checked, rows) {
     const row = rows.get(anchor.anchor);
     if (!row) continue;
     row.classList.remove('unres', 'quiet');
-    row.classList.add(TONE[anchor.severity]);
-    row.append(h('span', { class: `fq k-${anchor.severity}` }, anchor.repair ? `${anchor.kind}: repair ${anchor.repair}` : anchor.kind));
+    row.classList.add(anchor.finding.not_resolving ? 'unres' : 'quiet');
+    row.querySelector('.fd')?.remove();
+    row.append(findingOf(anchor.finding));
   }
   const prompt = check.results[0].repair_prompt;
-  if (prompt && own.some((anchor) => anchor.repair !== undefined)) {
+  if (prompt && own.some((anchor) => anchor.finding.repair !== undefined)) {
     checked.replaceChildren(promptBlock('The repair, for an agent', prompt), cuts(check.results) ?? '');
   }
 }

@@ -10,14 +10,12 @@ use std::borrow::Cow;
 use std::fmt;
 
 use crate::Error;
-use crate::lint::anchors::{Checked, Finding, FindingLine, KindName, Severity};
+use crate::lint::anchors::{Checked, Finding, FindingLine, Severity};
 use crate::sources::{self, UnreadLine};
 use crate::store::{Placement, PlacementFacts, ProjectState, Store};
-use crate::tools::spec::output::{Count, Str, Tag};
+use crate::tools::spec::output::{Count, Str};
 use crate::tools::spec::{Output, Shown};
-use crate::tools::status::{
-    AnchorItem, CHECKED_KINDS, HistoryItem, IssueItem, declare_finding, history_item, issue_item,
-};
+use crate::tools::status::{AnchorItem, HistoryItem, IssueItem, history_item, issue_item};
 
 /// What `check` finds of a graph: every item, errors, then warnings, then
 /// notes, each severity in the order the items were found.
@@ -41,7 +39,8 @@ pub(super) enum Item {
     History(HistoryItem),
     /// A file not in canonical form: a warning.
     NonCanonical(FileItem),
-    Anchor(CheckedAnchor),
+    /// An anchor finding, with its severity.
+    Anchor(AnchorItem<Severity>),
     /// Other worktrees not read for pending anchors: a warning.
     Unread(UnreadItem),
 }
@@ -55,15 +54,6 @@ pub(super) struct PatternItem {
 /// graph directory.
 pub(super) struct FileItem {
     pub(super) file: String,
-}
-
-/// An anchor finding as `status` lists it, with what `check` adds: its
-/// severity, and the repair of a stale anchor the tree and git's history
-/// show.
-pub(super) struct CheckedAnchor {
-    pub(super) finding: AnchorItem,
-    pub(super) severity: Severity,
-    pub(super) repair: Option<String>,
 }
 
 /// Other worktrees not read for pending anchors.
@@ -88,7 +78,7 @@ impl Item {
             Self::Issue(_) | Self::Placement(_) | Self::Pattern(_) => Severity::Error,
             Self::History(finding) if finding.refuses_writes => Severity::Error,
             Self::History(_) | Self::NonCanonical(_) | Self::Unread(_) => Severity::Warning,
-            Self::Anchor(anchor) => anchor.severity,
+            Self::Anchor(anchor) => anchor.finding.severity,
         }
     }
 
@@ -104,11 +94,11 @@ impl Item {
             Self::Anchor(anchor) => {
                 let finding = &anchor.finding;
                 let line = FindingLine {
-                    decision: &finding.decision,
-                    anchor: &finding.anchor,
+                    decision: &anchor.decision,
+                    anchor: &anchor.anchor,
                     kind: finding.kind,
                     cause: &finding.cause,
-                    repair: anchor.repair.as_ref().map(|to| to as &dyn fmt::Display),
+                    repair: finding.repair.as_ref().map(|to| to as &dyn fmt::Display),
                 };
                 Cow::Owned(line.to_string())
             }
@@ -171,7 +161,7 @@ impl Verdict {
             return None;
         }
         let repairs = self.items.iter().filter_map(|item| match item {
-            Item::Anchor(anchor) => anchor.repair.as_ref(),
+            Item::Anchor(anchor) => anchor.finding.repair.as_ref(),
             Item::Issue(_)
             | Item::Placement(_)
             | Item::Pattern(_)
@@ -237,19 +227,10 @@ pub(crate) fn verdict(
     })
 }
 
-/// `finding` with its severity and the repair a stale one carries.
+/// `finding` with its severity.
 fn anchor(finding: &Finding<'_, Checked>) -> Item {
-    Item::Anchor(CheckedAnchor {
-        finding: AnchorItem::of(finding),
-        severity: finding.kind.severity(),
-        repair: finding.kind.repair().map(ToString::to_string),
-    })
+    Item::Anchor(AnchorItem::of(finding, finding.kind.severity()))
 }
-
-const SEVERITY: Tag<Severity> = Tag {
-    all: &Severity::ALL,
-    name: Severity::as_str,
-};
 
 impl Output for PatternItem {
     fn declare(fields: &mut Shown<'_, Self>) {
@@ -263,20 +244,6 @@ impl Output for FileItem {
     fn declare(fields: &mut Shown<'_, Self>) {
         let file = "Its path under the graph directory.";
         fields.required("file", file, &Str, |item| &item.file);
-    }
-}
-
-impl Output for CheckedAnchor {
-    fn declare(fields: &mut Shown<'_, Self>) {
-        let kinds = &KindName::CHECKED;
-        declare_finding(fields, |item| &item.finding, kinds, CHECKED_KINDS);
-        let severity = "`error` for `stale`, `malformed` and `ambiguous`, which fail `check`; \
-                        `warning` for `unverified` and `weak`; `note` for `pending` and \
-                        `planned`.";
-        fields.required("severity", severity, &SEVERITY, |item| &item.severity);
-        let repair = "Present on a stale anchor the tree and git's history show moved: the \
-                      anchor `repair_anchors` replaces it by.";
-        fields.optional("repair", repair, &Str, |item| item.repair.as_deref());
     }
 }
 
@@ -311,7 +278,7 @@ mod tests {
     use std::path::PathBuf;
 
     use super::*;
-    use crate::lint::anchors::Kind;
+    use crate::lint::anchors::{AnchorFinding, Kind, KindName};
     use crate::store::{Anchor, HistoryFinding};
 
     /// The anchor findings `check` can make with no tree: an ambiguous and
@@ -339,15 +306,15 @@ mod tests {
 
     /// A stale anchor with its repair, of decision `d`.
     fn stale() -> Item {
-        Item::Anchor(CheckedAnchor {
-            finding: AnchorItem {
-                decision: "d".to_owned(),
-                anchor: "src/a.rs::f".to_owned(),
+        Item::Anchor(AnchorItem {
+            decision: "d".to_owned(),
+            anchor: "src/a.rs::f".to_owned(),
+            finding: AnchorFinding {
                 kind: KindName::Stale,
                 cause: "its file defines nothing its symbol names".to_owned(),
+                severity: Severity::Error,
+                repair: Some("src/b.rs::f".to_owned()),
             },
-            severity: Severity::Error,
-            repair: Some("src/b.rs::f".to_owned()),
         })
     }
 

@@ -335,7 +335,7 @@ fn lists_an_error(page: &Value) -> bool {
         let items = page[list].as_array().unwrap();
         let error = |item: &Value| {
             let locked = item["kind"] == "index_locked" && *list == "history";
-            errors_only.contains(list) || locked || item["severity"] == "error"
+            errors_only.contains(list) || locked || item["finding"]["severity"] == "error"
         };
         items.iter().any(error)
     })

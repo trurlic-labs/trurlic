@@ -53,7 +53,8 @@ impl Marks {
 pub(crate) fn anchors_not_resolving(facts: &CodeFacts, decision: &Decision) -> usize {
     let not_resolving = decision.anchors.iter().filter(|anchor| {
         let resolution = facts.resolve(anchor);
-        anchors::in_tree(&resolution, &decision.status).is_err_and(|kind| kind.is_not_resolving())
+        anchors::in_tree(&resolution, &decision.status)
+            .is_err_and(|kind| kind.name().is_not_resolving())
     });
     not_resolving.count()
 }

@@ -7,21 +7,28 @@
 //! either one unresolved, "does not resolve in this tree", and leaves the
 //! verdict, and the planned anchors of decisions never accepted, to
 //! `trurlic check`, which runs git. A malformed, ambiguous, unverified
-//! or weak anchor needs no git, and is reported as `check` reports it.
+//! or weak anchor needs no git, and is the finding `check` gives, but for
+//! the severity `check` alone judges.
+//!
+//! An anchor finding has one shape in every result that gives one, this
+//! section's, `check`'s, a decision's anchors and a frame's: an
+//! [`AnchorFinding`], declared here, under the key `finding`, a list's
+//! item ([`AnchorItem`]) holding it beside its decision and anchor.
 
-use crate::lint::anchors::{Finding, Kind, KindName, Unasked, Verdict, WEAK_FILES};
-use crate::sources::{self, TreeFinding};
+use crate::lint::anchors::{
+    AnchorFinding, Finding, Kind, KindName, Severity, Unasked, Verdict, WEAK_FILES,
+};
+use crate::sources;
 use crate::store::{ProjectState, Store};
-use crate::tools::spec::output::{Bool, Count, Str, Tag};
+use crate::tools::spec::output::{Bool, Count, Nested, Str, Tag};
 use crate::tools::spec::{Output, Shown};
 
-/// One finding: its decision, its anchor as `file::symbol`, its kind, and
-/// what makes it one.
-pub(crate) struct AnchorItem {
+/// One finding: its decision, its anchor as `file::symbol`, and the
+/// finding, its severity `S` ([`AnchorFinding`]).
+pub(crate) struct AnchorItem<S> {
     pub(crate) decision: String,
     pub(crate) anchor: String,
-    pub(crate) kind: KindName,
-    pub(crate) cause: String,
+    pub(crate) finding: AnchorFinding<S>,
 }
 
 /// The findings by kind, every one counted, those a cut leaves out
@@ -58,106 +65,107 @@ pub(super) fn anchor_section(
     store: &Store,
     state: &ProjectState,
     origin: Option<&str>,
-) -> (Vec<AnchorItem>, AnchorCounts) {
+) -> (Vec<AnchorItem<Unasked>>, AnchorCounts) {
     let decisions = state.decisions.iter().filter(|(_, decision)| {
         origin.is_none_or(|origin| decision.origin.as_deref() == Some(origin))
     });
     let found = sources::tree_findings(store, decisions);
     let counts = AnchorCounts::of(&found);
-    let items = found.iter().map(AnchorItem::of).collect();
+    let items = found
+        .iter()
+        .map(|finding| AnchorItem::of(finding, Unasked))
+        .collect();
     (items, counts)
 }
 
-impl AnchorItem {
-    /// `finding` as a result lists it, whatever judged it: `status`, or
-    /// `check`, which adds what git told it.
-    pub(in crate::tools) fn of<V: Verdict>(finding: &Finding<'_, V>) -> Self {
+impl<S> AnchorItem<S> {
+    /// `finding` as a result lists it, its severity `severity`.
+    pub(in crate::tools) fn of<V: Verdict>(finding: &Finding<'_, V>, severity: S) -> Self {
         Self {
             decision: finding.decision.to_owned(),
             anchor: finding.anchor.to_string(),
-            kind: finding.kind.name(),
-            cause: finding.kind.to_string(),
+            finding: AnchorFinding::of(&finding.kind, severity),
         }
     }
 }
 
-// The schema states the bound in words.
-const _: () = assert!(WEAK_FILES == 10, "the `kind` descriptions name 10 files");
+/// How `check` reports a finding, where a result has it.
+pub(in crate::tools) trait Judgement {
+    /// `None` where git was not asked, so no severity was judged.
+    fn severity(&self) -> Option<&Severity>;
+}
 
-/// The kinds of a finding `status` lists, git not asked.
-const UNASKED_KINDS: &str = "`unresolved`: no file at its path or no definition its symbol \
-     names in this tree, on a decision ever accepted; stale, or pending on another worktree's \
-     branch, which only `trurlic check` tells apart; `malformed`: a symbol out of the grammar \
-     or on a directory, which fails `trurlic check`; `ambiguous`: its symbol names definitions \
-     of several paths, which fails it too; `unverified`: its file is of a kind no resolver \
-     reads or cannot be indexed; `weak`: its symbol is one name, not the whole path of what \
-     it names, that 10 or more files of its kind define.";
-
-/// The kinds of a finding of one decision's anchors or one file's, git
-/// not asked.
-const IN_TREE_KINDS: &str = "`unresolved`: nothing at its path or no definition its symbol \
-     names in this tree, on a decision ever accepted; stale, or pending on another worktree's \
-     branch, which only `trurlic check` tells apart; `planned`: the same on a decision never \
-     accepted; `malformed`: a symbol out of the grammar or on a directory; `ambiguous`: its \
-     symbol names definitions of several paths; `unverified`: its file is of a kind no \
-     resolver reads or cannot be indexed.";
-
-impl Output for TreeFinding {
-    fn declare(fields: &mut Shown<'_, Self>) {
-        let kind = Tag {
-            all: &KindName::IN_TREE,
-            name: KindName::as_str,
-        };
-        fields.required("kind", IN_TREE_KINDS, &kind, |finding| &finding.kind);
-        let cause = "What makes it one, as a sentence.";
-        fields.required("cause", cause, &Str, |finding| &finding.cause);
-        let not_resolving = "Whether the anchor counts as not resolving in this tree: \
-                          `unresolved`, `malformed` or `ambiguous`, the kinds `check` can fail on; \
-                          `unverified` and `planned` are no fault of the anchor.";
-        fields.required("not_resolving", not_resolving, &Bool, |finding| {
-            &finding.not_resolving
-        });
+impl Judgement for Severity {
+    fn severity(&self) -> Option<&Severity> {
+        Some(self)
     }
 }
 
-/// The kinds of a finding `check` lists, git asked.
-pub(in crate::tools) const CHECKED_KINDS: &str = "`stale`: it names nothing in this tree and \
-     no other worktree holds it, on a decision ever accepted; `malformed`: a symbol out of the \
-     grammar or on a directory; `ambiguous`: its symbol names definitions of several paths; \
-     `unverified`: its file is of a kind no resolver reads or cannot be indexed; `weak`: its \
-     symbol is one name, not the whole path of what it names, that 10 or more files of its \
-     kind define; `pending`: another worktree holds what it names; `planned`: it names \
-     nothing here, on a decision never accepted.";
-
-/// The fields of the anchor finding `finding` gives of a result `T`: its
-/// `kind` one of `kinds`, which `about` describes.
-pub(in crate::tools) fn declare_finding<T>(
-    fields: &mut Shown<'_, T>,
-    finding: fn(&T) -> &AnchorItem,
-    kinds: &'static [KindName],
-    about: &'static str,
-) {
-    fields.required("decision", "The decision.", &Str, move |item| {
-        finding(item).decision.as_str()
-    });
-    let anchor = "The anchor, `file` or `file::symbol`.";
-    fields.required("anchor", anchor, &Str, move |item| {
-        finding(item).anchor.as_str()
-    });
-    let kind = Tag {
-        all: kinds,
-        name: KindName::as_str,
-    };
-    fields.required("kind", about, &kind, move |item| &finding(item).kind);
-    let cause = "What makes it one: the cause, or the count.";
-    fields.required("cause", cause, &Str, move |item| {
-        finding(item).cause.as_str()
-    });
+impl Judgement for Unasked {
+    fn severity(&self) -> Option<&Severity> {
+        None
+    }
 }
 
-impl Output for AnchorItem {
+// The schema states the bound in words.
+const _: () = assert!(WEAK_FILES == 10, "the `kind` description names 10 files");
+
+/// The kinds of an anchor finding.
+const KINDS: &str = "`stale`: it names nothing in this tree and no other worktree holds it, on \
+     a decision ever accepted; `unresolved`: the same where git was not asked, so stale or \
+     pending, which only `trurlic check` tells apart; `malformed`: a symbol out of the grammar \
+     or on a directory; `ambiguous`: its symbol names definitions of several paths; \
+     `unverified`: its file is of a kind no resolver reads or cannot be indexed; `weak`: its \
+     symbol is one name, not the whole path of what it names, that 10 or more files of its \
+     kind define; `pending`: it names nothing here and another worktree holds what it names; \
+     `planned`: it names nothing here, on a decision never accepted. `stale` and `pending` \
+     only where git was asked, `unresolved` only where it was not.";
+
+const SEVERITY: Tag<Severity> = Tag {
+    all: &Severity::ALL,
+    name: Severity::as_str,
+};
+
+impl<S: Judgement> Output for AnchorFinding<S> {
     fn declare(fields: &mut Shown<'_, Self>) {
-        declare_finding(fields, |item| item, &KindName::UNASKED, UNASKED_KINDS);
+        let kind = Tag {
+            all: &KindName::ALL,
+            name: KindName::as_str,
+        };
+        fields.required("kind", KINDS, &kind, |finding| &finding.kind);
+        let cause = "What makes it one, as a sentence after the anchor: the cause, or the count.";
+        fields.required("cause", cause, &Str, |finding| &finding.cause);
+        let not_resolving = "Whether the anchor counts as not resolving in this tree, as a \
+                             `map` list counts it: a kind `trurlic check` fails on, `stale`, \
+                             `malformed` or `ambiguous`, or `unresolved`, which it finds stale \
+                             or pending. A `pending` one resolves in another worktree; an \
+                             `unverified`, `weak` or `planned` one is no fault of the anchor.";
+        fields.required("not_resolving", not_resolving, &Bool, |finding| {
+            if finding.kind.is_not_resolving() {
+                &true
+            } else {
+                &false
+            }
+        });
+        let severity = "Where git was asked, `trurlic check`: `error` for `stale`, `malformed` \
+                        and `ambiguous`, which fail it; `warning` for `unverified` and `weak`; \
+                        `note` for `pending` and `planned`.";
+        fields.optional("severity", severity, &SEVERITY, |finding| {
+            finding.severity.severity()
+        });
+        let repair = "Present on a stale anchor the tree and git's history show moved: the \
+                      anchor `repair_anchors` replaces it by.";
+        fields.optional("repair", repair, &Str, |finding| finding.repair.as_deref());
+    }
+}
+
+impl<S: Judgement> Output for AnchorItem<S> {
+    fn declare(fields: &mut Shown<'_, Self>) {
+        fields.required("decision", "The decision.", &Str, |item| &item.decision);
+        let anchor = "The anchor, `file` or `file::symbol`.";
+        fields.required("anchor", anchor, &Str, |item| &item.anchor);
+        let kind = Nested::<AnchorFinding<S>>::new();
+        fields.required("finding", "The finding.", &kind, |item| &item.finding);
     }
 }
 

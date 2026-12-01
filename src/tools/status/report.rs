@@ -2,6 +2,7 @@
 //! JSON: the counts, and each section as the items that fit out of its
 //! total.
 
+use crate::lint::anchors::Unasked;
 use crate::store::Placement;
 use crate::tools::spec::output::{Nested, Str, Tag};
 use crate::tools::spec::{Output, Shown};
@@ -30,7 +31,7 @@ pub(crate) struct Report {
     pub(crate) history: Option<Part<HistoryItem>>,
     pub(crate) components: Option<Part<ComponentItem>>,
     pub(crate) lint: Option<Part<LintItem>>,
-    pub(crate) anchors: Option<Part<AnchorItem>>,
+    pub(crate) anchors: Option<Part<AnchorItem<Unasked>>>,
     pub(crate) queue: Option<Part<QueueItem>>,
     pub(crate) decision: Option<WholeDecision>,
 }
@@ -93,7 +94,7 @@ fn declare_sections(fields: &mut Shown<'_, Report>) {
     fields.optional("lint", LINT, &kind, |report| report.lint.as_ref());
     let anchors = "The anchors that do not plainly resolve in this tree, by kind, \
                    decision, anchor.";
-    let kind = Nested::<Part<AnchorItem>>::new();
+    let kind = Nested::<Part<AnchorItem<Unasked>>>::new();
     fields.optional("anchors", anchors, &kind, |report| report.anchors.as_ref());
     let queue = "The proposed decisions in the order the owner answers them: those that ask \
                  first, then the revisions of accepted decisions, then by how many decisions \

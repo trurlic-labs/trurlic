@@ -15,15 +15,16 @@
 use std::cmp::Reverse;
 
 use crate::budget::MAX_TOOL_RESULT_BYTES;
+use crate::lint::anchors::Severity;
 use crate::store::Placement;
 use crate::tools::paging::{cut, fill, position};
 use crate::tools::result::ToolError;
 use crate::tools::spec::output::{Count, Items, Nested, Str};
 use crate::tools::spec::{Output, Shown, to_value};
-use crate::tools::status::{HistoryItem, IssueItem, PLACEMENT};
+use crate::tools::status::{AnchorItem, HistoryItem, IssueItem, PLACEMENT};
 use crate::tools::truncate::json_len;
 
-use super::verdict::{CheckedAnchor, Counts, FileItem, Item, PatternItem, UnreadItem, Verdict};
+use super::verdict::{Counts, FileItem, Item, PatternItem, UnreadItem, Verdict};
 
 /// What `trurlic check --json` prints: a page of the verdict.
 pub(crate) struct CheckPage {
@@ -38,7 +39,7 @@ pub(crate) struct CheckPage {
     patterns: Vec<PatternItem>,
     history: Vec<HistoryItem>,
     non_canonical: Vec<FileItem>,
-    anchors: Vec<CheckedAnchor>,
+    anchors: Vec<AnchorItem<Severity>>,
     unread_worktrees: Vec<UnreadItem>,
     repair_prompt: Option<String>,
     /// The items after the page.
@@ -223,7 +224,7 @@ fn declare_lists(fields: &mut Shown<'_, CheckPage>) {
     });
     let anchors = "The anchors that do not plainly resolve, the other worktrees asked: by \
                    severity, then kind, decision and anchor.";
-    let kind = list::<CheckedAnchor>();
+    let kind = list::<AnchorItem<Severity>>();
     fields.required("anchors", anchors, &kind, |page| &page.anchors);
     let unread = "The other worktrees that went unread, where an anchor stale here may be \
                   pending; each a warning.";
@@ -247,24 +248,23 @@ mod tests {
     use serde_json::{Value, json};
 
     use super::*;
-    use crate::lint::anchors::{KindName, Severity};
+    use crate::lint::anchors::{AnchorFinding, KindName};
     use crate::store::{HistoryFinding, Issue, IssueKind};
     use crate::tools::result::ToolResult;
-    use crate::tools::status::{AnchorItem, history_item, issue_item};
+    use crate::tools::status::{history_item, issue_item};
 
     /// An anchor finding of decision `n`, its cause `cause`.
     fn anchor(n: usize, cause: &str) -> Item {
-        let finding = AnchorItem {
+        let repair = n.is_multiple_of(3);
+        Item::Anchor(AnchorItem {
             decision: format!("a-decision-whose-name-runs-as-long-as-most-do-{n:04}"),
             anchor: format!("crates/engine/src/transaction/gates/resolution_{n:04}.rs::Gates"),
-            kind: KindName::Stale,
-            cause: cause.to_owned(),
-        };
-        let repair = n.is_multiple_of(3);
-        Item::Anchor(CheckedAnchor {
-            finding,
-            severity: Severity::Error,
-            repair: repair.then(|| format!("crates/engine/src/moved_{n:04}.rs::Gates")),
+            finding: AnchorFinding {
+                kind: KindName::Stale,
+                cause: cause.to_owned(),
+                severity: Severity::Error,
+                repair: repair.then(|| format!("crates/engine/src/moved_{n:04}.rs::Gates")),
+            },
         })
     }
 
@@ -429,7 +429,7 @@ mod tests {
             [
                 whole(&listed[0]["subject"]),
                 whole(&listed[1]["message"]),
-                whole(&listed[2]["cause"]),
+                whole(&listed[2]["finding"]["cause"]),
                 whole(&listed[3]["cause"]),
             ],
             [

@@ -265,8 +265,11 @@ fn anchors(report: &Report) -> Result<()> {
          {unverified} unverified, {weak} weak"
     )?;
     for item in &section.items {
-        let (kind, anchor, decision) = (item.kind.as_str(), &item.anchor, &item.decision);
-        out!("  {kind}: `{anchor}` of `{decision}`: {}", item.cause)?;
+        let (kind, anchor, decision) = (item.finding.kind.as_str(), &item.anchor, &item.decision);
+        out!(
+            "  {kind}: `{anchor}` of `{decision}`: {}",
+            item.finding.cause
+        )?;
     }
     omitted(section)
 }

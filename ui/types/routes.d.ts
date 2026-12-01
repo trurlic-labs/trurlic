@@ -13,16 +13,21 @@ export type CheckResult = {
   anchors: Array<{
     /** The anchor, `file` or `file::symbol`. */
     anchor: string;
-    /** What makes it one: the cause, or the count. */
-    cause: string;
     /** The decision. */
     decision: string;
-    /** `stale`: it names nothing in this tree and no other worktree holds it, on a decision ever accepted; `malformed`: a symbol out of the grammar or on a directory; `ambiguous`: its symbol names definitions of several paths; `unverified`: its file is of a kind no resolver reads or cannot be indexed; `weak`: its symbol is one name, not the whole path of what it names, that 10 or more files of its kind define; `pending`: another worktree holds what it names; `planned`: it names nothing here, on a decision never accepted. */
-    kind: "stale" | "malformed" | "ambiguous" | "unverified" | "weak" | "pending" | "planned";
-    /** Present on a stale anchor the tree and git's history show moved: the anchor `repair_anchors` replaces it by. */
-    repair?: string;
-    /** `error` for `stale`, `malformed` and `ambiguous`, which fail `check`; `warning` for `unverified` and `weak`; `note` for `pending` and `planned`. */
-    severity: "error" | "warning" | "note";
+    /** The finding. */
+    finding: {
+      /** What makes it one, as a sentence after the anchor: the cause, or the count. */
+      cause: string;
+      /** `stale`: it names nothing in this tree and no other worktree holds it, on a decision ever accepted; `unresolved`: the same where git was not asked, so stale or pending, which only `trurlic check` tells apart; `malformed`: a symbol out of the grammar or on a directory; `ambiguous`: its symbol names definitions of several paths; `unverified`: its file is of a kind no resolver reads or cannot be indexed; `weak`: its symbol is one name, not the whole path of what it names, that 10 or more files of its kind define; `pending`: it names nothing here and another worktree holds what it names; `planned`: it names nothing here, on a decision never accepted. `stale` and `pending` only where git was asked, `unresolved` only where it was not. */
+      kind: "stale" | "unresolved" | "malformed" | "ambiguous" | "unverified" | "weak" | "pending" | "planned";
+      /** Whether the anchor counts as not resolving in this tree, as a `map` list counts it: a kind `trurlic check` fails on, `stale`, `malformed` or `ambiguous`, or `unresolved`, which it finds stale or pending. A `pending` one resolves in another worktree; an `unverified`, `weak` or `planned` one is no fault of the anchor. */
+      not_resolving: boolean;
+      /** Present on a stale anchor the tree and git's history show moved: the anchor `repair_anchors` replaces it by. */
+      repair?: string;
+      /** Where git was asked, `trurlic check`: `error` for `stale`, `malformed` and `ambiguous`, which fail it; `warning` for `unverified` and `weak`; `note` for `pending` and `planned`. */
+      severity?: "error" | "warning" | "note";
+    };
   }>;
   /** The items of the verdict by severity, on every page. */
   counts: {
@@ -440,12 +445,16 @@ export type MapFrameResult = {
     decision: string;
     /** Why it resolves to no definition here. */
     finding: {
-      /** What makes it one, as a sentence. */
+      /** What makes it one, as a sentence after the anchor: the cause, or the count. */
       cause: string;
-      /** `unresolved`: nothing at its path or no definition its symbol names in this tree, on a decision ever accepted; stale, or pending on another worktree's branch, which only `trurlic check` tells apart; `planned`: the same on a decision never accepted; `malformed`: a symbol out of the grammar or on a directory; `ambiguous`: its symbol names definitions of several paths; `unverified`: its file is of a kind no resolver reads or cannot be indexed. */
-      kind: "unresolved" | "malformed" | "ambiguous" | "unverified" | "planned";
-      /** Whether the anchor counts as not resolving in this tree: `unresolved`, `malformed` or `ambiguous`, the kinds `check` can fail on; `unverified` and `planned` are no fault of the anchor. */
+      /** `stale`: it names nothing in this tree and no other worktree holds it, on a decision ever accepted; `unresolved`: the same where git was not asked, so stale or pending, which only `trurlic check` tells apart; `malformed`: a symbol out of the grammar or on a directory; `ambiguous`: its symbol names definitions of several paths; `unverified`: its file is of a kind no resolver reads or cannot be indexed; `weak`: its symbol is one name, not the whole path of what it names, that 10 or more files of its kind define; `pending`: it names nothing here and another worktree holds what it names; `planned`: it names nothing here, on a decision never accepted. `stale` and `pending` only where git was asked, `unresolved` only where it was not. */
+      kind: "stale" | "unresolved" | "malformed" | "ambiguous" | "unverified" | "weak" | "pending" | "planned";
+      /** Whether the anchor counts as not resolving in this tree, as a `map` list counts it: a kind `trurlic check` fails on, `stale`, `malformed` or `ambiguous`, or `unresolved`, which it finds stale or pending. A `pending` one resolves in another worktree; an `unverified`, `weak` or `planned` one is no fault of the anchor. */
       not_resolving: boolean;
+      /** Present on a stale anchor the tree and git's history show moved: the anchor `repair_anchors` replaces it by. */
+      repair?: string;
+      /** Where git was asked, `trurlic check`: `error` for `stale`, `malformed` and `ambiguous`, which fail it; `warning` for `unverified` and `weak`; `note` for `pending` and `planned`. */
+      severity?: "error" | "warning" | "note";
     };
     /** Its status. */
     status: "proposed" | "accepted";
@@ -534,12 +543,21 @@ export type StatusResult = {
     items: Array<{
       /** The anchor, `file` or `file::symbol`. */
       anchor: string;
-      /** What makes it one: the cause, or the count. */
-      cause: string;
       /** The decision. */
       decision: string;
-      /** `unresolved`: no file at its path or no definition its symbol names in this tree, on a decision ever accepted; stale, or pending on another worktree's branch, which only `trurlic check` tells apart; `malformed`: a symbol out of the grammar or on a directory, which fails `trurlic check`; `ambiguous`: its symbol names definitions of several paths, which fails it too; `unverified`: its file is of a kind no resolver reads or cannot be indexed; `weak`: its symbol is one name, not the whole path of what it names, that 10 or more files of its kind define. */
-      kind: "unresolved" | "malformed" | "ambiguous" | "unverified" | "weak";
+      /** The finding. */
+      finding: {
+        /** What makes it one, as a sentence after the anchor: the cause, or the count. */
+        cause: string;
+        /** `stale`: it names nothing in this tree and no other worktree holds it, on a decision ever accepted; `unresolved`: the same where git was not asked, so stale or pending, which only `trurlic check` tells apart; `malformed`: a symbol out of the grammar or on a directory; `ambiguous`: its symbol names definitions of several paths; `unverified`: its file is of a kind no resolver reads or cannot be indexed; `weak`: its symbol is one name, not the whole path of what it names, that 10 or more files of its kind define; `pending`: it names nothing here and another worktree holds what it names; `planned`: it names nothing here, on a decision never accepted. `stale` and `pending` only where git was asked, `unresolved` only where it was not. */
+        kind: "stale" | "unresolved" | "malformed" | "ambiguous" | "unverified" | "weak" | "pending" | "planned";
+        /** Whether the anchor counts as not resolving in this tree, as a `map` list counts it: a kind `trurlic check` fails on, `stale`, `malformed` or `ambiguous`, or `unresolved`, which it finds stale or pending. A `pending` one resolves in another worktree; an `unverified`, `weak` or `planned` one is no fault of the anchor. */
+        not_resolving: boolean;
+        /** Present on a stale anchor the tree and git's history show moved: the anchor `repair_anchors` replaces it by. */
+        repair?: string;
+        /** Where git was asked, `trurlic check`: `error` for `stale`, `malformed` and `ambiguous`, which fail it; `warning` for `unverified` and `weak`; `note` for `pending` and `planned`. */
+        severity?: "error" | "warning" | "note";
+      };
     }>;
     /** Where the items left out are. */
     more?: string;
@@ -725,12 +743,16 @@ export type StatusResult = {
       anchor: string;
       /** When it does not resolve here: why. */
       finding: {
-        /** What makes it one, as a sentence. */
+        /** What makes it one, as a sentence after the anchor: the cause, or the count. */
         cause: string;
-        /** `unresolved`: nothing at its path or no definition its symbol names in this tree, on a decision ever accepted; stale, or pending on another worktree's branch, which only `trurlic check` tells apart; `planned`: the same on a decision never accepted; `malformed`: a symbol out of the grammar or on a directory; `ambiguous`: its symbol names definitions of several paths; `unverified`: its file is of a kind no resolver reads or cannot be indexed. */
-        kind: "unresolved" | "malformed" | "ambiguous" | "unverified" | "planned";
-        /** Whether the anchor counts as not resolving in this tree: `unresolved`, `malformed` or `ambiguous`, the kinds `check` can fail on; `unverified` and `planned` are no fault of the anchor. */
+        /** `stale`: it names nothing in this tree and no other worktree holds it, on a decision ever accepted; `unresolved`: the same where git was not asked, so stale or pending, which only `trurlic check` tells apart; `malformed`: a symbol out of the grammar or on a directory; `ambiguous`: its symbol names definitions of several paths; `unverified`: its file is of a kind no resolver reads or cannot be indexed; `weak`: its symbol is one name, not the whole path of what it names, that 10 or more files of its kind define; `pending`: it names nothing here and another worktree holds what it names; `planned`: it names nothing here, on a decision never accepted. `stale` and `pending` only where git was asked, `unresolved` only where it was not. */
+        kind: "stale" | "unresolved" | "malformed" | "ambiguous" | "unverified" | "weak" | "pending" | "planned";
+        /** Whether the anchor counts as not resolving in this tree, as a `map` list counts it: a kind `trurlic check` fails on, `stale`, `malformed` or `ambiguous`, or `unresolved`, which it finds stale or pending. A `pending` one resolves in another worktree; an `unverified`, `weak` or `planned` one is no fault of the anchor. */
         not_resolving: boolean;
+        /** Present on a stale anchor the tree and git's history show moved: the anchor `repair_anchors` replaces it by. */
+        repair?: string;
+        /** Where git was asked, `trurlic check`: `error` for `stale`, `malformed` and `ambiguous`, which fail it; `warning` for `unverified` and `weak`; `note` for `pending` and `planned`. */
+        severity?: "error" | "warning" | "note";
       };
       resolved?: never;
     }>;

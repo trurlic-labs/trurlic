@@ -5,6 +5,7 @@
 //! asked alone, is paged as a `map` list is, by [`Queue::page`].
 
 use crate::budget::{self, MAX_TOOL_RESULT_BYTES, Shrinkable};
+use crate::lint::anchors::Unasked;
 use crate::store::{ProjectState, Store};
 use crate::tools::spec::{Output, to_value};
 use crate::tools::truncate::json_len;
@@ -34,7 +35,7 @@ pub(super) struct Items<'s> {
     pub(super) history: Option<Listed<HistoryItem>>,
     pub(super) components: Option<Listed<ComponentItem>>,
     pub(super) lint: Option<LintItems<'s>>,
-    pub(super) anchors: Option<Listed<AnchorItem>>,
+    pub(super) anchors: Option<Listed<AnchorItem<Unasked>>>,
     /// Asked alone, and paged in the room the report leaves.
     pub(super) queue: Option<Queue>,
     /// One decision, its dependents fitted beside the rest of it; past

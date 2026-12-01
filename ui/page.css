@@ -128,9 +128,6 @@ del { color: var(--faint); text-decoration: line-through; text-decoration-color:
 .ql .tx { display: flex; flex-direction: column; gap: 2px; min-width: 0; }
 .ql .ch { font-size: 14px; line-height: 20px; overflow-wrap: anywhere; }
 .ql .ch.mono { font-size: 13px; }
-.ql .dl { display: flex; flex-wrap: wrap; gap: 0 10px; font-size: 12px; line-height: 18px; color: var(--faint); }
-.ql .dl b { font-family: var(--mono); font-weight: 600; color: var(--ask-text); }
-.ql .dl .rp { font-family: var(--mono); color: var(--muted); }
 .ql .meta { display: flex; align-items: center; gap: 10px; font-size: 12px; line-height: 20px; color: var(--faint); white-space: nowrap; }
 .ql .meta .g { width: 18px; height: 18px; font-size: 10.5px; }
 .ql .deps { font-family: var(--mono); color: var(--muted); }
@@ -228,17 +225,19 @@ del { color: var(--faint); text-decoration: line-through; text-decoration-color:
 .wl::before { content: ''; position: absolute; left: -18px; top: 14px; width: 12px; border-top: 1.5px solid var(--spine); }
 .wfiles { display: flex; flex-direction: column; gap: 6px; }
 .srow { display: flex; flex-wrap: wrap; align-items: baseline; justify-content: space-between; gap: 2px 10px; padding: 6px 10px; border: 1px solid var(--line); border-radius: 8px; background: var(--panel); font-family: var(--mono); font-size: 12px; }
-.srow b { min-width: 0; font-weight: 500; overflow-wrap: anywhere; }
-.srow span { font-family: var(--sans); color: var(--faint); }
+.srow > b { min-width: 0; font-weight: 500; overflow-wrap: anywhere; }
+.srow > span { font-family: var(--sans); color: var(--faint); }
 a.srow:hover { background: var(--raised); border-color: var(--line2); }
-a.srow:hover b { text-decoration: underline; text-underline-offset: 3px; }
+a.srow:hover > b { text-decoration: underline; text-underline-offset: 3px; }
 .srow.unres { box-shadow: inset 3px 0 0 var(--ask-text); background: color-mix(in srgb, var(--ask) 8%, var(--panel)); }
-.srow.unres b { color: var(--muted); text-decoration: line-through; }
-.srow.quiet b, .srow.quiet .fw { color: var(--muted); }
-.srow.quiet .fw { font-weight: 400; }
-.srow .fw { font-family: var(--mono); font-weight: 600; color: var(--ask-text); }
-.fq { font-family: var(--mono); color: var(--faint); }
-.fq.k-error { color: var(--ask-text); font-weight: 600; }
+.srow.unres > b { color: var(--muted); text-decoration: line-through; }
+.srow.quiet > b, .srow.quiet .fd b { color: var(--muted); }
+.srow.quiet .fd b { font-weight: 400; }
+
+/* a finding: its kind, its cause and its repair, the same on every place */
+.fd { display: flex; flex-wrap: wrap; gap: 0 10px; font-family: var(--sans); font-size: 12px; line-height: 18px; color: var(--faint); overflow-wrap: anywhere; }
+.fd b { font-family: var(--mono); font-weight: 600; color: var(--ask-text); }
+.fd .rp { font-family: var(--mono); color: var(--muted); }
 
 /* system: the code tree, the head, the map or the decisions */
 .sysw { display: flex; height: 100%; min-height: 0; }

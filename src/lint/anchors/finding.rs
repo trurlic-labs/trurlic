@@ -1,7 +1,9 @@
 //! What an anchor finding says: the cause of a missing, malformed or
 //! unread anchor, the [`Kind`] of a finding with the verdict of the git it
 //! was or was not judged by, its severity, the [`Worktree`] a pending
-//! anchor names, and the [`Repair`] a stale anchor carries.
+//! anchor names, and the [`Repair`] a stale anchor carries; and what a
+//! result keeps of it ([`AnchorFinding`]) and the line it prints
+//! ([`FindingLine`]).
 
 use std::fmt;
 
@@ -190,9 +192,9 @@ impl Severity {
 }
 
 impl KindName {
-    /// The kinds of `check`'s judgement, with git asked.
-    pub(crate) const CHECKED: [Self; 7] = [
+    pub(crate) const ALL: [Self; 8] = [
         Self::Stale,
+        Self::Unresolved,
         Self::Malformed,
         Self::Ambiguous,
         Self::Unverified,
@@ -201,23 +203,17 @@ impl KindName {
         Self::Planned,
     ];
 
-    /// The kinds of a judgement with git not asked.
-    pub(crate) const UNASKED: [Self; 5] = [
-        Self::Unresolved,
-        Self::Malformed,
-        Self::Ambiguous,
-        Self::Unverified,
-        Self::Weak,
-    ];
-
-    /// The kinds of a finding [`in_tree`](super::in_tree) gives.
-    pub(crate) const IN_TREE: [Self; 5] = [
-        Self::Unresolved,
-        Self::Malformed,
-        Self::Ambiguous,
-        Self::Unverified,
-        Self::Planned,
-    ];
+    /// Whether an anchor of this kind counts as not resolving in the
+    /// calling tree: a kind `check` fails on, or unresolved, which only git
+    /// tells stale from pending. A pending anchor resolves in another
+    /// worktree; an unverified, weak or planned one is no fault of the
+    /// anchor.
+    pub(crate) const fn is_not_resolving(self) -> bool {
+        match self {
+            Self::Stale | Self::Unresolved | Self::Malformed | Self::Ambiguous => true,
+            Self::Pending | Self::Unverified | Self::Weak | Self::Planned => false,
+        }
+    }
 
     pub(crate) const fn as_str(self) -> &'static str {
         match self {
@@ -340,19 +336,6 @@ impl Kind<Checked> {
     }
 }
 
-impl Kind<InTree> {
-    /// Whether the anchor does not resolve in the calling tree: missing on
-    /// a decision ever accepted (stale or pending, which git alone tells
-    /// apart), malformed or ambiguous, the kinds `check` can fail on. An
-    /// unverified anchor and a planned one are no fault of the anchor.
-    pub(crate) const fn is_not_resolving(&self) -> bool {
-        match self {
-            Self::Missing(_, InTree::Unasked(_)) | Self::Malformed(_) | Self::Ambiguous(_) => true,
-            Self::Missing(_, InTree::Planned) | Self::Unverified(_) | Self::Weak(_) => false,
-        }
-    }
-}
-
 /// The cause, as a sentence after the anchor.
 impl<V: Verdict> fmt::Display for Kind<V> {
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
@@ -389,6 +372,31 @@ impl<V: Verdict> fmt::Display for Finding<'_, V> {
             repair: self.kind.repair().map(|to| to as &dyn fmt::Display),
         };
         line.fmt(f)
+    }
+}
+
+/// An anchor finding as every result keeps it, whatever judged it: its
+/// kind, its cause, as a sentence after the anchor, and the repair a stale
+/// anchor carries. `S` is its severity as `check` reports it, or
+/// [`Unasked`] where git was not asked and no severity was judged.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub(crate) struct AnchorFinding<S> {
+    pub(crate) kind: KindName,
+    pub(crate) cause: String,
+    pub(crate) severity: S,
+    /// `file` or `file::symbol`.
+    pub(crate) repair: Option<String>,
+}
+
+impl<S> AnchorFinding<S> {
+    /// `kind`, its severity `severity`.
+    pub(crate) fn of<V: Verdict>(kind: &Kind<V>, severity: S) -> Self {
+        Self {
+            kind: kind.name(),
+            cause: kind.to_string(),
+            severity,
+            repair: kind.repair().map(ToString::to_string),
+        }
     }
 }
 

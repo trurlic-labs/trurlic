@@ -29,7 +29,7 @@ mod section;
 mod tool;
 
 pub(crate) use anchors::AnchorCounts;
-pub(in crate::tools) use anchors::{AnchorItem, CHECKED_KINDS, declare_finding};
+pub(in crate::tools) use anchors::AnchorItem;
 pub(crate) use counts::QualityCounts;
 pub(crate) use decision::{AcceptedText, WholeDecision};
 pub(in crate::tools) use history::{HistoryItem, history_item};

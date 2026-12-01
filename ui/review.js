@@ -11,7 +11,7 @@
 /** @import { QueueItem as Item } from './pages.js' */
 
 import { h, promptBlock } from './dom.js';
-import { COUNTED, bareGlyph, glyph, marked } from './glyph.js';
+import { COUNTED, bareGlyph, findingOf, glyph, marked } from './glyph.js';
 import { visible } from './logic/names.js';
 import { href } from './logic/route.js';
 import { afterPosition, readAll, readQueue } from './pages.js';
@@ -97,14 +97,11 @@ function section(state, body) {
  * @returns {HTMLElement | null}
  */
 function anchorsFailing(pages) {
-  const failing = pages.flatMap((page) => page.anchors).filter((anchor) => anchor.severity === 'error');
+  const failing = pages.flatMap((page) => page.anchors).filter((anchor) => anchor.finding.severity === 'error');
   if (failing.length === 0) return null;
   const rows = failing.map((anchor) => h('a', { class: 'ql', href: href({ place: 'decision', name: anchor.decision }) },
     glyph('unres'),
-    h('span', { class: 'tx' },
-      h('span', { class: 'ch mono' }, visible(anchor.anchor)),
-      h('span', { class: 'dl' }, h('b', {}, anchor.kind), anchor.cause,
-        anchor.repair ? h('span', { class: 'rp' }, `repair: ${anchor.repair}`) : null)),
+    h('span', { class: 'tx' }, h('span', { class: 'ch mono' }, visible(anchor.anchor)), findingOf(anchor.finding)),
     h('span', { class: 'meta' }, h('span', { class: 'cp mono' }, visible(anchor.decision)))));
   const prompt = pages[0].repair_prompt;
   return section('unres', [h('div', { class: 'rows' }, rows), cuts(pages), prompt ? promptBlock('The repair, for an agent', prompt) : null]

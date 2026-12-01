@@ -210,7 +210,11 @@ fn the_anchors_section_fits_the_budget_and_counts_what_it_leaves_out() {
         "{}",
         shown.len()
     );
-    assert!(shown.iter().all(|item| item["kind"] == "unresolved"));
+    assert!(
+        shown
+            .iter()
+            .all(|item| item["finding"]["kind"] == "unresolved")
+    );
     assert_eq!(section["omitted"], UNRESOLVED + AMBIGUOUS - shown.len());
     assert_eq!(section["more"], "`trurlic check` lists every finding");
     assert_eq!(status["counts"]["anchors"]["unresolved"], UNRESOLVED);

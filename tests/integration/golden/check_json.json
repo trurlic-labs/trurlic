@@ -5,53 +5,74 @@
       "anchors": [
         {
           "anchor": "src/lib.rs::moved",
-          "cause": "its file defines nothing its symbol names",
           "decision": "moved-rule",
-          "kind": "stale",
-          "repair": "src/other.rs::moved",
-          "severity": "error"
+          "finding": {
+            "cause": "its file defines nothing its symbol names",
+            "kind": "stale",
+            "not_resolving": true,
+            "repair": "src/other.rs::moved",
+            "severity": "error"
+          }
         },
         {
           "anchor": "src/lib.rs::a::<B",
-          "cause": "its symbol has an angle bracket that does not pair",
           "decision": "malformed-rule",
-          "kind": "malformed",
-          "severity": "error"
+          "finding": {
+            "cause": "its symbol has an angle bracket that does not pair",
+            "kind": "malformed",
+            "not_resolving": true,
+            "severity": "error"
+          }
         },
         {
           "anchor": "src/lib.rs::pages",
-          "cause": "its symbol names definitions of 2 paths",
           "decision": "ambiguous-rule",
-          "kind": "ambiguous",
-          "severity": "error"
+          "finding": {
+            "cause": "its symbol names definitions of 2 paths",
+            "kind": "ambiguous",
+            "not_resolving": true,
+            "severity": "error"
+          }
         },
         {
           "anchor": "notes.txt::line",
-          "cause": "its symbol is on a kind of file no resolver reads, so what it names is not verified",
           "decision": "unverified-rule",
-          "kind": "unverified",
-          "severity": "warning"
+          "finding": {
+            "cause": "its symbol is on a kind of file no resolver reads, so what it names is not verified",
+            "kind": "unverified",
+            "not_resolving": false,
+            "severity": "warning"
+          }
         },
         {
           "anchor": "src/lib.rs::run",
-          "cause": "its symbol is one name, defined in 10 files of its kind",
           "decision": "weak-rule",
-          "kind": "weak",
-          "severity": "warning"
+          "finding": {
+            "cause": "its symbol is one name, defined in 10 files of its kind",
+            "kind": "weak",
+            "not_resolving": false,
+            "severity": "warning"
+          }
         },
         {
           "anchor": "src/lib.rs::only_here",
-          "cause": "its file defines nothing its symbol names here; it resolves in the worktree at <worktrees>/feature on branch `feature`",
           "decision": "pending-rule",
-          "kind": "pending",
-          "severity": "note"
+          "finding": {
+            "cause": "its file defines nothing its symbol names here; it resolves in the worktree at <worktrees>/feature on branch `feature`",
+            "kind": "pending",
+            "not_resolving": false,
+            "severity": "note"
+          }
         },
         {
           "anchor": "src/later.rs",
-          "cause": "nothing is at its path",
           "decision": "planned-rule",
-          "kind": "planned",
-          "severity": "note"
+          "finding": {
+            "cause": "nothing is at its path",
+            "kind": "planned",
+            "not_resolving": false,
+            "severity": "note"
+          }
         }
       ],
       "counts": {
@@ -172,11 +193,14 @@
       "anchors": [
         {
           "anchor": "src/lib.rs::moved",
-          "cause": "its file defines nothing its symbol names",
           "decision": "moved-rule",
-          "kind": "stale",
-          "repair": "src/other.rs::moved",
-          "severity": "error"
+          "finding": {
+            "cause": "its file defines nothing its symbol names",
+            "kind": "stale",
+            "not_resolving": true,
+            "repair": "src/other.rs::moved",
+            "severity": "error"
+          }
         }
       ],
       "counts": {
@@ -203,10 +227,13 @@
       "anchors": [
         {
           "anchor": "src/later.rs",
-          "cause": "nothing is at its path",
           "decision": "planned-rule",
-          "kind": "planned",
-          "severity": "note"
+          "finding": {
+            "cause": "nothing is at its path",
+            "kind": "planned",
+            "not_resolving": false,
+            "severity": "note"
+          }
         }
       ],
       "counts": {

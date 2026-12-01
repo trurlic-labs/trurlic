@@ -17,9 +17,9 @@ use std::collections::BTreeMap;
 use serde_json::Value;
 
 use crate::budget::MAX_TOOL_RESULT_BYTES;
+use crate::lint::anchors::{AnchorFinding, Unasked};
 use crate::sources::{
     self, AnchorDefinition, AnchorReading, DEFINITION_KINDS, Reading, Resolved, TargetKind,
-    TreeFinding,
 };
 use crate::store::{Decision, ProjectState, Status, StatusName, Store};
 use crate::tools::apply::{Nearest, nearest};
@@ -337,7 +337,7 @@ impl Output for AnchorReading {
             Reading::Finding(_) => None,
         });
         let finding = "When it does not resolve here: why.";
-        let kind = Nested::<TreeFinding>::new();
+        let kind = Nested::<AnchorFinding<Unasked>>::new();
         fields.optional("finding", finding, &kind, |a| match &a.reading {
             Reading::Finding(finding) => Some(finding),
             Reading::Resolved(_) => None,

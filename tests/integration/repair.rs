@@ -96,8 +96,8 @@ fn a_moved_symbol_and_a_renamed_file_are_repaired_by_one_op() {
     let (mut client, _) = McpClient::connect(&over_mcp);
     let status = client.call_tool("status", json!({ "section": "anchors" }));
     let item = &status["anchors"]["items"][0];
-    assert_eq!(item["kind"], "unresolved", "{status}");
-    assert!(item.get("repair").is_none(), "{status}");
+    assert_eq!(item["finding"]["kind"], "unresolved", "{status}");
+    assert!(item["finding"].get("repair").is_none(), "{status}");
     let cache = from_file.node(".state/symbols");
     assert!(!cache.exists());
 

@@ -457,24 +457,25 @@ fn each_kind_has_its_severity() {
     );
 }
 
-/// With git not asked, an anchor missing on a decision ever accepted, a
-/// malformed one and an ambiguous one do not resolve; an unverified, a
-/// weak and a planned one do.
+/// The kinds `check` fails on, and unresolved, which may be stale, count
+/// as not resolving; a pending, an unverified, a weak and a planned
+/// anchor do not.
 #[test]
-fn a_judgement_in_the_tree_calls_not_resolving_the_kinds_check_can_fail_on() {
-    let missing = || Missing(Resolution::FileMissing);
-    let kinds: [Kind<InTree>; 6] = [
-        Kind::Missing(missing(), InTree::Unasked(Unasked)),
-        Kind::Malformed(Broken(Resolution::SymbolOnDirectory)),
-        Kind::Ambiguous(2),
-        Kind::Unverified(Unread(Resolution::NoResolver)),
-        Kind::Weak(10),
-        Kind::Missing(missing(), InTree::Planned),
-    ];
+fn a_kind_check_fails_on_or_unresolved_counts_as_not_resolving() {
+    let not_resolving: Vec<KindName> = KindName::ALL
+        .into_iter()
+        .filter(|kind| kind.is_not_resolving())
+        .collect();
 
-    let not_resolving: Vec<bool> = kinds.iter().map(Kind::is_not_resolving).collect();
-
-    assert_eq!(not_resolving, [true, true, true, false, false, false]);
+    assert_eq!(
+        not_resolving,
+        [
+            KindName::Stale,
+            KindName::Unresolved,
+            KindName::Malformed,
+            KindName::Ambiguous
+        ]
+    );
 }
 
 /// A proposed revision of an accepted decision has all its anchors judged

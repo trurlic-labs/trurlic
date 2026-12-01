@@ -48,7 +48,7 @@ mod worktrees;
 
 pub(crate) use anchored::{
     AnchorDefinition, AnchorReading, MAX_LISTED_DEFINITIONS, Reading, Resolved, TargetKind,
-    TreeFinding, anchor_readings,
+    anchor_readings,
 };
 pub(crate) use findings::{checked_findings, tree_findings};
 pub(crate) use frame::{

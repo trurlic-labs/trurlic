@@ -12,9 +12,10 @@
 //! page and counted in `too_large`.
 
 use crate::budget::MAX_TOOL_RESULT_BYTES;
+use crate::lint::anchors::{AnchorFinding, Unasked};
 use crate::sources::{
     self, AnchoredDecision, DEFINITION_KINDS, Doc, FileDefinition, Frame, ImplBlock, Impls,
-    IndexState, LineRange, ListedDecision, TreeFinding, UnspannedAnchor, VISIBILITIES,
+    IndexState, LineRange, ListedDecision, UnspannedAnchor, VISIBILITIES,
 };
 use crate::store::{ProjectState, StatusName, Store};
 use crate::tools::paging::{cut, fill, position};
@@ -338,7 +339,7 @@ impl Output for UnspannedAnchor {
         let spelled = "The anchor, `file::symbol`.";
         fields.required("anchor", spelled, &Str, |anchor| &anchor.anchor);
         let finding = "Why it resolves to no definition here.";
-        let kind = Nested::<TreeFinding>::new();
+        let kind = Nested::<AnchorFinding<Unasked>>::new();
         fields.required("finding", finding, &kind, |anchor| &anchor.finding);
     }
 }

@@ -21,10 +21,9 @@ use crate::code::{
     self, CodeTree, Coverage, DefinitionKind, Entry, FileFault, IndexFault, Node, ReadFault, Role,
     SymbolAnchor, Visibility,
 };
-use crate::lint::anchors;
+use crate::lint::anchors::{self, AnchorFinding, Unasked};
 use crate::store::{Decision, ProjectState, StatusName, Store};
 
-use super::anchored::TreeFinding;
 use super::findings::{anchored, calling_facts};
 use super::level::Doc;
 use super::listed::{ListedDecision, Marks};
@@ -136,7 +135,7 @@ pub(crate) struct UnspannedAnchor {
     pub(crate) decision: AnchoredDecision,
     /// `file::symbol`.
     pub(crate) anchor: String,
-    pub(crate) finding: TreeFinding,
+    pub(crate) finding: AnchorFinding<Unasked>,
 }
 
 /// Lines of a file, and the decisions whose spans cover every one of
@@ -310,7 +309,7 @@ fn unspanned(symbol: &SymbolAnchor<'_, Key<'_>>) -> Option<UnspannedAnchor> {
     Some(UnspannedAnchor {
         decision: named(symbol.key),
         anchor: symbol.anchor.to_string(),
-        finding: TreeFinding::of(&kind),
+        finding: AnchorFinding::of(&kind, Unasked),
     })
 }
 

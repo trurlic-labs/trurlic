@@ -9,7 +9,7 @@ use std::fmt;
 use std::path::Path;
 
 use crate::code::{CodeFacts, Member, Role, Target, file_address};
-use crate::lint::anchors::{self, InTree, Kind, KindName};
+use crate::lint::anchors::{self, AnchorFinding, Unasked};
 use crate::store::{Anchor, Decision, Store};
 
 use super::findings::calling_facts;
@@ -34,7 +34,8 @@ pub(crate) struct AnchorReading {
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub(crate) enum Reading {
     Resolved(Resolved),
-    Finding(TreeFinding),
+    /// Why it does not.
+    Finding(AnchorFinding<Unasked>),
 }
 
 /// What a resolved anchor names.
@@ -86,27 +87,6 @@ pub(crate) struct AnchorDefinition {
     pub(crate) test: bool,
     pub(crate) first_line: usize,
     pub(crate) last_line: usize,
-}
-
-/// Why an anchor does not resolve in the calling tree, git not asked.
-#[derive(Debug, Clone, PartialEq, Eq)]
-pub(crate) struct TreeFinding {
-    /// One of [`KindName::IN_TREE`].
-    pub(crate) kind: KindName,
-    /// What makes it one, a sentence.
-    pub(crate) cause: String,
-    /// Whether it counts as not resolving ([`Kind::is_not_resolving`]).
-    pub(crate) not_resolving: bool,
-}
-
-impl TreeFinding {
-    pub(super) fn of(kind: &Kind<InTree>) -> Self {
-        Self {
-            kind: kind.name(),
-            cause: kind.to_string(),
-            not_resolving: kind.is_not_resolving(),
-        }
-    }
 }
 
 /// The anchor in backticks, then what it names or its finding: the line
@@ -187,7 +167,7 @@ fn reading(
     let resolution = facts.resolve(anchor);
     let target = match anchors::in_tree(&resolution, &decision.status) {
         Ok(target) => target,
-        Err(kind) => return Reading::Finding(TreeFinding::of(&kind)),
+        Err(kind) => return Reading::Finding(AnchorFinding::of(&kind, Unasked)),
     };
     let resolved = |target, file| Resolved {
         target,

@@ -23,47 +23,62 @@
                 "description": "The anchor, `file` or `file::symbol`.",
                 "type": "string"
               },
-              "cause": {
-                "description": "What makes it one: the cause, or the count.",
-                "type": "string"
-              },
               "decision": {
                 "description": "The decision.",
                 "type": "string"
               },
-              "kind": {
-                "description": "`stale`: it names nothing in this tree and no other worktree holds it, on a decision ever accepted; `malformed`: a symbol out of the grammar or on a directory; `ambiguous`: its symbol names definitions of several paths; `unverified`: its file is of a kind no resolver reads or cannot be indexed; `weak`: its symbol is one name, not the whole path of what it names, that 10 or more files of its kind define; `pending`: another worktree holds what it names; `planned`: it names nothing here, on a decision never accepted.",
-                "enum": [
-                  "stale",
-                  "malformed",
-                  "ambiguous",
-                  "unverified",
-                  "weak",
-                  "pending",
-                  "planned"
+              "finding": {
+                "additionalProperties": false,
+                "description": "The finding.",
+                "properties": {
+                  "cause": {
+                    "description": "What makes it one, as a sentence after the anchor: the cause, or the count.",
+                    "type": "string"
+                  },
+                  "kind": {
+                    "description": "`stale`: it names nothing in this tree and no other worktree holds it, on a decision ever accepted; `unresolved`: the same where git was not asked, so stale or pending, which only `trurlic check` tells apart; `malformed`: a symbol out of the grammar or on a directory; `ambiguous`: its symbol names definitions of several paths; `unverified`: its file is of a kind no resolver reads or cannot be indexed; `weak`: its symbol is one name, not the whole path of what it names, that 10 or more files of its kind define; `pending`: it names nothing here and another worktree holds what it names; `planned`: it names nothing here, on a decision never accepted. `stale` and `pending` only where git was asked, `unresolved` only where it was not.",
+                    "enum": [
+                      "stale",
+                      "unresolved",
+                      "malformed",
+                      "ambiguous",
+                      "unverified",
+                      "weak",
+                      "pending",
+                      "planned"
+                    ],
+                    "type": "string"
+                  },
+                  "not_resolving": {
+                    "description": "Whether the anchor counts as not resolving in this tree, as a `map` list counts it: a kind `trurlic check` fails on, `stale`, `malformed` or `ambiguous`, or `unresolved`, which it finds stale or pending. A `pending` one resolves in another worktree; an `unverified`, `weak` or `planned` one is no fault of the anchor.",
+                    "type": "boolean"
+                  },
+                  "repair": {
+                    "description": "Present on a stale anchor the tree and git's history show moved: the anchor `repair_anchors` replaces it by.",
+                    "type": "string"
+                  },
+                  "severity": {
+                    "description": "Where git was asked, `trurlic check`: `error` for `stale`, `malformed` and `ambiguous`, which fail it; `warning` for `unverified` and `weak`; `note` for `pending` and `planned`.",
+                    "enum": [
+                      "error",
+                      "warning",
+                      "note"
+                    ],
+                    "type": "string"
+                  }
+                },
+                "required": [
+                  "kind",
+                  "cause",
+                  "not_resolving"
                 ],
-                "type": "string"
-              },
-              "repair": {
-                "description": "Present on a stale anchor the tree and git's history show moved: the anchor `repair_anchors` replaces it by.",
-                "type": "string"
-              },
-              "severity": {
-                "description": "`error` for `stale`, `malformed` and `ambiguous`, which fail `check`; `warning` for `unverified` and `weak`; `note` for `pending` and `planned`.",
-                "enum": [
-                  "error",
-                  "warning",
-                  "note"
-                ],
-                "type": "string"
+                "type": "object"
               }
             },
             "required": [
               "decision",
               "anchor",
-              "kind",
-              "cause",
-              "severity"
+              "finding"
             ],
             "type": "object"
           },
@@ -1442,23 +1457,39 @@
                 "description": "Why it resolves to no definition here.",
                 "properties": {
                   "cause": {
-                    "description": "What makes it one, as a sentence.",
+                    "description": "What makes it one, as a sentence after the anchor: the cause, or the count.",
                     "type": "string"
                   },
                   "kind": {
-                    "description": "`unresolved`: nothing at its path or no definition its symbol names in this tree, on a decision ever accepted; stale, or pending on another worktree's branch, which only `trurlic check` tells apart; `planned`: the same on a decision never accepted; `malformed`: a symbol out of the grammar or on a directory; `ambiguous`: its symbol names definitions of several paths; `unverified`: its file is of a kind no resolver reads or cannot be indexed.",
+                    "description": "`stale`: it names nothing in this tree and no other worktree holds it, on a decision ever accepted; `unresolved`: the same where git was not asked, so stale or pending, which only `trurlic check` tells apart; `malformed`: a symbol out of the grammar or on a directory; `ambiguous`: its symbol names definitions of several paths; `unverified`: its file is of a kind no resolver reads or cannot be indexed; `weak`: its symbol is one name, not the whole path of what it names, that 10 or more files of its kind define; `pending`: it names nothing here and another worktree holds what it names; `planned`: it names nothing here, on a decision never accepted. `stale` and `pending` only where git was asked, `unresolved` only where it was not.",
                     "enum": [
+                      "stale",
                       "unresolved",
                       "malformed",
                       "ambiguous",
                       "unverified",
+                      "weak",
+                      "pending",
                       "planned"
                     ],
                     "type": "string"
                   },
                   "not_resolving": {
-                    "description": "Whether the anchor counts as not resolving in this tree: `unresolved`, `malformed` or `ambiguous`, the kinds `check` can fail on; `unverified` and `planned` are no fault of the anchor.",
+                    "description": "Whether the anchor counts as not resolving in this tree, as a `map` list counts it: a kind `trurlic check` fails on, `stale`, `malformed` or `ambiguous`, or `unresolved`, which it finds stale or pending. A `pending` one resolves in another worktree; an `unverified`, `weak` or `planned` one is no fault of the anchor.",
                     "type": "boolean"
+                  },
+                  "repair": {
+                    "description": "Present on a stale anchor the tree and git's history show moved: the anchor `repair_anchors` replaces it by.",
+                    "type": "string"
+                  },
+                  "severity": {
+                    "description": "Where git was asked, `trurlic check`: `error` for `stale`, `malformed` and `ambiguous`, which fail it; `warning` for `unverified` and `weak`; `note` for `pending` and `planned`.",
+                    "enum": [
+                      "error",
+                      "warning",
+                      "note"
+                    ],
+                    "type": "string"
                   }
                 },
                 "required": [
@@ -1764,31 +1795,62 @@
                     "description": "The anchor, `file` or `file::symbol`.",
                     "type": "string"
                   },
-                  "cause": {
-                    "description": "What makes it one: the cause, or the count.",
-                    "type": "string"
-                  },
                   "decision": {
                     "description": "The decision.",
                     "type": "string"
                   },
-                  "kind": {
-                    "description": "`unresolved`: no file at its path or no definition its symbol names in this tree, on a decision ever accepted; stale, or pending on another worktree's branch, which only `trurlic check` tells apart; `malformed`: a symbol out of the grammar or on a directory, which fails `trurlic check`; `ambiguous`: its symbol names definitions of several paths, which fails it too; `unverified`: its file is of a kind no resolver reads or cannot be indexed; `weak`: its symbol is one name, not the whole path of what it names, that 10 or more files of its kind define.",
-                    "enum": [
-                      "unresolved",
-                      "malformed",
-                      "ambiguous",
-                      "unverified",
-                      "weak"
+                  "finding": {
+                    "additionalProperties": false,
+                    "description": "The finding.",
+                    "properties": {
+                      "cause": {
+                        "description": "What makes it one, as a sentence after the anchor: the cause, or the count.",
+                        "type": "string"
+                      },
+                      "kind": {
+                        "description": "`stale`: it names nothing in this tree and no other worktree holds it, on a decision ever accepted; `unresolved`: the same where git was not asked, so stale or pending, which only `trurlic check` tells apart; `malformed`: a symbol out of the grammar or on a directory; `ambiguous`: its symbol names definitions of several paths; `unverified`: its file is of a kind no resolver reads or cannot be indexed; `weak`: its symbol is one name, not the whole path of what it names, that 10 or more files of its kind define; `pending`: it names nothing here and another worktree holds what it names; `planned`: it names nothing here, on a decision never accepted. `stale` and `pending` only where git was asked, `unresolved` only where it was not.",
+                        "enum": [
+                          "stale",
+                          "unresolved",
+                          "malformed",
+                          "ambiguous",
+                          "unverified",
+                          "weak",
+                          "pending",
+                          "planned"
+                        ],
+                        "type": "string"
+                      },
+                      "not_resolving": {
+                        "description": "Whether the anchor counts as not resolving in this tree, as a `map` list counts it: a kind `trurlic check` fails on, `stale`, `malformed` or `ambiguous`, or `unresolved`, which it finds stale or pending. A `pending` one resolves in another worktree; an `unverified`, `weak` or `planned` one is no fault of the anchor.",
+                        "type": "boolean"
+                      },
+                      "repair": {
+                        "description": "Present on a stale anchor the tree and git's history show moved: the anchor `repair_anchors` replaces it by.",
+                        "type": "string"
+                      },
+                      "severity": {
+                        "description": "Where git was asked, `trurlic check`: `error` for `stale`, `malformed` and `ambiguous`, which fail it; `warning` for `unverified` and `weak`; `note` for `pending` and `planned`.",
+                        "enum": [
+                          "error",
+                          "warning",
+                          "note"
+                        ],
+                        "type": "string"
+                      }
+                    },
+                    "required": [
+                      "kind",
+                      "cause",
+                      "not_resolving"
                     ],
-                    "type": "string"
+                    "type": "object"
                   }
                 },
                 "required": [
                   "decision",
                   "anchor",
-                  "kind",
-                  "cause"
+                  "finding"
                 ],
                 "type": "object"
               },
@@ -2274,23 +2336,39 @@
                     "description": "When it does not resolve here: why.",
                     "properties": {
                       "cause": {
-                        "description": "What makes it one, as a sentence.",
+                        "description": "What makes it one, as a sentence after the anchor: the cause, or the count.",
                         "type": "string"
                       },
                       "kind": {
-                        "description": "`unresolved`: nothing at its path or no definition its symbol names in this tree, on a decision ever accepted; stale, or pending on another worktree's branch, which only `trurlic check` tells apart; `planned`: the same on a decision never accepted; `malformed`: a symbol out of the grammar or on a directory; `ambiguous`: its symbol names definitions of several paths; `unverified`: its file is of a kind no resolver reads or cannot be indexed.",
+                        "description": "`stale`: it names nothing in this tree and no other worktree holds it, on a decision ever accepted; `unresolved`: the same where git was not asked, so stale or pending, which only `trurlic check` tells apart; `malformed`: a symbol out of the grammar or on a directory; `ambiguous`: its symbol names definitions of several paths; `unverified`: its file is of a kind no resolver reads or cannot be indexed; `weak`: its symbol is one name, not the whole path of what it names, that 10 or more files of its kind define; `pending`: it names nothing here and another worktree holds what it names; `planned`: it names nothing here, on a decision never accepted. `stale` and `pending` only where git was asked, `unresolved` only where it was not.",
                         "enum": [
+                          "stale",
                           "unresolved",
                           "malformed",
                           "ambiguous",
                           "unverified",
+                          "weak",
+                          "pending",
                           "planned"
                         ],
                         "type": "string"
                       },
                       "not_resolving": {
-                        "description": "Whether the anchor counts as not resolving in this tree: `unresolved`, `malformed` or `ambiguous`, the kinds `check` can fail on; `unverified` and `planned` are no fault of the anchor.",
+                        "description": "Whether the anchor counts as not resolving in this tree, as a `map` list counts it: a kind `trurlic check` fails on, `stale`, `malformed` or `ambiguous`, or `unresolved`, which it finds stale or pending. A `pending` one resolves in another worktree; an `unverified`, `weak` or `planned` one is no fault of the anchor.",
                         "type": "boolean"
+                      },
+                      "repair": {
+                        "description": "Present on a stale anchor the tree and git's history show moved: the anchor `repair_anchors` replaces it by.",
+                        "type": "string"
+                      },
+                      "severity": {
+                        "description": "Where git was asked, `trurlic check`: `error` for `stale`, `malformed` and `ambiguous`, which fail it; `warning` for `unverified` and `weak`; `note` for `pending` and `planned`.",
+                        "enum": [
+                          "error",
+                          "warning",
+                          "note"
+                        ],
+                        "type": "string"
                       }
                     },
                     "required": [
