@@ -1,9 +1,10 @@
 component = "store"
-choice = "The graph of another checkout, the main worktree's beside a linked one, is read for the placement key of its project.toml alone, in any format; no key means not shared"
-reason = "check in a linked worktree and discovery from one ask whether the main worktree's graph is shared, and that graph may be at another format: a new format reaches one checkout before the other migrates. Store::stated_placement reads project.toml as a TOML table and takes its placement key alone, refusing only a file that is no TOML or a value that is no placement, so the answer does not wait for that checkout to migrate. A format before 0.5 states no placement and had no shared graph, so no key reads as not shared. migrate reads the same key to tell a store that states its placement from one git must tell."
+choice = "Another checkout's graph is read for the version and placement key of its project.toml alone: no key or a format before 0.5 means not shared, and a file with no readable version is refused"
+reason = "check in a linked worktree and discovery from one ask whether the main worktree's graph is shared, and that graph may be at another format: a new format reaches one checkout before the other migrates. Store::stated_placement reads project.toml as a TOML table and takes its format version and its placement key alone, so the answer does not wait for that checkout to migrate. It refuses only a file that is no TOML, a version that is missing or does not parse, or a value that is no placement. A format before 0.5 had no placement and no shared graph, and ignored a key it did not know, so its store states none whatever key it holds and reads as not shared. migrate reads the same answer to tell a store that states its placement from one git or --placement must tell."
 alternatives = [
     "Read the other graph's project.toml as the current format: rejected because check in every linked worktree would stop until the main checkout migrates",
     "Skip the other graph with a warning when its format differs: rejected because the placement key means the same in every format that holds it, so there is nothing to skip",
+    "Read the placement key whatever the format version: rejected because a key a format before 0.5 ignored would read as stated, making a stray shared a shared graph and refusing migrate --placement",
 ]
 status = "proposed"
 origin = "format 0.6 drops component edges, tags, the project description and the session trailer"

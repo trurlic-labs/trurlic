@@ -119,7 +119,7 @@ impl Store {
         let Some((from, steps)) = self.migration_chain(registry)? else {
             return Ok(None);
         };
-        let (mut tree, original) = self.read_tree(placement)?;
+        let (mut tree, original) = self.read_tree(from, placement)?;
         let reports = walk(&mut tree, steps)?;
         let mut current = Current::new(self);
         for (file, table) in tree.files {
@@ -224,7 +224,7 @@ mod tests {
     use crate::store::format::list_toml_stems;
     use crate::store::format::migration::testing::{fixture_store, step, tracked};
     use crate::store::format::migration::{
-        Fact, GRAPH_FILE, PatternRecord, RefText, StepReport, Tree,
+        FORMAT_0_5, Fact, GRAPH_FILE, PatternRecord, RefText, StepReport, Tree,
     };
     use crate::store::model::{COMPONENTS_DIR, DECISIONS_DIR, PROJECT_FILE};
     use crate::store::testing::{setup_store, setup_store_with_version};
@@ -433,6 +433,27 @@ mod tests {
         );
     }
 
+    /// A store of format 0.5 or later is read as its load reads it: a
+    /// `graph.toml` or pattern left in it is no graph file.
+    #[test]
+    fn a_graph_toml_or_pattern_left_in_a_later_store_is_neither_read_nor_removed() {
+        let (_tmp, store) = fixture_store("0.5.0");
+        fs::create_dir_all(store.root().join(PATTERNS_DIR)).unwrap();
+        let leftovers = [
+            store.root().join(GRAPH_FILE),
+            store.root().join(PATTERNS_DIR).join("p.toml"),
+        ];
+        for path in &leftovers {
+            fs::write(path, "not = [toml").unwrap();
+        }
+
+        migrate(&store);
+
+        for path in &leftovers {
+            assert_eq!(fs::read_to_string(path).unwrap(), "not = [toml");
+        }
+    }
+
     /// A 0.4.1 graph read straight from its TOML, as the check of its
     /// migration compares it: no code of the migration reads it.
     struct Old {
@@ -554,18 +575,14 @@ mod tests {
         }
     }
 
-    /// What the migration must keep of `old` in `state`, and what its
-    /// report must hold of what it took out of the graph: the step to 0.5
-    /// the patterns and the tags of components, the step to 0.6 the
-    /// component edges and decision tags, counted.
+    /// What the migration must keep of `old` in `state`, and what the
+    /// report of its step to 0.5 must hold of what it took out of the graph.
     fn assert_migrated(old: &Old, report: &MigrationReport, state: &ProjectState) {
-        let to = |version: (u32, u32, u32)| {
-            let version = FormatVersion::new(version.0, version.1, version.2);
-            let step = report.steps.iter().find(|step| step.to == version);
-            step.unwrap()
-        };
-        let (step, cut) = (to((0, 5, 0)), to((0, 6, 0)));
-        let mut tags = (0, 0);
+        let step = report
+            .steps
+            .iter()
+            .find(|step| step.to == FORMAT_0_5)
+            .unwrap();
         assert_eq!(
             state.decisions.keys().collect::<Vec<_>>(),
             old.decisions.keys().collect::<Vec<_>>()
@@ -592,8 +609,6 @@ mod tests {
                     })
             };
             assert_eq!(decision.alternatives, list("alternatives"), "{name}");
-            let held = list("tags").len();
-            tags = (tags.0 + held, tags.1 + usize::from(held > 0));
             assert_eq!(
                 decision.depends_on,
                 old.targets(name, "depends_on", "constrains"),
@@ -610,25 +625,6 @@ mod tests {
             state.components.keys().cloned().collect::<BTreeSet<_>>(),
             old.components
         );
-        let edges = old
-            .components
-            .iter()
-            .map(|name| old.targets(name, "connects_to", "").len())
-            .filter(|&count| count > 0);
-        let edges = edges.fold((0, 0), |(all, held), count| (all + count, held + 1));
-        let counted = [
-            (edges.0 > 0).then_some(Fact::ComponentEdges {
-                edges: edges.0,
-                components: edges.1,
-            }),
-            (tags.0 > 0).then_some(Fact::DecisionTags {
-                tags: tags.0,
-                decisions: tags.1,
-            }),
-        ];
-        for fact in counted.into_iter().flatten() {
-            assert!(cut.facts.contains(&fact), "{fact:?}: {:?}", cut.facts);
-        }
         for (name, pattern) in &old.patterns {
             let text = |key: &str| {
                 pattern

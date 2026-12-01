@@ -15,7 +15,7 @@ use toml::Value;
 use crate::Result;
 
 use super::report::StepReport;
-use super::tree::{File, Tree, loss};
+use super::tree::{FORMAT_0_5, File, Tree, loss};
 use super::{format_0_5, format_0_6};
 use crate::store::model::{FORMAT_VERSION, FormatVersion};
 
@@ -55,12 +55,12 @@ pub(in crate::store) const STEPS: [Step; 6] = [
     },
     Step {
         from: FormatVersion::new(0, 4, 1),
-        to: FormatVersion::new(0, 5, 0),
+        to: FORMAT_0_5,
         change: "node files only: edges in their sources, no patterns, status for attribution",
         apply: format_0_5::reshape,
     },
     Step {
-        from: FormatVersion::new(0, 5, 0),
+        from: FORMAT_0_5,
         to: FormatVersion::new(0, 6, 0),
         change: "no component edges, decision tags or project description",
         apply: format_0_6::cut,

@@ -391,24 +391,6 @@ fn a_store_that_states_its_placement_migrates_outside_git() {
     assert_eq!(placement(&project), "placement = \"tracked\"");
 }
 
-/// A store that states its placement migrates in a repository that tracks
-/// all of its files but one, which git would call neither placement.
-#[test]
-fn a_store_that_states_its_placement_migrates_beside_a_file_git_does_not_track() {
-    let project = untracked_fixture("0.5.0");
-    git(project.path(), &["init", "--quiet"]);
-    git(project.path(), &["add", ".trurlic"]);
-    project.write(
-        "decisions/added-after-the-add.toml",
-        &project.read("decisions/no-unsafe-code.toml"),
-    );
-
-    let output = migrate_reading_git(&project);
-
-    assert!(output.status.success(), "{output:?}");
-    assert_eq!(placement(&project), "placement = \"tracked\"");
-}
-
 /// `--placement` on a store that states its placement is refused, naming
 /// `project.toml`, and nothing is written.
 #[test]

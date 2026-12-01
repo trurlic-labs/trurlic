@@ -17,7 +17,7 @@ use crate::{Error, Result};
 
 use super::Store;
 use super::load::read_table;
-use super::migration::{self, version_key};
+use super::migration::{self, FORMAT_0_5, version_key};
 
 /// The version `project`, the table of the `project.toml` at `path`,
 /// states under [`version_key`].
@@ -102,14 +102,18 @@ impl Store {
     }
 
     /// The placement `project.toml` states under its `placement` key, in
-    /// any format: `None` when it states none, as no format before 0.5
-    /// did. The rest of the file is not read as a type, so a store of
-    /// another format still answers. No lock is taken: a commit replaces
-    /// `project.toml` by a rename, so the file is read whole, before or
-    /// after it.
+    /// any format from [`FORMAT_0_5`] on: `None` when it states none, and
+    /// for an older format, which ignored the key. Only the version is
+    /// read besides, so a store of another format still answers; a version
+    /// that is missing or does not parse is refused. No lock is taken: a
+    /// commit replaces `project.toml` by a rename, so the file is read
+    /// whole, before or after it.
     pub(crate) fn stated_placement(&self) -> Result<Option<Placement>> {
         let path = self.project_path();
         let (mut table, _) = read_table(&path)?;
+        if stated_version(&path, &table)? < FORMAT_0_5 {
+            return Ok(None);
+        }
         let stated = table.remove("placement").map(toml::Value::try_into);
         stated.transpose().map_err(Error::toml(&path))
     }
@@ -140,6 +144,14 @@ mod tests {
         );
     }
 
+    /// `setup_store_with_version` writes `placement = "tracked"`.
+    #[test]
+    fn a_store_before_0_5_states_no_placement_whatever_key_it_holds() {
+        let tmp = TempDir::new().unwrap();
+        let store = setup_store_with_version(tmp.path(), "0.4.1");
+        assert_eq!(store.stated_placement().unwrap(), None);
+    }
+
     #[test]
     fn a_store_in_the_current_format_passes() {
         let tmp = TempDir::new().unwrap();
@@ -147,13 +159,14 @@ mod tests {
     }
 
     #[test]
-    fn an_unparseable_version_is_refused_by_load() {
+    fn an_unparseable_version_is_refused_by_load_and_by_the_placement_read() {
         let tmp = TempDir::new().unwrap();
         let store = setup_store_with_version(tmp.path(), "0.4.garbage");
 
         for err in [
             store.read_current_table().unwrap_err(),
             store.load_state().map(|_| ()).unwrap_err(),
+            store.stated_placement().unwrap_err(),
         ] {
             assert!(
                 matches!(&err, Error::BadFormatVersion { path, text }

@@ -3,11 +3,11 @@
 //! The store plans the migration (`Store::plan_migration`) and commits it in
 //! one journaled commit. This command tells a store before format 0.5 the
 //! placement, stated with `--placement` or read from the project's git; a
-//! store that states its own is asked nothing. It takes the lock, keeps a
-//! copy of the old files beside `.trurlic/` with the report in it, and
-//! prints the report. What the migration takes out of the graph lives on
-//! only in that copy and its report, so both are flushed to disk before the
-//! commit.
+//! later store, which states its own, is asked nothing. It takes the lock,
+//! keeps a copy of the old files beside `.trurlic/` with the report in it,
+//! and prints the report. What the migration takes out of the graph lives
+//! on only in that copy and its report, so both are flushed to disk before
+//! the commit.
 
 use std::fs::{self, File};
 use std::io::{ErrorKind, Write};
@@ -31,8 +31,9 @@ const REPORT_FILE: &str = "migration-report.txt";
 /// The backup names tried for one second before the last one's error stands.
 const MAX_BACKUPS_PER_SECOND: u32 = 100;
 
-/// Migrate the store above `cwd`. `placement`, when given, is the one the
-/// migration writes; without it git tells. `DryRun::Yes` prints the report
+/// Migrate the store above `cwd`. A store before format 0.5 is written
+/// `placement`, or without it the one git tells; a later store keeps the
+/// one it states and refuses `placement`. `DryRun::Yes` prints the report
 /// and writes nothing.
 pub(crate) fn migrate(cwd: &Path, dry_run: DryRun, placement: Option<Placement>) -> Result<()> {
     let store = discover(cwd)?;

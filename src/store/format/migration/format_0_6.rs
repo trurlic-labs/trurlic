@@ -23,7 +23,8 @@ pub(super) fn cut(tree: &mut Tree) -> Result<()> {
         match file {
             File::Component(_) => edges.count(table.remove("connects_to")),
             File::Decision(_) => tags.count(table.remove(TAGS)),
-            // The project's keys are cut below; no 0.5 store holds the rest.
+            // The project's keys are cut below; no tree in format 0.5 holds
+            // an index or a pattern (`Store::read_tree`).
             File::Project | File::Index | File::Pattern(_) => {}
         }
     }

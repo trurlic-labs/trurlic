@@ -65,9 +65,10 @@ impl fmt::Display for PlacementDoubt {
 
 impl Store {
     /// The placement the migration is told without git: the one the store
-    /// states, which only a store before format 0.5 lacks, else `given`,
-    /// the owner's `--placement`. `None` when git must tell it. A `given`
-    /// beside a stated one is refused, naming `project.toml`.
+    /// states (`Store::stated_placement`), which no store before format 0.5
+    /// does, else `given`, the owner's `--placement`. `None` when git must
+    /// tell it. A `given` beside a stated one is refused, naming
+    /// `project.toml`.
     pub(crate) fn told_placement(
         &self,
         given: Option<Placement>,
