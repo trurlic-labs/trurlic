@@ -99,7 +99,7 @@ function section(state, body) {
 function anchorsFailing(pages) {
   const failing = pages.flatMap((page) => page.anchors).filter((anchor) => anchor.severity === 'error');
   if (failing.length === 0) return null;
-  const rows = failing.map((anchor) => h('a', { class: 'ql', href: href('decision', anchor.decision) },
+  const rows = failing.map((anchor) => h('a', { class: 'ql', href: href({ place: 'decision', name: anchor.decision }) },
     glyph('unres'),
     h('span', { class: 'tx' },
       h('span', { class: 'ch mono' }, visible(anchor.anchor)),
@@ -121,7 +121,7 @@ function anchorsFailing(pages) {
  */
 function row(item, state) {
   const choice = item.accepted_choice === undefined ? [item.choice] : marked(item.accepted_choice, item.choice);
-  return h('a', { class: 'ql', href: href('decision', item.decision) },
+  return h('a', { class: 'ql', href: href({ place: 'decision', name: item.decision }) },
     glyph(state),
     h('span', { class: 'tx' }, h('span', { class: 'ch' }, choice)),
     h('span', { class: 'meta' },

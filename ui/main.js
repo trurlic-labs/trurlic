@@ -17,15 +17,29 @@ import { openGoto } from './goto.js';
 import { decision } from './decision.js';
 import { file } from './file.js';
 import { review } from './review.js';
-import { parse } from './logic/route.js';
+import { href, parse } from './logic/route.js';
+import { exhausted } from './logic/state.js';
 import { showFrame, stopped } from './shell.js';
 import { system } from './system.js';
 
 /** How often the change stamp is asked, in milliseconds: the page's one timer. */
 const STAMP_PERIOD = 2000;
 
-/** @type {Record<Route['place'], (route: Route) => Promise<View>>} */
-const PLACES = { review, decision, system, decisions: system, file };
+/**
+ * The view of the place `route` names.
+ * @param {Route} route
+ * @returns {Promise<View>}
+ */
+function placeOf(route) {
+  switch (route.place) {
+    case 'review': return review();
+    case 'decision': return decision(route.name);
+    case 'system':
+    case 'decisions': return system(route);
+    case 'file': return file(route.file, route.line);
+    default: return exhausted(route);
+  }
+}
 
 /** @type {View | null} */
 let shown = null;
@@ -40,7 +54,7 @@ async function render() {
   const kept = hash === shownHash ? [...stage.querySelectorAll('[data-scroll]')].map((node) => node.scrollTop) : [];
   const route = parse(hash);
   /** @type {Promise<View>} */
-  const placed = PLACES[route.place](route).catch((error) => ({
+  const placed = placeOf(route).catch((error) => ({
     where: { tab: route.place === 'review' || route.place === 'decision' ? 'review' : 'system', crumbs: [] },
     node: stopped({ kind: 'failure', message: `The page failed: ${error instanceof Error ? error.message : String(error)}`, curable: false }),
     keys: [],
@@ -103,8 +117,8 @@ document.addEventListener('keydown', (event) => {
   if (!taken(event)) return;
   const go = (/** @type {string} */ hash) => { location.hash = hash; };
   switch (event.key) {
-    case '1': go('#/review'); break;
-    case '2': go('#/system'); break;
+    case '1': go(href({ place: 'review' })); break;
+    case '2': go(href({ place: 'system', node: null })); break;
     case '/': openGoto(); break;
     case '?': byId('keyhelp', HTMLDialogElement).showModal(); break;
     case 'b': history.back(); break;

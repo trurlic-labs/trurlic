@@ -9,7 +9,6 @@
 
 /** @import { MapResult, MapDecisionsResult } from './types/routes.js' */
 /** @import { View, Key, Where } from './shell.js' */
-/** @import { Route } from './logic/route.js' */
 /** @import { Box, Edge } from './logic/layout.js' */
 /** @import { Child } from './logic/names.js' */
 /** @import { Stop } from './api.js' */
@@ -36,17 +35,17 @@ const GEOMETRY = { tileWidth: 240, tileHeight: 36, columnGap: 40, rowGap: 34, pi
 
 /**
  * The System place: the map, or with `route.place` `decisions` the
- * Decisions view, of the node `route.target` names, the top for none.
- * @param {Route} route
+ * Decisions view, of the node `route.node` names, the top for none.
+ * @param {{ place: 'system' | 'decisions', node: string | null }} route
  * @returns {Promise<View>}
  */
 export async function system(route) {
-  const node = route.target;
+  const { node } = route;
   const own = await readLevel(node);
   const chain = own.kind === 'result' ? own.results[0].chain : [];
   const { levels, names } = await readLevels(chain);
   const where = standing(chain, names, 'system');
-  const up = chain.length === 0 ? href('review', null) : href('system', chain[chain.length - 2] ?? null);
+  const up = href(chain.length === 0 ? { place: 'review' } : { place: 'system', node: chain[chain.length - 2] ?? null });
   if (own.kind !== 'result') return { where, node: frame(chain, levels, stopped(own)), keys: [], up };
   const { children } = own;
   const edges = edgesOf(children);
@@ -64,7 +63,7 @@ export async function system(route) {
     /** @param {string} key */
     onKey: (key) => {
       if (edges.length === 0 || (key !== 'm' && key !== 'd')) return false;
-      location.hash = href(key === 'm' ? 'system' : 'decisions', node);
+      location.hash = href({ place: key === 'm' ? 'system' : 'decisions', node });
       return true;
     },
   };
@@ -105,7 +104,7 @@ function head(node, name, pages, mapped, drawn) {
    * @param {string | null} count
    */
   const choice = (on, place, label, key, count) => h('a', {
-    class: on ? 'on' : '', href: href(place, node), 'aria-current': on ? 'page' : false,
+    class: on ? 'on' : '', href: href({ place, node }), 'aria-current': on ? 'page' : false,
   }, label, count === null ? null : h('span', { class: 'ct' }, count), kbd(key));
   return h('div', { class: 'mhead' },
     h('div', { class: 'mh1' },
@@ -256,7 +255,7 @@ async function decisions(node, children) {
     const own = listed.filter((decision) => decision.children.includes(child.address));
     if (own.length === 0) return null;
     const rest = own.length > GROUP_ROWS
-      ? h('a', { class: 'more', href: enterable(child) ? href('decisions', child.address) : childHref(child) }, `the rest in ${written(child)}`)
+      ? h('a', { class: 'more', href: enterable(child) ? href({ place: 'decisions', node: child.address }) : childHref(child) }, `the rest in ${written(child)}`)
       : null;
     return group(h('a', { class: 'dgo', href: childHref(child) }, written(child)), own.slice(0, GROUP_ROWS), rest);
   });
@@ -273,7 +272,7 @@ async function decisions(node, children) {
  */
 function group(label, listed, rest) {
   return h('section', { class: 'dgrp' }, h('h2', { class: 'dgh' }, label),
-    h('div', { class: 'rows' }, listed.map((decision) => h('a', { class: 'ql', href: href('decision', decision.decision) },
+    h('div', { class: 'rows' }, listed.map((decision) => h('a', { class: 'ql', href: href({ place: 'decision', name: decision.decision }) },
       glyph(stateOf(decision)),
       h('span', { class: 'tx' }, h('span', { class: 'ch' }, decision.choice)),
       h('span', { class: 'meta' }, h('span', { class: 'cp mono' }, visible(decision.decision)))))),

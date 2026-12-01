@@ -8,6 +8,7 @@
 /** @import { Child } from './logic/names.js' */
 /** @import { Stop } from './api.js' */
 /** @import { Where } from './shell.js' */
+/** @import { Route } from './logic/route.js' */
 
 import { h } from './dom.js';
 import { countChip } from './glyph.js';
@@ -26,8 +27,10 @@ import { stopped } from './shell.js';
  * @returns {Where}
  */
 export function standing(chain, names, last) {
-  const crumbs = chain.map((at, depth) => ({ label: names.get(at) ?? at, href: href(depth === chain.length - 1 ? last : 'system', at) }));
-  return { tab: 'system', crumbs: [{ label: 'System', href: href('system', null) }, ...crumbs] };
+  /** @param {string} at @param {number} depth @returns {Route} */
+  const route = (at, depth) => (depth === chain.length - 1 && last === 'file' ? { place: 'file', file: at, line: null } : { place: 'system', node: at });
+  const crumbs = chain.map((at, depth) => ({ label: names.get(at) ?? at, href: href(route(at, depth)) }));
+  return { tab: 'system', crumbs: [{ label: 'System', href: href({ place: 'system', node: null }) }, ...crumbs] };
 }
 
 /**

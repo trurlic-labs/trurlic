@@ -5,59 +5,63 @@
 /** @import { Child } from './names.js' */
 
 import { enterable } from './names.js';
+import { exhausted } from './state.js';
 
 /**
- * A route: the place, what it shows (a node's or a file's address, a
- * decision's name, none for the top), and a file's line.
- * @typedef {{ place: 'review' | 'decision' | 'system' | 'decisions' | 'file', target: string | null, line: number | null }} Route
+ * A route: Review; a decision, by name; a node's map or its decisions,
+ * the top for `null`; a file, at a line or at none.
+ * @typedef {{ place: 'review' } | { place: 'decision', name: string } | { place: 'system' | 'decisions', node: string | null } | { place: 'file', file: string, line: number | null }} Route
  */
 
-/** @type {ReadonlyArray<Route['place']>} */
-const PLACES = ['review', 'decision', 'system', 'decisions', 'file'];
+/** @type {Route} */
+const REVIEW = { place: 'review' };
 
 /**
- * The place `name` is, when it is one.
- * @param {string} name
- * @returns {Route['place'] | undefined}
- */
-function placeNamed(name) {
-  return PLACES.find((place) => place === name);
-}
-
-/**
- * The route `hash` names; Review for any other, a malformed escape among
- * them.
+ * The route `hash` names; Review for any other, a malformed escape and a
+ * decision or a file with no name among them.
  * @param {string} hash
  * @returns {Route}
  */
 export function parse(hash) {
   const [path = '', query = ''] = hash.replace(/^#\/?/, '').split('?');
   const slash = path.indexOf('/');
-  const place = placeNamed(slash < 0 ? path : path.slice(0, slash));
-  /** @type {Route} */
-  const review = { place: 'review', target: null, line: null };
-  if (!place) return review;
-  let target = null;
+  const place = slash < 0 ? path : path.slice(0, slash);
+  /** @type {string | null} */
+  let target;
   try {
     target = slash < 0 || slash === path.length - 1 ? null : decodeURIComponent(path.slice(slash + 1));
   } catch {
-    return review;
+    return REVIEW;
   }
-  const line = Number(/^line=(\d+)$/.exec(query)?.[1]);
-  return { place, target, line: Number.isInteger(line) && line > 0 ? line : null };
+  switch (place) {
+    case 'system':
+    case 'decisions': return { place, node: target };
+    case 'decision': return target === null ? REVIEW : { place, name: target };
+    case 'file': {
+      const line = Number(/^line=(\d+)$/.exec(query)?.[1]);
+      return target === null ? REVIEW : { place, file: target, line: Number.isInteger(line) && line > 0 ? line : null };
+    }
+    default: return REVIEW;
+  }
 }
 
 /**
- * The hash of `place` showing `target`, none for the top, and of a file
- * at `line`.
- * @param {Route['place']} place
- * @param {string | null} target
- * @param {number | null} [line]
+ * The hash of `route`.
+ * @param {Route} route
  * @returns {string}
  */
-export function href(place, target, line = null) {
-  const shown = target === null ? `#/${place}` : `#/${place}/${encodeURIComponent(target)}`;
-  return line === null ? shown : `${shown}?line=${line}`;
+export function href(route) {
+  switch (route.place) {
+    case 'review': return '#/review';
+    case 'decision': return `#/decision/${encodeURIComponent(route.name)}`;
+    case 'system':
+    case 'decisions': return route.node === null ? `#/${route.place}` : `#/${route.place}/${encodeURIComponent(route.node)}`;
+    case 'file': {
+      const shown = `#/file/${encodeURIComponent(route.file)}`;
+      return route.line === null ? shown : `${shown}?line=${route.line}`;
+    }
+    default: return exhausted(route);
+  }
 }
 
 /**
@@ -66,5 +70,5 @@ export function href(place, target, line = null) {
  * @returns {string}
  */
 export function childHref(child) {
-  return href(enterable(child) ? 'system' : 'file', child.address);
+  return href(enterable(child) ? { place: 'system', node: child.address } : { place: 'file', file: child.address, line: null });
 }

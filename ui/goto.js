@@ -21,8 +21,9 @@ const PLACE = { crate: 'system', outside_crates: 'system', module: 'system', dir
  * @returns {string}
  */
 function hitHref(hit) {
-  if (hit.definition) return href('file', hit.definition.file, hit.definition.first_line);
-  return href(PLACE[hit.kind], hit.address ?? null);
+  if (hit.definition) return href({ place: 'file', file: hit.definition.file, line: hit.definition.first_line });
+  if (hit.address === undefined) throw new Error(`search gave a ${hit.kind} hit with no address`);
+  return href(PLACE[hit.kind] === 'file' ? { place: 'file', file: hit.address, line: null } : { place: 'system', node: hit.address });
 }
 
 /** Open the dialog, its field focused. */

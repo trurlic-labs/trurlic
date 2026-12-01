@@ -89,7 +89,7 @@ function setStep(walk) {
   /** @param {string | null} name @param {string} key @param {string} label */
   const go = (name, key, label) => (name === null
     ? h('span', { class: 'stepgo off' }, kbd(key))
-    : h('a', { class: 'stepgo', href: href('decision', name), 'aria-label': label }, kbd(key)));
+    : h('a', { class: 'stepgo', href: href({ place: 'decision', name }), 'aria-label': label }, kbd(key)));
   stepper.replaceChildren(
     go(walk.previous, 'k', 'The previous decision of the queue'),
     h('span', { class: 'pos' }, h('b', {}, `${walk.at}/${walk.of}`), h('span', {}, 'in the queue')),

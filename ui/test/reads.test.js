@@ -9,6 +9,7 @@ import { afterLevel, afterPosition, afterQueue, readAll } from '../pages.js';
 
 /** @import { StatusResult, MapResult, MapFrameQuery } from '../types/routes.js' */
 /** @import { Answer } from '../api.js' */
+/** @import { Route } from '../logic/route.js' */
 
 test('a target names its arguments by name, one absent left out, the text percent-encoded', () => {
   equal(target('/api/map', {}), '/api/map');
@@ -142,11 +143,21 @@ test('no server and a server with every connection taken are failures a later an
   deepEqual(shape(await ask('/api/check', {})), { kind: 'failure', curable: true });
 });
 
-test('a hash names its place and its target, a file\'s line; any other, a malformed escape among them, is Review', () => {
-  deepEqual(parse(href('file', 'file:src/a b%.rs', 12)), { place: 'file', target: 'file:src/a b%.rs', line: 12 });
-  deepEqual(parse('#/system'), { place: 'system', target: null, line: null });
-  deepEqual(parse('#/nowhere/x'), { place: 'review', target: null, line: null });
-  deepEqual(parse('#/file/%E0%A4%A'), { place: 'review', target: null, line: null });
+/** A route of each place. @type {Record<Route['place'], Route>} */
+const ROUTES = {
+  review: { place: 'review' },
+  decision: { place: 'decision', name: 'a b%/c' },
+  system: { place: 'system', node: null },
+  decisions: { place: 'decisions', node: 'module:a b@src' },
+  file: { place: 'file', file: 'file:src/a b%.rs', line: 12 },
+};
+
+test('every route is read back from its hash', () => {
+  for (const route of Object.values(ROUTES)) deepEqual(parse(href(route)), route);
+});
+
+test('a hash of no place, a malformed escape or a decision or a file with no name is Review', () => {
+  for (const hash of ['#/nowhere/x', '#/file/%E0%A4%A', '#/decision', '#/file/']) deepEqual(parse(hash), { place: 'review' });
 });
 
 test('a decision is drawn by the first of its marks in the design\'s order, an accepted one marked only where it does not resolve', () => {

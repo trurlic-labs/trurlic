@@ -9,7 +9,6 @@
 
 /** @import { StatusResult, CheckResult } from './types/routes.js' */
 /** @import { View, Where } from './shell.js' */
-/** @import { Route } from './logic/route.js' */
 /** @import { Pages } from './pages.js' */
 
 import { ask } from './api.js';
@@ -31,16 +30,15 @@ const OPTIONS = { proposed: 'Options', accepted: 'Rejected' };
 const TONE = { error: 'unres', warning: 'quiet', note: 'quiet' };
 
 /**
- * The Decision place of the decision `route.target` names.
- * @param {Route} route
+ * The Decision place of the decision `name`.
+ * @param {string} name
  * @returns {Promise<View>}
  */
-export async function decision(route) {
-  const name = route.target ?? '';
+export async function decision(name) {
   /** @type {Where} */
-  const where = { tab: 'review', crumbs: [{ label: 'Review', href: '#/review' }, { label: name }] };
+  const where = { tab: 'review', crumbs: [{ label: 'Review', href: href({ place: 'review' }) }, { label: name }] };
   const [answer, queue] = await Promise.all([ask('/api/status', { section: 'decision', name }), readQueue()]);
-  if (answer.kind !== 'result') return { where, node: h('div', { class: 'scroll' }, stopped(answer)), keys: [], up: '#/review' };
+  if (answer.kind !== 'result') return { where, node: h('div', { class: 'scroll' }, stopped(answer)), keys: [], up: href({ place: 'review' }) };
   const whole = answer.result.decision;
   if (!whole) throw new Error('status gave its decision section with no decision');
   const order = queue.kind === 'result' ? queue.items.map((item) => item.decision) : [];
@@ -54,11 +52,11 @@ export async function decision(route) {
     where: at >= 0 ? { ...where, step: { previous, next, at: at + 1, of: total } } : where,
     node: page(whole, answer.result, checked, words),
     keys: at >= 0 ? [['j', 'next'], ['k', 'previous'], ['esc', 'review']] : [['esc', 'review']],
-    up: '#/review',
+    up: href({ place: 'review' }),
     onKey: (key) => {
       const to = key === 'j' ? next : key === 'k' ? previous : null;
       if (to === null) return false;
-      location.hash = href('decision', to);
+      location.hash = href({ place: 'decision', name: to });
       return true;
     },
     mounted: () => { readAll('/api/check', {}, afterPosition).then((check) => fill(whole, check, checked, words)); },
@@ -147,7 +145,7 @@ function branch(label, rows, last) {
  * @returns {HTMLElement}
  */
 function named(name) {
-  return h('a', { class: 'srow', href: href('decision', name) }, h('b', {}, visible(name)));
+  return h('a', { class: 'srow', href: href({ place: 'decision', name }) }, h('b', {}, visible(name)));
 }
 
 /**
@@ -190,7 +188,7 @@ function anchorRow(anchor) {
     const spans = (resolved.definitions ?? []).map((definition) => `${definition.kind} ${definition.first_line}-${definition.last_line}`);
     const label = [h('b', {}, visible(anchor.anchor)), h('span', {}, spans.join(', ') || resolved.target)];
     if (resolved.file === undefined) return h('p', { class: 'srow' }, label);
-    return h('a', { class: 'srow', href: href('file', resolved.file, resolved.definitions?.[0]?.first_line ?? null) }, label);
+    return h('a', { class: 'srow', href: href({ place: 'file', file: resolved.file, line: resolved.definitions?.[0]?.first_line ?? null }) }, label);
   }
   return exhausted(anchor);
 }

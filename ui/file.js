@@ -11,7 +11,6 @@
 
 /** @import { MapFrameResult } from './types/routes.js' */
 /** @import { View, Where } from './shell.js' */
-/** @import { Route } from './logic/route.js' */
 /** @import { Token } from './logic/lex.js' */
 /** @import { Span } from './logic/margin.js' */
 /** @import { Shown } from './logic/lines.js' */
@@ -74,17 +73,17 @@ function joined(pages) {
 }
 
 /**
- * The File place of the file `route.target` names.
- * @param {Route} route
+ * The File place of the file at `address`, opened at `line` or at its top.
+ * @param {string} address
+ * @param {number | null} line
  * @returns {Promise<View>}
  */
-export async function file(route) {
-  const address = route.target ?? '';
+export async function file(address, line) {
   const read = await readAll('/api/map/frame', { file: address }, afterPosition);
   const chain = read.kind === 'result' ? read.results[0].chain : [address];
   const { levels, names } = await readLevels(chain.slice(0, -1));
   const where = standing(chain, names, 'file');
-  const up = href('system', chain[chain.length - 2] ?? null);
+  const up = href({ place: 'system', node: chain[chain.length - 2] ?? null });
   /** @param {Node[]} content */
   const page = (...content) => h('div', { class: 'sysw' }, tree(chain, levels),
     h('div', { class: 'scroll fsc' }, h('div', { class: 'mpage fpage' }, content)));
@@ -97,7 +96,7 @@ export async function file(route) {
   if (frame.line_count === undefined) {
     return { where, node: page(head, h('div', { class: 'fno' }, h('b', {}, 'No text'), frame.cause ?? '')), keys: [['esc', 'up']], up };
   }
-  const view = codeView(frame, frame.line_count, address, route.line);
+  const view = codeView(frame, frame.line_count, address, line);
   return { where, node: page(head, view.node), keys: [['n', 'next note'], ['p', 'previous note'], ['esc', 'up']], up, onKey: view.onKey, mounted: view.mounted };
 }
 
@@ -278,7 +277,7 @@ class Text {
 function rails(runs, states) {
   const all = [...runs].flatMap(([decision, own]) => own.map((span) => ({ ...span, decision })));
   const drawn = lanes(all).filter((rail) => rail.lane < LANES).map((rail) => {
-    const element = h('a', { class: `frl t-${states.get(rail.decision) ?? 'acc'}`, href: href('decision', rail.decision), title: visible(rail.decision), 'aria-label': visible(rail.decision) });
+    const element = h('a', { class: `frl t-${states.get(rail.decision) ?? 'acc'}`, href: href({ place: 'decision', name: rail.decision }), title: visible(rail.decision), 'aria-label': visible(rail.decision) });
     element.style.top = `${topOf(rail.first)}px`;
     element.style.height = `${(rail.last - rail.first + 1) * LINE}px`;
     element.style.setProperty('--lane', String(rail.lane));
@@ -316,7 +315,7 @@ function note(pin, frame, states) {
   const state = states.get(pin.decision) ?? 'acc';
   const loose = frame.unspanned_anchors.filter((anchor) => anchor.decision === pin.decision)
     .map((anchor) => h('span', { class: 'nu' }, h('s', {}, visible(anchor.anchor)), ` ${anchor.finding.kind}`));
-  return h('a', { class: `fnote t-${state}`, href: href('decision', pin.decision) },
+  return h('a', { class: `fnote t-${state}`, href: href({ place: 'decision', name: pin.decision }) },
     h('span', { class: 'nh' }, glyph(state), h('span', { class: 'cp' }, visible(pin.decision))),
     h('span', { class: 'nc' }, decision?.choice ?? ''), loose);
 }
