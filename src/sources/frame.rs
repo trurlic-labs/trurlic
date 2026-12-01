@@ -1,33 +1,41 @@
 //! One file of the code tree as `map` frames it: its line count and
 //! whether the index read it, its definitions, and where the decisions'
-//! anchors lie in it. Read from the walk of the calling tree alone, as a
-//! level is: an anchor resolves against that tree, and no git runs.
+//! anchors lie in it. Read as a level is: the file is a node of the
+//! calling tree's walk, an anchor resolves against that walk and every
+//! file one names, and no git runs.
 //!
 //! An anchor on the file with no symbol, or on a directory above it, puts
 //! its decision on the file, listed apart and in no range. The file's
 //! lines are cut into maximal ranges, each with the other decisions whose
 //! symbol anchors resolve to spans covering it. A symbol anchor on the
 //! file that resolves to no span is listed with its finding, judged as
-//! `lint` judges one with git not asked ([`anchors::in_tree`]).
+//! `lint` judges one with git not asked ([`anchors::in_tree`]). Each
+//! decision those name is listed once more with its choice
+//! ([`ListedDecision`]), so the lists of the file name it alone.
 
 use std::cmp::Ordering;
+use std::collections::BTreeSet;
 use std::sync::LazyLock;
 
 use crate::code::{
-    self, CodeTree, DefinitionKind, Entry, FileFault, IndexFault, Node, ReadFault, Role,
+    self, CodeTree, Coverage, DefinitionKind, Entry, FileFault, IndexFault, Node, ReadFault, Role,
     SymbolAnchor, Visibility,
 };
 use crate::lint::anchors;
-use crate::store::{Decision, StatusName, Store};
+use crate::store::{Decision, ProjectState, StatusName, Store};
 
 use super::anchored::TreeFinding;
-use super::level::{Doc, walked};
+use super::findings::{anchored, calling_facts};
+use super::level::Doc;
+use super::listed::{ListedDecision, Marks};
 
 /// A file's frame.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub(crate) struct Frame {
     /// Its address ([`CodeTree::address`]).
     pub(crate) address: String,
+    /// The addresses from the top down to it ([`CodeTree::chain`]).
+    pub(crate) chain: Vec<String>,
     /// Its file name.
     pub(crate) name: String,
     /// `None` when its bytes were not read, which `index_state` says why.
@@ -36,6 +44,8 @@ pub(crate) struct Frame {
     /// Why the index holds none of it, a sentence; `None` when it does.
     pub(crate) cause: Option<String>,
     pub(crate) doc: Option<Doc>,
+    /// Every decision the lists below name, once, by name.
+    pub(crate) decisions: Vec<ListedDecision>,
     /// The decisions on the file whole, by name.
     pub(crate) on_file: Vec<AnchoredDecision>,
     /// The symbol anchors on the file that resolve to no span, by
@@ -189,16 +199,12 @@ pub(crate) static VISIBILITIES: LazyLock<Vec<&str>> =
     LazyLock::new(|| Visibility::ALL.map(Visibility::name).to_vec());
 
 /// The frame of the file at the address `file` in the tree at `store`'s
-/// code root, with the anchors of `decisions`, each by its name; `None`
-/// when `file` is no file's address. It reads every source file the walk
-/// takes, and fills the index's cache.
-pub(crate) fn frame<'d>(
-    store: &Store,
-    decisions: impl IntoIterator<Item = (&'d String, &'d Decision)>,
-    file: &str,
-) -> Option<Frame> {
-    let facts = walked(store);
-    frame_in(&CodeTree::of(&facts), decisions, file)
+/// code root, with the anchors of the decisions of `state`; `None` when
+/// `file` is no file's address. It reads every source file the walk
+/// takes and every file an anchor names, and fills the index's cache.
+pub(crate) fn frame(store: &Store, state: &ProjectState, file: &str) -> Option<Frame> {
+    let facts = calling_facts(store, &anchored(&state.decisions));
+    frame_in(&CodeTree::of(&facts), state, file)
 }
 
 /// A decision as a frame's coverage keys it, ordered by its name, which
@@ -230,22 +236,19 @@ impl Ord for Key<'_> {
 }
 
 /// [`frame`] in `tree`.
-pub(crate) fn frame_in<'d>(
-    tree: &CodeTree<'_>,
-    decisions: impl IntoIterator<Item = (&'d String, &'d Decision)>,
-    file: &str,
-) -> Option<Frame> {
+pub(crate) fn frame_in(tree: &CodeTree<'_>, state: &ProjectState, file: &str) -> Option<Frame> {
     let node @ Node::File { path, .. } = tree.node(file)? else {
         return None;
     };
     let Some(Entry::File { lines, index, .. }) = tree.entry(path) else {
         return None;
     };
-    let anchors = decisions.into_iter().flat_map(|(name, decision)| {
+    let anchors = state.decisions.iter().flat_map(|(name, decision)| {
         let key = Key { name, decision };
         decision.anchors.iter().map(move |anchor| (key, anchor))
     });
     let coverage = tree.coverage(path, anchors);
+    let listed = listed(tree, state, &coverage);
     let unspanned = coverage.symbols.iter().filter_map(unspanned);
     let ranges = coverage.ranges.into_iter().map(|range| LineRange {
         first_line: range.first_line,
@@ -256,11 +259,13 @@ pub(crate) fn frame_in<'d>(
     let fault = index.as_ref().err();
     Some(Frame {
         address: tree.address(node),
+        chain: tree.chain(node),
         name: tree.name(node).to_owned(),
         line_count: *lines,
         index_state: fault.map_or(IndexState::Indexed, |fault| IndexState::of(*fault)),
         cause: fault.map(ToString::to_string),
         doc: tree.doc(node).map(Doc::of),
+        decisions: listed,
         on_file: coverage.on_file.into_iter().map(named).collect(),
         unspanned_anchors: unspanned.collect(),
         ranges: ranges.collect(),
@@ -268,6 +273,34 @@ pub(crate) fn frame_in<'d>(
             .map(|definition| framed(tree, definition))
             .collect(),
     })
+}
+
+/// Each decision of `state` that `coverage` names, on the file, on a range
+/// or by a symbol anchor, once, by name.
+fn listed(
+    tree: &CodeTree<'_>,
+    state: &ProjectState,
+    coverage: &Coverage<'_, Key<'_>>,
+) -> Vec<ListedDecision> {
+    let ranged = coverage.ranges.iter().flat_map(|range| &range.keys);
+    let symbols = coverage.symbols.iter().map(|symbol| &symbol.key);
+    let named: BTreeSet<Key<'_>> = coverage
+        .on_file
+        .iter()
+        .chain(ranged)
+        .chain(symbols)
+        .copied()
+        .collect();
+    let listed = named.into_iter();
+    listed
+        .map(|key| {
+            ListedDecision::of(
+                key.name,
+                key.decision,
+                Marks::of(tree.facts(), state, key.decision),
+            )
+        })
+        .collect()
 }
 
 /// `symbol` as a frame lists it when it resolves to no span; `None` when
@@ -379,7 +412,12 @@ mod tests {
         let tree = CodeTree::of(&facts);
 
         for (at, (state, _, read)) in faults.iter().enumerate() {
-            let frame = frame_in(&tree, &BTreeMap::new(), &format!("file:src/{at}.rs")).unwrap();
+            let frame = frame_in(
+                &tree,
+                &crate::store::testing::empty_state(),
+                &format!("file:src/{at}.rs"),
+            )
+            .unwrap();
 
             assert_eq!(frame.index_state, *state);
             assert!(frame.cause.is_some(), "{state:?}");

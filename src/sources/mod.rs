@@ -5,7 +5,8 @@
 //! stale anchors' files and their repairs; reads and fills the index's
 //! cache through the [`Store`](crate::store::Store); and hands the facts to `code` and `lint`
 //! as data, and builds what `map` shows of the tree: a level, a file's
-//! frame and a search, one decision's anchors (`anchored.rs`), and a file's bytes to show as its text (`text.rs`). `tools` (`status`, `apply`, `map`, `text`, the stamp) and `commands`
+//! frame and a search, one decision's anchors (`anchored.rs`), a decision
+//! as a list of a node or a file shows it (`listed.rs`), and a file's bytes to show as its text (`text.rs`). `tools` (`status`, `apply`, `map`, `text`, the stamp) and `commands`
 //! (`check`) stand on it. A caller holds no lock of the store while it
 //! runs: the cache's write takes the exclusive lock when it is free, and
 //! the caller's own shared lock would keep it busy.
@@ -36,6 +37,7 @@ mod frame;
 mod indexer;
 mod level;
 mod lexical;
+mod listed;
 mod reads;
 mod repair;
 mod search;
@@ -58,6 +60,9 @@ pub(crate) use level::{
     EndpointKind, FileFacts, FilePlace, ImportEdge, Imports, Level, Lines, ManifestState,
     ModuleFacts, level,
 };
+#[cfg(test)]
+pub(crate) use listed::Marks;
+pub(crate) use listed::{ListedDecision, NodeDecision, Unlisted, node_decisions};
 pub(crate) use repair::{Seen, still_holding};
 pub(crate) use search::{
     Hit, HitDefinition, HitKind, MAX_QUERY_BYTES, MIN_QUERY_BYTES, Match, Query, QueryFault,
@@ -68,9 +73,13 @@ pub(crate) use walk::tree_sources;
 pub(crate) use worktrees::UnreadLine;
 
 #[cfg(test)]
+pub(crate) use findings::calling_facts;
+#[cfg(test)]
 pub(crate) use frame::frame_in;
 #[cfg(test)]
-pub(crate) use level::{level_in, walked};
+pub(crate) use level::level_in;
+#[cfg(test)]
+pub(crate) use listed::decisions_in;
 #[cfg(test)]
 pub(crate) use search::search_in;
 #[cfg(test)]

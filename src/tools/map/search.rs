@@ -178,6 +178,9 @@ impl Output for Hit {
         let own = "Present on a hit of kind `definition` alone.";
         let kind = Nested::<HitDefinition>::new();
         fields.optional("definition", own, &kind, |hit| hit.definition.as_ref());
+        let chain = "The addresses from the top down to the node, its own last, or to a \
+                     definition's file: each holds the next.";
+        fields.required("chain", chain, &Texts, |hit| &hit.chain);
     }
 }
 
@@ -289,7 +292,12 @@ mod tests {
     fn nodes(tree: &CodeTree<'_>) -> Vec<(String, String)> {
         let (mut nodes, mut pending) = (Vec::new(), vec![None]);
         while let Some(holder) = pending.pop() {
-            let level = crate::sources::level_in(tree, [], holder.as_deref()).unwrap();
+            let level = crate::sources::level_in(
+                tree,
+                &crate::store::testing::empty_state(),
+                holder.as_deref(),
+            )
+            .unwrap();
             for child in level.children {
                 if child.kind != ChildKind::File {
                     pending.push(Some(child.address.clone()));
@@ -374,7 +382,7 @@ mod tests {
     fn a_search_of_a_corpus_project_s_names_pages_each_hit_once_in_rank() {
         let tmp = TempDir::new().unwrap();
         let store = Corpus::new(Corpus::SIZES[1]).write(tmp.path()).unwrap();
-        let facts = crate::sources::walked(&store);
+        let facts = crate::sources::calling_facts(&store, &[]);
         let tree = CodeTree::of(&facts);
 
         let most = search_all(&tree, &queries(&tree));

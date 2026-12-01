@@ -457,6 +457,26 @@ fn each_kind_has_its_severity() {
     );
 }
 
+/// With git not asked, an anchor missing on a decision ever accepted, a
+/// malformed one and an ambiguous one do not resolve; an unverified, a
+/// weak and a planned one do.
+#[test]
+fn a_judgement_in_the_tree_calls_not_resolving_the_kinds_check_can_fail_on() {
+    let missing = || Missing(Resolution::FileMissing);
+    let kinds: [Kind<InTree>; 6] = [
+        Kind::Missing(missing(), InTree::Unasked(Unasked)),
+        Kind::Malformed(Broken(Resolution::SymbolOnDirectory)),
+        Kind::Ambiguous(2),
+        Kind::Unverified(Unread(Resolution::NoResolver)),
+        Kind::Weak(10),
+        Kind::Missing(missing(), InTree::Planned),
+    ];
+
+    let not_resolving: Vec<bool> = kinds.iter().map(Kind::is_not_resolving).collect();
+
+    assert_eq!(not_resolving, [true, true, true, false, false, false]);
+}
+
 /// A proposed revision of an accepted decision has all its anchors judged
 /// as the accepted decision's, since the accepted text keeps none: one
 /// that names nothing is stale on it, as on the accepted one; only a

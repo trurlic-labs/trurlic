@@ -19,8 +19,8 @@ use crate::discovery::discover;
 use crate::git::{self, DotGit};
 use crate::tools::check::CheckArgs;
 use crate::tools::{
-    FRAME, GitFacts, MAP, ResultKind, SEARCH, STATUS, Stamp, StampArgs, TEXT, Tool, ToolError,
-    ToolResult, input_schema, parsed, stamp,
+    DECISIONS, FRAME, GitFacts, MAP, ResultKind, SEARCH, STATUS, Stamp, StampArgs, TEXT, Tool,
+    ToolError, ToolResult, input_schema, parsed, stamp,
 };
 
 use super::super::check::json_page;
@@ -28,14 +28,64 @@ use super::super::fitted;
 use super::request::Request;
 use super::response::{Response, Status};
 
+/// The type of the page's scripts, native ES modules.
+const SCRIPT: &str = "text/javascript; charset=utf-8";
+
 /// The page's files, by the path each is served at, with its type: the
-/// files of `ui/`, compiled into the binary, so nothing is read from disk
-/// for them.
-const PAGE: [(&str, &str, &[u8]); 1] = [(
-    "/",
-    "text/html; charset=utf-8",
-    include_bytes!("../../../ui/index.html"),
-)];
+/// files at the top of `ui/`, compiled into the binary as they are, so
+/// nothing is read from disk for them and no build step stands between.
+const PAGE: [(&str, &str, &[u8]); 22] = [
+    (
+        "/",
+        "text/html; charset=utf-8",
+        include_bytes!("../../../ui/index.html"),
+    ),
+    (
+        "/page.css",
+        "text/css; charset=utf-8",
+        include_bytes!("../../../ui/page.css"),
+    ),
+    ("/api.js", SCRIPT, include_bytes!("../../../ui/api.js")),
+    (
+        "/decision.js",
+        SCRIPT,
+        include_bytes!("../../../ui/decision.js"),
+    ),
+    ("/diff.js", SCRIPT, include_bytes!("../../../ui/diff.js")),
+    ("/dom.js", SCRIPT, include_bytes!("../../../ui/dom.js")),
+    ("/edges.js", SCRIPT, include_bytes!("../../../ui/edges.js")),
+    ("/file.js", SCRIPT, include_bytes!("../../../ui/file.js")),
+    ("/glyph.js", SCRIPT, include_bytes!("../../../ui/glyph.js")),
+    ("/goto.js", SCRIPT, include_bytes!("../../../ui/goto.js")),
+    (
+        "/layout.js",
+        SCRIPT,
+        include_bytes!("../../../ui/layout.js"),
+    ),
+    ("/lex.js", SCRIPT, include_bytes!("../../../ui/lex.js")),
+    ("/lines.js", SCRIPT, include_bytes!("../../../ui/lines.js")),
+    ("/main.js", SCRIPT, include_bytes!("../../../ui/main.js")),
+    (
+        "/margin.js",
+        SCRIPT,
+        include_bytes!("../../../ui/margin.js"),
+    ),
+    ("/pages.js", SCRIPT, include_bytes!("../../../ui/pages.js")),
+    ("/query.js", SCRIPT, include_bytes!("../../../ui/query.js")),
+    (
+        "/review.js",
+        SCRIPT,
+        include_bytes!("../../../ui/review.js"),
+    ),
+    ("/route.js", SCRIPT, include_bytes!("../../../ui/route.js")),
+    ("/shell.js", SCRIPT, include_bytes!("../../../ui/shell.js")),
+    (
+        "/system.js",
+        SCRIPT,
+        include_bytes!("../../../ui/system.js"),
+    ),
+    ("/tree.js", SCRIPT, include_bytes!("../../../ui/tree.js")),
+];
 
 /// A route: the JSON of a command, or of a result the page alone reads.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -46,6 +96,8 @@ pub(super) enum Route {
     Check,
     /// `trurlic map --json`, a level.
     Map,
+    /// `trurlic map --decisions --json`.
+    Decisions,
     /// `trurlic map --frame --json`.
     Frame,
     /// `trurlic map --search --json`.
@@ -57,10 +109,11 @@ pub(super) enum Route {
 }
 
 impl Route {
-    pub(super) const ALL: [Self; 7] = [
+    pub(super) const ALL: [Self; 8] = [
         Self::Status,
         Self::Check,
         Self::Map,
+        Self::Decisions,
         Self::Frame,
         Self::Search,
         Self::Stamp,
@@ -72,6 +125,7 @@ impl Route {
             Self::Status => "/api/status",
             Self::Check => "/api/check",
             Self::Map => "/api/map",
+            Self::Decisions => "/api/map/decisions",
             Self::Frame => "/api/map/frame",
             Self::Search => "/api/map/search",
             Self::Stamp => "/api/stamp",
@@ -85,6 +139,7 @@ impl Route {
             Self::Status => Tool::Spec(&STATUS).input_schema(),
             Self::Check => Value::Object(input_schema::<CheckArgs>()),
             Self::Map => Tool::Spec(&MAP).input_schema(),
+            Self::Decisions => Tool::Spec(&DECISIONS).input_schema(),
             Self::Frame => Tool::Spec(&FRAME).input_schema(),
             Self::Search => Tool::Spec(&SEARCH).input_schema(),
             Self::Stamp => Value::Object(input_schema::<StampArgs>()),
@@ -99,6 +154,7 @@ impl Route {
             Self::Status => fitted(&STATUS.run(cwd, arguments)),
             Self::Check => fitted(&json_page(cwd, arguments)),
             Self::Map => fitted(&MAP.run(cwd, arguments)),
+            Self::Decisions => fitted(&DECISIONS.run(cwd, arguments)),
             Self::Frame => fitted(&FRAME.run(cwd, arguments)),
             Self::Search => fitted(&SEARCH.run(cwd, arguments)),
             Self::Stamp => fitted(&stamp_of(cwd, arguments)),
@@ -187,6 +243,7 @@ mod tests {
                     Route::Status => Tool::Spec(&STATUS).output_schema(),
                     Route::Check => Some(Value::Object(result_schema::<CheckPage>())),
                     Route::Map => Tool::Spec(&MAP).output_schema(),
+                    Route::Decisions => Tool::Spec(&DECISIONS).output_schema(),
                     Route::Frame => Tool::Spec(&FRAME).output_schema(),
                     Route::Search => Tool::Spec(&SEARCH).output_schema(),
                     Route::Stamp => Some(Value::Object(result_schema::<Stamp>())),
@@ -202,6 +259,110 @@ mod tests {
 
         let actual = serde_json::to_string_pretty(&routes).unwrap() + "\n";
         assert_golden("ui_routes.json", &actual);
+    }
+
+    /// A file added to the top of `ui/` without its row, or a row whose
+    /// file is gone, fails here; `index.html` is served at `/`.
+    #[test]
+    fn the_page_table_serves_each_html_css_and_js_file_at_the_top_of_ui() {
+        let ui = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("ui");
+        let on_disk: std::collections::BTreeSet<String> = std::fs::read_dir(&ui)
+            .unwrap()
+            .map(|entry| entry.unwrap().file_name().into_string().unwrap())
+            .filter(|name| {
+                [".html", ".css", ".js"]
+                    .iter()
+                    .any(|kind| name.ends_with(kind))
+            })
+            .map(|name| match name.as_str() {
+                "index.html" => "/".to_owned(),
+                _ => format!("/{name}"),
+            })
+            .collect();
+
+        let served: std::collections::BTreeSet<String> =
+            PAGE.iter().map(|(path, ..)| (*path).to_owned()).collect();
+
+        assert_eq!(served, on_disk);
+    }
+
+    /// Each form no file of the page holds, by the rule it would break:
+    /// a style of its own, markup written from text, text run as code, a
+    /// module loaded but by a static import of the table, another origin.
+    /// SVG's namespace is a name, never fetched.
+    const REFUSED: [(&str, &str); 14] = [
+        ("<style", "a style element"),
+        (" style=", "a style attribute"),
+        ("url(", "a resource a stylesheet loads"),
+        ("innerHTML", "markup from text"),
+        ("outerHTML", "markup from text"),
+        ("insertAdjacentHTML", "markup from text"),
+        ("document.write", "markup from text"),
+        ("eval(", "text run as code"),
+        ("Function(", "text run as code"),
+        ("import(", "a module loaded at run time"),
+        ("http:", "another origin"),
+        ("https:", "another origin"),
+        ("\"//", "another origin, its scheme left out"),
+        ("'//", "another origin, its scheme left out"),
+    ];
+
+    /// The specifier of each static `import` of `module`: the line that
+    /// opens it, or for one over several lines the line that closes it,
+    /// `} from '...'`. A line that re-exports another module is refused.
+    fn imports(path: &str, module: &str) -> Vec<String> {
+        let lines = module.lines().map(str::trim_start);
+        let statements = lines.filter(|line| {
+            assert!(
+                !(line.starts_with("export ") && line.contains(" from ")),
+                "{path}: a module re-exported: {line}"
+            );
+            line.starts_with("} from ") || (line.starts_with("import ") && line.contains('\''))
+        });
+        let specifiers = statements.map(|line| {
+            let quoted = line.split('\'').nth(1);
+            let specifier = quoted
+                .unwrap_or_else(|| panic!("{path}: an import with no quoted specifier: {line}"));
+            let relative = specifier.strip_prefix("./");
+            let relative = relative
+                .unwrap_or_else(|| panic!("{path}: an import from outside the page: {line}"));
+            format!("/{relative}")
+        });
+        specifiers.collect()
+    }
+
+    #[test]
+    fn an_import_over_several_lines_is_read_from_the_line_that_closes_it() {
+        let module = "import { a } from './a.js';\nimport {\n  b,\n  c,\n} from './b.js';\n";
+
+        assert_eq!(imports("m.js", module), ["/a.js", "/b.js"]);
+    }
+
+    #[test]
+    fn no_file_of_the_page_holds_a_refused_form_and_every_import_is_a_row_of_the_table() {
+        let served: std::collections::BTreeSet<&str> =
+            PAGE.iter().map(|(path, ..)| *path).collect();
+        for (path, _, bytes) in PAGE {
+            let text = std::str::from_utf8(bytes).unwrap();
+            let text = text.replace("http://www.w3.org/2000/svg", "");
+
+            for (form, rule) in REFUSED {
+                assert!(!text.contains(form), "{path} holds `{form}`: {rule}");
+            }
+            let stylesheet = path.ends_with(".css");
+            assert!(
+                !(stylesheet && text.contains("@import")),
+                "{path} imports a stylesheet"
+            );
+            if path.ends_with(".js") {
+                for import in imports(path, &text) {
+                    assert!(
+                        served.contains(import.as_str()),
+                        "{path} imports {import}, no row"
+                    );
+                }
+            }
+        }
     }
 
     #[test]

@@ -63,14 +63,22 @@ pub(crate) fn tree_findings<'s>(
     if decisions.is_empty() {
         return Vec::new();
     }
-    let mut reads = Reads::of_tree(store);
-    let facts = calling_tree(store, &decisions, &mut reads);
-    reads.write(store);
+    let facts = calling_facts(store, &decisions);
     anchors::unasked(&decisions, &Here::of(&decisions, &facts))
 }
 
+/// The facts of the calling tree for `decisions` ([`calling_tree`]), the
+/// misses of the index's cache written: what `status` and `map` judge
+/// anchors against, git not asked.
+pub(crate) fn calling_facts(store: &Store, decisions: &Decisions<'_>) -> CodeFacts {
+    let mut reads = Reads::of_tree(store);
+    let facts = calling_tree(store, decisions, &mut reads);
+    reads.write(store);
+    facts
+}
+
 /// The decisions of `decisions` that hold an anchor, by name.
-fn anchored<'s>(
+pub(super) fn anchored<'s>(
     decisions: impl IntoIterator<Item = (&'s String, &'s Decision)>,
 ) -> Vec<(&'s str, &'s Decision)> {
     decisions

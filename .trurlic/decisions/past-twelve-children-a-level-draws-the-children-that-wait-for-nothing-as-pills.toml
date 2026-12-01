@@ -1,0 +1,12 @@
+component = "commands"
+choice = "Past 12 children a level draws as tiles only the children where a decision does not resolve, asks first or is a revision; the rest are pills, with no edge"
+reason = "A level of forty files would bury the few that need the owner among tiles that need nothing. Past twelve children, a child whose counts show nothing waiting is a pill in a row of its own. No edge is drawn to a pill, but the focused tile's readout still names it."
+alternatives = [
+    "Every child a tile at any width: rejected because a level of forty files would bury the few that need the owner",
+]
+status = "proposed"
+origin = "the owner's page: Review, Decision, System and File"
+created = "2026-12-01T03:50:32.923230660Z"
+anchors = [
+    { file = "ui/system.js", symbol = "MAX_TILES" },
+]

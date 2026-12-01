@@ -1,0 +1,143 @@
+import { deepEqual, equal, ok } from 'node:assert/strict';
+import { test } from 'node:test';
+
+import { CELL, corners, pathData, route } from '../edges.js';
+import { heights, place, rows } from '../layout.js';
+import { lanes, pinned, spans } from '../margin.js';
+import { edgesOf } from '../system.js';
+
+/** @import { Box } from '../layout.js' */
+/** @import { Child } from '../tree.js' */
+/** @import { Point } from '../edges.js' */
+
+/** @param {string} from @param {string} to */
+const edge = (from, to) => ({ from, to });
+
+test('a user sits above what it uses, and a tile used alone sits under its lowest user', () => {
+  const height = heights(['cli', 'store', 'error', 'leaf'], [edge('cli', 'store'), edge('store', 'error'), edge('cli', 'leaf')]);
+  deepEqual(Object.fromEntries(height), { cli: 2, store: 1, error: 0, leaf: 1 });
+});
+
+test('an edge that closes a cycle is set aside, so every tile has a row', () => {
+  const height = heights(['a', 'b', 'c'], [edge('a', 'b'), edge('b', 'c'), edge('c', 'a')]);
+  deepEqual([...height.values()].sort(), [0, 1, 2]);
+});
+
+test('a row wider than the board is split into rows in turn', () => {
+  const layered = rows(['a', 'b', 'c', 'd', 'e'], [], 2);
+  deepEqual(layered.map((row) => row.length), [2, 2, 1]);
+});
+
+test('rows are ordered by the mean place of their neighbours, which uncrosses two edges', () => {
+  const layered = rows(['p', 'q', 'x', 'y'], [edge('p', 'y'), edge('q', 'x')], 4);
+  const [top = [], low = []] = layered;
+  equal(top.indexOf('p') < top.indexOf('q'), low.indexOf('y') < low.indexOf('x'));
+});
+
+test('a row is centred on the pitch, rows a fixed gap apart', () => {
+  const board = place([['a', 'b'], ['c']], { tileWidth: 100, tileHeight: 30, columnGap: 40, rowGap: 30, pitch: 20 });
+  deepEqual([board.width, board.height], [240, 90]);
+  deepEqual(board.boxes.get('c'), { x: 80, y: 60, w: 100, h: 30 });
+});
+
+/**
+ * Every grid cell the orthogonal runs between `points` pass through.
+ * @param {Point[]} points
+ * @returns {Point[]}
+ */
+function cells(points) {
+  return points.slice(1).flatMap((point, at) => {
+    const from = points[at] ?? point;
+    const steps = Math.max(Math.abs(point[0] - from[0]), Math.abs(point[1] - from[1])) / CELL;
+    return Array.from({ length: steps + 1 }, (_, n) => {
+      /** @type {Point} */
+      const cell = [from[0] + Math.sign(point[0] - from[0]) * n * CELL, from[1] + Math.sign(point[1] - from[1]) * n * CELL];
+      return cell;
+    });
+  });
+}
+
+/**
+ * Whether `point` lies inside `box`, its edges left out.
+ * @param {Point} point
+ * @param {Box} box
+ */
+const inside = (point, box) => point[0] > box.x && point[0] < box.x + box.w && point[1] > box.y && point[1] < box.y + box.h;
+
+test('an edge goes around the tile between its ends, through no tile, from a bottom to a top', () => {
+  const mid = { x: 100, y: 60, w: 100, h: 30 };
+  const boxes = new Map([['top', { x: 100, y: 0, w: 100, h: 30 }], ['mid', mid], ['low', { x: 100, y: 120, w: 100, h: 30 }]]);
+
+  const [routed] = route(boxes, [edge('top', 'low')], 'top', { width: 300, height: 150 });
+
+  if (!routed) throw new Error('no route');
+  deepEqual(routed.points[0], [150, 30]);
+  deepEqual(routed.points.at(-1), [150, 120]);
+  equal(cells(routed.points).some((point) => inside(point, mid)), false);
+});
+
+test('an edge to a tile with no box, a pill, is not routed, and the others are', () => {
+  const boxes = new Map([['focus', { x: 0, y: 0, w: 100, h: 30 }], ['tile', { x: 0, y: 80, w: 100, h: 30 }]]);
+
+  const routed = route(boxes, [edge('focus', 'pill'), edge('focus', 'tile')], 'focus', { width: 200, height: 110 });
+
+  deepEqual(routed.map((one) => one.to), ['tile']);
+});
+
+test('a focused tile\'s edges out leave from ports in the order of their ends across the level', () => {
+  const boxes = new Map([
+    ['focus', { x: 100, y: 0, w: 120, h: 30 }],
+    ['left', { x: 0, y: 80, w: 80, h: 30 }],
+    ['right', { x: 240, y: 80, w: 80, h: 30 }],
+  ]);
+  const routed = route(boxes, [edge('focus', 'right'), edge('focus', 'left')], 'focus', { width: 320, height: 110 });
+  const starts = new Map(routed.map((one) => [one.to, one.points[0]?.[0] ?? 0]));
+  ok((starts.get('left') ?? 0) < (starts.get('right') ?? 0));
+});
+
+test('a path keeps its corners and rounds each', () => {
+  deepEqual(corners([[0, 0], [0, 10], [0, 20], [10, 20], [20, 20]]), [[0, 0], [0, 20], [20, 20]]);
+  equal(pathData([[0, 0], [0, 20], [20, 20]]), 'M0,0 L0,14 Q0,20 6,20 L20,20');
+});
+
+test('a decision\'s spans are the runs of consecutive ranges that list it', () => {
+  const ranges = [
+    { first_line: 1, last_line: 4, decisions: [{ decision: 'a' }] },
+    { first_line: 5, last_line: 6, decisions: [{ decision: 'a' }, { decision: 'b' }] },
+    { first_line: 7, last_line: 9, decisions: [] },
+    { first_line: 10, last_line: 12, decisions: [{ decision: 'a' }] },
+  ];
+  deepEqual(Object.fromEntries(spans(ranges)), { a: [{ first: 1, last: 6 }, { first: 10, last: 12 }], b: [{ first: 5, last: 6 }] });
+});
+
+test('a rail takes the lowest lane free along it, the longest first where they start together', () => {
+  const placed = lanes([{ first: 1, last: 3 }, { first: 10, last: 11 }, { first: 5, last: 6 }, { first: 1, last: 9 }]);
+  deepEqual(placed.map((rail) => [rail.first, rail.last, rail.lane]), [[1, 9, 0], [1, 3, 1], [5, 6, 1], [10, 11, 0]]);
+});
+
+test('a note meeting the one above slides under it', () => {
+  deepEqual(pinned([{ top: 0, height: 50 }, { top: 20, height: 30 }, { top: 200, height: 10 }], 6), [0, 56, 200]);
+});
+
+/**
+ * A child of a level at `address` with `imports` and `crates`.
+ * @param {string} address
+ * @param {Array<{ to: string, count: number }>} imports
+ * @param {string[] | null} crates
+ * @returns {Child}
+ */
+function child(address, imports, crates) {
+  const none = { total: 0, proposed: 0, asks_first: 0, revised: 0, decisions_not_resolving: 0 };
+  const sums = { address, name: address, lines: { counted: 0, unread_files: 0 }, definitions: { all: 0, non_test: 0, unindexed_files: 0 }, decisions: none, unresolved_imports: 0 };
+  const siblings = imports.map((one) => ({ ...one, reexports: 0, test_only: false }));
+  if (crates) return { ...sums, kind: 'crate', crate: { manifest: 'read', crates } };
+  return { ...sums, kind: 'module', module: { imports: { siblings, outside_level: 0 } } };
+}
+
+test('a level\'s edges are the imports that carry a dependency and the crates a crate names, each as given', () => {
+  const edges = edgesOf([
+    child('module:a@src', [{ to: 'module:b@src', count: 2 }, { to: 'module:c@src', count: 0 }], null),
+    child('crate:app', [], ['crate:core']),
+  ]);
+  deepEqual(edges, [edge('module:a@src', 'module:b@src'), edge('crate:app', 'crate:core')]);
+});

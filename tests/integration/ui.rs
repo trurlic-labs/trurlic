@@ -238,7 +238,7 @@ fn command_rows() -> Vec<(String, Vec<String>)> {
                 vec!["status".into(), "--section".into(), section],
             ),
         });
-    let given: [(&str, &[&str]); 14] = [
+    let given: [(&str, &[&str]); 16] = [
         ("/api/status", &["status"]),
         ("/api/status?origin=none", &["status", "--origin", "none"]),
         (
@@ -261,6 +261,11 @@ fn command_rows() -> Vec<(String, Vec<String>)> {
         ("/api/map", &["map"]),
         ("/api/map?node=crate:.", &["map", "crate:."]),
         ("/api/map?node=nowhere", &["map", "nowhere"]),
+        ("/api/map/decisions", &["map", "--decisions"]),
+        (
+            "/api/map/decisions?node=module:@src&from_position=1",
+            &["map", "module:@src", "--decisions", "--from-position", "1"],
+        ),
         (
             "/api/map/frame?file=file:src/lib.rs",
             &["map", "--frame", "file:src/lib.rs"],
@@ -638,4 +643,73 @@ fn a_panic_in_a_request_is_answered_500_and_the_next_request_is_served() {
     panicked.assert_headers();
     assert!(panicked.body.contains("panicked"), "{}", panicked.body);
     assert_eq!(next.status, 200, "{}", next.body);
+}
+
+/// The paths a page's file refers to: in the document, each `src` and
+/// `href` but a fragment; in a module, the specifier of each `import`
+/// statement, resolved against the root, where every module sits.
+fn references(path: &str, body: &str) -> Vec<String> {
+    let quoted = |marker: &str| -> Vec<String> {
+        let found = body.match_indices(marker).map(|(at, _)| {
+            let rest = &body[at + marker.len()..];
+            let end = rest
+                .find('"')
+                .unwrap_or_else(|| panic!("{path}: {marker} unclosed"));
+            rest[..end].to_owned()
+        });
+        found.filter(|target| !target.starts_with('#')).collect()
+    };
+    if path == "/" {
+        return [quoted(" src=\""), quoted(" href=\"")].concat();
+    }
+    let statements = body.lines().filter(|line| {
+        line.starts_with("} from ") || (line.starts_with("import ") && line.contains('\''))
+    });
+    let specifiers = statements.map(|line| match line.split('\'').nth(1) {
+        Some(specifier) => format!("/{}", specifier.trim_start_matches("./")),
+        None => panic!("{path}: an import with no quoted specifier: {line}"),
+    });
+    specifiers.collect()
+}
+
+/// From the document, every file it and its modules refer to is served
+/// with its type from the server's own origin, and the document holds no
+/// script of its own; the forms no file holds are checked over the table
+/// itself, in `commands/ui/route.rs`.
+#[test]
+fn the_page_refers_only_to_files_the_server_serves_and_holds_nothing_inline() {
+    let project = project();
+    let ui = Ui::start(project.path(), &[]);
+    let (mut pending, mut seen) = (vec!["/".to_owned()], BTreeSet::new());
+    while let Some(path) = pending.pop() {
+        if !seen.insert(path.clone()) {
+            continue;
+        }
+
+        let answer = ui.get(&path);
+
+        assert_eq!(answer.status, 200, "{path}");
+        let kind = match path.rsplit_once('.').map(|(_, suffix)| suffix) {
+            None => "text/html; charset=utf-8",
+            Some("css") => "text/css; charset=utf-8",
+            Some(_) => "text/javascript; charset=utf-8",
+        };
+        assert_eq!(answer.header("Content-Type"), Some(kind), "{path}");
+        let body = &answer.body;
+        assert!(
+            path != "/"
+                || body.matches("<script").count()
+                    == body.matches("<script type=\"module\" src=\"/").count(),
+            "a script of the document's own"
+        );
+        for target in references(&path, body) {
+            assert!(
+                target.starts_with('/') && !target.starts_with("//"),
+                "{path}: {target}"
+            );
+            pending.push(target);
+        }
+    }
+    let modules = seen.iter().filter(|path| path.ends_with(".js")).count();
+    assert!(modules > 10, "{seen:?}");
 }

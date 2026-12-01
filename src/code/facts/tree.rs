@@ -85,6 +85,11 @@ impl<'i> CodeTree<'i> {
         tree
     }
 
+    /// The facts the tree is read from.
+    pub(crate) const fn facts(&self) -> &'i CodeFacts {
+        self.facts
+    }
+
     /// The segments of `path`, a module path of this tree, outermost
     /// first.
     pub(super) fn module_path(&self, path: ModulePath) -> Vec<&'i str> {
@@ -140,7 +145,7 @@ impl<'i> CodeTree<'i> {
     }
 
     /// The node that holds `node`; `None` for a crate, at the top.
-    fn holder(&self, node: &Node<'i>) -> Option<Node<'i>> {
+    pub(super) fn holder(&self, node: &Node<'i>) -> Option<Node<'i>> {
         match *node {
             Node::Crate(_) => None,
             Node::Module {

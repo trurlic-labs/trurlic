@@ -6,7 +6,7 @@ use crate::sources::{
     Child, ChildKind, CrateFacts, DecisionCounts, Definitions, Dependencies, Dependency, Doc,
     EndpointKind, FileFacts, FilePlace, ImportEdge, Imports, Lines, ManifestState, ModuleFacts,
 };
-use crate::tools::spec::output::{Bool, Count, Items, Nested, Str, Tag};
+use crate::tools::spec::output::{Bool, Count, Items, Nested, Str, Tag, Texts};
 use crate::tools::spec::{Output, Shown};
 
 impl Output for Child {
@@ -78,6 +78,10 @@ impl Output for CrateFacts {
         fields.optional("dependencies", dependencies, &kind, |facts| {
             facts.dependencies.as_ref()
         });
+        let crates = "The addresses of the crates of the level its dependencies name, whatever \
+                      their table, each once, by address: the crate's edges in the level, \
+                      listed even when a page leaves its dependencies out.";
+        fields.required("crates", crates, &Texts, |facts| &facts.crates);
     }
 }
 
@@ -230,11 +234,24 @@ impl Output for Definitions {
 
 impl Output for DecisionCounts {
     fn declare(fields: &mut Shown<'_, Self>) {
-        fields.required("proposed", "Proposed decisions.", &Count, |counts| {
+        fields.required("total", "The decisions.", &Count, |counts| &counts.total);
+        fields.required("proposed", "Of them, the proposed.", &Count, |counts| {
             &counts.proposed
         });
-        fields.required("accepted", "Accepted decisions.", &Count, |counts| {
-            &counts.accepted
+        let asks_first = "Of the proposed, those that ask the owner first: their component is \
+                          one `[ownership] ask_first` lists.";
+        fields.required("asks_first", asks_first, &Count, |counts| {
+            &counts.asks_first
+        });
+        let revised = "Of the proposed, the revisions of accepted decisions; one that also asks \
+                       first is counted under each.";
+        fields.required("revised", revised, &Count, |counts| &counts.revised);
+        let not_resolving = "Of them, the decisions with an anchor that does not resolve in this \
+                             tree, whatever their status: missing on a decision ever accepted, \
+                             malformed or ambiguous. A count of decisions, as the counts beside \
+                             it are, not of anchors.";
+        fields.required("decisions_not_resolving", not_resolving, &Count, |counts| {
+            &counts.decisions_not_resolving
         });
     }
 }

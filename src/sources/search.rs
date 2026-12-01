@@ -8,7 +8,8 @@ use std::fmt;
 use crate::code::{self, CodeTree, Found};
 use crate::store::Store;
 
-use super::level::{ChildKind, walked};
+use super::findings::calling_facts;
+use super::level::ChildKind;
 
 /// The fewest bytes a query holds.
 pub(crate) const MIN_QUERY_BYTES: usize = 1;
@@ -107,6 +108,9 @@ pub(crate) struct Hit {
     pub(crate) matched: Match,
     /// A definition's alone.
     pub(crate) definition: Option<HitDefinition>,
+    /// The addresses from the top down to the node, or to a definition's
+    /// file ([`CodeTree::chain`]).
+    pub(crate) chain: Vec<String>,
 }
 
 /// What a hit is: a node of a kind, as a level names it, or a definition.
@@ -179,7 +183,7 @@ pub(crate) struct HitDefinition {
 /// It reads every source file the walk takes, and fills the index's
 /// cache.
 pub(crate) fn search(store: &Store, query: &Query, window: Window) -> Search {
-    let facts = walked(store);
+    let facts = calling_facts(store, &[]);
     search_in(&CodeTree::of(&facts), query, window)
 }
 
@@ -204,6 +208,7 @@ fn owned(tree: &CodeTree<'_>, hit: code::Hit<'_>) -> Hit {
             name: tree.name(node).to_owned(),
             matched,
             definition: None,
+            chain: tree.chain(node),
         },
         Found::Definition(definition) => Hit {
             address: None,
@@ -217,6 +222,7 @@ fn owned(tree: &CodeTree<'_>, hit: code::Hit<'_>) -> Hit {
                 first_line: definition.first_line,
                 last_line: definition.last_line,
             }),
+            chain: tree.chain(definition.file),
         },
     }
 }

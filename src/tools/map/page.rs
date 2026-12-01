@@ -17,7 +17,7 @@ use crate::budget::MAX_TOOL_RESULT_BYTES;
 use crate::sources::{Child, DecisionCounts, Dependencies, Level};
 use crate::tools::paging::fill;
 use crate::tools::result::ToolError;
-use crate::tools::spec::output::{Count, Items, Nested, Str};
+use crate::tools::spec::output::{Count, Items, Nested, Str, Texts};
 use crate::tools::spec::tool::Outcome;
 use crate::tools::spec::{Output, Shown, to_value};
 use crate::tools::truncate::json_len;
@@ -34,6 +34,8 @@ pub(crate) struct Page {
     decisions: DecisionCounts,
     /// Those of them anchored in no one child.
     decisions_in_no_child: DecisionCounts,
+    /// The addresses from the top down to the level's holder.
+    chain: Vec<String>,
     /// The page's, in the level's order.
     children: Vec<Child>,
     /// The children after the page.
@@ -58,6 +60,9 @@ impl Output for Page {
         fields.required("decisions_in_no_child", in_no_child, &kind, |page| {
             &page.decisions_in_no_child
         });
+        let chain = "The addresses from the top down to the node whose level this is, its own \
+                     last, each holding the next; none at the top.";
+        fields.required("chain", chain, &Texts, |page| &page.chain);
         let children = "The page's children, in the order of the level: crates, modules, \
                         directories, then files, each kind by its path.";
         let kind = Items {
@@ -86,6 +91,7 @@ pub(super) fn page(level: Level, from: Option<&str>) -> Outcome<Page> {
         children,
         decisions,
         decisions_in_no_child,
+        chain,
     } = level;
     let total = children.len();
     let start = start(&children, from)?;
@@ -93,6 +99,7 @@ pub(super) fn page(level: Level, from: Option<&str>) -> Outcome<Page> {
         total,
         decisions,
         decisions_in_no_child,
+        chain,
         children: Vec::new(),
         omitted: 0,
         too_large: 0,
@@ -134,6 +141,8 @@ fn rooms(empty: &Page, pending: Vec<Child>) -> Vec<(Child, usize)> {
         total: empty.total,
         decisions: empty.decisions,
         decisions_in_no_child: empty.decisions_in_no_child,
+        // clone: a page measured with the chain every page carries.
+        chain: empty.chain.clone(),
         children: Vec::new(),
         omitted: usize::MAX,
         too_large: usize::MAX,
@@ -192,8 +201,9 @@ mod tests {
         ChildKind, CrateFacts, Definitions, Dependency, EndpointKind, FileFacts, FilePlace,
         ImportEdge, Imports, Lines, ManifestState,
     };
-    use crate::store::Decision;
+    use crate::store::ProjectState;
     use crate::store::corpus::Corpus;
+    use crate::store::testing::empty_state;
     use crate::tools::result::ToolResult;
 
     /// Each page of `level` as a call's text, from the first page to the
@@ -216,11 +226,11 @@ mod tests {
     /// page fits the budget uncut and counts the children after it, and
     /// the pages list each child once, in the level's order. How many
     /// levels, and the most pages one level took.
-    fn walk(tree: &CodeTree<'_>, decisions: &[Decision]) -> (usize, usize) {
+    fn walk(tree: &CodeTree<'_>, state: &ProjectState) -> (usize, usize) {
         let (mut levels, mut most) = (0, 0);
         let mut pending = vec![None];
         while let Some(node) = pending.pop() {
-            let level = crate::sources::level_in(tree, decisions, node.as_deref()).unwrap();
+            let level = crate::sources::level_in(tree, state, node.as_deref()).unwrap();
             let pages = pages(&level);
             let mut listed = Vec::new();
             for (text, page) in &pages {
@@ -260,7 +270,7 @@ mod tests {
     fn every_level_of_this_repository_pages_within_the_budget_each_child_once() {
         let (facts, _) = crate::sources::testing::this_repository();
 
-        let (levels, _) = walk(&CodeTree::of(facts), &[]);
+        let (levels, _) = walk(&CodeTree::of(facts), &empty_state());
 
         assert!(levels > 100, "{levels}");
     }
@@ -270,10 +280,9 @@ mod tests {
         let tmp = TempDir::new().unwrap();
         let store = Corpus::new(Corpus::SIZES[1]).write(tmp.path()).unwrap();
         let state = store.load_state().unwrap();
-        let facts = crate::sources::walked(&store);
-        let decisions: Vec<Decision> = state.decisions.into_values().collect();
+        let facts = crate::sources::calling_facts(&store, &[]);
 
-        let (levels, most) = walk(&CodeTree::of(&facts), &decisions);
+        let (levels, most) = walk(&CodeTree::of(&facts), &state);
 
         assert!(levels > 2, "{levels}");
         assert!(most > 1, "the largest level fits one page");
@@ -285,6 +294,7 @@ mod tests {
             children,
             decisions: DecisionCounts::default(),
             decisions_in_no_child: DecisionCounts::default(),
+            chain: Vec::new(),
         }
     }
 
@@ -361,6 +371,7 @@ mod tests {
         big.crate_facts = Some(CrateFacts {
             manifest: ManifestState::Read,
             package: None,
+            crates: Vec::new(),
             dependencies: Some(Dependencies {
                 normal: (0..300).map(dependency).collect(),
                 dev: (0..300).map(dependency).collect(),
@@ -445,6 +456,7 @@ mod tests {
             manifest: ManifestState::Read,
             package: Some("p".repeat(20_000)),
             dependencies: Some(Dependencies::default()),
+            crates: Vec::new(),
         });
         let children = vec![file(&deep, 0), big];
 

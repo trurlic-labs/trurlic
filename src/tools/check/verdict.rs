@@ -73,12 +73,13 @@ pub(super) struct UnreadItem {
     pub(super) cause: String,
 }
 
-/// The items of a verdict by severity.
+/// The items of a verdict by severity, and of the errors the anchors.
 #[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]
 pub(crate) struct Counts {
     pub(crate) errors: usize,
     warnings: usize,
     notes: usize,
+    anchor_errors: usize,
 }
 
 impl Item {
@@ -147,12 +148,16 @@ impl Verdict {
     pub(crate) fn counts(&self) -> Counts {
         let mut counts = Counts::default();
         for item in &self.items {
-            let count = match item.severity() {
+            let severity = item.severity();
+            let count = match severity {
                 Severity::Error => &mut counts.errors,
                 Severity::Warning => &mut counts.warnings,
                 Severity::Note => &mut counts.notes,
             };
             *count += 1;
+            if let (Item::Anchor(_), Severity::Error) = (item, severity) {
+                counts.anchor_errors += 1;
+            }
         }
         counts
     }
@@ -294,6 +299,10 @@ impl Output for Counts {
         });
         let notes = "The notes, which need no action now.";
         fields.required("notes", notes, &Count, |counts| &counts.notes);
+        let anchors = "Of `errors`, the anchors: stale, malformed or ambiguous.";
+        fields.required("anchor_errors", anchors, &Count, |counts| {
+            &counts.anchor_errors
+        });
     }
 }
 
@@ -361,6 +370,25 @@ mod tests {
             placement: Placement::Tracked,
             items: [Some(stale()), beside].into_iter().flatten().collect(),
         }
+    }
+
+    /// A pattern that does not compile is an error and no anchor; a weak
+    /// anchor is an anchor and no error.
+    #[test]
+    fn the_anchor_errors_are_the_anchors_among_the_errors() {
+        let pattern = Item::Pattern(PatternItem {
+            message: "patterns[0] does not compile".to_owned(),
+        });
+        let at = Anchor::new("src/a.rs".to_owned(), Some("f".to_owned())).unwrap();
+        let [_, weak] = findings(&at);
+        let verdict = Verdict {
+            placement: Placement::Tracked,
+            items: vec![stale(), pattern, anchor(&weak)],
+        };
+
+        let counts = verdict.counts();
+
+        assert_eq!((counts.errors, counts.anchor_errors), (2, 1));
     }
 
     /// The prompt is offered while `apply` could write a repair; a

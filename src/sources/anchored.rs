@@ -6,13 +6,15 @@
 //! tells, which `check` alone asks.
 
 use std::fmt;
+use std::path::Path;
 
-use crate::code::{CodeFacts, Member, Role, Target};
+use crate::code::{CodeFacts, Member, Role, Target, file_address};
 use crate::lint::anchors::{self, InTree, Kind, KindName};
 use crate::store::{Anchor, Decision, Store};
 
-use super::findings::calling_tree;
-use super::reads::Reads;
+use super::findings::calling_facts;
+use super::listed::anchors_not_resolving;
+use super::walk::is_walked_place;
 
 /// The definitions of one anchor listed, at most: a key that each element
 /// of a long array holds names thousands, and a frame of its file
@@ -48,6 +50,10 @@ pub(crate) struct Resolved {
     /// many walked files of its file's kind define that name, its own
     /// among them.
     pub(crate) files_defining_name: Option<usize>,
+    /// The address of the file it names or names definitions in; `None`
+    /// for a directory, and for a file in a place the walk passes over,
+    /// whose text is not given.
+    pub(crate) file: Option<String>,
 }
 
 /// What a resolved anchor names whole.
@@ -89,6 +95,8 @@ pub(crate) struct TreeFinding {
     pub(crate) kind: KindName,
     /// What makes it one, a sentence.
     pub(crate) cause: String,
+    /// Whether it counts as not resolving ([`Kind::is_not_resolving`]).
+    pub(crate) not_resolving: bool,
 }
 
 impl TreeFinding {
@@ -96,6 +104,7 @@ impl TreeFinding {
         Self {
             kind: kind.name(),
             cause: kind.to_string(),
+            not_resolving: kind.is_not_resolving(),
         }
     }
 }
@@ -130,50 +139,66 @@ impl fmt::Display for AnchorReading {
     }
 }
 
+/// One decision's anchors as the calling tree reads them.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub(crate) struct Readings {
+    /// In the decision's order.
+    pub(crate) anchors: Vec<AnchorReading>,
+    /// Those that do not resolve ([`anchors_not_resolving`]).
+    pub(crate) not_resolving: usize,
+}
+
 /// Each anchor of `decision`, named `name`, in its order, as the tree at
 /// `store`'s code root reads it. It reads every source file the walk
 /// takes, and fills the index's cache.
-pub(crate) fn anchor_readings(
-    store: &Store,
-    name: &str,
-    decision: &Decision,
-) -> Vec<AnchorReading> {
+pub(crate) fn anchor_readings(store: &Store, name: &str, decision: &Decision) -> Readings {
     if decision.anchors.is_empty() {
-        return Vec::new();
+        return Readings {
+            anchors: Vec::new(),
+            not_resolving: 0,
+        };
     }
-    let mut reads = Reads::of_tree(store);
-    let facts = calling_tree(store, &[(name, decision)], &mut reads);
-    reads.write(store);
+    let facts = calling_facts(store, &[(name, decision)]);
     let spread = facts.spread(&decision.anchors);
-    let read = |anchor: &Anchor| AnchorReading {
-        anchor: anchor.to_string(),
-        reading: reading(&facts, anchor, decision, spread.get(anchor).copied()),
+    let read = |anchor: &Anchor| {
+        let walked = is_walked_place(store.code_root(), Path::new(anchor.file()));
+        let file = walked.then(|| file_address(anchor.file()));
+        AnchorReading {
+            anchor: anchor.to_string(),
+            reading: reading(&facts, anchor, decision, spread.get(anchor).copied(), file),
+        }
     };
-    decision.anchors.iter().map(read).collect()
+    Readings {
+        anchors: decision.anchors.iter().map(read).collect(),
+        not_resolving: anchors_not_resolving(&facts, decision),
+    }
 }
 
 /// What `anchor` of `decision` is in `facts`, its symbol's name defined in
-/// `files_defining_name` files.
+/// `files_defining_name` files, its file's address `file` when its text is
+/// given.
 fn reading(
     facts: &CodeFacts,
     anchor: &Anchor,
     decision: &Decision,
     files_defining_name: Option<usize>,
+    file: Option<String>,
 ) -> Reading {
     let resolution = facts.resolve(anchor);
     let target = match anchors::in_tree(&resolution, &decision.status) {
         Ok(target) => target,
         Err(kind) => return Reading::Finding(TreeFinding::of(&kind)),
     };
-    let resolved = |target| Resolved {
+    let resolved = |target, file| Resolved {
         target,
         definitions: Vec::new(),
         omitted: 0,
         files_defining_name: None,
+        file,
     };
     Reading::Resolved(match target {
-        Target::File => resolved(TargetKind::File),
-        Target::Directory => resolved(TargetKind::Directory),
+        Target::File => resolved(TargetKind::File, file),
+        Target::Directory => resolved(TargetKind::Directory, None),
         Target::Symbol(set) => Resolved {
             target: TargetKind::Definitions,
             definitions: set
@@ -184,6 +209,7 @@ fn reading(
                 .collect(),
             omitted: set.members().len().saturating_sub(MAX_LISTED_DEFINITIONS),
             files_defining_name,
+            file,
         },
     })
 }

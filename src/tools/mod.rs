@@ -25,7 +25,7 @@ mod text;
 mod truncate;
 
 pub(crate) use apply::{APPLY, Answer, Duplicates};
-pub(crate) use map::{FRAME, MAP, SEARCH};
+pub(crate) use map::{DECISIONS, FRAME, MAP, SEARCH};
 pub(crate) use registry::{TOOLS, Tool};
 pub(crate) use result::{ResultKind, ToolError, ToolResult};
 #[cfg(test)]

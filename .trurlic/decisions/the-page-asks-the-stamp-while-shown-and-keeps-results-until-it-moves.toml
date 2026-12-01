@@ -1,0 +1,16 @@
+component = "commands"
+choice = "The page asks the change stamp every 2 seconds while its tab is shown; when it moves every kept result is dropped and the place read again; at most 4 requests are in flight"
+reason = "The stamp is the page's one timer: it stops while the tab is hidden and asks at once when the tab is shown again. A stamp other than the one held is a move, and so is a graph come where the server refused one, or one gone. A result is kept in memory until the stamp moves, so moving between places reads nothing twice. One asked before the stamp moved is not kept after it. check's results and the stamp's are never kept, as other worktrees are no part of the stamp. A place that shows a failure of the server is read again at the next poll the server answers. A paged result is read to its end only where the place shows all of it, and a read fails at a page it asked already. Every request waits for one of 4 slots, under the server's 8 connections. A reload is the refresh; no key does it."
+alternatives = [
+    "A refresh key: rejected because a reload already refreshes, and two ways to one effect is one too many",
+    "A read that fails only at a page naming itself: rejected because a write between two pages can turn the cursors into a cycle of two",
+]
+status = "proposed"
+origin = "the owner's page: Review, Decision, System and File"
+created = "2026-12-01T00:07:10.452627803Z"
+anchors = [
+    { file = "ui/api.js", symbol = "ask" },
+    { file = "ui/api.js", symbol = "stampAfter" },
+    { file = "ui/main.js", symbol = "poll" },
+    { file = "ui/pages.js", symbol = "readAll" },
+]

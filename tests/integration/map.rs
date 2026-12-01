@@ -97,12 +97,23 @@ fn map(project: &Project, args: &[&str]) -> Value {
     serde_json::from_slice(&output.stdout).unwrap()
 }
 
-/// The decisions of `level`'s holder, proposed and accepted, and those in
-/// no child; then each child, one a line: its address, kind and name, its
-/// lines and unread files, its definitions, non-test ones and unindexed
-/// files, its decisions, its unresolved imports, then what its kind has.
+/// The decisions of `level`'s holder, all and proposed, then those that
+/// ask first, those revised and those that do not resolve, and the same of
+/// those in no child; then each child, one a line: its address, kind and
+/// name, its lines and unread files, its definitions, non-test ones and
+/// unindexed files, its decisions, its unresolved imports, then what its
+/// kind has.
 fn spelled(level: &Value) -> Vec<String> {
-    let counts = |counts: &Value| format!("{}/{}", counts["proposed"], counts["accepted"]);
+    let counts = |counts: &Value| {
+        format!(
+            "{}/{} !{} M{} ?{}",
+            counts["total"],
+            counts["proposed"],
+            counts["asks_first"],
+            counts["revised"],
+            counts["decisions_not_resolving"]
+        )
+    };
     let holder = format!(
         "holder {} in no child {}",
         counts(&level["decisions"]),
@@ -138,14 +149,14 @@ fn a_level_holds_the_hand_checked_sums_decisions_and_what_each_kind_has() {
     assert_eq!(
         spelled(&app),
         [
-            "holder 3/3 in no child 0/0",
-            "module:@src module src: lines 31+0 definitions 13/11+1 decisions 2/3 unresolved 1 \
-             {\"doc\":{\"cut\":false,\"text\":\"The app.\"},\
+            "holder 6/3 !3 M0 ?1 in no child 0/0 !0 M0 ?0",
+            "module:@src module src: lines 31+0 definitions 13/11+1 decisions 5/2 !2 M0 ?1 \
+             unresolved 1 {\"doc\":{\"cut\":false,\"text\":\"The app.\"},\
              \"imports\":{\"outside_level\":0,\"siblings\":[]}}",
-            "directory:tools directory tools: lines 2+1 definitions 1/1+1 decisions 1/0 \
-             unresolved 0 ",
-            "file:Cargo.toml file Cargo.toml: lines 7+0 definitions 9/9+0 decisions 0/0 \
-             unresolved 0 {\"imports\":{\"outside_level\":0,\"siblings\":[]},\
+            "directory:tools directory tools: lines 2+1 definitions 1/1+1 decisions 1/1 !1 M0 \
+             ?0 unresolved 0 ",
+            "file:Cargo.toml file Cargo.toml: lines 7+0 definitions 9/9+0 decisions 0/0 !0 M0 \
+             ?0 unresolved 0 {\"imports\":{\"outside_level\":0,\"siblings\":[]},\
              \"place\":\"no_module\"}",
         ]
     );
@@ -178,6 +189,90 @@ fn two_levels_match_golden() {
     let rendered = serde_json::to_string_pretty(&levels).unwrap() + "\n";
 
     assert_golden("map_levels.json", &rendered);
+}
+
+/// `outside` names no walked file, so it lies under no crate.
+#[test]
+fn the_decisions_of_a_node_are_each_listed_once_with_the_children_it_lies_in() {
+    let project = project();
+
+    let listed = map(&project, &["crate:.", "--decisions"]);
+
+    let decisions = listed["decisions"].as_array().unwrap().iter();
+    let spelled: Vec<String> = decisions
+        .map(|decision| {
+            format!(
+                "{} {} ?{} {}",
+                decision["decision"].as_str().unwrap(),
+                decision["status"].as_str().unwrap(),
+                decision["anchors_not_resolving"],
+                decision["children"]
+            )
+        })
+        .collect();
+    assert_eq!(listed["total"], 6);
+    assert_eq!(
+        spelled,
+        [
+            "all-of-src proposed ?0 [\"module:@src\"]",
+            "check-tools proposed ?0 [\"directory:tools\"]",
+            "help-util proposed ?0 [\"module:@src\"]",
+            "keep-store accepted ?0 [\"module:@src\"]",
+            "share-core accepted ?0 [\"module:@src\"]",
+            "write-disk accepted ?1 [\"module:@src\"]",
+        ]
+    );
+}
+
+/// The walk takes no Markdown file, so the facts a level judges anchors
+/// by hold the files the anchors name besides the walk's.
+#[test]
+fn an_anchor_on_a_file_the_walk_does_not_take_resolves_in_a_level() {
+    let project = Project::init();
+    project.source("Cargo.toml", "[package]\nname = \"app\"\n");
+    project.source("src/lib.rs", "pub fn run() {}\n");
+    project.source("docs/notes.md", "# Notes\n");
+    anchored(
+        &project,
+        "notes",
+        &["docs/notes.md", "src/lib.rs"],
+        "accepted",
+    );
+
+    let level = map(&project, &[]);
+
+    assert_eq!(level["decisions"]["decisions_not_resolving"], 0, "{level}");
+}
+
+/// A file holds no node, and decisions are anchored on this one: its frame
+/// lists them, and the refusal names it.
+#[test]
+fn the_decisions_of_a_file_address_are_refused_naming_its_frame() {
+    let project = project();
+
+    let output = trurlic(project.path())
+        .args(["map", "--json", "file:src/util.rs", "--decisions"])
+        .output()
+        .unwrap();
+
+    assert_eq!(output.status.code(), Some(1));
+    let refusal: Value = serde_json::from_slice(&output.stdout).unwrap();
+    assert_eq!(refusal["error"]["field"], "node");
+    let message = refusal["error"]["message"].as_str().unwrap();
+    assert!(message.contains("--frame file:src/util.rs"), "{message}");
+}
+
+#[test]
+fn the_decisions_of_two_nodes_match_golden() {
+    let project = project();
+    let lists = [
+        map(&project, &["--decisions"]),
+        map(&project, &["module:@src", "--decisions"]),
+    ];
+
+    let rendered = serde_json::to_string_pretty(&lists).unwrap() + "\n";
+
+    assert_golden("map_decisions.json", &rendered);
 }
 
 #[test]
@@ -485,6 +580,8 @@ fn two_units_or_a_start_of_another_unit_s_kind_is_a_usage_error() {
             "--from <ADDRESS>",
         ),
         (&["crate:.", "--from-position", "1"], "--frame"),
+        (&["--decisions", "--frame", "file:src/shapes.rs"], "--frame"),
+        (&["--decisions", "--from", "crate:."], "--from <ADDRESS>"),
         (
             &["--search", "x", "--from-position", "next"],
             "--from-position",

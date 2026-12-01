@@ -57,6 +57,8 @@ pub(crate) struct WholeDecision {
     /// The decisions whose `depends_on` names it, by name.
     pub(crate) dependents: Part<String>,
     pub(crate) anchors: Vec<AnchorReading>,
+    /// Of `anchors`, those that do not resolve in this tree.
+    pub(crate) anchors_not_resolving: usize,
     pub(crate) duplicates: Vec<Nearest>,
 }
 
@@ -95,6 +97,7 @@ pub(super) fn whole(store: &Store, state: &ProjectState, name: &str) -> Outcome<
         .next()
         .unwrap_or_default();
     let (alternatives, accepted_text) = texts(decision);
+    let readings = sources::anchor_readings(store, name, decision);
     // clone: the report outlives the state it reads.
     Ok(WholeDecision {
         decision: name.clone(),
@@ -110,7 +113,8 @@ pub(super) fn whole(store: &Store, state: &ProjectState, name: &str) -> Outcome<
         accepted_text,
         depends_on: decision.depends_on.iter().cloned().collect(),
         dependents: dependents(state, name),
-        anchors: sources::anchor_readings(store, name, decision),
+        anchors: readings.anchors,
+        anchors_not_resolving: readings.not_resolving,
         duplicates,
     })
 }
@@ -278,6 +282,12 @@ fn declare_edges(fields: &mut Shown<'_, WholeDecision>) {
         item: Nested::<AnchorReading>::new(),
     };
     fields.required("anchors", anchors, &kind, |d| &d.anchors);
+    let not_resolving = "Of its anchors, those that do not resolve in this tree: missing on a \
+                      decision ever accepted, malformed or ambiguous, counted as a `map` list \
+                      counts them.";
+    fields.required("anchors_not_resolving", not_resolving, &Count, |d| {
+        &d.anchors_not_resolving
+    });
     let duplicates = "Its likely duplicates, the ones `apply` lists, best first, at most three: \
                       its own nearest, whichever decisions name it among theirs.";
     let kind = Items {
@@ -345,6 +355,11 @@ impl Output for Resolved {
         let about = "The `file` or the `directory` it names whole, or the `definitions` of the \
                      one path its symbol names.";
         fields.required("target", about, &target, |r| &r.target);
+        let file = "The address of the file it names or names definitions in, as \
+                    `map --frame` and the text route take it; absent for a directory, and for \
+                    a file under a hidden name or a directory the walk passes over, whose \
+                    text is not given.";
+        fields.optional("file", file, &Str, |r| r.file.as_deref());
         let definitions = "With `target: \"definitions\"`: the first 16, in file order.";
         let kind = Items {
             item: Nested::<AnchorDefinition>::new(),

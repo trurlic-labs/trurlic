@@ -12,7 +12,7 @@
 use crate::lint::anchors::{Finding, Kind, KindName, Unasked, Verdict, WEAK_FILES};
 use crate::sources::{self, TreeFinding};
 use crate::store::{ProjectState, Store};
-use crate::tools::spec::output::{Count, Str, Tag};
+use crate::tools::spec::output::{Bool, Count, Str, Tag};
 use crate::tools::spec::{Output, Shown};
 
 /// One finding: its decision, its anchor as `file::symbol`, its kind, and
@@ -111,6 +111,12 @@ impl Output for TreeFinding {
         fields.required("kind", IN_TREE_KINDS, &kind, |finding| &finding.kind);
         let cause = "What makes it one, as a sentence.";
         fields.required("cause", cause, &Str, |finding| &finding.cause);
+        let not_resolving = "Whether the anchor counts as not resolving in this tree: \
+                          `unresolved`, `malformed` or `ambiguous`, the kinds `check` can fail on; \
+                          `unverified` and `planned` are no fault of the anchor.";
+        fields.required("not_resolving", not_resolving, &Bool, |finding| {
+            &finding.not_resolving
+        });
     }
 }
 

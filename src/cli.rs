@@ -168,20 +168,27 @@ enum ToolCommand {
 
     /// Print the code tree as JSON: one level, the nodes one node holds
     /// with the lines, definitions and decisions in and under each and the
-    /// imports between them; with `--frame`, one file; with `--search`,
-    /// the nodes and definitions a text finds.
+    /// imports between them; with `--decisions`, the decisions at and under
+    /// a node; with `--frame`, one file; with `--search`, the nodes and
+    /// definitions a text finds.
     Map(MapCommand),
 }
 
-/// The argument and flags of `trurlic map`: one unit, a level, a frame or
-/// a search, and where its page starts.
+/// The argument and flags of `trurlic map`: one unit, a level, a node's
+/// decisions, a frame or a search, and where its page starts.
 #[derive(clap::Args, Debug)]
-#[command(group(clap::ArgGroup::new("item_unit").args(["frame", "search"])))]
+#[command(group(clap::ArgGroup::new("item_unit").args(["decisions", "frame", "search"])))]
 struct MapCommand {
-    /// The address of the node whose children to list, as a level gives
-    /// it; the crates, and what lies outside every crate, without it.
+    /// The address of the node whose children, or with `--decisions`
+    /// decisions, to list, as a level gives it; the crates, and what lies
+    /// outside every crate, without it.
     #[arg(conflicts_with_all = ["frame", "search"])]
     node: Option<String>,
+
+    /// The decisions anchored at or under the node, each with its choice
+    /// and the children it lies in; every decision without a node.
+    #[arg(long, conflicts_with_all = ["frame", "search"])]
+    decisions: bool,
 
     /// The address of a file, as a level gives it: its frame, its lines,
     /// definitions and the decisions on each line range.
@@ -198,8 +205,8 @@ struct MapCommand {
     #[arg(long, value_name = "ADDRESS", conflicts_with = "item_unit")]
     from: Option<String>,
 
-    /// The position of the first item of a frame or a search to list: a
-    /// frame or search page's `next`.
+    /// The position of the first item of a node's decisions, a frame or a
+    /// search to list: such a page's `next`.
     #[arg(long, value_name = "N", requires = "item_unit")]
     from_position: Option<usize>,
 
@@ -210,15 +217,17 @@ struct MapCommand {
 
 impl MapCommand {
     /// The unit these name, with where its page starts: clap admits
-    /// `--from` with a level alone and `--from-position` with a frame or a
-    /// search alone.
+    /// `--from` with a level alone and `--from-position` with a node's
+    /// decisions, a frame or a search alone.
     fn unit(&self) -> commands::MapUnit<'_> {
         let from = self.from_position;
+        let node = self.node.as_deref();
         match (self.frame.as_deref(), self.search.as_deref()) {
             (Some(file), _) => commands::MapUnit::Frame { file, from },
             (None, Some(query)) => commands::MapUnit::Search { query, from },
+            (None, None) if self.decisions => commands::MapUnit::Decisions { node, from },
             (None, None) => commands::MapUnit::Level {
-                node: self.node.as_deref(),
+                node,
                 from: self.from.as_deref(),
             },
         }

@@ -73,6 +73,11 @@
           "additionalProperties": false,
           "description": "The items of the verdict by severity, on every page.",
           "properties": {
+            "anchor_errors": {
+              "description": "Of `errors`, the anchors: stale, malformed or ambiguous.",
+              "minimum": 0,
+              "type": "integer"
+            },
             "errors": {
               "description": "The items that fail `check`.",
               "minimum": 0,
@@ -92,7 +97,8 @@
           "required": [
             "errors",
             "warnings",
-            "notes"
+            "notes",
+            "anchor_errors"
           ],
           "type": "object"
         },
@@ -348,6 +354,13 @@
     "outputSchema": {
       "additionalProperties": false,
       "properties": {
+        "chain": {
+          "description": "The addresses from the top down to the node whose level this is, its own last, each holding the next; none at the top.",
+          "items": {
+            "type": "string"
+          },
+          "type": "array"
+        },
         "children": {
           "description": "The page's children, in the order of the level: crates, modules, directories, then files, each kind by its path.",
           "items": {
@@ -361,6 +374,13 @@
                 "additionalProperties": false,
                 "description": "Present on a child of kind `crate` alone.",
                 "properties": {
+                  "crates": {
+                    "description": "The addresses of the crates of the level its dependencies name, whatever their table, each once, by address: the crate's edges in the level, listed even when a page leaves its dependencies out.",
+                    "items": {
+                      "type": "string"
+                    },
+                    "type": "array"
+                  },
                   "dependencies": {
                     "additionalProperties": false,
                     "description": "Its path and workspace dependencies, by the table of its manifest that states them, when its manifest is read.",
@@ -476,7 +496,8 @@
                   }
                 },
                 "required": [
-                  "manifest"
+                  "manifest",
+                  "crates"
                 ],
                 "type": "object"
               },
@@ -484,20 +505,38 @@
                 "additionalProperties": false,
                 "description": "The decisions anchored in it, each once: one of whose anchors names a walked file at or below it, or a directory whose walked files all are.",
                 "properties": {
-                  "accepted": {
-                    "description": "Accepted decisions.",
+                  "asks_first": {
+                    "description": "Of the proposed, those that ask the owner first: their component is one `[ownership] ask_first` lists.",
+                    "minimum": 0,
+                    "type": "integer"
+                  },
+                  "decisions_not_resolving": {
+                    "description": "Of them, the decisions with an anchor that does not resolve in this tree, whatever their status: missing on a decision ever accepted, malformed or ambiguous. A count of decisions, as the counts beside it are, not of anchors.",
                     "minimum": 0,
                     "type": "integer"
                   },
                   "proposed": {
-                    "description": "Proposed decisions.",
+                    "description": "Of them, the proposed.",
+                    "minimum": 0,
+                    "type": "integer"
+                  },
+                  "revised": {
+                    "description": "Of the proposed, the revisions of accepted decisions; one that also asks first is counted under each.",
+                    "minimum": 0,
+                    "type": "integer"
+                  },
+                  "total": {
+                    "description": "The decisions.",
                     "minimum": 0,
                     "type": "integer"
                   }
                 },
                 "required": [
+                  "total",
                   "proposed",
-                  "accepted"
+                  "asks_first",
+                  "revised",
+                  "decisions_not_resolving"
                 ],
                 "type": "object"
               },
@@ -768,20 +807,38 @@
           "additionalProperties": false,
           "description": "The decisions anchored in the node whose level this is, each once; at the top, every decision of the graph.",
           "properties": {
-            "accepted": {
-              "description": "Accepted decisions.",
+            "asks_first": {
+              "description": "Of the proposed, those that ask the owner first: their component is one `[ownership] ask_first` lists.",
+              "minimum": 0,
+              "type": "integer"
+            },
+            "decisions_not_resolving": {
+              "description": "Of them, the decisions with an anchor that does not resolve in this tree, whatever their status: missing on a decision ever accepted, malformed or ambiguous. A count of decisions, as the counts beside it are, not of anchors.",
               "minimum": 0,
               "type": "integer"
             },
             "proposed": {
-              "description": "Proposed decisions.",
+              "description": "Of them, the proposed.",
+              "minimum": 0,
+              "type": "integer"
+            },
+            "revised": {
+              "description": "Of the proposed, the revisions of accepted decisions; one that also asks first is counted under each.",
+              "minimum": 0,
+              "type": "integer"
+            },
+            "total": {
+              "description": "The decisions.",
               "minimum": 0,
               "type": "integer"
             }
           },
           "required": [
+            "total",
             "proposed",
-            "accepted"
+            "asks_first",
+            "revised",
+            "decisions_not_resolving"
           ],
           "type": "object"
         },
@@ -789,20 +846,38 @@
           "additionalProperties": false,
           "description": "Those of `decisions` anchored in no one child: through a directory whose walked files lie under two children or more, and at the top through no walked file.",
           "properties": {
-            "accepted": {
-              "description": "Accepted decisions.",
+            "asks_first": {
+              "description": "Of the proposed, those that ask the owner first: their component is one `[ownership] ask_first` lists.",
+              "minimum": 0,
+              "type": "integer"
+            },
+            "decisions_not_resolving": {
+              "description": "Of them, the decisions with an anchor that does not resolve in this tree, whatever their status: missing on a decision ever accepted, malformed or ambiguous. A count of decisions, as the counts beside it are, not of anchors.",
               "minimum": 0,
               "type": "integer"
             },
             "proposed": {
-              "description": "Proposed decisions.",
+              "description": "Of them, the proposed.",
+              "minimum": 0,
+              "type": "integer"
+            },
+            "revised": {
+              "description": "Of the proposed, the revisions of accepted decisions; one that also asks first is counted under each.",
+              "minimum": 0,
+              "type": "integer"
+            },
+            "total": {
+              "description": "The decisions.",
               "minimum": 0,
               "type": "integer"
             }
           },
           "required": [
+            "total",
             "proposed",
-            "accepted"
+            "asks_first",
+            "revised",
+            "decisions_not_resolving"
           ],
           "type": "object"
         },
@@ -837,7 +912,118 @@
         "total",
         "decisions",
         "decisions_in_no_child",
+        "chain",
         "children"
+      ],
+      "type": "object"
+    }
+  },
+  "/api/map/decisions": {
+    "inputSchema": {
+      "additionalProperties": false,
+      "properties": {
+        "from_position": {
+          "description": "The position of the first decision to list: a previous page's `next`.",
+          "minimum": 0,
+          "type": "integer"
+        },
+        "node": {
+          "description": "The address of the node, as a level gives it; every decision of the graph without it.",
+          "maxLength": 24576,
+          "type": "string"
+        }
+      },
+      "type": "object"
+    },
+    "outputSchema": {
+      "additionalProperties": false,
+      "properties": {
+        "decisions": {
+          "description": "The page's, by name.",
+          "items": {
+            "additionalProperties": false,
+            "properties": {
+              "anchors_not_resolving": {
+                "description": "Its anchors that do not resolve in this tree: missing on a decision ever accepted, malformed or ambiguous. `check` tells a stale one from a pending one.",
+                "minimum": 0,
+                "type": "integer"
+              },
+              "asks_first": {
+                "description": "Whether it asks the owner first, whatever its status: its component is one `[ownership] ask_first` lists.",
+                "type": "boolean"
+              },
+              "children": {
+                "description": "The addresses of the node's children it is anchored in, in the level's order, as `map` with `node` lists them; none when it lies in the node through no one child: a directory over two of them, or at the top no walked file.",
+                "items": {
+                  "type": "string"
+                },
+                "type": "array"
+              },
+              "choice": {
+                "description": "Its choice, cut with the marker `... [N bytes cut]` on a page it passes alone.",
+                "type": "string"
+              },
+              "decision": {
+                "description": "The decision's name.",
+                "type": "string"
+              },
+              "revised": {
+                "description": "Whether it is a proposed revision of an accepted decision.",
+                "type": "boolean"
+              },
+              "status": {
+                "description": "Its status.",
+                "enum": [
+                  "proposed",
+                  "accepted"
+                ],
+                "type": "string"
+              }
+            },
+            "required": [
+              "decision",
+              "choice",
+              "status",
+              "asks_first",
+              "revised",
+              "anchors_not_resolving",
+              "children"
+            ],
+            "type": "object"
+          },
+          "type": "array"
+        },
+        "next": {
+          "description": "The position of the first decision after the page: `from_position` lists from it.",
+          "minimum": 0,
+          "type": "integer"
+        },
+        "omitted": {
+          "description": "The decisions after the page, when it leaves any out.",
+          "minimum": 0,
+          "type": "integer"
+        },
+        "too_large": {
+          "description": "The decisions between the page's first and `next` that no page lists, as one passes a page alone.",
+          "minimum": 0,
+          "type": "integer"
+        },
+        "total": {
+          "description": "The decisions of the list, on every page: those anchored in the node, each once; without `node`, every decision of the graph.",
+          "minimum": 0,
+          "type": "integer"
+        },
+        "truncated": {
+          "description": "Present only when the result was cut to fit the result budget: each cut, by JSON pointer, with what it omitted.",
+          "items": {
+            "type": "object"
+          },
+          "type": "array"
+        }
+      },
+      "required": [
+        "total",
+        "decisions"
       ],
       "type": "object"
     }
@@ -872,6 +1058,60 @@
         "cause": {
           "description": "Present when it is not `indexed`: why, as a sentence.",
           "type": "string"
+        },
+        "chain": {
+          "description": "The addresses from the top down to the file, its own last, each holding the next.",
+          "items": {
+            "type": "string"
+          },
+          "type": "array"
+        },
+        "decisions": {
+          "description": "Each decision `on_file`, `unspanned_anchors` and the ranges name, once, with its choice and what the page marks it by. By name.",
+          "items": {
+            "additionalProperties": false,
+            "properties": {
+              "anchors_not_resolving": {
+                "description": "Its anchors that do not resolve in this tree: missing on a decision ever accepted, malformed or ambiguous. `check` tells a stale one from a pending one.",
+                "minimum": 0,
+                "type": "integer"
+              },
+              "asks_first": {
+                "description": "Whether it asks the owner first, whatever its status: its component is one `[ownership] ask_first` lists.",
+                "type": "boolean"
+              },
+              "choice": {
+                "description": "Its choice, cut with the marker `... [N bytes cut]` on a page it passes alone.",
+                "type": "string"
+              },
+              "decision": {
+                "description": "The decision's name.",
+                "type": "string"
+              },
+              "revised": {
+                "description": "Whether it is a proposed revision of an accepted decision.",
+                "type": "boolean"
+              },
+              "status": {
+                "description": "Its status.",
+                "enum": [
+                  "proposed",
+                  "accepted"
+                ],
+                "type": "string"
+              }
+            },
+            "required": [
+              "decision",
+              "choice",
+              "status",
+              "asks_first",
+              "revised",
+              "anchors_not_resolving"
+            ],
+            "type": "object"
+          },
+          "type": "array"
         },
         "definitions": {
           "description": "Its definitions, in the order of their spans in the file.",
@@ -1166,7 +1406,7 @@
           "type": "integer"
         },
         "total": {
-          "description": "The items of the frame, on every page: the four lists below, over all pages.",
+          "description": "The items of the frame, on every page: the five lists below, over all pages.",
           "minimum": 0,
           "type": "integer"
         },
@@ -1208,11 +1448,16 @@
                       "planned"
                     ],
                     "type": "string"
+                  },
+                  "not_resolving": {
+                    "description": "Whether the anchor counts as not resolving in this tree: `unresolved`, `malformed` or `ambiguous`, the kinds `check` can fail on; `unverified` and `planned` are no fault of the anchor.",
+                    "type": "boolean"
                   }
                 },
                 "required": [
                   "kind",
-                  "cause"
+                  "cause",
+                  "not_resolving"
                 ],
                 "type": "object"
               },
@@ -1238,9 +1483,11 @@
       },
       "required": [
         "address",
+        "chain",
         "name",
         "index_state",
         "total",
+        "decisions",
         "on_file",
         "unspanned_anchors",
         "ranges",
@@ -1282,6 +1529,13 @@
               "address": {
                 "description": "Present on a node's hit alone: its address, `node` of a level.",
                 "type": "string"
+              },
+              "chain": {
+                "description": "The addresses from the top down to the node, its own last, or to a definition's file: each holds the next.",
+                "items": {
+                  "type": "string"
+                },
+                "type": "array"
               },
               "definition": {
                 "additionalProperties": false,
@@ -1376,7 +1630,8 @@
             "required": [
               "kind",
               "name",
-              "match"
+              "match",
+              "chain"
             ],
             "type": "object"
           },
@@ -2018,11 +2273,16 @@
                           "planned"
                         ],
                         "type": "string"
+                      },
+                      "not_resolving": {
+                        "description": "Whether the anchor counts as not resolving in this tree: `unresolved`, `malformed` or `ambiguous`, the kinds `check` can fail on; `unverified` and `planned` are no fault of the anchor.",
+                        "type": "boolean"
                       }
                     },
                     "required": [
                       "kind",
-                      "cause"
+                      "cause",
+                      "not_resolving"
                     ],
                     "type": "object"
                   },
@@ -2094,6 +2354,10 @@
                         "minimum": 0,
                         "type": "integer"
                       },
+                      "file": {
+                        "description": "The address of the file it names or names definitions in, as `map --frame` and the text route take it; absent for a directory, and for a file under a hidden name or a directory the walk passes over, whose text is not given.",
+                        "type": "string"
+                      },
                       "files_defining_name": {
                         "description": "For a symbol that is one plain name resolved through a suffix: the walked files of its file's kind that define that name, its own among them.",
                         "minimum": 0,
@@ -2121,6 +2385,11 @@
                 "type": "object"
               },
               "type": "array"
+            },
+            "anchors_not_resolving": {
+              "description": "Of its anchors, those that do not resolve in this tree: missing on a decision ever accepted, malformed or ambiguous, counted as a `map` list counts them.",
+              "minimum": 0,
+              "type": "integer"
             },
             "asks_first": {
               "description": "Whether it asks the owner first: its component is one `[ownership] ask_first` lists.",
@@ -2237,6 +2506,7 @@
             "depends_on",
             "dependents",
             "anchors",
+            "anchors_not_resolving",
             "duplicates"
           ],
           "type": "object"

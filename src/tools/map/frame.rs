@@ -1,10 +1,11 @@
 //! A file's frame: its spec, its arguments, what it shows, and how its
 //! items are cut into pages.
 //!
-//! A frame's items are one order: the decisions on the file whole, the
-//! symbol anchors on it that cover no line, the line ranges, then the
-//! definitions. A page lists them from a position while they fit beside
-//! what it leaves out, and `next` names the position of the first item
+//! A frame's items are one order: each decision the frame names with its
+//! choice, the decisions on the file whole, the symbol anchors on it that
+//! cover no line, the line ranges, then the definitions. A page lists them
+//! from a position while they fit beside what it leaves out, and `next`
+//! names the position of the first item
 //! after it, so a walk from `next` to `next` lists each item once. A type
 //! whose impls in other files pass a page alone is listed with them left
 //! out and counted; an item that passes a page even so is listed by no
@@ -13,10 +14,10 @@
 use crate::budget::MAX_TOOL_RESULT_BYTES;
 use crate::sources::{
     self, AnchoredDecision, DEFINITION_KINDS, Doc, FileDefinition, Frame, ImplBlock, Impls,
-    IndexState, LineRange, TreeFinding, UnspannedAnchor, VISIBILITIES,
+    IndexState, LineRange, ListedDecision, TreeFinding, UnspannedAnchor, VISIBILITIES,
 };
 use crate::store::{ProjectState, StatusName, Store};
-use crate::tools::paging::{fill, position};
+use crate::tools::paging::{cut, fill, position};
 use crate::tools::result::ToolError;
 use crate::tools::spec::kinds::{Position, Text};
 use crate::tools::spec::output::{Bool, Count, Items, Nested, Str, Tag, Texts};
@@ -35,7 +36,8 @@ pub(crate) static FRAME: ToolSpec<FrameArgs, FramePage> = ToolSpec {
 };
 
 const DESCRIPTION: &str = "One file of the code tree: its lines, whether the index read it, the \
-decisions on it and on its line ranges, and its definitions, paged from `from_position`.";
+decisions on it, each with its choice, and on its line ranges, and its definitions, paged from \
+`from_position`.";
 
 /// The arguments of `map_frame`, and of `trurlic map --frame`.
 #[derive(Debug)]
@@ -80,6 +82,7 @@ pub(crate) struct FramePage {
 
 /// An item of a frame, in the frame's order of kinds.
 enum Item {
+    Decision(ListedDecision),
     OnFile(AnchoredDecision),
     Unspanned(UnspannedAnchor),
     Range(LineRange),
@@ -93,7 +96,7 @@ fn frame(store: &Store, state: &ProjectState, arguments: FrameArgs) -> Outcome<F
         file,
         from_position,
     } = arguments;
-    let frame = sources::frame(store, &state.decisions, &file).ok_or_else(|| no_file(&file))?;
+    let frame = sources::frame(store, state, &file).ok_or_else(|| no_file(&file))?;
     page(frame, from_position)
 }
 
@@ -115,6 +118,9 @@ fn no_file(file: &str) -> ToolError {
 /// The page of `frame` from the position `from`, the argument
 /// `from_position`.
 fn page(mut frame: Frame, from: Option<usize>) -> Outcome<FramePage> {
+    let decisions = std::mem::take(&mut frame.decisions)
+        .into_iter()
+        .map(Item::Decision);
     let on_file = std::mem::take(&mut frame.on_file)
         .into_iter()
         .map(Item::OnFile);
@@ -123,7 +129,8 @@ fn page(mut frame: Frame, from: Option<usize>) -> Outcome<FramePage> {
         .into_iter()
         .map(Item::Range);
     let definitions = std::mem::take(&mut frame.definitions);
-    let items: Vec<Item> = on_file
+    let items: Vec<Item> = decisions
+        .chain(on_file)
         .chain(unspanned.into_iter().map(Item::Unspanned))
         .chain(ranges)
         .chain(definitions.into_iter().map(Item::Definition))
@@ -157,6 +164,7 @@ impl FramePage {
     fn list(&mut self, item: Item) {
         let frame = &mut self.frame;
         match item {
+            Item::Decision(decision) => frame.decisions.push(decision),
             Item::OnFile(decision) => frame.on_file.push(decision),
             Item::Unspanned(anchor) => frame.unspanned_anchors.push(anchor),
             Item::Range(range) => frame.ranges.push(range),
@@ -174,6 +182,7 @@ fn same_list(a: &Item, b: &Item) -> bool {
 /// The bytes `item` takes as JSON.
 fn bytes(item: &Item) -> usize {
     let value = match item {
+        Item::Decision(decision) => to_value(decision),
         Item::OnFile(decision) => to_value(decision),
         Item::Unspanned(anchor) => to_value(anchor),
         Item::Range(range) => to_value(range),
@@ -182,12 +191,16 @@ fn bytes(item: &Item) -> usize {
     json_len(&value)
 }
 
-/// `item` as a page lists it within `room` bytes: whole, or a type with
-/// its impls in other files left out and counted. `None` when it passes
-/// `room` even so.
+/// `item` as a page lists it within `room` bytes: whole, a decision with its
+/// choice cut, or a type with its impls in other files left out and
+/// counted. `None` when it passes `room` even so.
 fn fitted(mut item: Item, room: usize) -> Option<Item> {
     if bytes(&item) <= room {
         return Some(item);
+    }
+    let over = bytes(&item) - room;
+    if let Item::Decision(decision) = &mut item {
+        cut(&mut decision.choice, over);
     }
     if let Item::Definition(FileDefinition {
         impls: Some(impls), ..
@@ -203,6 +216,9 @@ impl Output for FramePage {
     fn declare(fields: &mut Shown<'_, Self>) {
         let address = "Its address, as a level gives it.";
         fields.required("address", address, &Str, |page| &page.frame.address);
+        let chain = "The addresses from the top down to the file, its own last, each holding \
+                     the next.";
+        fields.required("chain", chain, &Texts, |page| &page.frame.chain);
         let name = "Its file name, the last segment of its path.";
         fields.required("name", name, &Str, |page| &page.frame.name);
         let lines = "Its line count; absent when its bytes were not read, which \
@@ -214,7 +230,7 @@ impl Output for FramePage {
         let doc = "The first paragraph of its doc the index holds: a Rust file's.";
         let kind = Nested::<Doc>::new();
         fields.optional("doc", doc, &kind, |page| page.frame.doc.as_ref());
-        let total = "The items of the frame, on every page: the four lists below, over all \
+        let total = "The items of the frame, on every page: the five lists below, over all \
                      pages.";
         fields.required("total", total, &Count, |page| &page.total);
         declare_lists(fields);
@@ -253,6 +269,12 @@ fn declare_index(fields: &mut Shown<'_, FramePage>) {
 
 /// The lists of a [`FramePage`], each holding the page's items.
 fn declare_lists(fields: &mut Shown<'_, FramePage>) {
+    let decisions = "Each decision `on_file`, `unspanned_anchors` and the ranges name, once, with \
+                     its choice and what the page marks it by. By name.";
+    let kind = Items {
+        item: Nested::<ListedDecision>::new(),
+    };
+    fields.required("decisions", decisions, &kind, |page| &page.frame.decisions);
     let on_file = "The decisions with an anchor on the file whole, or on a directory above it, \
                    with no symbol: they cover every line, and no range lists them, whatever \
                    their symbol anchors cover. By name.";
@@ -424,7 +446,7 @@ impl Output for ImplBlock {
 
 #[cfg(test)]
 mod tests {
-    use std::collections::BTreeMap;
+    use std::collections::{BTreeMap, BTreeSet};
     use std::path::Path;
 
     use serde_json::Value;
@@ -435,6 +457,7 @@ mod tests {
     use crate::sources::ChildKind;
     use crate::store::Decision;
     use crate::store::corpus::Corpus;
+    use crate::store::testing::empty_state;
     use crate::tools::result::ToolResult;
 
     /// Each page of `frame` from the first to the last, each as a call's
@@ -502,7 +525,7 @@ mod tests {
     fn files(tree: &CodeTree<'_>) -> Vec<String> {
         let (mut files, mut pending) = (Vec::new(), vec![None]);
         while let Some(node) = pending.pop() {
-            let level = crate::sources::level_in(tree, [], node.as_deref()).unwrap();
+            let level = crate::sources::level_in(tree, &empty_state(), node.as_deref()).unwrap();
             for child in level.children {
                 match child.kind {
                     ChildKind::File => files.push(child.address),
@@ -516,17 +539,23 @@ mod tests {
         files
     }
 
+    /// The names of the decisions `items` hold, each once.
+    fn names<'v>(items: impl IntoIterator<Item = &'v Value>) -> BTreeSet<String> {
+        let names = items.into_iter().map(|item| item["decision"].as_str());
+        names.map(|name| name.unwrap().to_owned()).collect()
+    }
+
     /// Every walked file's frame of `facts`, its pages walked from `next`
     /// to `next`: each definition listed once in order, every item
     /// counted, the ranges cutting the file's lines with no gap or overlap,
-    /// each line's decisions those [`covering`] finds. The most pages one
-    /// frame took.
-    fn walk(facts: &CodeFacts, decisions: &BTreeMap<String, Decision>) -> usize {
+    /// each line's decisions those [`covering`] finds, and each decision
+    /// named listed once with its choice. The most pages one frame took.
+    fn walk(facts: &CodeFacts, state: &ProjectState) -> usize {
         let tree = CodeTree::of(facts);
         let mut most = 0;
         for address in files(&tree) {
             let path = address.strip_prefix("file:").unwrap();
-            let frame = crate::sources::frame_in(&tree, decisions, &address).unwrap();
+            let frame = crate::sources::frame_in(&tree, state, &address).unwrap();
             let pages = pages(&frame);
             let listed = |key: &str| -> Vec<Value> {
                 let lists = pages
@@ -536,11 +565,29 @@ mod tests {
             };
             let definitions: Vec<Value> = frame.definitions.iter().map(to_value).collect();
             assert_eq!(listed("definitions"), definitions, "{path}");
-            let items = ["on_file", "unspanned_anchors", "ranges", "definitions"];
+            let items = [
+                "decisions",
+                "on_file",
+                "unspanned_anchors",
+                "ranges",
+                "definitions",
+            ];
             let total: usize = items.into_iter().map(|key| listed(key).len()).sum();
             assert_eq!(pages[0]["total"], total, "{path}");
             let ranges = listed("ranges");
-            let spans = spans(facts, decisions, path);
+            let (on_file, unspanned) = (listed("on_file"), listed("unspanned_anchors"));
+            let in_ranges = ranges
+                .iter()
+                .flat_map(|range| range["decisions"].as_array());
+            let named = on_file.iter().chain(&unspanned).chain(in_ranges.flatten());
+            let decisions = listed("decisions");
+            assert_eq!(names(&decisions), names(named), "{path}");
+            assert_eq!(names(&decisions).len(), decisions.len(), "{path}");
+            for decision in &decisions {
+                let name = decision["decision"].as_str().unwrap();
+                assert_eq!(decision["choice"], state.decisions[name].choice, "{path}");
+            }
+            let spans = spans(facts, &state.decisions, path);
             let mut line = 1;
             for range in &ranges {
                 assert_eq!(range["first_line"], line, "{path}");
@@ -569,7 +616,7 @@ mod tests {
             .load_state()
             .unwrap();
 
-        let most = walk(facts, &state.decisions);
+        let most = walk(facts, &state);
 
         assert!(most > 1, "the largest frame fits one page: {most}");
     }
@@ -581,20 +628,22 @@ mod tests {
         let tmp = TempDir::new().unwrap();
         let store = Corpus::new(Corpus::SIZES[1]).write(tmp.path()).unwrap();
         let state = store.load_state().unwrap();
-        let facts = crate::sources::walked(&store);
+        let facts = crate::sources::calling_facts(&store, &[]);
 
-        walk(&facts, &state.decisions);
+        walk(&facts, &state);
     }
 
     /// A frame of `definitions` and nothing else.
     fn frame(definitions: Vec<FileDefinition>) -> Frame {
         Frame {
             address: "file:a.rs".to_owned(),
+            chain: vec!["file:a.rs".to_owned()],
             name: "a.rs".to_owned(),
             line_count: None,
             index_state: IndexState::Indexed,
             cause: None,
             doc: None,
+            decisions: Vec::new(),
             on_file: Vec::new(),
             unspanned_anchors: Vec::new(),
             ranges: Vec::new(),

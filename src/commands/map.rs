@@ -2,7 +2,7 @@ use std::path::Path;
 
 use serde_json::Value;
 
-use crate::tools::{FRAME, MAP, SEARCH, ToolError};
+use crate::tools::{DECISIONS, FRAME, MAP, SEARCH, ToolError};
 
 use super::{arguments, json};
 
@@ -15,6 +15,12 @@ pub(crate) enum MapUnit<'a> {
     Level {
         node: Option<&'a str>,
         from: Option<&'a str>,
+    },
+    /// The decisions at and under the node at an address, every decision
+    /// for `None`, from a position.
+    Decisions {
+        node: Option<&'a str>,
+        from: Option<usize>,
     },
     /// The frame of the file at an address, from a position.
     Frame { file: &'a str, from: Option<usize> },
@@ -32,6 +38,13 @@ pub(crate) fn map(cwd: &Path, unit: MapUnit<'_>) -> Result<(), ToolError> {
             json(MAP.run(
                 cwd,
                 &arguments([("node", node), ("from", from.map(Value::from))]),
+            ))
+        }
+        MapUnit::Decisions { node, from } => {
+            let node = node.map(Value::from);
+            json(DECISIONS.run(
+                cwd,
+                &arguments([("node", node), ("from_position", from.map(Value::from))]),
             ))
         }
         MapUnit::Frame { file, from } => {

@@ -1,0 +1,9 @@
+{
+  "name": "trurlic-page",
+  "private": true,
+  "description": "The owner's page of trurlic ui: its type check, its generated types and its unit tests. Nothing here is built into the page.",
+  "type": "module",
+  "devDependencies": {
+    "typescript": "6.0.3"
+  }
+}

@@ -37,7 +37,7 @@ impl<'i> CodeTree<'i> {
                 format!("{MODULE}{segments}@{}", spelled(root))
             }
             Node::Directory { dir, .. } => format!("{DIRECTORY}{dir}"),
-            Node::File { path, .. } => format!("{FILE}{path}"),
+            Node::File { path, .. } => file_address(path),
         }
     }
 
@@ -53,6 +53,20 @@ impl<'i> CodeTree<'i> {
             Node::Directory { dir, .. } => file_name(dir),
             Node::File { path, .. } => file_name(path),
         }
+    }
+
+    /// The addresses of the nodes from the top down to `node`, its own
+    /// last: each holds the next, so a reader shows where `node` is
+    /// without reading an address apart.
+    pub(crate) fn chain(&self, node: Node<'i>) -> Vec<String> {
+        let mut chain = vec![self.address(node)];
+        let mut above = self.holder(&node);
+        while let Some(holder) = above {
+            chain.push(self.address(holder));
+            above = self.holder(&holder);
+        }
+        chain.reverse();
+        chain
     }
 
     /// The node of this tree at `address`; `None` when it names none or
@@ -115,6 +129,11 @@ impl<'i> CodeTree<'i> {
     }
 }
 
+/// The address of the file at `path`, from the code root.
+pub(crate) fn file_address(path: &str) -> String {
+    format!("{FILE}{path}")
+}
+
 /// `dir` as an address spells it.
 pub(super) fn spelled(dir: &str) -> &str {
     match dir {
@@ -153,6 +172,28 @@ mod tests {
         ("at@dir/src/m.rs", ""),
         ("scripts/gen/run.py", ""),
     ];
+
+    /// Every node's chain ends at it, starts at the top, and each address
+    /// is a child of the level of the one before.
+    #[test]
+    fn a_node_s_chain_is_each_holder_from_the_top_down_to_it() {
+        let facts = facts(TREE, &[]);
+        let tree = CodeTree::of(&facts);
+        for node in tree.levels.values().flatten().copied() {
+            let chain = tree.chain(node);
+
+            assert_eq!(chain.last(), Some(&tree.address(node)));
+            let mut holder = None;
+            for address in &chain {
+                let child = tree.node(address).unwrap();
+                assert!(
+                    tree.children(holder).contains(&child),
+                    "{address} in {chain:?}"
+                );
+                holder = Some(child);
+            }
+        }
+    }
 
     #[test]
     fn every_node_is_spelled_once_and_reads_back_from_its_address() {

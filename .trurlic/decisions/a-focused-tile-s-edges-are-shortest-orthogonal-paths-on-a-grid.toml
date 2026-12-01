@@ -1,0 +1,13 @@
+component = "commands"
+choice = "Each edge of the focused tile whose two ends are tiles is a shortest orthogonal path on a 10 pixel grid around the tiles, a bend and a shared cell costing more"
+reason = "An edge drawn straight crosses the tiles between its ends, and a curve hides which tile it enters. On a grid of 10 pixel cells each edge is a shortest path around the tiles. A bend costs more, so a path turns rarely, and a cell another edge takes costs more, so edges keep apart. The edges out leave from ports ordered by their ends, and the edges in share one port."
+alternatives = [
+    "Straight lines between the tiles' centres: rejected because a line crosses the tiles between its ends",
+    "A graph layout library: rejected because it is a run-time dependency, and the routing a map needs fits one small module",
+]
+status = "proposed"
+origin = "the owner's page: Review, Decision, System and File"
+created = "2026-12-01T03:50:32.923230660Z"
+anchors = [
+    { file = "ui/edges.js", symbol = "route" },
+]

@@ -1,4 +1,4 @@
-.PHONY: install test bench check fmt audit ci setup clean
+.PHONY: install test bench check fmt audit page ci setup clean
 
 # ── Install ───────────────────────────────────────────────────────────────────
 # Installs to ~/.local/bin/ — same location as install.sh for end users.
@@ -47,6 +47,17 @@ bench:
 
 audit:
 	cargo deny check
+
+# ── The page ──────────────────────────────────────────────────────────────────
+# Requires Node 24, the version the CI job pins; `cargo build` needs none. The types of the
+# routes' JSON equal the schemas the goldens pin, every module passes the
+# strict type check, and the page's pure logic passes its unit tests.
+
+page:
+	cd ui && npm ci --ignore-scripts --no-audit --no-fund
+	cd ui && node tools/types.js --check
+	cd ui && npx tsc -p .
+	cd ui && node --test test/*.test.js
 
 # ── CI gate (run before pushing) ──────────────────────────────────────────────
 

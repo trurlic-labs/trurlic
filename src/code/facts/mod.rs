@@ -25,9 +25,10 @@ mod search;
 mod tree;
 mod walk;
 
+pub(crate) use address::file_address;
 pub(crate) use code_facts::Target;
 pub(crate) use code_facts::{Code, CodeFacts, Resolution};
-pub(crate) use coverage::SymbolAnchor;
+pub(crate) use coverage::{Coverage, SymbolAnchor};
 pub(crate) use crate_graph::{Crate, Edge, Endpoint};
 pub(crate) use crates::MANIFEST;
 pub(crate) use definitions::Member;

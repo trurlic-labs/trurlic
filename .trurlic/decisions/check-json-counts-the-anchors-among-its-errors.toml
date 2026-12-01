@@ -1,0 +1,13 @@
+component = "tools"
+choice = "check --json counts, beside its errors, warnings and notes, the anchor_errors among the errors: stale, malformed and ambiguous anchors"
+reason = "The Review place's band shows how many anchors do not resolve, the anchors check fails on, as a chip that jumps to their rows. The counts by severity hold every error, validation issues and patterns included, so the page would count the rows itself. Verdict::counts counts the anchor items among the errors in the pass that counts by severity, one function, and every page carries it."
+alternatives = [
+    "A chip with no count: rejected because how much repair waits is the one reading the owner needs of it",
+    "Counts per finding kind: rejected because the page would sum three kinds to the number it shows",
+]
+status = "proposed"
+origin = "the owner's page: Review, Decision, System and File"
+created = "2026-12-01T00:07:10.452627803Z"
+anchors = [
+    { file = "src/tools/check/verdict.rs", symbol = "Verdict::counts" },
+]

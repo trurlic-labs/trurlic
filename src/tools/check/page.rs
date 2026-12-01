@@ -358,7 +358,8 @@ mod tests {
                 [&page["exit_code"], &page["total"]],
                 [&json!(1), &json!(600)]
             );
-            let counts = json!({ "errors": 500, "warnings": 100, "notes": 0 });
+            let counts =
+                json!({ "errors": 500, "warnings": 100, "notes": 0, "anchor_errors": 500 });
             assert_eq!(page["counts"], counts);
             let prompt = page["repair_prompt"].as_str().unwrap();
             assert!(prompt.contains("(167 now)"), "{prompt}");

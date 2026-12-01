@@ -67,10 +67,12 @@ purity     → code (tests only)           what a module's non-test code may nam
 | Tool registry / its MCP listing and result envelope | `tools/registry.rs` / `mcp/listing.rs`, `mcp/envelope.rs` |
 | Tools written by hand (`get_context`, `get_decisions_for_file`) | `tools/handwritten/` |
 | The code tree a level at a time: a node's address / a level's files, sums, edges and anchors / its values with the decisions / `map`'s pages and `trurlic map --json` | `code/facts/address.rs` / `code/facts/level.rs` / `sources/level.rs` / `tools/map/`, `commands/map.rs` |
+| A decision as a list of a node or a file shows it / the decisions at and under a node | `sources/listed.rs` / `tools/map/decisions.rs` |
 | A file's frame: its definitions and impls by name / where anchors lie in its lines / its values with the decisions / its pages | `code/facts/frame.rs` / `code/facts/coverage.rs` / `sources/frame.rs` / `tools/map/frame.rs` |
 | A search of the tree's paths: the one rank / the query / its pages | `code/facts/search.rs` / `sources/search.rs` / `tools/map/search.rs` |
 | Placement vs git (`check`) | `commands/placement.rs` |
 | The UI's server (`trurlic ui`): HTTP, routes / the change stamp, a file's text / the page's files | `commands/ui/` / `tools/stamp.rs`, `tools/text.rs`, `sources/text.rs` / `ui/` |
+| The page: a module per place and per shared piece, its stylesheet / its routes' JSON types and their generator / its unit tests | `ui/*.js`, `ui/page.css` / `ui/types/routes.d.ts`, `ui/tools/types.js` / `ui/test/` |
 | `check`'s verdict, gathered once / its JSON pages / one order of items paged from a position | `tools/check/verdict.rs` / `tools/check/page.rs` / `tools/paging.rs` |
 | Index work budgets / cache encoding | `code/index/work.rs` / `code/index/encoding/` |
 | Rust tokens no span hash holds (rustfmt's commas and braces) | `code/parse/rust/silent.rs` |
@@ -136,6 +138,7 @@ purity     → code (tests only)           what a module's non-test code may nam
 | `make test` | unit + integration, with `failpoints` |
 | `make ci` | check, test, `cargo deny` |
 | `make bench` | criterion over the seeded corpus; local only |
+| `make page` | the page's types equal to the schemas, `tsc` strict, `node --test`; needs Node, which `cargo build` does not |
 
 - Unit tests sit in the file they test; integration tests (`tests/integration/`) drive the built binary through `harness`.
 - Goldens: `tests/integration/golden/`, rewritten with `TRURLIC_UPDATE_GOLDEN=1`.

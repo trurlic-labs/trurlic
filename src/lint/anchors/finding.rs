@@ -340,6 +340,19 @@ impl Kind<Checked> {
     }
 }
 
+impl Kind<InTree> {
+    /// Whether the anchor does not resolve in the calling tree: missing on
+    /// a decision ever accepted (stale or pending, which git alone tells
+    /// apart), malformed or ambiguous, the kinds `check` can fail on. An
+    /// unverified anchor and a planned one are no fault of the anchor.
+    pub(crate) const fn is_not_resolving(&self) -> bool {
+        match self {
+            Self::Missing(_, InTree::Unasked(_)) | Self::Malformed(_) | Self::Ambiguous(_) => true,
+            Self::Missing(_, InTree::Planned) | Self::Unverified(_) | Self::Weak(_) => false,
+        }
+    }
+}
+
 /// The cause, as a sentence after the anchor.
 impl<V: Verdict> fmt::Display for Kind<V> {
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {

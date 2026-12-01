@@ -1,0 +1,146 @@
+import { deepEqual, equal } from 'node:assert/strict';
+import { test } from 'node:test';
+
+import { stampAfter } from '../api.js';
+import { signalOf, stateOf } from '../glyph.js';
+import { afterLevel, afterPosition, afterQueue, readAll } from '../pages.js';
+import { target } from '../query.js';
+import { href, parse } from '../route.js';
+
+/** @import { StatusResult, MapResult, MapFrameQuery } from '../types/routes.js' */
+
+test('a target names its arguments by name, one absent left out, the text form-encoded', () => {
+  equal(target('/api/map', {}), '/api/map');
+  equal(target('/api/status', { section: 'decision', name: 'a b&c' }), '/api/status?name=a+b%26c&section=decision');
+  equal(target('/api/text', { from_position: 40, file: 'file:src/a.rs' }), '/api/text?file=file%3Asrc%2Fa.rs&from_position=40');
+});
+
+/**
+ * A queue page whose counts name `next`, or none.
+ * @param {string | undefined} next
+ * @returns {StatusResult}
+ */
+function queuePage(next) {
+  const queue = { accepted: 0, asks_first: 0, revised: 0, origins: [] };
+  return {
+    project: 'p', placement: 'tracked', quality: { limits: 0, refusing: 0, warning: 0 },
+    counts: { components: 0, decisions: 0, project_wide: 0, proposed: 0, edges: 0, issues: 0, non_canonical: 0, queue: next === undefined ? queue : { ...queue, next } },
+  };
+}
+
+/**
+ * A level page whose `next` is `next`, or none.
+ * @param {string | undefined} next
+ * @returns {MapResult}
+ */
+function levelPage(next) {
+  const none = { total: 0, proposed: 0, asks_first: 0, revised: 0, decisions_not_resolving: 0 };
+  const page = { total: 0, chain: [], decisions: none, decisions_in_no_child: none, children: [] };
+  return next === undefined ? page : { ...page, next };
+}
+
+test('each paged route is asked after a page from where that page says the next starts, and not after the last', () => {
+  deepEqual(afterQueue({ section: 'queue' }, queuePage('d')), { section: 'queue', from: 'd' });
+  equal(afterQueue({ section: 'queue' }, queuePage(undefined)), null);
+  deepEqual(afterLevel({ node: 'crate:.' }, levelPage('file:z')), { node: 'crate:.', from: 'file:z' });
+  equal(afterLevel({ node: 'crate:.' }, levelPage(undefined)), null);
+  /** @type {MapFrameQuery} */
+  const frame = { file: 'file:a' };
+  deepEqual(afterPosition(frame, { next: 9 }), { file: 'file:a', from_position: 9 });
+  deepEqual(afterPosition({}, { next: 3 }), { from_position: 3 });
+  equal(afterPosition({}, {}), null);
+});
+
+/**
+ * Answer `fetch` from `pages` in turn, each with the status 200, and
+ * count the requests.
+ * @param {unknown[]} pages
+ * @returns {string[]}
+ */
+function serve(pages) {
+  /** @type {string[]} */
+  const asked = [];
+  let at = 0;
+  globalThis.fetch = async (url) => {
+    asked.push(String(url));
+    const body = JSON.stringify(pages[at]);
+    at += 1;
+    return new Response(body, { status: 200 });
+  };
+  return asked;
+}
+
+test('a paged read asks each page once, from where the page before said, and gives every page', async () => {
+  const asked = serve([{ next: 1, items: ['a'] }, { next: 2, items: ['b'] }, { items: ['c'] }]);
+
+  const read = await readAll('/api/check', {}, afterPosition);
+
+  deepEqual(asked, ['/api/check', '/api/check?from_position=1', '/api/check?from_position=2']);
+  equal(read.kind, 'result');
+  equal(read.kind === 'result' ? read.results.length : 0, 3);
+});
+
+test('a page that names itself as the next stops the read as a failure', async () => {
+  const asked = serve([{ next: 4 }, { next: 4 }, { next: 4 }]);
+
+  const read = await readAll('/api/check', { from_position: 4 }, afterPosition);
+
+  equal(read.kind, 'failure');
+  equal(asked.length, 1);
+});
+
+test('a cursor that comes back to a page this read asked stops the read as a failure', async () => {
+  const asked = serve([{ next: 2 }, { next: 5 }, { next: 2 }, { next: 5 }, { next: 2 }]);
+
+  const read = await readAll('/api/check', {}, afterPosition);
+
+  equal(read.kind, 'failure');
+  deepEqual(asked, ['/api/check', '/api/check?from_position=2', '/api/check?from_position=5']);
+});
+
+test('a refused page stops the read with its refusal', async () => {
+  globalThis.fetch = async () => new Response(JSON.stringify({ error: { kind: 'no_project', message: 'run trurlic init' } }), { status: 422 });
+
+  const read = await readAll('/api/map/frame', { file: 'file:x' }, afterPosition);
+
+  deepEqual(read, { kind: 'refusal', refusal: { kind: 'no_project', message: 'run trurlic init' } });
+});
+
+test('a hash names its place and its target, a file\'s line; any other, a malformed escape among them, is Review', () => {
+  deepEqual(parse(href('file', 'file:src/a b%.rs', 12)), { place: 'file', target: 'file:src/a b%.rs', line: 12 });
+  deepEqual(parse('#/system'), { place: 'system', target: null, line: null });
+  deepEqual(parse('#/nowhere/x'), { place: 'review', target: null, line: null });
+  deepEqual(parse('#/file/%E0%A4%A'), { place: 'review', target: null, line: null });
+});
+
+test('a decision is drawn by the first of its marks in the design\'s order, an accepted one marked only where it does not resolve', () => {
+  const marks = (/** @type {'proposed' | 'accepted'} */ status, asks_first = false, revised = false, anchors_not_resolving = 0) => ({ status, asks_first, revised, anchors_not_resolving });
+  deepEqual([
+    stateOf(marks('proposed', true, true, 1)),
+    stateOf(marks('proposed', true, true)),
+    stateOf(marks('proposed', false, true)),
+    stateOf(marks('proposed')),
+    stateOf(marks('accepted', true, true)),
+    stateOf(marks('accepted', false, false, 2)),
+  ], ['unres', 'ask', 'rev', 'prop', 'acc', 'unres']);
+});
+
+test('a node signals the first state its counts give, or nothing when nothing waits', () => {
+  deepEqual(signalOf({ total: 9, proposed: 4, asks_first: 0, revised: 2, decisions_not_resolving: 0 }), { state: 'rev', count: 2 });
+  deepEqual(signalOf({ total: 9, proposed: 4, asks_first: 1, revised: 2, decisions_not_resolving: 3 }), { state: 'unres', count: 3 });
+  equal(signalOf({ total: 9, proposed: 0, asks_first: 0, revised: 0, decisions_not_resolving: 0 }), null);
+});
+
+test('the stamp moves when it changes, when a graph comes where the server refused one, and when one goes; a failure moves nothing', () => {
+  const result = (/** @type {string} */ stamp) => /** @type {const} */ ({ kind: 'result', result: { stamp } });
+  const refusal = /** @type {const} */ ({ kind: 'refusal', refusal: { kind: 'no_project', message: 'run trurlic init' } });
+  const failure = /** @type {const} */ ({ kind: 'failure', message: 'down' });
+  deepEqual(stampAfter(undefined, result('a')), { held: 'a', moved: false });
+  deepEqual(stampAfter('a', result('a')), { held: 'a', moved: false });
+  deepEqual(stampAfter('a', result('b')), { held: 'b', moved: true });
+  deepEqual(stampAfter(undefined, refusal), { held: null, moved: false });
+  deepEqual(stampAfter(null, result('a')), { held: 'a', moved: true });
+  deepEqual(stampAfter('a', refusal), { held: null, moved: true });
+  deepEqual(stampAfter('a', failure), { held: 'a', moved: false });
+  deepEqual(stampAfter(null, failure), { held: null, moved: false });
+});

@@ -1,0 +1,13 @@
+component = "commands"
+choice = "ui/tools/types.js, a Node script with no package, types each schema keyword it reads and fails the run on any other, so no schema is typed loosely"
+reason = "An enum is a union of literals, and a key is required or optional as the schema states. additionalProperties is false or absent. A oneOf of variants that each require a key and say nothing else is a union whose variants forbid each other's key. Any other keyword fails the run, so a schema the generator cannot state stops the job instead of passing as a looser type."
+alternatives = [
+    "A Rust test that writes the types: rejected because make page would need cargo, and the generator would be checked by neither tsc nor the page's tests",
+    "Unknown keywords typed as unknown: rejected because a field the page reads would pass the check whatever the schema says of it",
+]
+status = "proposed"
+origin = "the owner's page: Review, Decision, System and File"
+created = "2026-12-01T02:00:26.292968456Z"
+anchors = [
+    { file = "ui/tools/types.js", symbol = "generate" },
+]

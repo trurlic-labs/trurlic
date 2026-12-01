@@ -1382,11 +1382,16 @@
                             "planned"
                           ],
                           "type": "string"
+                        },
+                        "not_resolving": {
+                          "description": "Whether the anchor counts as not resolving in this tree: `unresolved`, `malformed` or `ambiguous`, the kinds `check` can fail on; `unverified` and `planned` are no fault of the anchor.",
+                          "type": "boolean"
                         }
                       },
                       "required": [
                         "kind",
-                        "cause"
+                        "cause",
+                        "not_resolving"
                       ],
                       "type": "object"
                     },
@@ -1458,6 +1463,10 @@
                           "minimum": 0,
                           "type": "integer"
                         },
+                        "file": {
+                          "description": "The address of the file it names or names definitions in, as `map --frame` and the text route take it; absent for a directory, and for a file under a hidden name or a directory the walk passes over, whose text is not given.",
+                          "type": "string"
+                        },
                         "files_defining_name": {
                           "description": "For a symbol that is one plain name resolved through a suffix: the walked files of its file's kind that define that name, its own among them.",
                           "minimum": 0,
@@ -1485,6 +1494,11 @@
                   "type": "object"
                 },
                 "type": "array"
+              },
+              "anchors_not_resolving": {
+                "description": "Of its anchors, those that do not resolve in this tree: missing on a decision ever accepted, malformed or ambiguous, counted as a `map` list counts them.",
+                "minimum": 0,
+                "type": "integer"
               },
               "asks_first": {
                 "description": "Whether it asks the owner first: its component is one `[ownership] ask_first` lists.",
@@ -1601,6 +1615,7 @@
               "depends_on",
               "dependents",
               "anchors",
+              "anchors_not_resolving",
               "duplicates"
             ],
             "type": "object"
