@@ -154,4 +154,5 @@ purity     → code (tests only)           what a module's non-test code may nam
 
 - `trurlic`: before any task.
 - `rust`: before any implementation.
+- `ui`: before any change of the page (`ui/`) or of a JSON shape it reads.
 - `review`: after any implementation.
