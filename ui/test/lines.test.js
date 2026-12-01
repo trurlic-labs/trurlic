@@ -2,7 +2,7 @@ import { deepEqual, equal } from 'node:assert/strict';
 import { test } from 'node:test';
 
 import { Lines } from '../logic/lines.js';
-import { definitionAt, stepTop, topOf } from '../logic/margin.js';
+import { definitionAt, linesToDraw, stepTop, topOf } from '../logic/margin.js';
 
 /** @import { MapFrameResult } from '../types/routes.js' */
 
@@ -89,6 +89,18 @@ test('two steps through the notes in a row go to the second note', () => {
   const first = stepTop(notes, 0, 1) ?? 0;
 
   equal(stepTop(notes, first, 1), topOf(20));
+});
+
+test('a scroll that keeps the lines in view among those drawn draws nothing new', () => {
+  const drawn = linesToDraw(null, 0, 400, 1000);
+
+  equal(linesToDraw(drawn, topOf(30), 400, 1000), drawn);
+});
+
+test('a scroll past the lines drawn draws the lines in view and the overscan on each side', () => {
+  const drawn = linesToDraw(null, 0, 400, 1000);
+
+  deepEqual(linesToDraw(drawn, topOf(100), 400, 1000), { first: 59, last: 160 });
 });
 
 test('the strip names the innermost definition holding the line', () => {

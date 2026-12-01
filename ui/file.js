@@ -12,7 +12,7 @@
 /** @import { MapFrameResult } from './types/routes.js' */
 /** @import { View, Where } from './shell.js' */
 /** @import { Token } from './logic/lex.js' */
-/** @import { Span } from './logic/margin.js' */
+/** @import { Drawn, Span } from './logic/margin.js' */
 /** @import { Shown } from './logic/lines.js' */
 /** @import { State } from './logic/state.js' */
 /** @import { Stop } from './api.js' */
@@ -22,16 +22,13 @@ import { h } from './dom.js';
 import { glyph } from './glyph.js';
 import { languageOf } from './logic/lex.js';
 import { Lines } from './logic/lines.js';
-import { LANES, LINE, PAD, definitionAt, lanes, lineOf, pinned, spans, stepTop, topOf } from './logic/margin.js';
+import { LANES, LINE, PAD, definitionAt, lanes, lineOf, linesToDraw, pinned, spans, stepTop, topOf } from './logic/margin.js';
 import { visible } from './logic/names.js';
 import { href } from './logic/route.js';
 import { stateOf } from './logic/state.js';
 import { afterPosition, readAll, readLevels } from './pages.js';
 import { cuts, stopped } from './shell.js';
 import { standing, tree } from './tree.js';
-
-/** The lines drawn past the scroll's edges on each side. */
-const OVERSCAN = 40;
 
 /** The gap between two notes, in pixels. */
 const NOTE_GAP = 6;
@@ -145,21 +142,32 @@ function codeView(frame, count, address, line) {
   const strip = h('div', { class: 'fstrip' });
   const box = h('div', { class: 'fmain' }, strip, scroller);
   const text = new Text(address, new Lines(count, languageOf(frame.name)));
-  const paint = () => {
+  /** @type {Drawn | null} */
+  let drawn = null;
+  let top = 0;
+  /** Draw the lines of `lines`. @param {Drawn} lines */
+  const draw = (lines) => {
+    drawn = lines;
+    const shown = Array.from({ length: lines.last - lines.first }, (_, at) => lines.first + at);
+    numbers.replaceChildren(...shown.map((at) => placed(h('span', { class: `fn${at + 1 === line ? ' hl' : ''}` }, String(at + 1)), at)));
+    source.replaceChildren(...shown.map((at) => placed(codeLine(text.lines.shown(at)), at)));
+  };
+  /** Draw what the scroll shows where it changed, and ask for the lines it lacks; `fresh` when lines came. @param {boolean} fresh */
+  const paint = (fresh) => {
     if (text.stop) {
       box.replaceChildren(stopped(text.stop));
       return;
     }
-    const first = Math.max(0, lineOf(scroller.scrollTop) - 1 - OVERSCAN);
-    const last = Math.min(count, lineOf(scroller.scrollTop + scroller.clientHeight) + OVERSCAN);
-    const shown = range(first, last);
-    numbers.replaceChildren(...shown.map((at) => placed(h('span', { class: `fn${at + 1 === line ? ' hl' : ''}` }, String(at + 1)), at)));
-    source.replaceChildren(...shown.map((at) => placed(codeLine(text.lines.shown(at)), at)));
-    const top = lineOf(scroller.scrollTop);
-    const at = definitionAt(frame.definitions, top);
-    strip.replaceChildren(h('span', { class: 'fsp' }, at ? [h('i', {}, `${at.kind} `), h('b', {}, visible(at.path.join('::')))] : ''),
-      h('span', { class: 'fsl' }, count === 0 ? 'empty' : `line ${Math.min(top, count)} of ${count}`));
-    text.need(first, last, paint);
+    const lines = linesToDraw(drawn, scroller.scrollTop, scroller.clientHeight, count);
+    if (fresh || lines !== drawn) draw(lines);
+    const shownTop = lineOf(scroller.scrollTop);
+    if (shownTop !== top) {
+      top = shownTop;
+      const at = definitionAt(frame.definitions, top);
+      strip.replaceChildren(h('span', { class: 'fsp' }, at ? [h('i', {}, `${at.kind} `), h('b', {}, visible(at.path.join('::')))] : ''),
+        h('span', { class: 'fsl' }, count === 0 ? 'empty' : `line ${Math.min(top, count)} of ${count}`));
+    }
+    text.need(lines.first, lines.last, () => paint(true));
   };
   const pins = noteLines(frame, runs);
   const go = (/** @type {1 | -1} */ way) => {
@@ -181,20 +189,10 @@ function codeView(frame, count, address, line) {
       const bottom = Math.max(count * LINE + 2 * PAD, ...tops.map((top, at) => top + (heights[at] ?? 0)));
       inner.style.height = `${bottom}px`;
       if (line !== null) scroller.scrollTop = topOf(Math.max(1, line - 3));
-      scroller.addEventListener('scroll', paint, { passive: true });
-      paint();
+      scroller.addEventListener('scroll', () => paint(false), { passive: true });
+      paint(true);
     },
   };
-}
-
-/**
- * The numbers `first` to `last`, the second left out.
- * @param {number} first
- * @param {number} last
- * @returns {number[]}
- */
-function range(first, last) {
-  return Array.from({ length: Math.max(0, last - first) }, (_, at) => first + at);
 }
 
 /**

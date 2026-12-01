@@ -14,6 +14,11 @@ export const LINE = 20;
 /** The room above the first line and below the last, in pixels. */
 export const PAD = 8;
 
+/** The lines drawn past the scroll's edges on each side. */
+const OVERSCAN = 40;
+
+/** The lines at positions `first` to `last`, `last` left out. @typedef {{ first: number, last: number }} Drawn */
+
 /**
  * The top of line `line`, counted from 1, in pixels.
  * @param {number} line
@@ -30,6 +35,24 @@ export function topOf(line) {
  */
 export function lineOf(top) {
   return Math.max(1, Math.floor((top - PAD) / LINE) + 1);
+}
+
+/**
+ * The lines to draw for a view `height` pixels tall scrolled to `top`
+ * over `count` lines: `drawn` while it holds every line in view, else the
+ * lines in view and `OVERSCAN` more on each side, so a scroll redraws once
+ * in `OVERSCAN` lines.
+ * @param {Drawn | null} drawn
+ * @param {number} top
+ * @param {number} height
+ * @param {number} count
+ * @returns {Drawn}
+ */
+export function linesToDraw(drawn, top, height, count) {
+  const first = lineOf(top) - 1;
+  const last = Math.min(count, lineOf(top + height));
+  if (drawn && drawn.first <= first && last <= drawn.last) return drawn;
+  return { first: Math.max(0, first - OVERSCAN), last: Math.min(count, last + OVERSCAN) };
 }
 
 /**
