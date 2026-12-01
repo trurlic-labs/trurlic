@@ -29,7 +29,7 @@ pub(crate) struct Place<'i> {
 pub(crate) enum Module<'i> {
     /// A Rust file the walk reaches at one module: the module's own file,
     /// `name.rs` and `name/mod.rs` alike, so a one-file module and a
-    /// directory module are one node. `path` is from the root module of
+    /// directory module are one module. `path` is from the root module of
     /// `root`, the directory of the target's root file, and empty for the
     /// root itself. Targets whose roots share a directory share its root
     /// module (`src/lib.rs` and `src/main.rs`), as a file both declare has

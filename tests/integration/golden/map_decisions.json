@@ -95,7 +95,7 @@
         "anchors_not_resolving": 0,
         "asks_first": true,
         "children": [
-          "module:util@src"
+          "file:src/util.rs"
         ],
         "choice": "Rule help-util",
         "decision": "help-util",
@@ -117,7 +117,7 @@
         "anchors_not_resolving": 0,
         "asks_first": true,
         "children": [
-          "module:util@src"
+          "file:src/util.rs"
         ],
         "choice": "Rule share-core",
         "decision": "share-core",

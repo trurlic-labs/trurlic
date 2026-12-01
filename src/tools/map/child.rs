@@ -21,7 +21,8 @@ impl Output for Child {
                      crate, from the code root, first of the top level when it is there; \
                      `module`: a Rust module, its own file or files and the modules below it, \
                      with the key `module`; `directory`: files in no Rust module; `file`, with \
-                     the key `file`.";
+                     the key `file`: a walked file, or a module of one file as its file, which \
+                     then names the module under `module`.";
         fields.required("kind", about, &kind, |child| &child.kind);
         let name = "The last segment of its path: of a crate's or a root module's directory, \
                     `.` for the code root, a module's own name, a directory's or a file's; \
@@ -154,6 +155,9 @@ impl Output for FileFacts {
                      another item declares; `unresolved_two_files`: one declared where both \
                      name.rs and name/mod.rs are.";
         fields.required("place", about, &place, |file| &file.place);
+        let module = "Present on a file that stands for a module of one file alone: the \
+                      module's path, its segments outermost first.";
+        fields.optional("module", module, &Texts, |file| file.module.as_ref());
         let doc = "The first paragraph of its doc the index holds: a Rust file's.";
         let kind = Nested::<Doc>::new();
         fields.optional("doc", doc, &kind, |file| file.doc.as_ref());

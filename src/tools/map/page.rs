@@ -272,7 +272,7 @@ mod tests {
 
         let (levels, _) = walk(&CodeTree::of(facts), &empty_state());
 
-        assert!(levels > 100, "{levels}");
+        assert!(levels > 50, "{levels}");
     }
 
     #[test]
@@ -320,6 +320,7 @@ mod tests {
             module: None,
             file: Some(FileFacts {
                 place: FilePlace::InModule,
+                module: None,
                 doc: None,
                 imports: Imports {
                     siblings: siblings.collect(),

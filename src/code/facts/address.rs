@@ -7,7 +7,8 @@
 //! none for a root module. The directory of its target's root file
 //! follows, `.` for the code root. No segment holds an `@`, as none is
 //! spelled outside Rust's identifiers. A directory is `directory:<path>`
-//! and a file `file:<path>`.
+//! and a file `file:<path>`. A module that gave its place to its one file
+//! is no node, so the file's address alone names it.
 //! Only these spellings read back, so two addresses of one node never
 //! differ.
 
@@ -231,11 +232,8 @@ mod tests {
                 "file:scripts/gen/run.py",
                 "module:@app/src",
                 "module:@at@dir/src",
-                "module:a::b@app/src",
                 "module:a@app/src",
-                "module:inline::deep@app/src",
                 "module:inline@app/src",
-                "module:m@at@dir/src",
                 "outside_crates",
             ]
         );
@@ -262,6 +260,7 @@ mod tests {
             "module:a::@app/src",
             "module:::a@app/src",
             "module:b@app/src",
+            "module:a::b@app/src",
             "module:a::b@app/src/",
             "module:@app",
             "directory:",
@@ -309,9 +308,6 @@ mod tests {
         );
         assert_eq!([tree.name(crate_root), tree.name(build)], [".", "."]);
         assert_eq!(tree.node("crate:."), Some(crate_root));
-        assert_eq!(
-            tree.node("module:gen@."),
-            tree.children(Some(build)).first().copied()
-        );
+        assert_eq!(tree.node("module:@."), Some(build));
     }
 }

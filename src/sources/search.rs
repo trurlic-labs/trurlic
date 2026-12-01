@@ -9,7 +9,7 @@ use crate::code::{self, CodeTree, Found};
 use crate::store::Store;
 
 use super::findings::calling_facts;
-use super::level::ChildKind;
+use super::level::{ChildKind, stood_for};
 
 /// The fewest bytes a query holds.
 pub(crate) const MIN_QUERY_BYTES: usize = 1;
@@ -106,6 +106,9 @@ pub(crate) struct Hit {
     /// A node's name ([`CodeTree::name`]), a definition's last segment.
     pub(crate) name: String,
     pub(crate) matched: Match,
+    /// A file's that stands for a module of one file alone: the module's
+    /// segments, which the file is matched by too.
+    pub(crate) module: Option<Vec<String>>,
     /// A definition's alone.
     pub(crate) definition: Option<HitDefinition>,
     /// The addresses from the top down to the node, or to a definition's
@@ -207,6 +210,7 @@ fn owned(tree: &CodeTree<'_>, hit: code::Hit<'_>) -> Hit {
             kind: HitKind::Node(ChildKind::of(node)),
             name: tree.name(node).to_owned(),
             matched,
+            module: stood_for(tree, node),
             definition: None,
             chain: tree.chain(node),
         },
@@ -215,6 +219,7 @@ fn owned(tree: &CodeTree<'_>, hit: code::Hit<'_>) -> Hit {
             kind: HitKind::Definition,
             name: definition.name().to_owned(),
             matched,
+            module: None,
             definition: Some(HitDefinition {
                 file: tree.address(definition.file),
                 kind: definition.kind.name(),

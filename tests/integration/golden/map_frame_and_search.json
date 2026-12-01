@@ -4,7 +4,6 @@
     "chain": [
       "crate:.",
       "module:@src",
-      "module:other@src",
       "file:src/other.rs"
     ],
     "decisions": [
@@ -154,7 +153,6 @@
         "chain": [
           "crate:.",
           "module:@src",
-          "module:other@src",
           "file:src/other.rs"
         ],
         "definition": {
@@ -174,7 +172,6 @@
         "chain": [
           "crate:.",
           "module:@src",
-          "module:shapes@src",
           "file:src/shapes.rs"
         ],
         "definition": {
@@ -194,7 +191,6 @@
         "chain": [
           "crate:.",
           "module:@src",
-          "module:shapes@src",
           "file:src/shapes.rs"
         ],
         "definition": {
@@ -215,7 +211,6 @@
         "chain": [
           "crate:.",
           "module:@src",
-          "module:other@src",
           "file:src/other.rs"
         ],
         "definition": {

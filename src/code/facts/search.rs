@@ -8,8 +8,10 @@
 //! for the code root, and none for what lies outside every crate, which
 //! its name alone matches; a root module's root
 //! directory, any other module's segments joined by `::`; a definition's
-//! segments joined by `::`, as an anchor's symbol spells them. The text is
-//! matched with the ASCII letters of either case alike.
+//! segments joined by `::`, as an anchor's symbol spells them. A file a
+//! module of one file gave its place to is one hit, matched by its module's
+//! name and path as well, its class the better, and ordered by its own
+//! path. The text is matched with the ASCII letters of either case alike.
 //!
 //! A search is one pass over the tree's nodes and definitions and a sort
 //! of its hits. A module's path is never spelled whole: each is matched
@@ -237,7 +239,9 @@ impl<'i> CodeTree<'i> {
     }
 
     /// `node` as a hit of `needle`, `modules` the spellings of the module
-    /// paths; `None` when it does not match.
+    /// paths; `None` when it does not match. A file a module of one file
+    /// gave its place to is matched by the module's name and path too, by
+    /// the better of the two, and ordered by its own path.
     fn node_hit(&self, node: Node<'i>, needle: &str, modules: &Spellings) -> Option<Hit<'i>> {
         let (length, holds) = match self.node_path(node) {
             NodePath::Text(text) => (text.len(), text.to_ascii_lowercase().contains(needle)),
@@ -246,7 +250,13 @@ impl<'i> CodeTree<'i> {
                 (spelling.length, spelling.holds)
             }
         };
-        let by_name = name_match(self.name(node), needle);
+        let module = self.folded_module(node).and_then(|path| {
+            let holds = modules.get(&path)?.holds;
+            Some((self.paths.last(path)?, holds))
+        });
+        let names = std::iter::once(self.name(node)).chain(module.map(|(name, _)| name));
+        let by_name = names.filter_map(|name| name_match(name, needle)).min();
+        let holds = holds || module.is_some_and(|(_, holds)| holds);
         let matched = by_name.or_else(|| holds.then_some(Match::PathSubstring))?;
         Some(Hit {
             matched,
@@ -381,7 +391,7 @@ mod tests {
             ("src/lib.rs", "mod alpha;\n"),
             ("src/alpha.rs", "mod beta;\n"),
             ("src/alpha/beta.rs", "mod gamma;\n"),
-            ("src/alpha/beta/gamma.rs", ""),
+            ("src/alpha/beta/gamma/mod.rs", ""),
         ];
         let facts = facts(&files, &[]);
         let tree = CodeTree::of(&facts);
@@ -412,6 +422,30 @@ mod tests {
         }
     }
 
+    #[test]
+    fn a_file_its_module_gave_its_place_is_one_hit_found_by_the_module_s_name_and_path() {
+        let files = [
+            ("Cargo.toml", "[package]\n"),
+            ("src/lib.rs", "mod alpha;\n"),
+            ("src/alpha.rs", "mod beta;\n"),
+            ("src/alpha/beta.rs", ""),
+        ];
+        let facts = facts(&files, &[]);
+        let tree = CodeTree::of(&facts);
+        let found = |text: &str| -> Vec<(String, Match)> {
+            let hits = tree.search(text).into_iter();
+            let nodes = hits.filter_map(|hit| match hit.found {
+                Found::Node(node) => Some((tree.address(node), hit.matched)),
+                Found::Definition(_) => None,
+            });
+            nodes.collect()
+        };
+        let beta = |matched| vec![("file:src/alpha/beta.rs".to_owned(), matched)];
+
+        assert_eq!(found("beta"), beta(Match::ExactName));
+        assert_eq!(found("alpha::b"), beta(Match::PathSubstring));
+    }
+
     /// Modules whose paths tie in length, so their bytes order them: a
     /// segment that another starts with, one ending in a digit, which
     /// sorts below `:`, and one in a letter, which sorts above it.
@@ -423,10 +457,10 @@ mod tests {
             ("src/ab.rs", "mod x;\n"),
             ("src/ab/x.rs", "mod q;\n"),
             ("src/ab/x/q.rs", ""),
-            ("src/abcde.rs", ""),
-            ("src/ab0xy.rs", ""),
+            ("src/abcde/mod.rs", ""),
+            ("src/ab0xy/mod.rs", ""),
             ("src/b.rs", "mod ab;\n"),
-            ("src/b/ab.rs", ""),
+            ("src/b/ab/mod.rs", ""),
         ];
         let facts = facts(&files, &[]);
         let tree = CodeTree::of(&facts);

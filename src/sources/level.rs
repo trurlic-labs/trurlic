@@ -195,6 +195,9 @@ pub(crate) struct ModuleFacts {
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub(crate) struct FileFacts {
     pub(crate) place: FilePlace,
+    /// The segments of the module of one file it stands for
+    /// ([`stood_for`]); `None` for any other file.
+    pub(crate) module: Option<Vec<String>>,
     pub(crate) doc: Option<Doc>,
     pub(crate) imports: Imports,
 }
@@ -426,6 +429,7 @@ fn child<'i>(tree: &CodeTree<'i>, node: Node<'i>, imports: Imports) -> Child {
         Node::File { place, .. } => {
             let file = FileFacts {
                 place: FilePlace::of(place.module),
+                module: stood_for(tree, node),
                 doc: doc(),
                 imports,
             };
@@ -444,6 +448,14 @@ fn child<'i>(tree: &CodeTree<'i>, node: Node<'i>, imports: Imports) -> Child {
         module,
         file,
     }
+}
+
+/// The segments of the module of one file whose place `node`, its file,
+/// stands in ([`CodeTree::folded_module`]); `None` for any other node.
+pub(super) fn stood_for(tree: &CodeTree<'_>, node: Node<'_>) -> Option<Vec<String>> {
+    let path = tree.folded_module(node)?;
+    let segments = tree.module_path(path).into_iter();
+    Some(segments.map(str::to_owned).collect())
 }
 
 /// What the manifest of the crate at `dir` states.
@@ -684,8 +696,8 @@ mod tests {
             [
                 "holder 4 2",
                 "no child 1 1",
-                "module:a@src 3 1",
-                "module:b@src 1 0",
+                "file:src/a.rs 3 1",
+                "file:src/b.rs 1 0",
                 "file:src/lib.rs 0 0"
             ],
             "a symbol that names nothing still names its file; a directory over two nodes is \
@@ -753,8 +765,8 @@ mod tests {
             .iter()
             .map(|node| (node.decision.decision.as_str(), node.children.as_slice()))
             .collect();
-        let a = ["module:a@src".to_owned()];
-        let b = ["module:b@src".to_owned()];
+        let a = ["file:src/a.rs".to_owned()];
+        let b = ["file:src/b.rs".to_owned()];
         assert_eq!(
             listed,
             [("0", &a[..]), ("1", &a[..]), ("2", &b[..]), ("3", &[][..])]
@@ -780,15 +792,16 @@ mod tests {
         let tree = CodeTree::of(&facts);
         let imports = |node: &str| -> Vec<(String, Imports)> {
             let level = level_in(&tree, &empty_state(), Some(node)).unwrap();
-            let modules = level
-                .children
-                .into_iter()
-                .filter_map(|child| Some((child.address, child.module?.imports)));
-            modules.collect()
+            let own = level.children.into_iter().filter_map(|child| {
+                let module = child.module.map(|module| module.imports);
+                let imports = module.or(child.file.map(|file| file.imports))?;
+                Some((child.address, imports))
+            });
+            own.collect()
         };
         let to_b = |count, reexports| Imports {
             siblings: vec![ImportEdge {
-                to: "module:b@src".to_owned(),
+                to: "file:src/b.rs".to_owned(),
                 count,
                 reexports,
                 test_only: false,
@@ -800,20 +813,24 @@ mod tests {
             imports("module:@src"),
             [
                 ("module:a@src".to_owned(), to_b(2, 1)),
-                ("module:b@src".to_owned(), Imports::default()),
-                ("module:c@src".to_owned(), to_b(0, 1)),
+                ("file:src/b.rs".to_owned(), Imports::default()),
+                ("file:src/c.rs".to_owned(), to_b(0, 1)),
+                ("file:src/lib.rs".to_owned(), Imports::default()),
             ],
             "an edge of re-exports alone is listed with no dependency import"
         );
         assert_eq!(
             imports("module:a@src"),
-            [(
-                "module:a::x@src".to_owned(),
-                Imports {
-                    outside_level: 2,
-                    ..Imports::default()
-                }
-            )],
+            [
+                ("file:src/a/mod.rs".to_owned(), Imports::default()),
+                (
+                    "file:src/a/x.rs".to_owned(),
+                    Imports {
+                        outside_level: 2,
+                        ..Imports::default()
+                    }
+                )
+            ],
             "a re-export out of the level is no dependency import counted there"
         );
     }
@@ -831,7 +848,8 @@ mod tests {
                  gone = { path = '../gone' }\n[dev-dependencies]\nnope = { workspace = true }\n",
             ),
             ("app/src/lib.rs", "mod a;\nfn f() { mod local; }\n"),
-            ("app/src/a.rs", "//! A.\n"),
+            ("app/src/a.rs", "//! A.\nmod b;\n"),
+            ("app/src/a/b.rs", ""),
             ("app/src/local.rs", ""),
             ("app/src/stray.rs", ""),
             ("x/Cargo.toml", "[package\n"),
@@ -939,6 +957,6 @@ mod tests {
             levels += 1;
             pending.extend(level.children);
         }
-        assert!(levels > 100, "{levels}");
+        assert!(levels > 50, "{levels}");
     }
 }

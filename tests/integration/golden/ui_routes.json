@@ -645,6 +645,13 @@
                     ],
                     "type": "object"
                   },
+                  "module": {
+                    "description": "Present on a file that stands for a module of one file alone: the module's path, its segments outermost first.",
+                    "items": {
+                      "type": "string"
+                    },
+                    "type": "array"
+                  },
                   "place": {
                     "description": "`in_module`: a Rust file at its module; `no_module`: a file of a language with no modules, or a manifest; `unreached`: a Rust file no target's mod declarations reach; `unresolved_several`: one reached at two or more module paths; `unresolved_in_item`: one a mod inside a function or another item declares; `unresolved_two_files`: one declared where both name.rs and name/mod.rs are.",
                     "enum": [
@@ -665,7 +672,7 @@
                 "type": "object"
               },
               "kind": {
-                "description": "`crate`, with the key `crate`; `outside_crates`: what lies outside every crate, from the code root, first of the top level when it is there; `module`: a Rust module, its own file or files and the modules below it, with the key `module`; `directory`: files in no Rust module; `file`, with the key `file`.",
+                "description": "`crate`, with the key `crate`; `outside_crates`: what lies outside every crate, from the code root, first of the top level when it is there; `module`: a Rust module, its own file or files and the modules below it, with the key `module`; `directory`: files in no Rust module; `file`, with the key `file`: a walked file, or a module of one file as its file, which then names the module under `module`.",
                 "enum": [
                   "crate",
                   "outside_crates",
@@ -1614,13 +1621,20 @@
                 "type": "string"
               },
               "match": {
-                "description": "`exact_name`: its name is the query; `name_prefix`: its name starts with it; `path_substring`: its path holds it. A node's path is a crate's, a directory's or a file's, a root module's root directory, any other module's segments joined by `::`, none for what lies outside every crate; a definition's is its segments joined by `::`.",
+                "description": "`exact_name`: its name is the query; `name_prefix`: its name starts with it; `path_substring`: its path holds it. A node's path is a crate's, a directory's or a file's, a root module's root directory, any other module's segments joined by `::`, none for what lies outside every crate; a definition's is its segments joined by `::`. A file with `module` is matched by that module's last segment and path too, by the better.",
                 "enum": [
                   "exact_name",
                   "name_prefix",
                   "path_substring"
                 ],
                 "type": "string"
+              },
+              "module": {
+                "description": "Present on the hit of a file that stands for a module of one file alone: the module's path, its segments outermost first.",
+                "items": {
+                  "type": "string"
+                },
+                "type": "array"
               },
               "name": {
                 "description": "A node's name as a level gives it: the last segment of its path, `.` for the code root's crate, `outside_crates` for what lies outside every crate. A definition's last segment.",

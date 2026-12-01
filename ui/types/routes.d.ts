@@ -193,10 +193,12 @@ export type MapResult = {
           to: string;
         }>;
       };
+      /** Present on a file that stands for a module of one file alone: the module's path, its segments outermost first. */
+      module?: Array<string>;
       /** `in_module`: a Rust file at its module; `no_module`: a file of a language with no modules, or a manifest; `unreached`: a Rust file no target's mod declarations reach; `unresolved_several`: one reached at two or more module paths; `unresolved_in_item`: one a mod inside a function or another item declares; `unresolved_two_files`: one declared where both name.rs and name/mod.rs are. */
       place: "in_module" | "no_module" | "unreached" | "unresolved_several" | "unresolved_in_item" | "unresolved_two_files";
     };
-    /** `crate`, with the key `crate`; `outside_crates`: what lies outside every crate, from the code root, first of the top level when it is there; `module`: a Rust module, its own file or files and the modules below it, with the key `module`; `directory`: files in no Rust module; `file`, with the key `file`. */
+    /** `crate`, with the key `crate`; `outside_crates`: what lies outside every crate, from the code root, first of the top level when it is there; `module`: a Rust module, its own file or files and the modules below it, with the key `module`; `directory`: files in no Rust module; `file`, with the key `file`: a walked file, or a module of one file as its file, which then names the module under `module`. */
     kind: "crate" | "outside_crates" | "module" | "directory" | "file";
     /** The lines of the walked files at or below it. */
     lines: {
@@ -481,8 +483,10 @@ export type MapSearchResult = {
     };
     /** A node's kind, as a level names it, or `definition`, with the key `definition`. */
     kind: "crate" | "outside_crates" | "module" | "directory" | "file" | "definition";
-    /** `exact_name`: its name is the query; `name_prefix`: its name starts with it; `path_substring`: its path holds it. A node's path is a crate's, a directory's or a file's, a root module's root directory, any other module's segments joined by `::`, none for what lies outside every crate; a definition's is its segments joined by `::`. */
+    /** `exact_name`: its name is the query; `name_prefix`: its name starts with it; `path_substring`: its path holds it. A node's path is a crate's, a directory's or a file's, a root module's root directory, any other module's segments joined by `::`, none for what lies outside every crate; a definition's is its segments joined by `::`. A file with `module` is matched by that module's last segment and path too, by the better. */
     match: "exact_name" | "name_prefix" | "path_substring";
+    /** Present on the hit of a file that stands for a module of one file alone: the module's path, its segments outermost first. */
+    module?: Array<string>;
     /** A node's name as a level gives it: the last segment of its path, `.` for the code root's crate, `outside_crates` for what lies outside every crate. A definition's last segment. */
     name: string;
   }>;
