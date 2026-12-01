@@ -104,7 +104,7 @@ function setStep(walk) {
  */
 function setKeys(keys) {
   /** @type {Key[]} */
-  const all = [...keys, ['/', 'go to'], ['?', 'keys']];
+  const all = [...keys, ['/', 'go to'], ['\u21e7T', 'theme'], ['?', 'keys']];
   byId('keys', HTMLElement).replaceChildren(...all.map(([key, label]) => h('span', {}, kbd(key), ` ${label}`)));
   byId('keylist', HTMLElement).replaceChildren(...all.map(([key, label]) => h('div', {}, h('dt', {}, kbd(key)), h('dd', {}, label))));
 }

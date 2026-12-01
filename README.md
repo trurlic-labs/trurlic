@@ -307,7 +307,7 @@ The page reads and never writes. It has four places, and a key for each move (`?
 - **System** (`2`): the code tree beside a level of it, its children as tiles in rows, users above what they use; focus on a tile draws its edges and names what it uses and what uses it. `d` lists the decisions at and under the node, `m` returns to the map; a level with no edge shows its decisions.
 - **File**: the whole file in one scroll, its code coloured (Rust, Python, TypeScript and JavaScript, C and C++, TOML), a rail beside each run of lines a decision covers and its note in the margin; `n` and `p` step through the notes. A file the index refused is shown unread, with why; a file an anchor names outside the code tree, its text alone.
 
-An action is a prompt or a command you copy. The page asks the server's change stamp every 2 seconds while its tab is shown and reads its place again when the stamp moves; a reload is the refresh. A route's query is its arguments by name; seven routes give a command's `--json` for the same arguments, and two only the page reads:
+Its colours start in the system's colour scheme; Shift+T turns them to the other until a reload. An action is a prompt or a command you copy. The page asks the server's change stamp every 2 seconds while its tab is shown and reads its place again when the stamp moves; a reload is the refresh. A route's query is its arguments by name; seven routes give a command's `--json` for the same arguments, and two only the page reads:
 
 | Route | Command |
 |---|---|

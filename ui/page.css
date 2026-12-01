@@ -1,55 +1,46 @@
-/* The page's one stylesheet. Every colour is a token: light on :root, the
-   banner's sheet of paper, ink and one copper; dark under the system's
-   dark scheme. Nothing moves: no transition, no animation. */
+/* The page's one stylesheet. Every colour is a token on :root holding its
+   light and its dark value, the banner's sheet of paper, ink and one copper
+   in light; the scheme shown is the system's until a key sets data-theme
+   on the root. The board is both drawings, the grid's lines of light and
+   the dots of dark, each transparent in the other scheme. Nothing moves:
+   no transition, no animation. */
 
 :root {
-  color-scheme: light;
-  --bg: #F8F6F1; --panel: #FDFCF9; --raised: #F0ECE4; --line: #E6E1D6; --line2: #D2CABB;
-  --text: #26251F; --muted: #565042; --faint: #6A6051; --prose: #3A362E;
-  --acc: #2A5F9E; --acc-bg: rgba(42,95,158,.08);
-  --ask: #D9A12A; --ask-text: #7A5800; --ask-bg: rgba(217,161,42,.17); --ask-line: rgba(176,124,12,.55); --ask-rim: rgba(122,88,0,.50);
-  --rev: #6A48B0; --rev-bg: rgba(106,72,176,.09); --rev-line: rgba(106,72,176,.40);
-  --on-ask: #26251F;
-  --brand: #9C4E19; --brand-mark: #C36F31;
-  --ins-line: rgba(42,112,69,.60); --del-line: rgba(183,50,44,.70);
-  --spine: #A69A82; --sel: rgba(195,111,49,.22);
-  --dot: rgba(120,103,73,.13);
-  --board: linear-gradient(90deg, var(--dot) 1px, transparent 1px), linear-gradient(var(--dot) 1px, transparent 1px);
-  --top-edge: rgba(255,253,247,.70);
-  --hatch: rgba(120,103,73,.10);
-  --edge: #A39B8C;
-  --backdrop: rgba(58,44,22,.26);
-  --syn-text: #1B1A16; --syn-kw: #A80F5C; --syn-ty: #00625A; --syn-fn: #1A45B0; --syn-str: #2F6B12; --syn-num: #8F4E00;
-  --syn-com: #5C6470; --syn-attr: #5B3FA8; --syn-def: #000000; --code-w: 500; --code-kw-w: 700;
-  --hl: rgba(195,111,49,.16);
+  color-scheme: light dark;
+  --bg: light-dark(#F8F6F1, #0B0C0E); --panel: light-dark(#FDFCF9, #121418); --raised: light-dark(#F0ECE4, #1A1D23);
+  --line: light-dark(#E6E1D6, #23272E); --line2: light-dark(#D2CABB, #333943);
+  --text: light-dark(#26251F, #E6E8EB); --muted: light-dark(#565042, #A6ACB5); --faint: light-dark(#6A6051, #8C939D); --prose: light-dark(#3A362E, #C9CDD3);
+  --acc: light-dark(#2A5F9E, #8AB4FF); --acc-bg: light-dark(rgba(42,95,158,.08), rgba(138,180,255,.12));
+  --ask: light-dark(#D9A12A, #F4B65C); --ask-text: light-dark(#7A5800, #F4B65C); --ask-bg: light-dark(rgba(217,161,42,.17), rgba(244,182,92,.13));
+  --ask-line: light-dark(rgba(176,124,12,.55), rgba(244,182,92,.40)); --ask-rim: light-dark(rgba(122,88,0,.50), transparent);
+  --rev: light-dark(#6A48B0, #C6A8FF); --rev-bg: light-dark(rgba(106,72,176,.09), rgba(198,168,255,.13)); --rev-line: light-dark(rgba(106,72,176,.40), rgba(198,168,255,.42));
+  --on-ask: light-dark(#26251F, #0C0D0F);
+  --brand: light-dark(#9C4E19, #C9743C); --brand-mark: light-dark(#C36F31, #D27D40);
+  --ins-line: light-dark(rgba(42,112,69,.60), rgba(94,209,182,.70)); --del-line: light-dark(rgba(183,50,44,.70), rgba(255,129,112,.75));
+  --spine: light-dark(#A69A82, #4B525C); --sel: light-dark(rgba(195,111,49,.22), rgba(201,116,60,.32));
+  --grid: light-dark(rgba(120,103,73,.13), transparent); --dots: light-dark(transparent, #2B3039);
+  --board: linear-gradient(90deg, var(--grid) 1px, transparent 1px), linear-gradient(var(--grid) 1px, transparent 1px),
+    radial-gradient(var(--dots) 1.1px, transparent 1.7px);
+  --top-edge: light-dark(rgba(255,253,247,.70), rgba(255,255,255,.045));
+  --hatch: light-dark(rgba(120,103,73,.10), rgba(255,255,255,.03));
+  --edge: light-dark(#A39B8C, #3E444E);
+  --backdrop: light-dark(rgba(58,44,22,.26), rgba(0,0,0,.55));
+  --syn-text: light-dark(#1B1A16, #C9CDD3); --syn-kw: light-dark(#A80F5C, #CF9FC0); --syn-ty: light-dark(#00625A, #C9C48C);
+  --syn-fn: light-dark(#1A45B0, #8FC6D4); --syn-str: light-dark(#2F6B12, #9DC49A); --syn-num: light-dark(#8F4E00, #D2B494);
+  --syn-com: light-dark(#5C6470, #7F8893); --syn-attr: light-dark(#5B3FA8, #A9AD96); --syn-def: light-dark(#000000, #F0F2F5);
+  --code-w: 500; --code-kw-w: 700;
+  --hl: light-dark(rgba(195,111,49,.16), rgba(201,116,60,.20));
   --mono: ui-monospace, 'JetBrains Mono', SFMono-Regular, Menlo, Consolas, 'Liberation Mono', monospace;
   --sans: system-ui, -apple-system, 'Segoe UI', Roboto, 'Helvetica Neue', Arial, sans-serif;
   --hang: 42px;
   --gut: 28px;
 }
-@media (prefers-color-scheme: dark) {
-  :root {
-    color-scheme: dark;
-    --bg: #0B0C0E; --panel: #121418; --raised: #1A1D23; --line: #23272E; --line2: #333943;
-    --text: #E6E8EB; --muted: #A6ACB5; --faint: #8C939D; --prose: #C9CDD3;
-    --acc: #8AB4FF; --acc-bg: rgba(138,180,255,.12);
-    --ask: #F4B65C; --ask-text: #F4B65C; --ask-bg: rgba(244,182,92,.13); --ask-line: rgba(244,182,92,.40); --ask-rim: transparent;
-    --rev: #C6A8FF; --rev-bg: rgba(198,168,255,.13); --rev-line: rgba(198,168,255,.42);
-    --on-ask: #0C0D0F;
-    --brand: #C9743C; --brand-mark: #D27D40;
-    --ins-line: rgba(94,209,182,.70); --del-line: rgba(255,129,112,.75);
-    --spine: #4B525C; --sel: rgba(201,116,60,.32);
-    --dot: #2B3039;
-    --board: radial-gradient(var(--dot) 1.1px, transparent 1.7px);
-    --top-edge: rgba(255,255,255,.045);
-    --hatch: rgba(255,255,255,.03);
-    --edge: #3E444E;
-    --backdrop: rgba(0,0,0,.55);
-    --syn-text: #C9CDD3; --syn-kw: #CF9FC0; --syn-ty: #C9C48C; --syn-fn: #8FC6D4; --syn-str: #9DC49A; --syn-num: #D2B494;
-    --syn-com: #7F8893; --syn-attr: #A9AD96; --syn-def: #F0F2F5; --code-w: 400; --code-kw-w: 500;
-    --hl: rgba(201,116,60,.20);
-  }
-}
+:root[data-theme="light"] { color-scheme: light; }
+/* The one exception to light-dark(): a weight is no colour, so the code's
+   two weights for dark are set in the two places dark is shown, the
+   system's scheme unless a key chose light, and the scheme a key chose. */
+@media (prefers-color-scheme: dark) { :root:not([data-theme="light"]) { --code-w: 400; --code-kw-w: 500; } }
+:root[data-theme="dark"] { color-scheme: dark; --code-w: 400; --code-kw-w: 500; }
 
 * { box-sizing: border-box; }
 html, body { height: 100%; margin: 0; background: var(--bg); }

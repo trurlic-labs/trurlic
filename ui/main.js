@@ -5,7 +5,8 @@
 // kept is dropped and the place is read again, as it is when the place
 // shown draws a failure a later answer may cure and the server answers
 // again; any other failure stays until the stamp moves. A reload is the
-// refresh.
+// refresh, and returns the colours to the system's scheme, which Shift+T
+// turns to the other until then.
 
 /** @import { Held } from './api.js' */
 /** @import { Route } from './logic/route.js' */
@@ -113,6 +114,17 @@ function taken(event) {
   return !(event.target instanceof Element && event.target.closest('input, textarea, dialog[open]'));
 }
 
+/**
+ * Show the colour scheme not shown until the page is reloaded: the root's
+ * `data-theme`, which the stylesheet reads, its one writer; the system's
+ * scheme is read at the first press, as nothing sets the attribute before.
+ */
+function toggleScheme() {
+  const root = document.documentElement;
+  const shown = root.dataset.theme ?? (matchMedia('(prefers-color-scheme: dark)').matches ? 'dark' : 'light');
+  root.dataset.theme = shown === 'dark' ? 'light' : 'dark';
+}
+
 document.addEventListener('keydown', (event) => {
   if (!taken(event)) return;
   const go = (/** @type {string} */ hash) => { location.hash = hash; };
@@ -122,6 +134,7 @@ document.addEventListener('keydown', (event) => {
     case '/': openGoto(); break;
     case '?': byId('keyhelp', HTMLDialogElement).showModal(); break;
     case 'b': history.back(); break;
+    case 'T': toggleScheme(); break;
     case 'Escape': if (shown?.up) go(shown.up); break;
     default: if (!shown?.onKey?.(event.key)) return;
   }
