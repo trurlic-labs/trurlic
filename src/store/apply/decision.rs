@@ -86,7 +86,7 @@ pub(super) fn revise(
     }
     let changed = changed(before, &after);
     check::bar(batch, &after, &check::judged(&changed), &sources)?;
-    restatus(before, &mut after);
+    restatus(before, &mut after, batch.origin);
     let gains_edges = !after.depends_on.is_subset(&before.depends_on);
     let status = (after.status.kind() != before.status.kind()).then(|| after.status.kind());
     // clone: the graph keys the node by its name, and the result names it.
@@ -312,12 +312,14 @@ fn repoint(depends_on: &mut BTreeSet<String>, from: &str, to: Option<&str>) {
     }
 }
 
-/// The status a revision leaves: a change of an accepted decision's text
-/// keeps that text in `accepted_text` and proposes the new one; a later
-/// change keeps the first `accepted_text`, and a change back to it accepts
-/// the decision again as it was accepted. Anchors, edges and the
-/// component leave the status alone.
-fn restatus(before: &Decision, after: &mut Decision) {
+/// Give a revision that changes the text the batch's `origin`, none for a
+/// batch with none: a decision's origin names the change that last wrote
+/// its text. A change of an accepted decision's text keeps that text in
+/// `accepted_text` and proposes the new one; a later change keeps the
+/// first `accepted_text`, and a change back to it accepts the decision
+/// again with its `accepted_via`. Anchors, edges and the component leave
+/// the origin and the status alone.
+fn restatus(before: &Decision, after: &mut Decision, origin: Option<&str>) {
     let same_text = |choice: &str, reason: &str, alternatives: &[String]| {
         after.choice == choice && after.reason == reason && after.alternatives == alternatives
     };
@@ -325,7 +327,7 @@ fn restatus(before: &Decision, after: &mut Decision) {
         return;
     }
     let status = match &before.status {
-        Status::Accepted { via } => Status::Proposed {
+        Status::Accepted { via } => Some(Status::Proposed {
             accepted_text: Some(AcceptedText {
                 // clone: the accepted text stays beside its revision.
                 choice: before.choice.clone(),
@@ -333,15 +335,18 @@ fn restatus(before: &Decision, after: &mut Decision) {
                 alternatives: before.alternatives.clone(),
                 via: *via,
             }),
-        },
+        }),
         Status::Proposed {
             accepted_text: Some(text),
         } if same_text(&text.choice, &text.reason, &text.alternatives) => {
-            Status::Accepted { via: text.via }
+            Some(Status::Accepted { via: text.via })
         }
-        Status::Proposed { .. } => return,
+        Status::Proposed { .. } => None,
     };
-    after.status = status;
+    after.origin = origin.map(str::to_owned);
+    if let Some(status) = status {
+        after.status = status;
+    }
 }
 
 /// The fields whose values differ, in the order of the file's keys.
@@ -374,8 +379,8 @@ mod tests {
     use crate::store::graph::NodeFile;
     use crate::store::model::{AcceptedText, AcceptedVia, Anchor, Status, StatusName};
     use crate::store::testing::{
-        add, anchor, apply, decision, graph, record, refused, rename, revise, sample_decision,
-        write_node,
+        add, anchor, apply, apply_batch, batch_under, decision, graph, record, refused, rename,
+        revise, sample_decision, write_node,
     };
     use crate::store::{Field, Store};
 
@@ -595,20 +600,40 @@ mod tests {
     }
 
     #[test]
-    fn an_edge_or_component_change_of_an_accepted_decision_keeps_it_accepted() {
+    fn an_anchor_edge_or_component_change_keeps_the_status_and_the_origin() {
         let tmp = TempDir::new().unwrap();
         let store = graph(tmp.path());
         let mut op = revise("audit");
         op.depends_on = add(&["sign"]);
         op.component = Some("billing".into());
+        op.anchors = ListEdit {
+            add: Some(vec![anchor("src/audit.rs", None)]),
+            ..ListEdit::keep()
+        };
 
         let applied = apply(&store, vec![Op::Revise(op)]).unwrap();
 
         assert_eq!(applied.ops[0].status, None);
+        let audit = decision(&store, "audit");
         assert_eq!(
-            decision(&store, "audit").status,
-            Status::Accepted { via: None }
+            (audit.status, audit.origin),
+            (Status::Accepted { via: None }, None)
         );
+    }
+
+    /// The second batch, with no origin, clears the first's.
+    #[test]
+    fn a_text_revision_takes_its_batch_origin() {
+        let tmp = TempDir::new().unwrap();
+        let store = graph(tmp.path());
+        for (index, origin) in [Some("row 8"), None].into_iter().enumerate() {
+            let mut op = revise("sign");
+            op.choice = Some(format!("Sign with key {index}"));
+
+            apply_batch(&store, batch_under(origin, vec![Op::Revise(op)])).unwrap();
+
+            assert_eq!(decision(&store, "sign").origin.as_deref(), origin);
+        }
     }
 
     #[test]

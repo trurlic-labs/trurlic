@@ -8,7 +8,7 @@
         "readOnlyHint": false,
         "title": "Apply"
       },
-      "description": "The one write of the decision graph: a batch of ops, applied in order and committed together, or refused whole with nothing written. Each op is checked against the graph the earlier ops left, so add a component before its decisions and a decision before those that depend on it. A refusal names the first op at fault (`op`), the argument (`field`) and the `rule`.\nOps (`op` tag): record a decision (always `proposed`; carries `origin`); revise any of its fields, a list whole or by `add_*`/`remove_*` (never both for one list); rename (rewrites every edge to it); merge `absorbed` into `survivor` (its edges and anchors join the survivor, its text is dropped); remove (refused while decisions depend on it, unless `repoint_to` names their new target); add_component, revise_component (its description), rename_component (rewrites its decisions and its name in `[ownership] ask_first`), remove_component (refused while a decision belongs to it or `ask_first` lists it); repair_anchors (stale anchors replaced: the `repairs` given, or with none every repair `trurlic check` shows but one the bar refuses or cannot judge, in every decision ever accepted that holds the stale anchor; the result lists them and the stale anchors left).\nRefused too: a revise that changes nothing, an edge to a missing node or to itself, an edge that closes a depends_on cycle. Revising the choice, reason or alternatives of an accepted decision proposes the new text and keeps the accepted one; revising back accepts it again. A repair leaves the status alone.\nQuality: each field a record, revise, merge or repair changes meets the bar: built in, a one-line choice of at most 200 bytes, a reason of real text, an alternative and an anchor at least, no hidden character in any text; then `[quality]` in project.toml. A `warn` pattern and a likely duplicate write the batch and warn in the result.\nThe result names each op's node and what it changed, never the texts.",
+      "description": "The one write of the decision graph: a batch of ops, applied in order and committed together, or refused whole with nothing written. Each op is checked against the graph the earlier ops left, so add a component before its decisions and a decision before those that depend on it. A refusal names the first op at fault (`op`), the argument (`field`) and the `rule`.\nOps (`op` tag): record a decision (always `proposed`; carries `origin`); revise any of its fields, a list whole or by `add_*`/`remove_*` (never both for one list); rename (rewrites every edge to it); merge `absorbed` into `survivor` (its edges and anchors join the survivor, its text is dropped); remove (refused while decisions depend on it, unless `repoint_to` names their new target); add_component, revise_component (its description), rename_component (rewrites its decisions and its name in `[ownership] ask_first`), remove_component (refused while a decision belongs to it or `ask_first` lists it); repair_anchors (stale anchors replaced: the `repairs` given, or with none every repair `trurlic check` shows but one the bar refuses or cannot judge, in every decision ever accepted that holds the stale anchor; the result lists them and the stale anchors left).\nRefused too: a revise that changes nothing, an edge to a missing node or to itself, an edge that closes a depends_on cycle. A revise that changes the choice, reason or alternatives sets the decision's `origin` to the batch's, or clears it when the batch has none; of an accepted decision it proposes the new text and keeps the accepted one, and revising back accepts it again. A repair leaves the status alone.\nQuality: each field a record, revise, merge or repair changes meets the bar: built in, a one-line choice of at most 200 bytes, a reason of real text, an alternative and an anchor at least, no hidden character in any text; then `[quality]` in project.toml. A `warn` pattern and a likely duplicate write the batch and warn in the result.\nThe result names each op's node and what it changed, never the texts.",
       "inputSchema": {
         "additionalProperties": false,
         "properties": {
@@ -504,7 +504,7 @@
             "type": "array"
           },
           "origin": {
-            "description": "The change the batch belongs to, named as the owner would name it (`export to csv`), the same for every batch of that change: the owner's queue groups the proposals by it. Stored on each decision the batch records and named in the graph's history.",
+            "description": "The change the batch belongs to, named as the owner would name it (`export to csv`), the same for every batch of that change: the owner's queue groups the proposals by it. Set on each decision the batch records or whose choice, reason or alternatives it changes, and named in the graph's history.",
             "maxLength": 200,
             "type": "string"
           }
@@ -807,7 +807,7 @@
         "readOnlyHint": true,
         "title": "Status"
       },
-      "description": "The decision graph at a glance: its counts, the write rules `[quality]` in project.toml adds to the built-in ones (counted), the validation issues it holds, what a shared graph's history lacks, the decisions of each component, and `lint`: each rule of the quality bar a stored decision breaks, the decisions whose anchors all name a file and no symbol, and the best pairs of likely duplicate decisions (a TF-IDF cosine of choice and reason of 0.5 or more), counted by kind. The call judges the bar's limits and compares no pair. `section: \"lint\"` compares the pairs too, by decision name within a bound on the work: past it `counts.lint.pairs` says how many decisions it compared, and `origin` narrows it. It also judges the bar's patterns, a `warn` pattern's included, over the decisions by name within a bound on the bytes they read: `counts.lint.patterns` says how many decisions they read and names in `next` the first left unread, and the same call with `from` set to it reads the quality findings on from there, comparing no pair. Each list fits the result budget; one that leaves items out gives `omitted` and `more`, which says where the rest is. `section` returns one section with the whole budget. `origin` narrows the counts and the findings to the decisions recorded under it. `section: \"anchors\"` alone reads the code tree: the anchors that do not resolve here (unresolved: stale or pending, which `trurlic check` tells apart), are malformed, ambiguous, of a file no resolver reads (unverified), or are one name, not the whole path of what it names, that ten or more files define (weak). `section: \"queue\"` alone: the proposed decisions in the order the owner answers them, with their totals by flag and origin, paged by `from`. `section: \"decision\"` with `name`: that decision whole, its edges, anchors and likely duplicates; past the budget it is cut, `truncated` naming each cut, its file under .trurlic/decisions/ holding the whole. Where the graph sits in the project's git is reported by `trurlic check`.",
+      "description": "The decision graph at a glance: its counts, the write rules `[quality]` in project.toml adds to the built-in ones (counted), the validation issues it holds, what a shared graph's history lacks, the decisions of each component, and `lint`: each rule of the quality bar a stored decision breaks, the decisions whose anchors all name a file and no symbol, and the best pairs of likely duplicate decisions (a TF-IDF cosine of choice and reason of 0.5 or more), counted by kind. The call judges the bar's limits and compares no pair. `section: \"lint\"` compares the pairs too, by decision name within a bound on the work: past it `counts.lint.pairs` says how many decisions it compared, and `origin` narrows it. It also judges the bar's patterns, a `warn` pattern's included, over the decisions by name within a bound on the bytes they read: `counts.lint.patterns` says how many decisions they read and names in `next` the first left unread, and the same call with `from` set to it reads the quality findings on from there, comparing no pair. Each list fits the result budget; one that leaves items out gives `omitted` and `more`, which says where the rest is. `section` returns one section with the whole budget. `origin` narrows the counts and the findings to the decisions whose origin it is. `section: \"anchors\"` alone reads the code tree: the anchors that do not resolve here (unresolved: stale or pending, which `trurlic check` tells apart), are malformed, ambiguous, of a file no resolver reads (unverified), or are one name, not the whole path of what it names, that ten or more files define (weak). `section: \"queue\"` alone: the proposed decisions in the order the owner answers them, with their totals by flag and origin, paged by `from`. `section: \"decision\"` with `name`: that decision whole, its edges, anchors and likely duplicates; past the budget it is cut, `truncated` naming each cut, its file under .trurlic/decisions/ holding the whole. Where the graph sits in the project's git is reported by `trurlic check`.",
       "inputSchema": {
         "additionalProperties": false,
         "properties": {
@@ -822,7 +822,7 @@
             "type": "string"
           },
           "origin": {
-            "description": "Count only the decisions recorded under this origin.",
+            "description": "Count only the decisions whose origin is this.",
             "maxLength": 200,
             "type": "string"
           },
@@ -1050,7 +1050,7 @@
                     "description": "When the pairs' pass left decisions uncompared: how many it compared, why no more, and how to compare them.",
                     "properties": {
                       "compared": {
-                        "description": "Decisions the pass compared, the first by name: each with those before it, or under `origin` each recorded there with every other decision.",
+                        "description": "Decisions the pass compared, the first by name: each with those before it, or under `origin` each whose origin it is with every other decision.",
                         "minimum": 0,
                         "type": "integer"
                       },
@@ -1228,16 +1228,16 @@
                     "type": "string"
                   },
                   "origins": {
-                    "description": "Each `origin` the page's items carry, by origin, those under none first, with the whole queue's decisions recorded under it.",
+                    "description": "Each `origin` the page's items carry, by origin, those under none first, with the whole queue's decisions whose origin it is.",
                     "items": {
                       "additionalProperties": false,
                       "properties": {
                         "origin": {
-                          "description": "The origin; absent for the decisions recorded under none.",
+                          "description": "The origin; absent for the decisions that have none.",
                           "type": "string"
                         },
                         "proposed": {
-                          "description": "The queue's decisions recorded under it.",
+                          "description": "The queue's decisions whose origin it is.",
                           "minimum": 0,
                           "type": "integer"
                         }
@@ -1582,7 +1582,7 @@
                 "type": "array"
               },
               "origin": {
-                "description": "The change that recorded it, as `apply` was given it.",
+                "description": "The change that last wrote its text, as `apply` was given it.",
                 "type": "string"
               },
               "reason": {
@@ -1938,7 +1938,7 @@
                       "type": "integer"
                     },
                     "origin": {
-                      "description": "The change that recorded it, as `apply` was given it.",
+                      "description": "The change that last wrote its text, as `apply` was given it.",
                       "type": "string"
                     },
                     "revised": {

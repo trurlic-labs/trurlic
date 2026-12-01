@@ -244,7 +244,7 @@ impl Output for WholeDecision {
         fields.required("status", "Its status.", &status, |d| &d.status);
         let revised = "Whether it is a proposed revision of an accepted decision.";
         fields.required("revised", revised, &Bool, |d| &d.revised);
-        let origin = "The change that recorded it, as `apply` was given it.";
+        let origin = "The change that last wrote its text, as `apply` was given it.";
         fields.optional("origin", origin, &Str, |d| d.origin.as_deref());
         let created = "When it was first recorded, RFC 3339 in UTC; a revision keeps it.";
         fields.required("created", created, &Str, |d| &d.created);

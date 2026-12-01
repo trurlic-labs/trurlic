@@ -19,8 +19,9 @@ impl Writer<'_> {
     /// Apply `batch` to the graph and commit it in one write, or refuse it
     /// whole with [`crate::Error::Refused`], writing nothing. Every
     /// decision it records is `proposed`, with the batch's origin and one
-    /// instant. The writer's graph follows the commit; a refused batch, or
-    /// a commit that fails before its commit point, leaves it as it was.
+    /// instant, and every decision whose text it revises takes its origin.
+    /// The writer's graph follows the commit; a refused batch, or a commit
+    /// that fails before its commit point, leaves it as it was.
     /// The batch is held to `prepared`, the bar compiled before the lock,
     /// when the `[quality]` loaded under the lock is the one it was
     /// compiled from; else, the table edited in between, to that table
@@ -65,17 +66,18 @@ impl Writer<'_> {
 }
 
 /// The batch's own faults, before any op runs: no op, no origin where the
-/// bar requires one, and an origin a pattern refuses; else the origin's
-/// `warn` matches, judged over `scan` before any op's.
+/// bar requires one of a batch that gives a decision's text, and an origin
+/// a pattern refuses; else the origin's `warn` matches, judged over `scan`
+/// before any op's.
 fn origin_hits(batch: &Batch, bar: &Bar, scan: &mut Scan) -> Result<Vec<(String, Hit)>> {
     if batch.ops.is_empty() {
         return Err(refused(None, Some("ops".to_owned()), Rule::EmptyBatch));
     }
     let field = || DecisionField::Origin.as_str().to_owned();
-    let records = batch.ops.iter().any(|op| matches!(op, Op::Record(_)));
+    let gives_text = batch.ops.iter().any(Op::gives_text);
     let origin = batch.origin.as_deref();
     let hits = bar
-        .origin_required(origin, records)
+        .origin_required(origin, gives_text)
         .and_then(|()| bar.judge_origin(origin, scan))
         .map_err(|breach| refused(None, Some(field()), breach.broken.into()))?;
     Ok(hits.into_iter().map(|hit| (field(), hit)).collect())

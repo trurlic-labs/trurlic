@@ -52,7 +52,7 @@ impl AnchorCounts {
     }
 }
 
-/// The anchor findings of the decisions recorded under `origin`, or of
+/// The anchor findings of the decisions whose origin is `origin`, or of
 /// every decision, in the order `lint` gives them, with their counts.
 pub(super) fn anchor_section(
     store: &Store,

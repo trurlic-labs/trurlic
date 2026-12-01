@@ -12,7 +12,7 @@ pub(crate) struct ComponentItem {
 }
 
 /// The project-wide decisions, then each component's, by name; under an
-/// origin, only the components with a decision recorded under it.
+/// origin, only the components with a decision whose origin it is.
 pub(super) fn component_items(state: &ProjectState, origin: Option<&str>) -> Vec<ComponentItem> {
     let names =
         std::iter::once(PROJECT_COMPONENT).chain(state.components.keys().map(String::as_str));
@@ -60,7 +60,8 @@ mod tests {
     use crate::tools::status::counts::counts;
 
     /// Without an origin every component has a row, the project's when it
-    /// has decisions; under one, only those with a decision recorded there.
+    /// has decisions; under one, only those with a decision whose origin it
+    /// is.
     #[test]
     fn the_component_rows_follow_the_origin() {
         let mut state = empty_state();

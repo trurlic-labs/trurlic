@@ -45,7 +45,7 @@ left unread, and the same call with `from` set to it reads the quality findings 
 there, comparing no pair. Each list fits the result budget; one that leaves items out gives \
 `omitted` and `more`, which says where the rest is. `section` returns one section \
 with the whole budget. `origin` narrows the counts and the findings to the decisions \
-recorded under it. `section: \"anchors\"` alone reads the code tree: the anchors that do \
+whose origin it is. `section: \"anchors\"` alone reads the code tree: the anchors that do \
 not resolve here (unresolved: stale or pending, which `trurlic check` tells apart), are \
 malformed, ambiguous, of a file no resolver reads (unverified), or are one name, not the \
 whole path of what it names, that ten or more files define (weak). \
@@ -71,7 +71,7 @@ impl Args for StatusArgs {
             section: fields.optional("section", "The one section to return.", &section),
             origin: fields.optional(
                 "origin",
-                "Count only the decisions recorded under this origin.",
+                "Count only the decisions whose origin is this.",
                 &Text {
                     max_bytes: MAX_ORIGIN_BYTES,
                 },

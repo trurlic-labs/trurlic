@@ -1714,7 +1714,7 @@
           "type": "string"
         },
         "origin": {
-          "description": "Count only the decisions recorded under this origin.",
+          "description": "Count only the decisions whose origin is this.",
           "maxLength": 200,
           "type": "string"
         },
@@ -1941,7 +1941,7 @@
                   "description": "When the pairs' pass left decisions uncompared: how many it compared, why no more, and how to compare them.",
                   "properties": {
                     "compared": {
-                      "description": "Decisions the pass compared, the first by name: each with those before it, or under `origin` each recorded there with every other decision.",
+                      "description": "Decisions the pass compared, the first by name: each with those before it, or under `origin` each whose origin it is with every other decision.",
                       "minimum": 0,
                       "type": "integer"
                     },
@@ -2119,16 +2119,16 @@
                   "type": "string"
                 },
                 "origins": {
-                  "description": "Each `origin` the page's items carry, by origin, those under none first, with the whole queue's decisions recorded under it.",
+                  "description": "Each `origin` the page's items carry, by origin, those under none first, with the whole queue's decisions whose origin it is.",
                   "items": {
                     "additionalProperties": false,
                     "properties": {
                       "origin": {
-                        "description": "The origin; absent for the decisions recorded under none.",
+                        "description": "The origin; absent for the decisions that have none.",
                         "type": "string"
                       },
                       "proposed": {
-                        "description": "The queue's decisions recorded under it.",
+                        "description": "The queue's decisions whose origin it is.",
                         "minimum": 0,
                         "type": "integer"
                       }
@@ -2473,7 +2473,7 @@
               "type": "array"
             },
             "origin": {
-              "description": "The change that recorded it, as `apply` was given it.",
+              "description": "The change that last wrote its text, as `apply` was given it.",
               "type": "string"
             },
             "reason": {
@@ -2829,7 +2829,7 @@
                     "type": "integer"
                   },
                   "origin": {
-                    "description": "The change that recorded it, as `apply` was given it.",
+                    "description": "The change that last wrote its text, as `apply` was given it.",
                     "type": "string"
                   },
                   "revised": {

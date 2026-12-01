@@ -27,7 +27,8 @@ alternative_words_max = 30
 # The anchors a reader opens first: the type or function that enforces the
 # decision.
 anchors_max = 8
-# Every batch that records a decision names the task or plan row it serves.
+# Every batch that records a decision or gives a revise a choice, reason or
+# alternatives names the change it belongs to.
 require_origin = true
 
 [[quality.patterns]]

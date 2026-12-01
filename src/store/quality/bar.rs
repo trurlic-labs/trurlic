@@ -158,13 +158,14 @@ impl Bar {
     }
 
     /// The batch's `origin` against `require_origin`, when the batch
-    /// `records` a decision.
+    /// `gives_text`: records a decision or gives a revise a choice, reason
+    /// or alternatives.
     pub(in crate::store) fn origin_required(
         &self,
         origin: Option<&str>,
-        records: bool,
+        gives_text: bool,
     ) -> Result<(), Breach> {
-        if origin.is_none() && records && self.require_origin {
+        if origin.is_none() && gives_text && self.require_origin {
             return Err(Breach {
                 place: Place::whole(DecisionField::Origin),
                 broken: Broken::Quality(QualityFault::OriginRequired),

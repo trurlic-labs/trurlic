@@ -23,7 +23,8 @@ pub(crate) struct Quality {
     /// Words of each alternative, at most.
     pub(crate) alternative_words_max: Option<usize>,
     pub(crate) anchors_max: Option<usize>,
-    /// A batch that records a decision gives an `origin`.
+    /// A batch that records a decision or gives a revise a choice, reason
+    /// or alternatives names an `origin`.
     pub(crate) require_origin: bool,
     /// The project's own rules, in the order a refusal numbers them.
     pub(crate) patterns: Vec<Pattern>,

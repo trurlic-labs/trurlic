@@ -318,8 +318,8 @@ mod tests {
     use crate::store::limits::{MAX_QUALITY_PATTERNS, MAX_WRITE_PATTERN_BYTES};
     use crate::store::model::Anchor;
     use crate::store::testing::{
-        OUTGROWS_ITS_CACHE, add, anchor, apply, apply_batch, batch, coin_flips, files, graph,
-        named, record, refused, revise, sample_decision, write_node,
+        OUTGROWS_ITS_CACHE, add, anchor, apply, apply_batch, batch, batch_under, coin_flips, files,
+        graph, named, record, refused, revise, sample_decision, write_node,
     };
     use crate::store::{AnchorFault, Field, NameFault, QualityFault, Store};
 
@@ -526,35 +526,49 @@ mod tests {
         }
     }
 
+    /// A record and a revise that gives a choice, reason or alternatives
+    /// each need an origin, the text it gives held already or not; a revise
+    /// of anchors alone does not.
     #[test]
-    fn require_origin_refuses_a_record_in_a_batch_without_an_origin() {
+    fn require_origin_refuses_a_batch_that_gives_text_without_an_origin() {
         let tmp = TempDir::new().unwrap();
         let store = store_under(&tmp, Some("require_origin = true"));
-        let without = |ops| {
-            let mut batch = batch(ops);
-            batch.origin = None;
-            batch
-        };
-
-        let err = apply_batch(&store, without(expire(|_| {}))).unwrap_err();
-
-        let Error::Refused(refusal) = err else {
-            panic!("{err}")
-        };
-        assert_eq!(
-            named(&refusal),
-            (
-                "origin_required",
-                "origin".to_owned(),
-                "`origin`: is required: the batch records a decision, and \
-                 `[quality] require_origin` is set"
-                    .to_owned()
-            )
-        );
         let mut alternatives = revise("sign");
         alternatives.alternatives = add(&["Keys in a vault"]);
-        let writer = apply_batch(&store, without(vec![Op::Revise(alternatives)]));
-        writer.expect("a batch that records nothing needs no origin");
+        let mut held = revise("sign");
+        held.choice = Some(sample_decision("auth").choice);
+        held.anchors = ListEdit {
+            add: Some(vec![anchor("src/sign.rs", None)]),
+            ..ListEdit::keep()
+        };
+
+        for ops in [
+            expire(|_| {}),
+            vec![Op::Revise(alternatives)],
+            vec![Op::Revise(held)],
+        ] {
+            let err = apply_batch(&store, batch_under(None, ops)).unwrap_err();
+            let Error::Refused(refusal) = err else {
+                panic!("{err}")
+            };
+            assert_eq!(
+                named(&refusal),
+                (
+                    "origin_required",
+                    "origin".to_owned(),
+                    "`origin`: is required: the batch records a decision or gives a revise a \
+                     choice, reason or alternatives, and `[quality] require_origin` is set"
+                        .to_owned()
+                )
+            );
+        }
+        let mut anchors = revise("sign");
+        anchors.anchors = ListEdit {
+            add: Some(vec![anchor("src/sign.rs", None)]),
+            ..ListEdit::keep()
+        };
+        let writer = apply_batch(&store, batch_under(None, vec![Op::Revise(anchors)]));
+        writer.expect("a batch that gives no text needs no origin");
         apply(&store, expire(|_| {})).expect("a batch with an origin records");
     }
 
@@ -575,12 +589,6 @@ mod tests {
         (store, ops)
     }
 
-    fn with_origin(ops: Vec<Op>, origin: &str) -> crate::store::Batch {
-        let mut batch = batch(ops);
-        batch.origin = Some(origin.into());
-        batch
-    }
-
     /// Each field: a `refuse` pattern refuses at the first element of that
     /// field it matches, a `warn` one writes and warns there, and neither
     /// reads another field's text.
@@ -596,7 +604,7 @@ mod tests {
         for (field, path, at) in cases {
             let tmp = TempDir::new().unwrap();
             let (store, ops) = under_pattern(&tmp, field, "refuse");
-            let err = apply_batch(&store, with_origin(ops, "zz row")).unwrap_err();
+            let err = apply_batch(&store, batch_under(Some("zz row"), ops)).unwrap_err();
             let Error::Refused(refusal) = err else {
                 panic!("{err}")
             };
@@ -607,7 +615,7 @@ mod tests {
 
             let tmp = TempDir::new().unwrap();
             let (store, ops) = under_pattern(&tmp, field, "warn");
-            let applied: Applied = apply_batch(&store, with_origin(ops, "zz row")).unwrap();
+            let applied: Applied = apply_batch(&store, batch_under(Some("zz row"), ops)).unwrap();
             let [warning] = applied.warnings.as_slice() else {
                 panic!("{field}: {:?}", applied.warnings)
             };
@@ -633,7 +641,7 @@ mod tests {
             let (store, ops) = under_pattern(&tmp, field, "refuse");
             let clean = ops_without_zz_in(ops, field);
             let origin = if field == "origin" { "row 7" } else { "zz row" };
-            apply_batch(&store, with_origin(clean, origin))
+            apply_batch(&store, batch_under(Some(origin), clean))
                 .unwrap_or_else(|e| panic!("{field} matched another field: {e}"));
         }
     }
@@ -929,7 +937,7 @@ mod tests {
                 let tmp = TempDir::new().unwrap();
                 let (store, _) = under_pattern(&tmp, field, level);
                 setup(&store);
-                let outcome = apply_batch(&store, with_origin(ops.clone(), "row"));
+                let outcome = apply_batch(&store, batch_under(Some("row"), ops.clone()));
                 let named = match outcome {
                     Err(Error::Refused(refusal)) => refusal.path(),
                     Ok(applied) => applied.warnings[0].field.clone(),

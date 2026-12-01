@@ -69,7 +69,7 @@ pub(crate) struct QueueCounts {
     pub(crate) next: Option<String>,
 }
 
-/// The proposed decisions recorded under one `origin`, or under none.
+/// The proposed decisions whose origin is one `origin`, or that have none.
 pub(crate) struct OriginCount {
     pub(crate) origin: Option<String>,
     pub(crate) proposed: usize,
@@ -104,7 +104,7 @@ type Rank<'s> = (
     &'s str,
 );
 
-/// The queue of `state`'s proposed decisions recorded under `origin`, or
+/// The queue of `state`'s proposed decisions whose origin is `origin`, or
 /// of every one, from the decision named `from` on, and its counts.
 /// Refused when `from` names no decision of the queue.
 pub(super) fn queue(
@@ -357,7 +357,7 @@ impl Output for QueueItem {
         fields.optional("accepted_choice", accepted, &Str, |item| {
             item.accepted_choice.as_deref()
         });
-        let origin = "The change that recorded it, as `apply` was given it.";
+        let origin = "The change that last wrote its text, as `apply` was given it.";
         fields.optional("origin", origin, &Str, |item| item.origin.as_deref());
         let asks_first = "Whether it asks the owner first: its component is one `[ownership] \
                           ask_first` lists.";
@@ -383,7 +383,7 @@ impl Output for QueueCounts {
                        first is counted under each.";
         fields.required("revised", revised, &Count, |c| &c.revised);
         let origins = "Each `origin` the page's items carry, by origin, those under none \
-                       first, with the whole queue's decisions recorded under it.";
+                       first, with the whole queue's decisions whose origin it is.";
         let kind = Items {
             item: Nested::<OriginCount>::new(),
         };
@@ -395,9 +395,9 @@ impl Output for QueueCounts {
 
 impl Output for OriginCount {
     fn declare(fields: &mut Shown<'_, Self>) {
-        let origin = "The origin; absent for the decisions recorded under none.";
+        let origin = "The origin; absent for the decisions that have none.";
         fields.optional("origin", origin, &Str, |count| count.origin.as_deref());
-        let proposed = "The queue's decisions recorded under it.";
+        let proposed = "The queue's decisions whose origin it is.";
         fields.required("proposed", proposed, &Count, |count| &count.proposed);
     }
 }

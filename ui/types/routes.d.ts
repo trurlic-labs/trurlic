@@ -516,7 +516,7 @@ export type StatusQuery = {
   from?: string;
   /** With `section: "decision"`, which needs it: the decision to show whole. */
   name?: string;
-  /** Count only the decisions recorded under this origin. */
+  /** Count only the decisions whose origin is this. */
   origin?: string;
   /** The one section to return. */
   section?: "issues" | "history" | "components" | "lint" | "anchors" | "queue" | "decision";
@@ -595,7 +595,7 @@ export type StatusResult = {
       file_anchors_only: number;
       /** When the pairs' pass left decisions uncompared: how many it compared, why no more, and how to compare them. */
       pairs?: {
-        /** Decisions the pass compared, the first by name: each with those before it, or under `origin` each recorded there with every other decision. */
+        /** Decisions the pass compared, the first by name: each with those before it, or under `origin` each whose origin it is with every other decision. */
         compared: number;
         /** How the decisions left uncompared come to be compared. */
         more: string;
@@ -655,11 +655,11 @@ export type StatusResult = {
       asks_first: number;
       /** The first decision after the page: `from` lists from it. */
       next?: string;
-      /** Each `origin` the page's items carry, by origin, those under none first, with the whole queue's decisions recorded under it. */
+      /** Each `origin` the page's items carry, by origin, those under none first, with the whole queue's decisions whose origin it is. */
       origins: Array<{
-        /** The origin; absent for the decisions recorded under none. */
+        /** The origin; absent for the decisions that have none. */
         origin?: string;
-        /** The queue's decisions recorded under it. */
+        /** The queue's decisions whose origin it is. */
         proposed: number;
       }>;
       /** Of the queue, the revisions of accepted decisions; one that also asks first is counted under each. */
@@ -762,7 +762,7 @@ export type StatusResult = {
       /** The TF-IDF cosine of the two choices and reasons, to six decimals. */
       score: string;
     }>;
-    /** The change that recorded it, as `apply` was given it. */
+    /** The change that last wrote its text, as `apply` was given it. */
     origin?: string;
     /** Its reason. */
     reason: string;
@@ -877,7 +877,7 @@ export type StatusResult = {
       decision: string;
       /** How many decisions name it in `depends_on`, directly. */
       dependent_count: number;
-      /** The change that recorded it, as `apply` was given it. */
+      /** The change that last wrote its text, as `apply` was given it. */
       origin?: string;
       /** Whether it is a revision of an accepted decision. */
       revised: boolean;

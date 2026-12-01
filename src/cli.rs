@@ -131,7 +131,7 @@ enum ToolCommand {
         #[arg(long, value_parser = PossibleValuesParser::new(tools::section_names()))]
         section: Option<String>,
 
-        /// Count only the decisions recorded under this origin.
+        /// Count only the decisions whose origin is this.
         #[arg(long)]
         origin: Option<String>,
 

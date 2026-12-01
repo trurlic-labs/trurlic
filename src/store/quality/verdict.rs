@@ -89,8 +89,8 @@ pub(crate) enum QualityFault {
     /// The automata of all the patterns grew past the total one call may
     /// build over this text; the pattern at `largest` grew the most.
     CacheTotal { largest: usize },
-    /// The batch records a decision without an `origin`, and
-    /// `require_origin` is set.
+    /// The batch records a decision or gives a revise a choice, reason or
+    /// alternatives without an `origin`, and `require_origin` is set.
     OriginRequired,
 }
 
@@ -146,8 +146,8 @@ impl fmt::Display for QualityFault {
                  `[quality] patterns[{largest}]` the most; {REMEDY} that pattern"
             ),
             Self::OriginRequired => f.write_str(
-                "is required: the batch records a decision, and `[quality] require_origin` \
-                 is set",
+                "is required: the batch records a decision or gives a revise a choice, reason \
+                 or alternatives, and `[quality] require_origin` is set",
             ),
         }
     }

@@ -12,7 +12,8 @@ use crate::store::model::Anchor;
 pub(crate) struct Batch {
     pub(crate) ops: Vec<Op>,
     /// The change the batch belongs to, as its caller names it: stored on
-    /// each decision it records, and the `Origin:` trailer of its commit.
+    /// each decision whose text it writes, and the `Origin:` trailer of its
+    /// commit.
     pub(crate) origin: Option<String>,
 }
 
@@ -66,6 +67,26 @@ impl Op {
                 .first()
                 .map_or("", |repair| repair.decision.as_str()),
             Self::RepairAnchors(RepairAnchors::Every(_)) => "",
+        }
+    }
+
+    /// Whether the op gives a decision's text, the text an `origin` names:
+    /// a record, or a revise with a choice, reason or alternatives.
+    #[must_use]
+    pub(super) fn gives_text(&self) -> bool {
+        match self {
+            Self::Record(_) => true,
+            Self::Revise(op) => {
+                op.choice.is_some() || op.reason.is_some() || op.alternatives != ListEdit::keep()
+            }
+            Self::Rename(_)
+            | Self::Merge(_)
+            | Self::Remove(_)
+            | Self::AddComponent(_)
+            | Self::ReviseComponent(_)
+            | Self::RenameComponent(_)
+            | Self::RemoveComponent(_)
+            | Self::RepairAnchors(_) => false,
         }
     }
 }

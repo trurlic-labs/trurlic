@@ -77,7 +77,8 @@ pub struct Decision {
     pub(crate) reason: String,
     pub(crate) alternatives: Vec<String>,
     pub(crate) status: Status,
-    /// The change that recorded the decision, as its writer named it.
+    /// The change that last wrote the decision's text, as its writer named
+    /// it.
     pub(crate) origin: Option<String>,
     pub(crate) created: Timestamp,
     pub anchors: BTreeSet<Anchor>,

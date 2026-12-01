@@ -212,9 +212,14 @@ pub(super) fn ask_first(store: &Store, names: &[&str]) {
 }
 
 pub(super) fn batch(ops: Vec<Op>) -> Batch {
+    batch_under(Some("row 7"), ops)
+}
+
+/// `ops` as a batch of `origin`.
+pub(super) fn batch_under(origin: Option<&str>, ops: Vec<Op>) -> Batch {
     Batch {
         ops,
-        origin: Some("row 7".into()),
+        origin: origin.map(str::to_owned),
     }
 }
 
