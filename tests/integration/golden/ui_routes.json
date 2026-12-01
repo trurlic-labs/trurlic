@@ -349,6 +349,139 @@
       "type": "object"
     }
   },
+  "/api/check/decision": {
+    "inputSchema": {
+      "additionalProperties": false,
+      "properties": {
+        "decision": {
+          "description": "The decision whose anchor findings to give, by name.",
+          "maxLength": 1020,
+          "type": "string"
+        }
+      },
+      "required": [
+        "decision"
+      ],
+      "type": "object"
+    },
+    "outputSchema": {
+      "additionalProperties": false,
+      "properties": {
+        "anchors": {
+          "description": "Its anchors that do not plainly resolve, the other worktrees asked, as the whole verdict lists them: by severity, then kind and anchor.",
+          "items": {
+            "additionalProperties": false,
+            "properties": {
+              "anchor": {
+                "description": "The anchor, `file` or `file::symbol`.",
+                "type": "string"
+              },
+              "decision": {
+                "description": "The decision.",
+                "type": "string"
+              },
+              "finding": {
+                "additionalProperties": false,
+                "description": "The finding.",
+                "properties": {
+                  "cause": {
+                    "description": "What makes it one, as a sentence after the anchor: the cause, or the count.",
+                    "type": "string"
+                  },
+                  "kind": {
+                    "description": "`stale`: it names nothing in this tree and no other worktree holds it, on a decision ever accepted; `unresolved`: the same where git was not asked, so stale or pending, which only `trurlic check` tells apart; `malformed`: a symbol out of the grammar or on a directory; `ambiguous`: its symbol names definitions of several paths; `unverified`: its file is of a kind no resolver reads or cannot be indexed; `weak`: its symbol is one name, not the whole path of what it names, that 10 or more files of its kind define; `pending`: it names nothing here and another worktree holds what it names; `planned`: it names nothing here, on a decision never accepted. `stale` and `pending` only where git was asked, `unresolved` only where it was not.",
+                    "enum": [
+                      "stale",
+                      "unresolved",
+                      "malformed",
+                      "ambiguous",
+                      "unverified",
+                      "weak",
+                      "pending",
+                      "planned"
+                    ],
+                    "type": "string"
+                  },
+                  "not_resolving": {
+                    "description": "Whether the anchor counts as not resolving in this tree, as a `map` list counts it: a kind `trurlic check` fails on, `stale`, `malformed` or `ambiguous`, or `unresolved`, which it finds stale or pending. A `pending` one resolves in another worktree; an `unverified`, `weak` or `planned` one is no fault of the anchor.",
+                    "type": "boolean"
+                  },
+                  "repair": {
+                    "description": "Present on a stale anchor the tree and git's history show moved: the anchor `repair_anchors` replaces it by.",
+                    "type": "string"
+                  },
+                  "severity": {
+                    "description": "Where git was asked, `trurlic check`: `error` for `stale`, `malformed` and `ambiguous`, which fail it; `warning` for `unverified` and `weak`; `note` for `pending` and `planned`.",
+                    "enum": [
+                      "error",
+                      "warning",
+                      "note"
+                    ],
+                    "type": "string"
+                  }
+                },
+                "required": [
+                  "kind",
+                  "cause",
+                  "not_resolving"
+                ],
+                "type": "object"
+              }
+            },
+            "required": [
+              "decision",
+              "anchor",
+              "finding"
+            ],
+            "type": "object"
+          },
+          "type": "array"
+        },
+        "decision": {
+          "description": "The decision `decision` names. The result holds its anchor findings alone: nothing else of the verdict, no count and no exit code, which `trurlic check --json` gives whole.",
+          "type": "string"
+        },
+        "repair_prompt": {
+          "description": "The text to give an agent so it applies the repairs its stale anchors carry, those alone, through `apply`'s `repair_anchors` with each listed: present when one carries a repair and no item of the verdict refuses every write.",
+          "type": "string"
+        },
+        "truncated": {
+          "description": "Present only when the result was cut to fit the result budget: each cut, by JSON pointer, with what it omitted.",
+          "items": {
+            "type": "object"
+          },
+          "type": "array"
+        },
+        "unread_worktrees": {
+          "description": "The other worktrees that went unread, where an anchor of it stale here may be pending.",
+          "items": {
+            "additionalProperties": false,
+            "properties": {
+              "cause": {
+                "description": "Why it went unread.",
+                "type": "string"
+              },
+              "worktree": {
+                "description": "The worktree's path; absent when git listed none to read, so none was.",
+                "type": "string"
+              }
+            },
+            "required": [
+              "cause"
+            ],
+            "type": "object"
+          },
+          "type": "array"
+        }
+      },
+      "required": [
+        "decision",
+        "anchors",
+        "unread_worktrees"
+      ],
+      "type": "object"
+    }
+  },
   "/api/map": {
     "inputSchema": {
       "additionalProperties": false,

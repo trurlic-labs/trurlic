@@ -17,13 +17,13 @@ use serde_json::{Map, Value};
 
 use crate::discovery::discover;
 use crate::git::{self, DotGit};
-use crate::tools::check::CheckArgs;
+use crate::tools::check::{CheckArgs, DecisionArgs};
 use crate::tools::{
     DECISIONS, FRAME, GitFacts, MAP, ResultKind, SEARCH, STATUS, Stamp, StampArgs, TEXT, Tool,
     ToolError, ToolResult, input_schema, parsed, stamp,
 };
 
-use super::super::check::json_page;
+use super::super::check::{decision_json, json_page};
 use super::super::fitted;
 use super::request::Request;
 use super::response::{Response, Status};
@@ -129,6 +129,8 @@ pub(super) enum Route {
     Status,
     /// `trurlic check --json`.
     Check,
+    /// `trurlic check --json --decision`.
+    CheckDecision,
     /// `trurlic map --json`, a level.
     Map,
     /// `trurlic map --decisions --json`.
@@ -144,9 +146,10 @@ pub(super) enum Route {
 }
 
 impl Route {
-    pub(super) const ALL: [Self; 8] = [
+    pub(super) const ALL: [Self; 9] = [
         Self::Status,
         Self::Check,
+        Self::CheckDecision,
         Self::Map,
         Self::Decisions,
         Self::Frame,
@@ -159,6 +162,7 @@ impl Route {
         match self {
             Self::Status => "/api/status",
             Self::Check => "/api/check",
+            Self::CheckDecision => "/api/check/decision",
             Self::Map => "/api/map",
             Self::Decisions => "/api/map/decisions",
             Self::Frame => "/api/map/frame",
@@ -173,6 +177,7 @@ impl Route {
         match self {
             Self::Status => Tool::Spec(&STATUS).input_schema(),
             Self::Check => Value::Object(input_schema::<CheckArgs>()),
+            Self::CheckDecision => Value::Object(input_schema::<DecisionArgs>()),
             Self::Map => Tool::Spec(&MAP).input_schema(),
             Self::Decisions => Tool::Spec(&DECISIONS).input_schema(),
             Self::Frame => Tool::Spec(&FRAME).input_schema(),
@@ -188,6 +193,7 @@ impl Route {
         match self {
             Self::Status => fitted(&STATUS.run(cwd, arguments)),
             Self::Check => fitted(&json_page(cwd, arguments)),
+            Self::CheckDecision => fitted(&decision_json(cwd, arguments)),
             Self::Map => fitted(&MAP.run(cwd, arguments)),
             Self::Decisions => fitted(&DECISIONS.run(cwd, arguments)),
             Self::Frame => fitted(&FRAME.run(cwd, arguments)),
@@ -262,7 +268,7 @@ fn stamp_of(cwd: &Path, arguments: &Map<String, Value>) -> Result<Stamp, ToolErr
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::tools::check::CheckPage;
+    use crate::tools::check::{CheckPage, DecisionCheck};
     use crate::tools::result_schema;
     use crate::tools::testing::assert_golden;
 
@@ -277,6 +283,7 @@ mod tests {
                 let output = match route {
                     Route::Status => Tool::Spec(&STATUS).output_schema(),
                     Route::Check => Some(Value::Object(result_schema::<CheckPage>())),
+                    Route::CheckDecision => Some(Value::Object(result_schema::<DecisionCheck>())),
                     Route::Map => Tool::Spec(&MAP).output_schema(),
                     Route::Decisions => Tool::Spec(&DECISIONS).output_schema(),
                     Route::Frame => Tool::Spec(&FRAME).output_schema(),

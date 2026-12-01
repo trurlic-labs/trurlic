@@ -5,7 +5,7 @@ use serde_json::{Map, Value};
 use crate::console::{diag, out};
 use crate::discovery::discover;
 use crate::store::Store;
-use crate::tools::check::{self, CheckArgs, CheckPage, Verdict};
+use crate::tools::check::{self, CheckArgs, CheckPage, DecisionArgs, DecisionCheck, Verdict};
 use crate::tools::{ToolError, parsed};
 use crate::{Error, Result};
 
@@ -69,6 +69,32 @@ pub(super) fn json_page(
     let store = discover(cwd)?;
     let CheckArgs { from_position } = parsed(arguments)?;
     check::page(gather(&store)?, from_position)
+}
+
+/// `trurlic check --json --decision <name>`: the anchor findings of that
+/// one decision as JSON, an unknown name or a failure to gather them as a
+/// refusal's JSON. It fails when one of them is an error.
+pub(crate) fn check_decision(cwd: &Path, name: &str) -> std::result::Result<(), ToolError> {
+    let result = decision_json(cwd, &arguments([("decision", Some(Value::from(name)))]));
+    let errors = result.as_ref().map_or(0, DecisionCheck::errors);
+    json(result)?;
+    if errors > 0 {
+        return Err(Error::CheckFailed(errors).into());
+    }
+    Ok(())
+}
+
+/// The anchor findings of the decision `arguments` name, of the graph
+/// found from `cwd`, as [`json_page`] takes its steps: what the command
+/// prints and the UI's server answers.
+pub(super) fn decision_json(
+    cwd: &Path,
+    arguments: &Map<String, Value>,
+) -> std::result::Result<DecisionCheck, ToolError> {
+    let store = discover(cwd)?;
+    let DecisionArgs { decision } = parsed(arguments)?;
+    let state = store.load_state()?;
+    check::decision_check(&store, &state, &decision)
 }
 
 /// What `check` finds of the graph of `store`, with the placement facts

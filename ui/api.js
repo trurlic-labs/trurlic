@@ -5,8 +5,8 @@
 // `MAX_IN_FLIGHT` requests are in flight at once, under the server's eight
 // connections. A result is kept until the change stamp moves, `forget`
 // dropping them, and one asked before the stamp moved is not kept after;
-// `check`'s, which a place reads again each time it opens, and the stamp's
-// own are never kept. A failure says whether a later answer may cure it:
+// `check`'s, whole or of one decision, which a place reads again each time
+// it opens, and the stamp's own are never kept. A failure says whether a later answer may cure it:
 // no server, or every connection of the server taken (503).
 
 /** @import { Routes } from './types/routes.js' */
@@ -18,7 +18,7 @@ import { target } from './logic/query.js';
 const MAX_IN_FLIGHT = 4;
 
 /** The routes whose results are never kept. */
-const UNKEPT = new Set(['/api/check', '/api/stamp']);
+const UNKEPT = new Set(['/api/check', '/api/check/decision', '/api/stamp']);
 
 /** A command's refusal, as its JSON names it. @typedef {{ kind: string, message: string }} Refusal */
 

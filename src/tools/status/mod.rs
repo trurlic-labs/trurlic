@@ -31,6 +31,7 @@ mod tool;
 pub(crate) use anchors::AnchorCounts;
 pub(in crate::tools) use anchors::AnchorItem;
 pub(crate) use counts::QualityCounts;
+pub(in crate::tools) use decision::named;
 pub(crate) use decision::{AcceptedText, WholeDecision};
 pub(in crate::tools) use history::{HistoryItem, history_item};
 pub(in crate::tools) use issues::{IssueItem, issue_item};

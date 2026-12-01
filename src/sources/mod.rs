@@ -70,7 +70,7 @@ pub(crate) use search::{
 };
 pub(crate) use text::served_bytes;
 pub(crate) use walk::tree_sources;
-pub(crate) use worktrees::UnreadLine;
+pub(crate) use worktrees::{UnreadLine, UnreadWorktree};
 
 #[cfg(test)]
 pub(crate) use findings::calling_facts;

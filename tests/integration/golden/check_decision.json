@@ -1,0 +1,70 @@
+{
+  "kept-rule": {
+    "exit_status": 0,
+    "json": {
+      "anchors": [],
+      "decision": "kept-rule",
+      "unread_worktrees": []
+    }
+  },
+  "mixed-rule": {
+    "exit_status": 1,
+    "json": {
+      "anchors": [
+        {
+          "anchor": "src/lib.rs::moved",
+          "decision": "mixed-rule",
+          "finding": {
+            "cause": "its file defines nothing its symbol names",
+            "kind": "stale",
+            "not_resolving": true,
+            "repair": "src/other.rs::moved",
+            "severity": "error"
+          }
+        },
+        {
+          "anchor": "src/lib.rs::only_here",
+          "decision": "mixed-rule",
+          "finding": {
+            "cause": "its file defines nothing its symbol names here; it resolves in the worktree at <worktrees>/feature on branch `feature`",
+            "kind": "pending",
+            "not_resolving": false,
+            "severity": "note"
+          }
+        }
+      ],
+      "decision": "mixed-rule",
+      "repair_prompt": "Repair the stale anchors of the decision `mixed-rule`: call trurlic's `apply` tool with {\"ops\":[{\"op\":\"repair_anchors\",\"repairs\":[{\"decision\":\"mixed-rule\",\"from\":{\"file\":\"src/lib.rs\",\"symbol\":\"moved\"},\"to\":{\"file\":\"src/other.rs\",\"symbol\":\"moved\"}}]}]}, or run `trurlic apply -` with that batch on stdin. The op replaces each anchor `from` by `to` in that decision (1 now). Report the repairs its result lists and the stale anchors it left, then run `trurlic check` again.",
+      "unread_worktrees": []
+    }
+  },
+  "nope": {
+    "exit_status": 1,
+    "json": {
+      "error": {
+        "field": "decision",
+        "kind": "invalid_argument",
+        "message": "no decision is named `nope`: a name is a file stem of .trurlic/decisions/, as the queue and the map list it"
+      }
+    }
+  },
+  "other-rule": {
+    "exit_status": 1,
+    "json": {
+      "anchors": [
+        {
+          "anchor": "src/gone.rs",
+          "decision": "other-rule",
+          "finding": {
+            "cause": "nothing is at its path",
+            "kind": "stale",
+            "not_resolving": true,
+            "severity": "error"
+          }
+        }
+      ],
+      "decision": "other-rule",
+      "unread_worktrees": []
+    }
+  }
+}

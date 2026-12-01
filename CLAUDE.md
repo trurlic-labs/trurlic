@@ -73,7 +73,7 @@ purity     → code (tests only)           what a module's non-test code may nam
 | Placement vs git (`check`) | `commands/placement.rs` |
 | The UI's server (`trurlic ui`): HTTP, routes / the change stamp, a file's text / the page's files | `commands/ui/` / `tools/stamp.rs`, `tools/text.rs`, `sources/text.rs` / `ui/` |
 | The page: a module per place and per shared piece, its stylesheet / its pure logic, checked without the DOM / its routes' JSON types and their generator / its unit tests | `ui/*.js`, `ui/page.css` / `ui/logic/` / `ui/types/routes.d.ts`, `ui/tools/types.js` / `ui/test/` |
-| `check`'s verdict, gathered once / its JSON pages / one order of items paged from a position | `tools/check/verdict.rs` / `tools/check/page.rs` / `tools/paging.rs` |
+| `check`'s verdict, gathered once / its JSON pages / one decision's anchor findings (`--decision`) / one order of items paged from a position | `tools/check/verdict.rs` / `tools/check/page.rs` / `tools/check/decision.rs` / `tools/paging.rs` |
 | Index work budgets / cache encoding | `code/index/work.rs` / `code/index/encoding/` |
 | Rust tokens no span hash holds (rustfmt's commas and braces) | `code/parse/rust/silent.rs` |
 | The threads files are indexed on (pool, stack, bytes at once) | `sources/indexer.rs` |

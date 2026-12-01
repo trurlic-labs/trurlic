@@ -238,7 +238,7 @@ fn command_rows() -> Vec<(String, Vec<String>)> {
                 vec!["status".into(), "--section".into(), section],
             ),
         });
-    let given: [(&str, &[&str]); 16] = [
+    let given: [(&str, &[&str]); 18] = [
         ("/api/status", &["status"]),
         ("/api/status?origin=none", &["status", "--origin", "none"]),
         (
@@ -257,6 +257,14 @@ fn command_rows() -> Vec<(String, Vec<String>)> {
         (
             "/api/check?from_position=99",
             &["check", "--from-position", "99"],
+        ),
+        (
+            "/api/check/decision?decision=run-app",
+            &["check", "--decision", "run-app"],
+        ),
+        (
+            "/api/check/decision?decision=nope",
+            &["check", "--decision", "nope"],
         ),
         ("/api/map", &["map"]),
         ("/api/map?node=crate:.", &["map", "crate:."]),

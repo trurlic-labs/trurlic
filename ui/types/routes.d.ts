@@ -98,6 +98,49 @@ export type CheckResult = {
   }>;
 };
 
+/** The query of `/api/check/decision`. */
+export type CheckDecisionQuery = {
+  /** The decision whose anchor findings to give, by name. */
+  decision: string;
+};
+
+/** What `/api/check/decision` answers. */
+export type CheckDecisionResult = {
+  /** Its anchors that do not plainly resolve, the other worktrees asked, as the whole verdict lists them: by severity, then kind and anchor. */
+  anchors: Array<{
+    /** The anchor, `file` or `file::symbol`. */
+    anchor: string;
+    /** The decision. */
+    decision: string;
+    /** The finding. */
+    finding: {
+      /** What makes it one, as a sentence after the anchor: the cause, or the count. */
+      cause: string;
+      /** `stale`: it names nothing in this tree and no other worktree holds it, on a decision ever accepted; `unresolved`: the same where git was not asked, so stale or pending, which only `trurlic check` tells apart; `malformed`: a symbol out of the grammar or on a directory; `ambiguous`: its symbol names definitions of several paths; `unverified`: its file is of a kind no resolver reads or cannot be indexed; `weak`: its symbol is one name, not the whole path of what it names, that 10 or more files of its kind define; `pending`: it names nothing here and another worktree holds what it names; `planned`: it names nothing here, on a decision never accepted. `stale` and `pending` only where git was asked, `unresolved` only where it was not. */
+      kind: "stale" | "unresolved" | "malformed" | "ambiguous" | "unverified" | "weak" | "pending" | "planned";
+      /** Whether the anchor counts as not resolving in this tree, as a `map` list counts it: a kind `trurlic check` fails on, `stale`, `malformed` or `ambiguous`, or `unresolved`, which it finds stale or pending. A `pending` one resolves in another worktree; an `unverified`, `weak` or `planned` one is no fault of the anchor. */
+      not_resolving: boolean;
+      /** Present on a stale anchor the tree and git's history show moved: the anchor `repair_anchors` replaces it by. */
+      repair?: string;
+      /** Where git was asked, `trurlic check`: `error` for `stale`, `malformed` and `ambiguous`, which fail it; `warning` for `unverified` and `weak`; `note` for `pending` and `planned`. */
+      severity?: "error" | "warning" | "note";
+    };
+  }>;
+  /** The decision `decision` names. The result holds its anchor findings alone: nothing else of the verdict, no count and no exit code, which `trurlic check --json` gives whole. */
+  decision: string;
+  /** The text to give an agent so it applies the repairs its stale anchors carry, those alone, through `apply`'s `repair_anchors` with each listed: present when one carries a repair and no item of the verdict refuses every write. */
+  repair_prompt?: string;
+  /** Present only when the result was cut to fit the result budget: each cut, by JSON pointer, with what it omitted. */
+  truncated?: Array<{ [key: string]: unknown }>;
+  /** The other worktrees that went unread, where an anchor of it stale here may be pending. */
+  unread_worktrees: Array<{
+    /** Why it went unread. */
+    cause: string;
+    /** The worktree's path; absent when git listed none to read, so none was. */
+    worktree?: string;
+  }>;
+};
+
 /** The query of `/api/map`. */
 export type MapQuery = {
   /** The address of the first child to list: a previous page's `next`. */
@@ -950,6 +993,7 @@ export type TextResult = {
 /** Each route, by path. */
 export interface Routes {
   "/api/check": { query: CheckQuery; result: CheckResult };
+  "/api/check/decision": { query: CheckDecisionQuery; result: CheckDecisionResult };
   "/api/map": { query: MapQuery; result: MapResult };
   "/api/map/decisions": { query: MapDecisionsQuery; result: MapDecisionsResult };
   "/api/map/frame": { query: MapFrameQuery; result: MapFrameResult };

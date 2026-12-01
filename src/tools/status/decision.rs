@@ -85,13 +85,7 @@ pub(crate) struct AcceptedAlternative {
 /// tree at `store`'s code root, every dependent listed. Refused when no
 /// decision has the name.
 pub(super) fn whole(store: &Store, state: &ProjectState, name: &str) -> Outcome<WholeDecision> {
-    let Some((name, decision)) = state.decisions.get_key_value(name) else {
-        let message = format!(
-            "no decision is named `{name}`: a name is a file stem of .trurlic/decisions/, as \
-             the queue and the map list it"
-        );
-        return Err(ToolError::invalid("name", message));
-    };
+    let (name, decision) = named(state, "name", name)?;
     let duplicates = nearest(state, &[name])
         .into_iter()
         .next()
@@ -116,6 +110,23 @@ pub(super) fn whole(store: &Store, state: &ProjectState, name: &str) -> Outcome<
         anchors: readings.anchors,
         anchors_not_resolving: readings.not_resolving,
         duplicates,
+    })
+}
+
+/// The decision of `state` named `name`, by its name as the graph holds
+/// it; refused, naming `argument`, the argument that gave it, when no
+/// decision has the name.
+pub(in crate::tools) fn named<'s>(
+    state: &'s ProjectState,
+    argument: &str,
+    name: &str,
+) -> Outcome<(&'s String, &'s Decision)> {
+    state.decisions.get_key_value(name).ok_or_else(|| {
+        let message = format!(
+            "no decision is named `{name}`: a name is a file stem of .trurlic/decisions/, as \
+             the queue and the map list it"
+        );
+        ToolError::invalid(argument, message)
     })
 }
 

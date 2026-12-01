@@ -11,7 +11,7 @@ use std::fmt;
 
 use crate::Error;
 use crate::lint::anchors::{Checked, Finding, FindingLine, Severity};
-use crate::sources::{self, UnreadLine};
+use crate::sources::{self, UnreadLine, UnreadWorktree};
 use crate::store::{Placement, PlacementFacts, ProjectState, Store};
 use crate::tools::spec::output::{Count, Str};
 use crate::tools::spec::{Output, Shown};
@@ -115,7 +115,7 @@ impl Item {
 
     /// Whether it refuses every write, whatever the write would hold: a
     /// pattern that does not compile, or a lock git left on the index.
-    const fn refuses_writes(&self) -> bool {
+    pub(super) const fn refuses_writes(&self) -> bool {
         match self {
             Self::Pattern(_) => true,
             Self::History(finding) => finding.refuses_writes,
@@ -171,16 +171,25 @@ impl Verdict {
         });
         let repairs = repairs.count();
         (repairs > 0).then(|| {
-            format!(
-                "Repair the stale anchors of the decision graph: call trurlic's `apply` tool \
-                 with {{\"ops\": [{{\"op\": \"repair_anchors\"}}]}}, or run `trurlic apply -` \
-                 with that batch on stdin. With no `repairs` given, the op replaces each stale \
-                 anchor `trurlic check` shows a repair for ({repairs} now) in every decision \
-                 ever accepted that holds it. Report the repairs its result lists and the stale \
-                 anchors it left, then run `trurlic check` again."
-            )
+            let does = format!(
+                "With no `repairs` given, the op replaces each stale anchor `trurlic check` \
+                 shows a repair for ({repairs} now) in every decision ever accepted that holds it."
+            );
+            let batch = r#"{"ops": [{"op": "repair_anchors"}]}"#;
+            repair_prompt("the decision graph", batch, &does)
         })
     }
+}
+
+/// The text that has an agent repair the stale anchors of `of` through
+/// `batch`, a batch of one `repair_anchors` op that does what `does`
+/// says: the one template of a repair prompt.
+pub(super) fn repair_prompt(of: &str, batch: &str, does: &str) -> String {
+    format!(
+        "Repair the stale anchors of {of}: call trurlic's `apply` tool with {batch}, or run \
+         `trurlic apply -` with that batch on stdin. {does} Report the repairs its result lists \
+         and the stale anchors it left, then run `trurlic check` again."
+    )
 }
 
 /// What `check` finds of `state`, the graph of `store`, its placement held
@@ -195,31 +204,26 @@ pub(crate) fn verdict(
     let mut items: Vec<Item> = issues.map(|issue| Item::Issue(issue_item(issue))).collect();
     let placed = state.placement_issues(store.root(), placement).into_iter();
     items.extend(placed.map(|issue| Item::Placement(issue_item(issue))));
-    if let Err(error) = store.bar(&state.project.quality) {
-        let message = error.to_string();
-        items.push(Item::Pattern(PatternItem { message }));
-    }
     // Before the history findings: a file not in canonical form is the
     // first warning the text prints.
     items.extend(state.non_canonical.iter().map(|file| {
         let file = file.to_string();
         Item::NonCanonical(FileItem { file })
     }));
-    let history = store.history_findings(state.project.placement)?;
-    items.extend(
-        history
-            .iter()
-            .map(|finding| Item::History(history_item(finding))),
-    );
+    items.extend(write_items(store, state)?);
     let found = sources::checked_findings(store, &state.decisions);
-    items.extend(found.findings.iter().map(anchor));
-    items.extend(found.unread.iter().map(|unread| {
-        let worktree = unread.worktree.as_ref();
-        Item::Unread(UnreadItem {
-            worktree: worktree.map(|path| path.display().to_string()),
-            cause: unread.cause.to_string(),
-        })
-    }));
+    items.extend(
+        found
+            .findings
+            .iter()
+            .map(|finding| Item::Anchor(anchor_item(finding))),
+    );
+    items.extend(
+        found
+            .unread
+            .iter()
+            .map(|unread| Item::Unread(unread_item(unread))),
+    );
     items.sort_by_key(Item::severity);
     Ok(Verdict {
         placement: state.project.placement,
@@ -227,9 +231,39 @@ pub(crate) fn verdict(
     })
 }
 
-/// `finding` with its severity.
-fn anchor(finding: &Finding<'_, Checked>) -> Item {
-    Item::Anchor(AnchorItem::of(finding, finding.kind.severity()))
+/// The items of `state` that say whether a write can be made: the first
+/// `[quality]` pattern that does not compile, which refuses every write,
+/// and a shared graph's history findings, a lock git left on its index
+/// refusing every write. A history that cannot be read fails it.
+pub(super) fn write_items(store: &Store, state: &ProjectState) -> Result<Vec<Item>, Error> {
+    let mut items = Vec::new();
+    if let Err(error) = store.bar(&state.project.quality) {
+        let message = error.to_string();
+        items.push(Item::Pattern(PatternItem { message }));
+    }
+    let history = store.history_findings(state.project.placement)?;
+    items.extend(
+        history
+            .iter()
+            .map(|finding| Item::History(history_item(finding))),
+    );
+    Ok(items)
+}
+
+/// `finding` as a result lists it, with its severity.
+pub(super) fn anchor_item(finding: &Finding<'_, Checked>) -> AnchorItem<Severity> {
+    AnchorItem::of(finding, finding.kind.severity())
+}
+
+/// `unread` as a result lists it.
+pub(super) fn unread_item(unread: &UnreadWorktree) -> UnreadItem {
+    UnreadItem {
+        worktree: unread
+            .worktree
+            .as_ref()
+            .map(|path| path.display().to_string()),
+        cause: unread.cause.to_string(),
+    }
 }
 
 impl Output for PatternItem {
@@ -297,7 +331,7 @@ mod tests {
     fn an_anchor_item_renders_to_the_line_the_finding_prints() {
         let at = Anchor::new("src/a.rs".to_owned(), Some("f".to_owned())).unwrap();
         for finding in findings(&at) {
-            let item = anchor(&finding);
+            let item = Item::Anchor(anchor_item(&finding));
 
             assert_eq!(item.line(), finding.to_string());
             assert_eq!(item.severity(), finding.kind.severity());
@@ -350,7 +384,7 @@ mod tests {
         let [_, weak] = findings(&at);
         let verdict = Verdict {
             placement: Placement::Tracked,
-            items: vec![stale(), pattern, anchor(&weak)],
+            items: vec![stale(), pattern, Item::Anchor(anchor_item(&weak))],
         };
 
         let counts = verdict.counts();

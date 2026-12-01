@@ -164,6 +164,18 @@ enum ToolCommand {
         /// The position of the first item to list: a JSON page's `next`.
         #[arg(long, value_name = "N", requires = "json")]
         from_position: Option<usize>,
+
+        /// With `--json`, which it needs: the anchor findings of this one
+        /// decision alone, with their severity and repair and the prompt
+        /// that applies those repairs, and nothing else of the verdict.
+        /// It fails when one of them is an error.
+        #[arg(
+            long,
+            value_name = "NAME",
+            requires = "json",
+            conflicts_with = "from_position"
+        )]
+        decision: Option<String>,
     },
 
     /// Print the code tree as JSON: one level, the nodes one node holds
@@ -313,8 +325,13 @@ fn run_tool(command: ToolCommand) -> std::result::Result<(), ToolError> {
             format(json),
         ),
         ToolCommand::Check {
+            decision: Some(name),
+            ..
+        } => commands::check_decision(&cwd, &name),
+        ToolCommand::Check {
             json,
             from_position,
+            decision: None,
         } => commands::check(&cwd, format(json), from_position),
         // `--json` is required: the JSON is the one form `map` prints.
         ToolCommand::Map(map) => commands::map(&cwd, map.unit()),

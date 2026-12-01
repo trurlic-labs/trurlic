@@ -4,12 +4,16 @@
 //! findings, the history findings and the rest are read here.
 //!
 //! The value, gathered once, is [`verdict`]; a page of it within the
-//! result budget is [`page`], from where [`CheckArgs`] says.
+//! result budget is [`page`], from where [`CheckArgs`] says. The anchor
+//! findings of one decision, which [`DecisionArgs`] names, are
+//! [`decision_check`].
 
 mod args;
+mod decision;
 mod page;
 mod verdict;
 
-pub(crate) use args::CheckArgs;
+pub(crate) use args::{CheckArgs, DecisionArgs};
+pub(crate) use decision::{DecisionCheck, decision_check};
 pub(crate) use page::{CheckPage, page};
 pub(crate) use verdict::{Verdict, verdict};

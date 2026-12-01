@@ -1,15 +1,18 @@
-// Decision: one decision whole, as `status` gives it by name. Its state
-// and provenance; the ledger of its choice and the alternatives it
-// rejected, a revision marked against the text the owner accepted; why;
-// and beside it the tree of what it leans on, what leans on it, what it
-// is anchored to and its nearest likely duplicate. What git tells of its
-// anchors is `check`'s, read once the place is shown: an anchor `check`
-// names takes its severity, one it does not names what this tree says. A
-// decision of the queue has the walk's stepper, `j` and `k`.
+// Decision: one decision whole, as `status` gives it by name, beside what
+// `check` finds of its anchors, the two read together before the place is
+// drawn. Its state and provenance; the ledger of its choice and the
+// alternatives it rejected, a revision marked against the text the owner
+// accepted; why, and the prompt that repairs its stale anchors; and beside
+// it the tree of what it leans on, what leans on it, what it is anchored
+// to and its nearest likely duplicate. An anchor `check` gives a finding
+// of reads as that finding, what git tells included; one it gives none of,
+// as this tree reads it. A decision of the queue has the walk's stepper,
+// `j` and `k`.
 
 /** @import { StatusResult } from './types/routes.js' */
+/** @import { Answer } from './api.js' */
+/** @import { Finding } from './glyph.js' */
 /** @import { View, Where } from './shell.js' */
-/** @import { Pages } from './pages.js' */
 
 import { ask } from './api.js';
 import { h, promptBlock } from './dom.js';
@@ -18,7 +21,7 @@ import { diff } from './logic/diff.js';
 import { visible } from './logic/names.js';
 import { href } from './logic/route.js';
 import { exhausted, stateOf } from './logic/state.js';
-import { afterPosition, readAll, readQueue } from './pages.js';
+import { readQueue } from './pages.js';
 import { cuts, stopped } from './shell.js';
 
 /** @typedef {NonNullable<StatusResult['decision']>} Whole */
@@ -34,7 +37,8 @@ const OPTIONS = { proposed: 'Options', accepted: 'Rejected' };
 export async function decision(name) {
   /** @type {Where} */
   const where = { tab: 'review', crumbs: [{ label: 'Review', href: href({ place: 'review' }) }, { label: name }] };
-  const [answer, queue] = await Promise.all([ask('/api/status', { section: 'decision', name }), readQueue()]);
+  const [answer, check, queue] = await Promise.all([
+    ask('/api/status', { section: 'decision', name }), ask('/api/check/decision', { decision: name }), readQueue()]);
   if (answer.kind !== 'result') return { where, node: h('div', { class: 'scroll' }, stopped(answer)), keys: [], up: href({ place: 'review' }) };
   const whole = answer.result.decision;
   if (!whole) throw new Error('status gave its decision section with no decision');
@@ -43,11 +47,9 @@ export async function decision(name) {
   const total = queue.kind === 'result' ? queue.results[0].counts.proposed : 0;
   const previous = at > 0 ? order[at - 1] ?? null : null;
   const next = at >= 0 ? order[at + 1] ?? null : null;
-  const checked = h('div', { class: 'block' });
-  const words = new Map(whole.anchors.map((anchor) => [anchor.anchor, anchorRow(anchor)]));
   return {
     where: at >= 0 ? { ...where, step: { previous, next, at: at + 1, of: total } } : where,
-    node: page(whole, answer.result, checked, words),
+    node: page(whole, answer.result, check),
     keys: at >= 0 ? [['j', 'next'], ['k', 'previous'], ['esc', 'review']] : [['esc', 'review']],
     up: href({ place: 'review' }),
     onKey: (key) => {
@@ -56,7 +58,6 @@ export async function decision(name) {
       location.hash = href({ place: 'decision', name: to });
       return true;
     },
-    mounted: () => { readAll('/api/check', {}, afterPosition).then((check) => fill(whole, check, checked, words)); },
   };
 }
 
@@ -64,11 +65,10 @@ export async function decision(name) {
  * The place's element.
  * @param {Whole} whole
  * @param {StatusResult} result what it was read in, for what it cut
- * @param {HTMLElement} checked where `check`'s repair goes
- * @param {Map<string, HTMLElement>} rows each anchor's row, by anchor
+ * @param {Answer<'/api/check/decision'>} check what `check` finds of its anchors
  * @returns {HTMLElement}
  */
-function page(whole, result, checked, rows) {
+function page(whole, result, check) {
   const state = stateOf(whole);
   return h('div', { class: 'scroll', 'data-scroll': true },
     h('div', { class: `col dpage ds-${state}` },
@@ -84,8 +84,23 @@ function page(whole, result, checked, rows) {
         h('div', { class: 'dmain' }, ledger(whole), dropped(whole),
           h('div', { class: 'block' }, h('h2', { class: 'lab' }, 'Why'),
             h('p', { class: 'reason' }, whole.accepted_text ? marked(whole.accepted_text.reason, whole.reason) : whole.reason)),
-          checked),
-        where(whole, rows))));
+          repair(check)),
+        where(whole, check))));
+}
+
+/**
+ * What `check` says beside the reason: why it gave no result, or the
+ * prompt that repairs the decision's stale anchors and what it cut;
+ * nothing when it gives neither.
+ * @param {Answer<'/api/check/decision'>} check
+ * @returns {HTMLElement | null}
+ */
+function repair(check) {
+  if (check.kind !== 'result') return h('div', { class: 'block' }, stopped(check));
+  const prompt = check.result.repair_prompt;
+  const cut = cuts([check.result]);
+  if (!prompt && !cut) return null;
+  return h('div', { class: 'block' }, prompt ? promptBlock('The repair, for an agent', prompt) : null, cut);
 }
 
 /**
@@ -150,15 +165,17 @@ function named(name) {
  * on, what leans on it with how many more the command left out, its
  * anchors and its nearest likely duplicate.
  * @param {Whole} whole
- * @param {Map<string, HTMLElement>} rows
+ * @param {Answer<'/api/check/decision'>} check
  * @returns {HTMLElement}
  */
-function where(whole, rows) {
+function where(whole, check) {
   const leaned = whole.dependents.items.map(named);
   const { omitted, more } = whole.dependents;
   if (omitted) leaned.push(h('p', { class: 'srow quiet' }, more ? `${omitted} more: ${more}` : `${omitted} more`));
   const duplicate = whole.duplicates[0];
-  const anchors = whole.anchors.flatMap((anchor) => rows.get(anchor.anchor) ?? []);
+  /** @type {Map<string, Finding>} */
+  const checked = new Map(check.kind === 'result' ? check.result.anchors.map((item) => [item.anchor, item.finding]) : []);
+  const anchors = whole.anchors.map((anchor) => anchorRow(anchor, checked.get(anchor.anchor)));
   return h('aside', { class: 'where', 'aria-label': 'Where it sits' },
     h('p', { class: 'wme' }, h('span', { class: 'wnm' }, visible(whole.decision))),
     branch('leans on', whole.depends_on.map(named), false),
@@ -168,51 +185,36 @@ function where(whole, rows) {
 }
 
 /**
- * An anchor as the calling tree reads it: a door to its file at its
- * definition, plain for a directory, or struck when it does not resolve,
- * quiet when its finding is no fault of the anchor.
+ * How a row reads by its finding: struck when the anchor counts as not
+ * resolving, quiet when the finding is no fault of the anchor.
+ * @param {Finding} finding
+ * @returns {string}
+ */
+function tone(finding) {
+  return finding.not_resolving ? 'unres' : 'quiet';
+}
+
+/**
+ * An anchor: a door to its file at its definition, plain for a
+ * directory, beside the finding `check` gives of it, a weak one; or, when
+ * it does not resolve here, its finding, `check`'s or this tree's when
+ * `check` gave no result.
  * @param {Whole['anchors'][number]} anchor
+ * @param {Finding | undefined} checked `check`'s finding of it
  * @returns {HTMLElement}
  */
-function anchorRow(anchor) {
+function anchorRow(anchor, checked) {
   if (anchor.finding) {
-    return h('p', { class: `srow ${anchor.finding.not_resolving ? 'unres' : 'quiet'}` },
-      h('b', {}, visible(anchor.anchor)), findingOf(anchor.finding));
+    const finding = checked ?? anchor.finding;
+    return h('p', { class: `srow ${tone(finding)}` }, h('b', {}, visible(anchor.anchor)), findingOf(finding));
   }
   if (anchor.resolved) {
     const resolved = anchor.resolved;
     const spans = (resolved.definitions ?? []).map((definition) => `${definition.kind} ${definition.first_line}-${definition.last_line}`);
-    const label = [h('b', {}, visible(anchor.anchor)), h('span', {}, spans.join(', ') || resolved.target)];
-    if (resolved.file === undefined) return h('p', { class: 'srow' }, label);
-    return h('a', { class: 'srow', href: href({ place: 'file', file: resolved.file, line: resolved.definitions?.[0]?.first_line ?? null }) }, label);
+    const label = [h('b', {}, visible(anchor.anchor)), h('span', {}, spans.join(', ') || resolved.target), checked ? findingOf(checked) : null];
+    const row = checked ? `srow ${tone(checked)}` : 'srow';
+    if (resolved.file === undefined) return h('p', { class: row }, label);
+    return h('a', { class: row, href: href({ place: 'file', file: resolved.file, line: resolved.definitions?.[0]?.first_line ?? null }) }, label);
   }
   return exhausted(anchor);
-}
-
-/**
- * `check`'s word of each anchor of `whole` it names, which takes its
- * severity, and the repair prompt when one of them carries a repair.
- * @param {Whole} whole
- * @param {Pages<'/api/check'>} check
- * @param {HTMLElement} checked
- * @param {Map<string, HTMLElement>} rows
- */
-function fill(whole, check, checked, rows) {
-  if (check.kind !== 'result') {
-    checked.replaceChildren(stopped(check));
-    return;
-  }
-  const own = check.results.flatMap((page) => page.anchors).filter((anchor) => anchor.decision === whole.decision);
-  for (const anchor of own) {
-    const row = rows.get(anchor.anchor);
-    if (!row) continue;
-    row.classList.remove('unres', 'quiet');
-    row.classList.add(anchor.finding.not_resolving ? 'unres' : 'quiet');
-    row.querySelector('.fd')?.remove();
-    row.append(findingOf(anchor.finding));
-  }
-  const prompt = check.results[0].repair_prompt;
-  if (prompt && own.some((anchor) => anchor.finding.repair !== undefined)) {
-    checked.replaceChildren(promptBlock('The repair, for an agent', prompt), cuts(check.results) ?? '');
-  }
 }

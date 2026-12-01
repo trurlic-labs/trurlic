@@ -253,6 +253,7 @@ src/tools/apply/repairs.rs: . src > tools::apply::repairs
 src/tools/apply/result.rs: . src > tools::apply::result
 src/tools/apply/tool.rs: . src > tools::apply::tool
 src/tools/check/args.rs: . src > tools::check::args
+src/tools/check/decision.rs: . src > tools::check::decision
 src/tools/check/mod.rs: . src > tools::check
 src/tools/check/page.rs: . src > tools::check::page
 src/tools/check/verdict.rs: . src > tools::check::verdict

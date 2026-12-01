@@ -239,6 +239,7 @@ trurlic map --json --search store           # nodes and definitions by name or p
 trurlic apply batch.json    # a batch of ops, the JSON the apply tool takes, all or none
 trurlic check               # every issue and anchor finding; fails on an issue, a stale, malformed or ambiguous anchor
 trurlic check --json        # the same verdict as JSON: each item by part, the counts, the exit code, the repair prompt
+trurlic check --json --decision <decision>  # one decision's anchor findings and the prompt that repairs them, nothing else
 trurlic fmt                 # rewrite the files that are not in canonical form
 ```
 
@@ -302,16 +303,17 @@ All tools carry [annotations](https://modelcontextprotocol.io/specification/2025
 The page reads and never writes. It has four places, and a key for each move (`?` lists them):
 
 - **Review** (`1`): how many proposals wait, how many anchors `check` fails on, how many proposals ask first and how many are revisions, and how many decisions of all you accepted; then the anchors `check` fails on, with the prompt that has an agent repair them, the proposals that ask you first, the revisions of accepted decisions with their words marked against the accepted choice, and the rest by the change (`origin`) that last wrote their text.
-- **Decision**: one decision whole: its choice over the alternatives it rejected, a revision marked against its accepted text and the alternatives it drops, why, what it leans on and what leans on it, each anchor as this tree and `check` read it, and its nearest likely duplicate. `j` and `k` walk the queue.
+- **Decision**: one decision whole: its choice over the alternatives it rejected, a revision marked against its accepted text and the alternatives it drops, why, what it leans on and what leans on it, each anchor as this tree and `check` read it with the prompt that repairs its stale ones, and its nearest likely duplicate. `j` and `k` walk the queue.
 - **System** (`2`): the code tree beside a level of it, its children as tiles in rows, users above what they use; focus on a tile draws its edges and names what it uses and what uses it. `d` lists the decisions at and under the node, `m` returns to the map; a level with no edge shows its decisions.
 - **File**: the whole file in one scroll, its code coloured (Rust, Python, TypeScript and JavaScript, C and C++, TOML), a rail beside each run of lines a decision covers and its note in the margin; `n` and `p` step through the notes. A file the index refused is shown unread, with why; a file an anchor names outside the code tree, its text alone.
 
-An action is a prompt or a command you copy. The page asks the server's change stamp every 2 seconds while its tab is shown and reads its place again when the stamp moves; a reload is the refresh. A route's query is its arguments by name; six routes give a command's `--json` for the same arguments, and two only the page reads:
+An action is a prompt or a command you copy. The page asks the server's change stamp every 2 seconds while its tab is shown and reads its place again when the stamp moves; a reload is the refresh. A route's query is its arguments by name; seven routes give a command's `--json` for the same arguments, and two only the page reads:
 
 | Route | Command |
 |---|---|
 | `/api/status?section=&origin=&from=&name=` | `trurlic status --json` |
 | `/api/check?from_position=` | `trurlic check --json` |
+| `/api/check/decision?decision=` | `trurlic check --json --decision` |
 | `/api/map?node=&from=` | `trurlic map --json` |
 | `/api/map/decisions?node=&from_position=` | `trurlic map --decisions --json` |
 | `/api/map/frame?file=&from_position=` | `trurlic map --frame --json` |

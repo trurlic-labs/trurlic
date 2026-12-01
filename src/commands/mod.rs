@@ -12,7 +12,7 @@ mod status;
 mod ui;
 
 pub(crate) use apply::apply;
-pub(crate) use check::check;
+pub(crate) use check::{check, check_decision};
 pub(crate) use fmt::fmt;
 pub(crate) use init::init;
 pub(crate) use install::install;

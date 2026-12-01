@@ -269,6 +269,96 @@ fn no_graph() -> Fixture {
     Fixture::of(Project::without_store())
 }
 
+/// A shared graph in a repository with the linked worktree `feature`:
+/// `mixed-rule` anchors a function a commit moved to another file (stale,
+/// with its repair), one only `feature` defines (pending) and one that
+/// resolves; `other-rule` a file gone (stale); `kept-rule` one that
+/// resolves.
+fn decisions() -> Fixture {
+    let project = Project::without_store();
+    let main = project.path();
+    sources(&project);
+    git(main, &["init", "--quiet", "--initial-branch=main"]);
+    git(main, &["add", "--all"]);
+    git(main, &["commit", "--quiet", "-m", "code"]);
+    project.run_ok(&["init", "--placement", "shared"]);
+    let mixed = [
+        "src/lib.rs::moved",
+        "src/lib.rs::only_here",
+        "src/lib.rs::open",
+    ];
+    anchored(&project, "mixed-rule", &mixed, "accepted");
+    anchored(&project, "other-rule", &["src/gone.rs"], "accepted");
+    anchored(&project, "kept-rule", &["src/lib.rs::open"], "accepted");
+    project.source("src/lib.rs", &lib_without_moved());
+    project.source("src/other.rs", "pub fn moved() {}\n");
+    git(main, &["add", "--all"]);
+    git(main, &["commit", "--quiet", "-m", "move"]);
+    let worktrees = TempDir::new().unwrap();
+    let feature = worktrees.path().join("feature");
+    let at = feature.to_str().unwrap();
+    git(main, &["worktree", "add", "--quiet", "-b", "feature", at]);
+    let lib = format!("{}pub fn only_here() {{}}\n", lib_without_moved());
+    fs::write(feature.join("src/lib.rs"), lib).unwrap();
+    git(&feature, &["commit", "--quiet", "-a", "-m", "only here"]);
+    let mut fixture = Fixture::of(project);
+    fixture.name_path(worktrees.path(), "<worktrees>");
+    fixture.kept.push(worktrees);
+    fixture
+}
+
+/// The decisions [`decisions`] asks `check --json --decision` of, a name
+/// no decision has last.
+const NAMES: [&str; 4] = ["mixed-rule", "other-rule", "kept-rule", "nope"];
+
+/// While a `[quality]` pattern does not compile, which refuses every
+/// write, one decision's result offers no prompt beside its repair, as
+/// the whole verdict offers none.
+#[test]
+fn one_decision_s_result_offers_no_prompt_while_an_item_refuses_every_write() {
+    let fixture = all_parts();
+
+    let (_, json) = json(&fixture, &["--decision", "moved-rule"]);
+
+    let repair = &json["anchors"][0]["finding"]["repair"];
+    assert_eq!(repair, "src/other.rs::moved", "{json}");
+    assert_eq!(json.get("repair_prompt"), None, "{json}");
+}
+
+#[test]
+fn the_json_of_one_decision_matches_golden() {
+    let fixture = decisions();
+    let mut all = Map::new();
+    for name in NAMES {
+        let (status, json) = json(&fixture, &["--decision", name]);
+
+        all.insert(
+            name.to_owned(),
+            json!({ "exit_status": status, "json": json }),
+        );
+    }
+
+    let rendered = serde_json::to_string_pretty(&all).unwrap() + "\n";
+    assert_golden("check_decision.json", &rendered);
+}
+
+/// `check --json --decision` gives the anchor items the whole verdict
+/// lists of that decision, in its order, though it asks git of its
+/// anchors alone.
+#[test]
+fn the_anchors_of_one_decision_are_those_the_whole_verdict_lists_of_it() {
+    let fixture = decisions();
+    let (_, whole) = json(&fixture, &[]);
+    for name in NAMES.into_iter().filter(|&name| name != "nope") {
+        let (_, json) = json(&fixture, &["--decision", name]);
+
+        let listed = whole["anchors"].as_array().unwrap().iter();
+        let of: Vec<&Value> = listed.filter(|item| item["decision"] == name).collect();
+        let anchors: Vec<&Value> = json["anchors"].as_array().unwrap().iter().collect();
+        assert_eq!(anchors, of, "{name}");
+    }
+}
+
 /// Each fixture by the name of its golden.
 fn fixtures() -> [(&'static str, Fixture); 7] {
     [
