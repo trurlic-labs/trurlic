@@ -51,30 +51,28 @@ export async function system(route) {
   const edges = edgesOf(children);
   const drawn = edges.length > 0 && route.place === 'system';
   const name = node === null ? 'System' : names.get(node) ?? visible(node);
-  /** @type {{ node: HTMLElement, mounted?: () => void }} */
-  const body = drawn ? map(children, edges) : await decisions(node, children);
+  const readout = drawn ? h('div', { class: 'mread', 'aria-live': 'polite' }, h('p'), h('p')) : null;
+  const body = readout ? map(children, edges, readout) : await decisions(node, children);
   /** @type {Key[]} */
   const keys = edges.length > 0 ? [['m', 'map'], ['d', 'decisions'], ['esc', 'up']] : [['esc', 'up']];
-  const view = {
+  return {
     where,
-    node: frame(chain, levels, head(node, name, own.results, edges.length > 0, drawn), body.node),
+    node: frame(chain, levels, head(node, name, own.results, edges.length > 0, drawn), readout, body),
     keys,
     up,
-    /** @param {string} key */
     onKey: (key) => {
       if (edges.length === 0 || (key !== 'm' && key !== 'd')) return false;
       location.hash = href({ place: key === 'm' ? 'system' : 'decisions', node });
       return true;
     },
   };
-  return body.mounted ? { ...view, mounted: body.mounted } : view;
 }
 
 /**
  * The place's element: the tree, and the page beside it.
  * @param {string[]} chain
  * @param {Array<Child[] | Stop>} levels
- * @param {...Node} page
+ * @param {...(Node | null)} page
  * @returns {HTMLElement}
  */
 function frame(chain, levels, ...page) {
@@ -113,23 +111,25 @@ function head(node, name, pages, mapped, drawn) {
       mapped ? h('nav', { class: 'mswitch', 'aria-label': 'Map or decisions' },
         choice(drawn, 'system', 'Map', 'm', null),
         choice(!drawn, 'decisions', 'Decisions', 'd', String(counts.total))) : null),
-    cuts(pages),
-    h('div', { class: 'mread', id: 'readout', 'aria-live': 'polite' }, h('p'), h('p')));
+    cuts(pages));
 }
 
 /**
- * A tile or a pill of `child`, a door into it.
+ * A tile or a pill of `child`, a door into it, `light` on its focus and
+ * hover and `dim` when they leave.
  * @param {Child} child
  * @param {boolean} pill
+ * @param {() => void} light
+ * @param {() => void} dim
  * @returns {HTMLAnchorElement}
  */
-function tile(child, pill) {
+function tile(child, pill, light, dim) {
   const signal = signalOf(child.decisions);
   const bare = child.decisions.total === 0;
   return h('a', {
     class: `ctile${pill ? ' p' : ''}${bare ? ' none' : ''}${signal ? ` s-${signal.state}` : ''}`,
     href: childHref(child),
-    'data-address': child.address,
+    on: { focus: light, mouseenter: light, blur: dim, mouseleave: dim },
   },
   h('span', { class: 'mtn' }, written(child)),
   h('span', { class: 'mw' },
@@ -143,12 +143,13 @@ function tile(child, pill) {
 
 /**
  * The map of `children`: the tiles in their rows, the pills under them,
- * and the drawing of a focused tile's edges.
+ * and the drawing of a focused tile's edges, which `readout` reads out.
  * @param {Child[]} children
  * @param {Edge[]} edges
- * @returns {{ node: HTMLElement, mounted: () => void }}
+ * @param {HTMLElement} readout
+ * @returns {HTMLElement}
  */
-function map(children, edges) {
+function map(children, edges, readout) {
   const loud = children.length <= MAX_TILES
     ? children
     : children.filter((child) => child.decisions.decisions_not_resolving > 0 || child.decisions.asks_first > 0 || child.decisions.revised > 0);
@@ -156,60 +157,59 @@ function map(children, edges) {
   const perRow = Math.max(1, Math.floor((window.innerWidth - 420 + GEOMETRY.columnGap) / (GEOMETRY.tileWidth + GEOMETRY.columnGap)));
   const board = place(rows([...tiled], edges, perRow), GEOMETRY);
   const drawing = svg('svg', { width: board.width, height: board.height, 'aria-hidden': 'true' });
-  const tiles = loud.flatMap((child) => {
+  const surface = h('div', { class: 'map' }, drawing);
+  /** @type {Map<string, HTMLAnchorElement>} */
+  const tiles = new Map();
+  const byAddress = new Map(children.map((child) => [child.address, child]));
+  /** @param {Child} child */
+  const light = (child) => () => focus({ surface, drawing, tiles, readout }, board, edges, byAddress, child);
+  const dim = () => rest({ surface, drawing, tiles, readout });
+  for (const child of children) tiles.set(child.address, tile(child, !tiled.has(child.address), light(child), dim));
+  for (const child of loud) {
     const box = board.boxes.get(child.address);
-    if (!box) return [];
-    const element = tile(child, false);
+    const element = tiles.get(child.address);
+    if (!box || !element) continue;
     element.style.left = `${box.x}px`;
     element.style.top = `${box.y}px`;
     element.style.width = `${box.w}px`;
     element.style.height = `${box.h}px`;
-    return [element];
-  });
-  const surface = h('div', { class: 'map' }, drawing, tiles);
+    surface.append(element);
+  }
   surface.style.width = `${board.width}px`;
   surface.style.height = `${board.height}px`;
-  const pills = children.filter((child) => !tiled.has(child.address)).map((child) => tile(child, true));
-  const node = h('div', { class: 'mbox' }, surface, pills.length > 0 ? h('div', { class: 'pills' }, pills) : null);
-  const byAddress = new Map(children.map((child) => [child.address, child]));
-  const mounted = () => {
-    for (const element of node.querySelectorAll('.ctile')) {
-      const address = element.getAttribute('data-address') ?? '';
-      const light = () => focus(node, drawing, board, edges, byAddress, address);
-      element.addEventListener('focus', light);
-      element.addEventListener('mouseenter', light);
-      element.addEventListener('blur', () => rest(node, drawing));
-      element.addEventListener('mouseleave', () => rest(node, drawing));
-    }
-  };
-  return { node, mounted };
+  const pills = children.filter((child) => !tiled.has(child.address)).map((child) => tiles.get(child.address));
+  return h('div', { class: 'mbox' }, surface, pills.length > 0 ? h('div', { class: 'pills' }, pills) : null);
 }
 
 /**
- * Draw the edges of the tile at `address` and read it out: what it uses
+ * The elements a focus on the map writes: the map's surface and drawing,
+ * each tile and pill by address, and the readout.
+ * @typedef {{ surface: HTMLElement, drawing: SVGSVGElement, tiles: Map<string, HTMLAnchorElement>, readout: HTMLElement }} Board
+ */
+
+/**
+ * Draw the edges of the tile of `child` and read it out: what it uses
  * and what uses it, by every edge of the level, those to a pill among
  * them, which no edge is drawn to.
- * @param {HTMLElement} node the map's box
- * @param {SVGSVGElement} drawing
+ * @param {Board} drawn
  * @param {{ boxes: Map<string, Box>, width: number, height: number }} board
  * @param {Edge[]} edges
  * @param {Map<string, Child>} byAddress
- * @param {string} address
+ * @param {Child} child
  */
-function focus(node, drawing, board, edges, byAddress, address) {
+function focus(drawn, board, edges, byAddress, child) {
+  const { address } = child;
   const own = edges.filter((edge) => edge.from === address || edge.to === address);
   const routes = routed(board.boxes, own, address, board);
-  drawing.replaceChildren(...routes.map((edge) => svg('g', { class: `me ${edge.from === address ? 'out' : 'in'}` },
+  drawn.drawing.replaceChildren(...routes.map((edge) => svg('g', { class: `me ${edge.from === address ? 'out' : 'in'}` },
     svg('path', { class: 'ln', d: pathData(edge.points) }),
     svg('path', { class: 'ah', d: arrowData(edge.points) }))));
-  node.querySelector('.map')?.classList.add('focus');
+  drawn.surface.classList.add('focus');
   const near = new Set(own.flatMap((edge) => [edge.from, edge.to]));
-  for (const element of node.querySelectorAll('.ctile')) {
-    const at = element.getAttribute('data-address') ?? '';
+  for (const [at, element] of drawn.tiles) {
     element.classList.toggle('lit', at === address);
     element.classList.toggle('near', at !== address && near.has(at));
   }
-  const child = byAddress.get(address);
   /** @param {string} other */
   const nameOf = (other) => {
     const known = byAddress.get(other);
@@ -217,9 +217,9 @@ function focus(node, drawing, board, edges, byAddress, address) {
   };
   const uses = own.filter((edge) => edge.from === address).map((edge) => nameOf(edge.to));
   const users = own.filter((edge) => edge.to === address).map((edge) => nameOf(edge.from));
-  const doc = child?.module?.doc ?? child?.file?.doc;
-  node.ownerDocument.getElementById('readout')?.replaceChildren(
-    h('p', {}, h('span', { class: 'nm' }, child ? written(child) : visible(address)), doc ? h('span', { class: 'dc' }, doc.text) : null),
+  const doc = child.module?.doc ?? child.file?.doc;
+  drawn.readout.replaceChildren(
+    h('p', {}, h('span', { class: 'nm' }, written(child)), doc ? h('span', { class: 'dc' }, doc.text) : null),
     h('p', { class: 'us' },
       uses.length > 0 ? ['uses ', h('b', {}, uses.join(', '))] : 'uses nothing here',
       h('i', {}, '\u00b7'),
@@ -227,15 +227,14 @@ function focus(node, drawing, board, edges, byAddress, address) {
 }
 
 /**
- * The map at rest: no edge drawn, nothing lit.
- * @param {HTMLElement} node
- * @param {SVGSVGElement} drawing
+ * The map at rest: no edge drawn, nothing lit, nothing read out.
+ * @param {Board} drawn
  */
-function rest(node, drawing) {
-  drawing.replaceChildren();
-  node.querySelector('.map')?.classList.remove('focus');
-  for (const element of node.querySelectorAll('.ctile')) element.classList.remove('lit', 'near');
-  node.ownerDocument.getElementById('readout')?.replaceChildren(h('p'), h('p'));
+function rest(drawn) {
+  drawn.drawing.replaceChildren();
+  drawn.surface.classList.remove('focus');
+  for (const element of drawn.tiles.values()) element.classList.remove('lit', 'near');
+  drawn.readout.replaceChildren(h('p'), h('p'));
 }
 
 /**
@@ -244,11 +243,11 @@ function rest(node, drawing) {
  * order, the first `GROUP_ROWS` of a child's and a door to the rest.
  * @param {string | null} node
  * @param {Child[]} children
- * @returns {Promise<{ node: HTMLElement }>}
+ * @returns {Promise<HTMLElement>}
  */
 async function decisions(node, children) {
   const read = await readAll('/api/map/decisions', node === null ? {} : { node }, afterPosition);
-  if (read.kind !== 'result') return { node: stopped(read) };
+  if (read.kind !== 'result') return stopped(read);
   const listed = read.results.flatMap((page) => page.decisions);
   const here = listed.filter((decision) => decision.children.length === 0);
   const groups = children.map((child) => {
@@ -260,7 +259,7 @@ async function decisions(node, children) {
     return group(h('a', { class: 'dgo', href: childHref(child) }, written(child)), own.slice(0, GROUP_ROWS), rest);
   });
   const atNode = here.length > 0 ? group(h('span', { class: 'dgo own' }, 'anchored here, across its children'), here, null) : null;
-  return { node: h('div', { class: 'lvdec' }, cuts(read.results), atNode, groups) };
+  return h('div', { class: 'lvdec' }, cuts(read.results), atNode, groups);
 }
 
 /**
