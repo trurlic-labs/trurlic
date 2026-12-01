@@ -1,0 +1,17 @@
+component = "sources"
+choice = "A node counts its decisions: total, proposed, asks_first and revised of the proposed, decisions_not_resolving of all; a listed decision carries its choice, status, two flags and anchors_not_resolving"
+reason = "The page computes no fact, so what a tile, a tree row, a rail and a note draw beyond proposed and accepted is a field of map --json. Marks::of reads one decision: asks_first from ProjectState::asks_first, revised from Status::is_revision. anchors_not_resolving counts the anchors whose kind KindName::is_not_resolving names: missing on a decision ever accepted, malformed or ambiguous. A node tallies decisions, each once, as a tile's other numbers do. asks_first and revised count among the proposed, decisions_not_resolving among all. Anchors are judged against the walk and every file an anchor names, as status judges them."
+alternatives = [
+    "Count the anchors that do not resolve in a node: rejected because a decision with four anchors would weigh four, beside counts of decisions",
+    "Keep accepted beside proposed: rejected because the page would sum them for a tile's number and the hatch of a node holding none",
+    "Judge anchors against the walk alone: rejected because an anchor on a prose or data file the walk does not take would read as not resolving",
+]
+status = "proposed"
+origin = "one shape for an anchor finding"
+created = "2026-12-01T00:07:10.452627803Z"
+anchors = [
+    { file = "src/lint/anchors/finding.rs", symbol = "KindName::is_not_resolving" },
+    { file = "src/sources/level.rs", symbol = "DecisionCounts" },
+    { file = "src/sources/listed.rs", symbol = "Marks" },
+    { file = "src/sources/listed.rs", symbol = "anchors_not_resolving" },
+]

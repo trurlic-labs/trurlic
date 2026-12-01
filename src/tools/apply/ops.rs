@@ -6,7 +6,7 @@ use std::collections::BTreeMap;
 
 use crate::store::limits::{
     MAX_ALTERNATIVE_BYTES, MAX_ANCHOR_PATH_BYTES, MAX_ANCHOR_SYMBOL_BYTES, MAX_BATCH_OPS,
-    MAX_CHOICE_BYTES, MAX_LIST_ITEMS, MAX_NAME_BYTES, MAX_TAG_BYTES, MAX_TEXT_FIELD_BYTES,
+    MAX_CHOICE_BYTES, MAX_LIST_ITEMS, MAX_NAME_BYTES, MAX_TEXT_FIELD_BYTES,
 };
 use crate::store::{
     AddComponent, AnchorInput, Field, ListEdit, Merge, Op, OpKind, Record, Remove, RemoveComponent,
@@ -40,12 +40,6 @@ const PROSE: Text = Text {
 const ALTERNATIVES: List<Text> = List {
     item: Text {
         max_bytes: MAX_ALTERNATIVE_BYTES,
-    },
-    max_items: MAX_LIST_ITEMS,
-};
-const TAGS: List<Text> = List {
-    item: Text {
-        max_bytes: MAX_TAG_BYTES,
     },
     max_items: MAX_LIST_ITEMS,
 };
@@ -100,7 +94,6 @@ fn record(fields: &mut Fields<'_, '_>) -> Op {
             "Rejected options, one line each.",
             &ALTERNATIVES,
         ),
-        tags: list(fields, Field::Tags, "Labels, one line each.", &TAGS),
         anchors: list(fields, Field::Anchors, "Where it applies.", &ANCHORS),
         depends_on: list(fields, Field::DependsOn, "Decisions it depends on.", &NAMES),
     })
@@ -113,7 +106,6 @@ fn revise(fields: &mut Fields<'_, '_>) -> Op {
         choice: fields.optional(Field::Choice.as_str(), "The new rule, one line.", &CHOICE),
         reason: fields.optional(Field::Reason.as_str(), "The new reason.", &PROSE),
         alternatives: edit(fields, Field::Alternatives, &ALTERNATIVES),
-        tags: edit(fields, Field::Tags, &TAGS),
         anchors: edit(fields, Field::Anchors, &ANCHORS),
         depends_on: edit(fields, Field::DependsOn, &NAMES),
     })
@@ -156,20 +148,13 @@ fn add_component(fields: &mut Fields<'_, '_>) -> Op {
             &NAME,
         ),
         description: fields.required(Field::Description.as_str(), "What it is.", &PROSE),
-        connects_to: list(
-            fields,
-            Field::ConnectsTo,
-            "Components it connects to.",
-            &NAMES,
-        ),
     })
 }
 
 fn revise_component(fields: &mut Fields<'_, '_>) -> Op {
     Op::ReviseComponent(ReviseComponent {
         name: fields.required(Field::Name.as_str(), "The component.", &NAME),
-        description: fields.optional(Field::Description.as_str(), "Its new description.", &PROSE),
-        connects_to: edit(fields, Field::ConnectsTo, &NAMES),
+        description: fields.required(Field::Description.as_str(), "Its new description.", &PROSE),
     })
 }
 
@@ -282,19 +267,19 @@ mod tests {
         let parsed = ops(&json!({ "ops": [
             {
                 "op": "record", "name": "a", "component": "c", "choice": "C", "reason": "R",
-                "alternatives": ["x"], "tags": ["t"], "anchors": [{ "file": "f" }],
+                "alternatives": ["x"], "anchors": [{ "file": "f" }],
                 "depends_on": ["d"],
             },
             {
                 "op": "revise", "name": "a", "component": "c", "choice": "C", "reason": "R",
-                "alternatives": ["x"], "add_tags": ["t"], "remove_tags": ["u"],
-                "remove_anchors": [{ "file": "f" }], "add_depends_on": ["d"],
+                "alternatives": ["x"], "remove_anchors": [{ "file": "f" }],
+                "add_depends_on": ["d"], "remove_depends_on": ["e"],
             },
             { "op": "rename", "name": "a", "to": "b" },
             { "op": "merge", "survivor": "a", "absorbed": "b" },
             { "op": "remove", "name": "a", "repoint_to": "b" },
-            { "op": "add_component", "name": "c", "description": "D", "connects_to": ["e"] },
-            { "op": "revise_component", "name": "c", "description": "D", "remove_connects_to": ["e"] },
+            { "op": "add_component", "name": "c", "description": "D" },
+            { "op": "revise_component", "name": "c", "description": "E" },
             { "op": "rename_component", "name": "c", "to": "e" },
             { "op": "remove_component", "name": "c" },
         ]}));
@@ -307,7 +292,6 @@ mod tests {
                     choice: "C".into(),
                     reason: "R".into(),
                     alternatives: strings(&["x"]),
-                    tags: strings(&["t"]),
                     anchors: vec![anchor("f")],
                     depends_on: strings(&["d"]),
                 }),
@@ -320,17 +304,13 @@ mod tests {
                         whole: Some(strings(&["x"])),
                         ..ListEdit::keep()
                     },
-                    tags: ListEdit {
-                        add: Some(strings(&["t"])),
-                        remove: Some(strings(&["u"])),
-                        ..ListEdit::keep()
-                    },
                     anchors: ListEdit {
                         remove: Some(vec![anchor("f")]),
                         ..ListEdit::keep()
                     },
                     depends_on: ListEdit {
                         add: Some(strings(&["d"])),
+                        remove: Some(strings(&["e"])),
                         ..ListEdit::keep()
                     },
                 }),
@@ -349,15 +329,10 @@ mod tests {
                 Op::AddComponent(AddComponent {
                     name: "c".into(),
                     description: "D".into(),
-                    connects_to: strings(&["e"]),
                 }),
                 Op::ReviseComponent(ReviseComponent {
                     name: "c".into(),
-                    description: Some("D".into()),
-                    connects_to: ListEdit {
-                        remove: Some(strings(&["e"])),
-                        ..ListEdit::keep()
-                    },
+                    description: "E".into(),
                 }),
                 Op::RenameComponent(Rename {
                     name: "c".into(),

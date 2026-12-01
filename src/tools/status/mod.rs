@@ -10,26 +10,35 @@
 //! The tool's spec and handler are in [`tool`], the sections a call can
 //! ask for in [`section`]. Each section's items, and how they are drawn
 //! from the graph, are a file of their own: [`issues`], [`history`],
-//! [`components`], [`lint`], [`anchors`]. The report that holds them is
+//! [`components`], [`lint`], [`anchors`], [`queue`], [`decision`]. The report that holds them is
 //! [`report`], its counts [`counts`]; a section's items before and after
 //! the budget cuts them are [`part`], and the cut itself is [`fit`].
 
 mod anchors;
 mod components;
 mod counts;
+mod decision;
 mod fit;
 mod history;
 mod issues;
 mod lint;
 mod part;
+mod queue;
 mod report;
 mod section;
 mod tool;
 
 pub(crate) use anchors::AnchorCounts;
+pub(in crate::tools) use anchors::AnchorItem;
 pub(crate) use counts::QualityCounts;
+pub(in crate::tools) use decision::named;
+pub(crate) use decision::{AcceptedText, WholeDecision};
+pub(in crate::tools) use history::{HistoryItem, history_item};
+pub(in crate::tools) use issues::{IssueItem, issue_item};
 pub(crate) use lint::{Cut, LintItem, PAIRS_MORE, PairCounts, PatternCounts};
 pub(crate) use part::Part;
+pub(crate) use queue::{OriginCount, QueueCounts, QueueItem};
+pub(in crate::tools) use report::PLACEMENT;
 pub(crate) use report::Report;
 pub(crate) use section::section_names;
 pub(crate) use tool::STATUS;

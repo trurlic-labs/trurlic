@@ -245,7 +245,7 @@ mod tests {
     struct Probe {
         name: String,
         depth: Depth,
-        tags: Vec<String>,
+        labels: Vec<String>,
         anchors: Vec<Anchor>,
         scope: Option<Scope>,
         ops: Vec<Op>,
@@ -295,9 +295,9 @@ mod tests {
                         values: &[("brief", Depth::Brief), ("full", Depth::Full)],
                     },
                 ),
-                tags: fields.required(
-                    "tags",
-                    "Tags.",
+                labels: fields.required(
+                    "labels",
+                    "Labels.",
                     &List {
                         item: NAME,
                         max_items: 2,
@@ -368,7 +368,7 @@ mod tests {
         json!({
             "name": "auth",
             "depth": "full",
-            "tags": ["a", "b"],
+            "labels": ["a", "b"],
             "anchors": [{ "file": "a.rs", "symbol": "f" }, { "file": "b.rs" }],
             "scope": { "component": "store" },
             "ops": [
@@ -410,7 +410,7 @@ mod tests {
             Probe {
                 name: "auth".into(),
                 depth: Depth::Full,
-                tags: vec!["a".into(), "b".into()],
+                labels: vec!["a".into(), "b".into()],
                 anchors: vec![
                     Anchor {
                         file: "a.rs".into(),
@@ -528,8 +528,8 @@ mod tests {
             ),
             (
                 "array over its limit",
-                with("/tags", Some(json!(["a", "b", "c"]))),
-                "tags",
+                with("/labels", Some(json!(["a", "b", "c"]))),
+                "labels",
                 Fault::TooMany {
                     items: 3,
                     max_items: 2,
@@ -537,14 +537,14 @@ mod tests {
             ),
             (
                 "array of another type",
-                with("/tags", Some(json!("a"))),
-                "tags",
+                with("/labels", Some(json!("a"))),
+                "labels",
                 Fault::Expected("an array"),
             ),
             (
                 "array item of another type",
-                with("/tags/1", Some(json!(2))),
-                "tags[1]",
+                with("/labels/1", Some(json!(2))),
+                "labels[1]",
                 Fault::Expected("a string"),
             ),
             (
@@ -607,7 +607,7 @@ mod tests {
     fn the_first_fault_in_declaration_order_is_reported() {
         let mut arguments = with("/extra", Some(json!(1)));
         arguments["depth"] = json!("deep");
-        arguments["tags"] = json!(1);
+        arguments["labels"] = json!(1);
         assert_eq!(probe(&arguments).unwrap_err().field, "depth");
     }
 
@@ -665,7 +665,7 @@ mod tests {
             json!({
                 "name": described("A name."),
                 "depth": { "type": "string", "enum": ["brief", "full"], "description": "How much to show." },
-                "tags": { "type": "array", "items": name, "maxItems": 2, "description": "Tags." },
+                "labels": { "type": "array", "items": name, "maxItems": 2, "description": "Labels." },
                 "anchors": { "type": "array", "items": anchor, "maxItems": 3, "description": "Where it applies." },
                 "scope": scope,
                 "ops": ops,
@@ -679,7 +679,7 @@ mod tests {
                 },
             }),
             json!([
-                "name", "depth", "tags", "anchors", "ops", "position", "query"
+                "name", "depth", "labels", "anchors", "ops", "position", "query"
             ]),
         );
         assert_eq!(Value::Object(input_schema::<Probe>()), expected);

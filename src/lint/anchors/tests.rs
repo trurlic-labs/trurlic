@@ -457,6 +457,27 @@ fn each_kind_has_its_severity() {
     );
 }
 
+/// The kinds `check` fails on, and unresolved, which may be stale, count
+/// as not resolving; a pending, an unverified, a weak and a planned
+/// anchor do not.
+#[test]
+fn a_kind_check_fails_on_or_unresolved_counts_as_not_resolving() {
+    let not_resolving: Vec<KindName> = KindName::ALL
+        .into_iter()
+        .filter(|kind| kind.is_not_resolving())
+        .collect();
+
+    assert_eq!(
+        not_resolving,
+        [
+            KindName::Stale,
+            KindName::Unresolved,
+            KindName::Malformed,
+            KindName::Ambiguous
+        ]
+    );
+}
+
 /// A proposed revision of an accepted decision has all its anchors judged
 /// as the accepted decision's, since the accepted text keeps none: one
 /// that names nothing is stale on it, as on the accepted one; only a

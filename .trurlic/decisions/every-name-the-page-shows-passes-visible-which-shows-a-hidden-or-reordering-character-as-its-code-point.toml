@@ -1,0 +1,13 @@
+component = "commands"
+choice = "Every name the page shows passes visible in ui/logic/names.js, which shows each control, line separator, bidi control and default-ignorable code point as <U+XXXX>"
+reason = "A name comes from the project's files or a hand edit, and a right-to-left override or an invisible character makes it read as another name: an anchor that seems to name another file, a decision that seems to be another. visible marks the characters Unicode gives the properties control, line separator, paragraph separator, bidi control and default ignorable, so the rule follows Unicode's own sets and no list is kept by hand. The variation selectors are default ignorable too, so an emoji's presentation selector and an ideographic variation show as code points in a name; that is the cost of the rule, since a selector after a plain letter can carry hidden data and sparing the selectors that follow their intended bases would need a table of those bases. Prose a decision states, its choice, reason and alternatives, is no name and is shown as written."
+alternatives = [
+    "A hand list of controls and bidi characters: rejected because it missed U+061C, the word joiner and the tag characters, which hide or reorder text as the listed ones do",
+    "Variation selectors shown as they are: rejected because a selector after a plain letter can carry hidden data, and telling an intended base from any other needs a table of bases",
+]
+status = "proposed"
+origin = "the page's import directions stated, and the names rule recorded"
+created = "2026-12-01T07:57:52.961399483Z"
+anchors = [
+    { file = "ui/logic/names.js", symbol = "visible" },
+]

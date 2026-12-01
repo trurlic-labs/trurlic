@@ -1,0 +1,14 @@
+component = "commands"
+choice = "The page reads alone, GET only, and every action is a command or a prompt a command composed, which the owner copies; no inline script or style"
+reason = "Until accept exists the owner answers nowhere on the page. So every action is a command or a prompt a command composed, the repair prompt of check among them, which the owner copies to an agent or a shell. The page asks every route with GET and writes nothing. It holds no inline script or style, so the server's content security policy admits its own origin alone."
+alternatives = [
+    "Buttons that run a command through the server: rejected because the server is GET only, and the owner answers through apply until accept exists",
+]
+status = "accepted"
+origin = "the owner's page: Review, Decision, System and File"
+created = "2026-12-01T00:07:10.452627803Z"
+anchors = [
+    { file = "src/commands/ui/response.rs", symbol = "CONTENT_SECURITY_POLICY" },
+    { file = "ui/api.js", symbol = "ask" },
+    { file = "ui/dom.js", symbol = "promptBlock" },
+]

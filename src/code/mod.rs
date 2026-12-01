@@ -25,12 +25,10 @@ mod parse;
 pub(crate) mod testing;
 
 pub(crate) use dispatch::{BOUNDS, INDEX_FORMAT, index};
-#[cfg(test)]
-pub(crate) use facts::Target;
 pub(crate) use facts::{
-    Code, CodeFacts, CodeTree, Covered, Crate, Edge, Endpoint, Entry, FileDefinition, FileFault,
-    Found, Hit, Impls, Level, MANIFEST, Match, Module, Node, ReadFault, Resolution, SymbolAnchor,
-    Unresolved,
+    Code, CodeFacts, CodeTree, Coverage, Covered, Crate, Edge, Endpoint, Entry, FileDefinition,
+    FileFault, Found, Hit, Impls, Level, MANIFEST, Match, Member, Module, Node, ReadFault,
+    Resolution, SymbolAnchor, Target, Unresolved, file_address,
 };
 #[cfg(test)]
 pub(crate) use index::SpanHash;

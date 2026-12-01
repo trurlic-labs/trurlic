@@ -110,8 +110,27 @@ pub(crate) enum UnreadCause {
 
 impl fmt::Display for UnreadWorktree {
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
-        match &self.worktree {
-            Some(path) => write!(f, "the worktree at {} was not read", path.display())?,
+        let worktree = self.worktree.as_ref().map(|path| path.display());
+        let line = UnreadLine {
+            worktree: worktree.as_ref().map(|path| path as &dyn fmt::Display),
+            cause: &self.cause,
+        };
+        line.fmt(f)
+    }
+}
+
+/// The line an unread worktree prints, its one composer: an
+/// [`UnreadWorktree`]'s, and that of one a result keeps as its fields.
+pub(crate) struct UnreadLine<'l> {
+    /// `None` when git listed no worktree to read.
+    pub(crate) worktree: Option<&'l dyn fmt::Display>,
+    pub(crate) cause: &'l dyn fmt::Display,
+}
+
+impl fmt::Display for UnreadLine<'_> {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        match self.worktree {
+            Some(path) => write!(f, "the worktree at {path} was not read")?,
             None => f.write_str("the other worktrees were not read")?,
         }
         write!(f, " for pending anchors: {}", self.cause)

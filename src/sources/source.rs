@@ -4,20 +4,15 @@
 //! indexer's worker. What a read gave is [`Sourced`], which the call's
 //! [`Reads`](super::reads::Reads) takes.
 
-use std::fs::{self, File};
-use std::io::{ErrorKind, Read};
+use std::io::ErrorKind;
 use std::path::Path;
 
-use crate::code::{self, FileKind, FileMacros, Indexed, ReadFault};
-use crate::store::SymbolsKey;
+use crate::code::{self, FileKind, FileMacros, Indexed, MAX_SOURCE_BYTES, ReadFault};
+use crate::store::{ReadFailure, SymbolsKey, read_regular};
 
 use super::cache::{self, Content};
 use super::indexer::Worker;
 use super::lexical::Cached;
-
-/// The largest source file the shell reads: the largest of any kind the
-/// index reads (`FileKind::max_bytes`), which refuses one over its kind's.
-pub(super) const MAX_SOURCE_FILE_BYTES: u64 = code::MAX_SOURCE_BYTES as u64;
 
 /// What reading a file gave.
 pub(super) enum Sourced {
@@ -60,7 +55,7 @@ pub(super) fn read_and_index(
     worker: &Worker<'_>,
     (root, path, kind): (&Path, &str, FileKind),
 ) -> Option<Sourced> {
-    match read_source(&root.join(path)) {
+    match read_regular(&root.join(path), MAX_SOURCE_BYTES).map_err(unread) {
         Ok(bytes) => Some(index_bytes(cached, worker, (path, kind), &bytes)),
         Err(Gone) => None,
         Err(Faulty(fault)) => Some(Sourced::Fault(fault)),
@@ -115,37 +110,18 @@ pub(super) enum Unread {
 }
 use Unread::{Faulty, Gone};
 
-/// The bytes of the file at `path`, symlinks followed: refused unopened
-/// when it is no regular file, so a FIFO never blocks the read, and
-/// unread past [`MAX_SOURCE_FILE_BYTES`].
-pub(super) fn read_source(path: &Path) -> Result<Vec<u8>, Unread> {
-    let unread = |e: std::io::Error| match e.kind() {
-        ErrorKind::NotFound | ErrorKind::NotADirectory => Gone,
-        kind => Faulty(ReadFault::Unreadable(kind)),
-    };
-    let metadata = fs::metadata(path).map_err(unread)?;
-    let too_large = |bytes| {
-        Faulty(ReadFault::TooLarge {
+/// What a failed read of a file says of it.
+pub(super) fn unread(failure: ReadFailure) -> Unread {
+    match failure {
+        ReadFailure::NotAFile => Faulty(ReadFault::NotAFile),
+        ReadFailure::TooLarge { bytes, max } => Faulty(ReadFault::TooLarge {
             bytes,
-            max: MAX_SOURCE_FILE_BYTES,
-        })
-    };
-    if !metadata.is_file() {
-        return Err(Faulty(ReadFault::NotAFile));
-    }
-    if metadata.len() > MAX_SOURCE_FILE_BYTES {
-        return Err(too_large(metadata.len()));
-    }
-    let mut bytes = Vec::with_capacity(usize::try_from(metadata.len()).unwrap_or(0));
-    File::open(path)
-        .map_err(unread)?
-        .take(MAX_SOURCE_FILE_BYTES + 1)
-        .read_to_end(&mut bytes)
-        .map_err(unread)?;
-    match u64::try_from(bytes.len()) {
-        Ok(read) if read <= MAX_SOURCE_FILE_BYTES => Ok(bytes),
-        Ok(read) => Err(too_large(read)),
-        Err(_) => Err(too_large(u64::MAX)),
+            max: u64::try_from(max).unwrap_or(u64::MAX),
+        }),
+        ReadFailure::Io(error) => match error.kind() {
+            ErrorKind::NotFound | ErrorKind::NotADirectory => Gone,
+            kind => Faulty(ReadFault::Unreadable(kind)),
+        },
     }
 }
 
@@ -158,18 +134,10 @@ mod tests {
     #[test]
     fn a_file_gone_before_its_read_is_absent_not_a_fault() {
         let tmp = TempDir::new().unwrap();
+        let read = |path: &Path| read_regular(path, MAX_SOURCE_BYTES).map_err(unread);
 
-        assert!(matches!(
-            read_source(&tmp.path().join("gone.rs")),
-            Err(Gone)
-        ));
-        assert!(matches!(
-            read_source(&tmp.path().join("gone.rs/x")),
-            Err(Gone)
-        ));
-        assert!(matches!(
-            read_source(tmp.path()),
-            Err(Faulty(ReadFault::NotAFile))
-        ));
+        assert!(matches!(read(&tmp.path().join("gone.rs")), Err(Gone)));
+        assert!(matches!(read(&tmp.path().join("gone.rs/x")), Err(Gone)));
+        assert!(matches!(read(tmp.path()), Err(Faulty(ReadFault::NotAFile))));
     }
 }

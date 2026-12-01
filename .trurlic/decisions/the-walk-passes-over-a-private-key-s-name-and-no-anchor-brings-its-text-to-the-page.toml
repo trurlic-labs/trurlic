@@ -1,0 +1,32 @@
+component = "sources"
+choice = "A file named id_rsa, id_dsa, id_ecdsa, id_ecdsa_sk, id_ed25519, id_ed25519_sk, *.pem or *.key, ASCII case aside, is no walked place wherever it lies, so the text route refuses it"
+reason = "An anchor widens the kinds of file the text route serves, never the places, so without this rule a private key lying in a walked directory is served once an anchor names it, to any process on the machine that reaches the loopback port. A key is a file whose name says what it is wherever it lies, in deploy/ as at the root, so the rule is by the last name of a path, ASCII case aside, in the walk's own rule read along one path (is_walked_place) beside a hidden name. The text route and the page's file links then read one predicate, and no anchor brings a key back. The names are OpenSSH's own for a private key, id_ecdsa_sk and id_ed25519_sk included, and the extensions .pem and .key that PEM-encoded keys are given. A directory so named is walked as any other: a key is a file, and a source under such a directory is the tree's. No file the index reads has such a name, since none is of a kind the walk takes, so the walk's sources, the index and INDEX_FORMAT are unchanged. An anchor on such a file still resolves by existence, as one on a hidden name does: an anchor's path is looked at wherever it is, and a file's existence is not its text. A public key such as id_rsa.pub is not refused."
+alternatives = [
+    "No rule by name: rejected because an anchor an agent writes on deploy/id_rsa would put the key on the page",
+    "Refuse the names in the text route alone: rejected because it is a second rule beside the walk's, and the page's file links, which read the walk's rule, would offer a link the route refuses",
+    "A project.toml key listing the names: rejected because a project would have to know to list them, and no project needs a key's text on the page",
+]
+status = "proposed"
+origin = "key files are never served"
+created = "2026-12-01T07:33:07.905162510Z"
+anchors = [
+    { file = "src/sources/walk.rs", symbol = "KEY_EXTENSIONS" },
+    { file = "src/sources/walk.rs", symbol = "KEY_NAMES" },
+    { file = "src/sources/walk.rs", symbol = "is_private_key" },
+    { file = "src/sources/walk.rs", symbol = "tests::a_private_keys_name_in_any_case_is_no_walked_place_wherever_it_lies" },
+    { file = "src/sources/walk.rs", symbol = "tests::a_source_under_a_directory_named_as_a_key_is_walked" },
+    { file = "tests/integration/ui.rs", symbol = "an_anchored_private_key_is_refused_as_a_place_the_walk_does_not_reach" },
+]
+depends_on = [
+    "a-file-s-text-is-given-only-where-the-walk-reaches-and-an-anchor-widens-kinds-not-places",
+    "the-walk-takes-the-tree-s-sources-and-manifests-by-a-rule-of-its-own",
+]
+
+[accepted_text]
+choice = "The walk passes over every entry named id_rsa, id_dsa, id_ecdsa, id_ed25519, their _sk twins, or *.pem or *.key, wherever it lies, so the text route refuses it"
+reason = "An anchor widens the kinds of file the text route serves, never the places, so without this rule a private key lying in a walked directory is served once an anchor names it, to any process on the machine that reaches the loopback port. A key's name says what it is wherever it lies, in deploy/ as at the root, so the rule is by an entry's name, part of the walk's own rule for a name beside a hidden one (is_passed_over). The walk, the text route and the page's file links then read one predicate, and no anchor brings a key back. The names are OpenSSH's own for a private key, a security key's _sk ones included, and the extensions .pem and .key that PEM-encoded keys are given; a directory so named is passed over too. No file the index reads has such a name, since none is of a kind the walk takes, so the walk's sources, the index and INDEX_FORMAT are unchanged. An anchor on such a file still resolves by existence, as one on a hidden name does: an anchor's path is looked at wherever it is, and a file's existence is not its text. A public key such as id_rsa.pub is not refused."
+alternatives = [
+    "No rule by name: rejected because an anchor an agent writes on deploy/id_rsa would put the key on the page",
+    "Refuse the names in the text route alone: rejected because it is a second rule beside the walk's, and the page's file links, which read the walk's rule, would offer a link the route refuses",
+    "A project.toml key listing the names: rejected because a project would have to know to list them, and no project needs a key's text on the page",
+]

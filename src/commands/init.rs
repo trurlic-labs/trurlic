@@ -8,13 +8,13 @@
 //! worktree the main worktree's shared graph already serves.
 
 use std::fs;
-use std::io::Write;
+use std::io::{self, Write};
 use std::path::{Path, PathBuf};
 
 use crate::console::out;
 use crate::discovery::{same_dir, shared_graph_serving};
 use crate::git::{self, Head};
-use crate::store::{PROJECT_FILE, Placement, STORE_DIR, Store};
+use crate::store::{PROJECT_FILE, Placement, ReadFailure, STORE_DIR, Store, read_regular};
 use crate::{Error, Result};
 
 /// The `.gitignore` entry of a tracked graph.
@@ -23,6 +23,11 @@ const STATE_ENTRY: &str = ".trurlic/.state/";
 /// The `info/exclude` entry of a shared graph, anchored at the top of the
 /// work tree.
 const SHARED_ENTRY: &str = "/.trurlic/";
+
+/// The largest ignore file `init` reads to append its entry: a
+/// `.gitignore` or an `info/exclude` holds a pattern a line, and tens of
+/// thousands of them fit.
+const MAX_IGNORE_FILE_BYTES: usize = 1 << 20;
 
 /// Create `.trurlic/` in `cwd`, versioned as `placement` says.
 pub(crate) fn init(cwd: &Path, placement: Placement) -> Result<()> {
@@ -101,29 +106,37 @@ fn shared_exclude(dir: &Path) -> Result<PathBuf> {
 }
 
 /// Append `entry` as a line of the file at `path`, creating the file and
-/// its directory when absent, unless a line already holds it.
+/// its directory when absent, unless a line already holds it. The file is
+/// read once ([`read_regular`]), so a FIFO at its name is refused, never
+/// waited on.
 fn append_line(path: &Path, entry: &str) -> Result<()> {
-    if path.exists() {
-        let content = fs::read_to_string(path).map_err(Error::io(path))?;
-        if content.lines().any(|line| line.trim() == entry) {
-            return Ok(());
+    let bytes = match read_regular(path, MAX_IGNORE_FILE_BYTES) {
+        Ok(bytes) => bytes,
+        Err(ReadFailure::Io(source)) if source.kind() == io::ErrorKind::NotFound => {
+            if let Some(parent) = path.parent() {
+                fs::create_dir_all(parent).map_err(Error::io(parent))?;
+            }
+            return fs::write(path, format!("{entry}\n")).map_err(Error::io(path));
         }
-        let separator = if content.is_empty() || content.ends_with('\n') {
-            ""
-        } else {
-            "\n"
-        };
-        fs::OpenOptions::new()
-            .append(true)
-            .open(path)
-            .and_then(|mut file| writeln!(file, "{separator}{entry}"))
-            .map_err(Error::io(path))
-    } else {
-        if let Some(parent) = path.parent() {
-            fs::create_dir_all(parent).map_err(Error::io(parent))?;
-        }
-        fs::write(path, format!("{entry}\n")).map_err(Error::io(path))
+        Err(failure) => return Err(failure.at(path)),
+    };
+    let content = String::from_utf8(bytes).map_err(|error| Error::Io {
+        path: path.to_path_buf(),
+        source: io::Error::new(io::ErrorKind::InvalidData, error),
+    })?;
+    if content.lines().any(|line| line.trim() == entry) {
+        return Ok(());
     }
+    let separator = if content.is_empty() || content.ends_with('\n') {
+        ""
+    } else {
+        "\n"
+    };
+    fs::OpenOptions::new()
+        .append(true)
+        .open(path)
+        .and_then(|mut file| writeln!(file, "{separator}{entry}"))
+        .map_err(Error::io(path))
 }
 
 #[cfg(test)]
@@ -156,6 +169,24 @@ mod tests {
         assert_eq!(
             fs::read_to_string(&path).unwrap(),
             "/target/\n.trurlic/.state/\n"
+        );
+    }
+
+    #[cfg(unix)]
+    #[test]
+    fn append_line_refuses_a_fifo_at_once() {
+        use crate::store::testing::{fifo, within_bound};
+
+        let tmp = TempDir::new().unwrap();
+        let path = gitignore(tmp.path());
+        fifo(&path);
+
+        let appending = path.clone();
+        let refused = within_bound(move || append_line(&appending, STATE_ENTRY));
+
+        assert!(
+            matches!(&refused, Err(Error::NotAFile { path: named }) if *named == path),
+            "{refused:?}"
         );
     }
 

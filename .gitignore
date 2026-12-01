@@ -17,3 +17,5 @@ Thumbs.db
 .trurlic/.state/
 .mcp.json
 
+# The page's development package
+/ui/node_modules/

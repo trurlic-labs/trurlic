@@ -1,0 +1,15 @@
+component = "commands"
+choice = "Every module of the page is JavaScript with JSDoc types that tsc checks strict against types generated from each route's outputSchema, checked in and held equal to the schemas in CI"
+reason = "The page computes no fact, so a field it reads must be a field a command gives, and the types say which. The types of every route's JSON are generated from the schemas the routes declare and checked in. A CI job fails when they differ from the schemas, when tsc finds a module reading a field no schema states, or when a unit test of the page's pure logic fails. typescript is the one development package, pinned, of that job alone. cargo build needs no Node, and no browser runs in CI."
+alternatives = [
+    "Hand-written types: rejected because they drift from the schemas the commands declare",
+    "TypeScript sources compiled to JavaScript: rejected because a build step would stand between the repository and the served bytes",
+    "A browser driven in CI: rejected because the page's logic is tested as pure functions, and a browser is a dependency the owner did not take",
+]
+status = "accepted"
+origin = "the owner's page: Review, Decision, System and File"
+created = "2026-12-01T00:07:10.452627803Z"
+anchors = [
+    { file = "Makefile", symbol = "page" },
+    { file = "ui/tools/types.js", symbol = "generate" },
+]

@@ -11,14 +11,15 @@ Single crate (`src/lib.rs`). `pub` only on `main` (the CLI entry), `FORMAT_VERSI
 ```
 store      → git                         graph files: schema, canonical form, validation, text and
                                          quality rules, apply, commit/journal/recovery, lock,
-                                         migrations, a shared graph's history
+                                         migrations, a shared graph's history, the read of a file
+                                         by a name another process could replace
 tools      → store, lint, sources,       the tools, known to no surface: specs (schema = parser),
              budget, discovery           `apply`, `status`, `map` (listed by no MCP client), the
-                                         hand-written tools, registry, result cap
+                                         hand-written tools, registry, result cap; `check`'s
+                                         verdict, a result no tool returns
 mcp        → tools, budget               JSON-RPC stdio server: protocol, client, envelope, `tools/list`
 commands   → store, tools, mcp (serve),  init, apply, status, map, query, check, fmt, migrate,
-             sources, lint, git,         install, serve
-             discovery, budget
+             git, discovery, budget      install, serve, ui
 cli        → commands, store, tools      clap definitions and dispatch
 discovery  → store, git                  graph and code root from the calling directory
 lint       → store, code                 pure findings over the graph that refuse nothing: likely
@@ -26,7 +27,8 @@ lint       → store, code                 pure findings over the graph that ref
                                          decisions with file anchors only, anchor findings and
                                          their repairs
 sources    → code, lint, store, git      code-root walk, bounded reads, index cache, other worktrees,
-                                         the anchor findings of `check` and `status`, a level of the
+                                         the anchor findings of `check` and `status`, one decision's
+                                         anchors as the calling tree reads them, a level of the
                                          code tree, a file's frame and a search for `map`
 code       → store (types)               pure code index: its values (`index/`), resolvers (`parse/`,
                                          `lexical/`) and the one reader of Rust paths, facts over a
@@ -52,7 +54,7 @@ purity     → code (tests only)           what a module's non-test code may nam
 
 | Topic | Home |
 |---|---|
-| Node types, `FORMAT_VERSION` (0.5.0) | `store/model/schema.rs` |
+| Node types, `FORMAT_VERSION` (0.6.0) | `store/model/schema.rs` |
 | Text rules / write-only quality bar | `store/model/text.rs` / `store/quality/` |
 | Canonical serializer (the only one) | `store/format/canonical.rs` |
 | The one write: ops, cascades, undo | `store/apply/` |
@@ -60,22 +62,30 @@ purity     → code (tests only)           what a module's non-test code may nam
 | Shared-graph history | `store/write/history.rs`, `git/graph/` |
 | Format version check / migration registry / carrying one out | `store/format/standing.rs` / `store/format/migration/` / `store/write/migrate.rs` |
 | Size and count limits | `store/model/limits.rs` |
+| A file's read by a name another process could replace, judged on its handle (all but `git`'s `info/attributes` and `apply`'s batch file): no FIFO waited on, and for the page's text no symlink followed at its name (`libc`'s flags on Unix) | `store/format/regular.rs` |
+| `[ownership] ask_first` / whether a decision asks the owner first | `store/model/ownership.rs` / `store/graph/ownership.rs` |
 | Tool specs (schema = parser) | `tools/spec/` |
 | Refusal JSON, result fitting | `tools/result.rs`, `tools/truncate.rs` |
 | Tool registry / its MCP listing and result envelope | `tools/registry.rs` / `mcp/listing.rs`, `mcp/envelope.rs` |
 | Tools written by hand (`get_context`, `get_decisions_for_file`) | `tools/handwritten/` |
 | The code tree a level at a time: a node's address / a level's files, sums, edges and anchors / its values with the decisions / `map`'s pages and `trurlic map --json` | `code/facts/address.rs` / `code/facts/level.rs` / `sources/level.rs` / `tools/map/`, `commands/map.rs` |
+| A decision as a list of a node or a file shows it / the decisions at and under a node | `sources/listed.rs` / `tools/map/decisions.rs` |
 | A file's frame: its definitions and impls by name / where anchors lie in its lines / its values with the decisions / its pages | `code/facts/frame.rs` / `code/facts/coverage.rs` / `sources/frame.rs` / `tools/map/frame.rs` |
 | A search of the tree's paths: the one rank / the query / its pages | `code/facts/search.rs` / `sources/search.rs` / `tools/map/search.rs` |
 | Placement vs git (`check`) | `commands/placement.rs` |
+| The UI's server (`trurlic ui`): HTTP, routes / the change stamp, a file's text / the page's files | `commands/ui/` / `tools/stamp.rs`, `tools/text.rs`, `sources/text.rs` / `ui/` |
+| The page: a module per place and per shared piece, its stylesheet / its pure logic, checked without the DOM / its routes' JSON types and their generator / its unit tests | `ui/*.js`, `ui/page.css` / `ui/logic/` / `ui/types/routes.d.ts`, `ui/tools/types.js` / `ui/test/` |
+| `check`'s verdict, gathered once / its JSON pages / one decision's anchor findings (`--decision`) / one order of items paged from a position | `tools/check/verdict.rs` / `tools/check/page.rs` / `tools/check/decision.rs` / `tools/paging.rs` |
 | Index work budgets / cache encoding | `code/index/work.rs` / `code/index/encoding/` |
 | Rust tokens no span hash holds (rustfmt's commas and braces) | `code/parse/rust/silent.rs` |
+| What the walk passes over: dot names, tool-filled and marked directories, symlinks; a file named as a private key | `sources/walk.rs` |
 | The threads files are indexed on (pool, stack, bytes at once) | `sources/indexer.rs` |
 | The tree-sitter runtime and the patch that bounds a parse | `vendor/tree-sitter/`, `vendor/tree-sitter-0.27.2-bounds.patch` |
 | Likely duplicates (scoring, pair index) / which `status` call compares them | `lint/duplicates/` / `tools/status/lint/pairs.rs` |
 | Anchor findings: kinds and verdicts / gathering / `status` section | `lint/anchors/finding.rs`, `lint/anchors/judge.rs`, `lint/anchors/trees.rs` / `sources/findings.rs`, `sources/worktrees.rs` / `tools/status/anchors.rs` |
 | Anchor repairs: rules / git's renames and history / the op / `apply`'s read | `lint/anchors/repair.rs` / `sources/repair/`, `git/renames.rs` / `store/apply/repair.rs` / `tools/apply/repairs.rs` |
 | Quality findings, the `status` lint section | `lint/quality.rs`, `store/quality/audit.rs`, `tools/status/lint/` |
+| The owner's queue of proposed decisions, its order and pages (`status` section `queue`) / one decision whole (`decision`) and its anchors in this tree | `tools/status/queue.rs` / `tools/status/decision.rs`, `sources/anchored.rs` |
 | A `[quality]` pattern's engine, its caches, the bytes it charges / what compiling it folds | `store/quality/pattern.rs` / `store/quality/folding.rs` |
 | A language beyond Rust: grammar, query, test places, pre-parse bounds | `code/parse/language/row.rs`, `code/parse/language/<name>.scm`, `code/parse/language/<name>.rs` |
 | C and C++ macros blanked before the parse: the per-file pass / the sets / the headers gathered and the passes cached | `code/parse/language/c_family/define.rs`, `blank.rs` / `c_family/set.rs` / `sources/reads.rs`, `sources/lexical.rs` |
@@ -99,7 +109,7 @@ purity     → code (tests only)           what a module's non-test code may nam
 8. Node files: read as their types (`deny_unknown_fields`, 1 MiB cap), written only in canonical form. Types derive `Deserialize`, never `Serialize`.
 9. A load fails only on an unreadable file; everything else is a validation issue (`check` fails, reads still answer).
 10. Every tool result fits 24 KiB (`budget::MAX_TOOL_RESULT_BYTES`) as valid JSON; cuts are named in `truncated`. Every refusal is an `isError` result `{"error": {"kind", ...}}`; JSON-RPC errors only for malformed messages, unknown methods/tools, panics.
-11. A panic in a request is answered `-32603` and the server keeps serving (`panic = "unwind"`, one `catch_unwind` in `mcp::Server::answer`).
+11. A panic in a request is answered, `-32603` by the MCP server and 500 by the UI's, and the server keeps serving (`panic = "unwind"`, one `catch_unwind` per request, in `mcp::Server::answer` and in `commands/ui`'s `serve`).
 12. Every module's non-test code names only what its arrow of the module map reaches and re-exports nothing of another module, `code` and `lint` only what their allow lists hold; it defines no `macro_rules!` but those `purity` lists, each with its reason (`purity/`, read by the tests of `lib.rs`, `code`, `lint` and `store`; `purity/mod.rs` states what they cannot see). `code`'s cache (`.state/symbols/`) is never authoritative; a bad entry is a miss.
 13. A change to what an index holds raises `code::INDEX_FORMAT` (the fingerprint test says when).
 14. The store asks git nothing about the project's repository; `commands` gathers those facts and passes them as data.
@@ -131,6 +141,7 @@ purity     → code (tests only)           what a module's non-test code may nam
 | `make test` | unit + integration, with `failpoints` |
 | `make ci` | check, test, `cargo deny` |
 | `make bench` | criterion over the seeded corpus; local only |
+| `make page` | the page's types equal to the schemas, `tsc` strict, `node --test`; needs Node, which `cargo build` does not |
 
 - Unit tests sit in the file they test; integration tests (`tests/integration/`) drive the built binary through `harness`.
 - Goldens: `tests/integration/golden/`, rewritten with `TRURLIC_UPDATE_GOLDEN=1`.
@@ -146,4 +157,5 @@ purity     → code (tests only)           what a module's non-test code may nam
 
 - `trurlic`: before any task.
 - `rust`: before any implementation.
+- `ui`: before any change of the page (`ui/`) or of a JSON shape it reads.
 - `review`: after any implementation.

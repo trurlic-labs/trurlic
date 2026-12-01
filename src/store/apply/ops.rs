@@ -7,15 +7,14 @@ use std::collections::BTreeMap;
 use crate::store::model::Anchor;
 
 /// The ops of one `apply` call, applied in order, all or none, and the
-/// trailers of its history commit.
+/// trailer of its history commit.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub(crate) struct Batch {
     pub(crate) ops: Vec<Op>,
     /// The change the batch belongs to, as its caller names it: stored on
-    /// each decision it records, and the `Origin:` trailer of its commit.
+    /// each decision whose text it writes, and the `Origin:` trailer of its
+    /// commit.
     pub(crate) origin: Option<String>,
-    /// The `Session:` trailer of its commit.
-    pub(crate) session: Option<String>,
 }
 
 /// One change of a batch.
@@ -68,6 +67,26 @@ impl Op {
                 .first()
                 .map_or("", |repair| repair.decision.as_str()),
             Self::RepairAnchors(RepairAnchors::Every(_)) => "",
+        }
+    }
+
+    /// Whether the op gives a decision's text, the text an `origin` names:
+    /// a record, or a revise with a choice, reason or alternatives.
+    #[must_use]
+    pub(super) fn gives_text(&self) -> bool {
+        match self {
+            Self::Record(_) => true,
+            Self::Revise(op) => {
+                op.choice.is_some() || op.reason.is_some() || op.alternatives != ListEdit::keep()
+            }
+            Self::Rename(_)
+            | Self::Merge(_)
+            | Self::Remove(_)
+            | Self::AddComponent(_)
+            | Self::ReviseComponent(_)
+            | Self::RenameComponent(_)
+            | Self::RemoveComponent(_)
+            | Self::RepairAnchors(_) => false,
         }
     }
 }
@@ -126,7 +145,6 @@ pub(crate) struct Record {
     pub(crate) choice: String,
     pub(crate) reason: String,
     pub(crate) alternatives: Vec<String>,
-    pub(crate) tags: Vec<String>,
     pub(crate) anchors: Vec<AnchorInput>,
     pub(crate) depends_on: Vec<String>,
 }
@@ -147,7 +165,6 @@ pub(crate) struct Revise {
     pub(crate) choice: Option<String>,
     pub(crate) reason: Option<String>,
     pub(crate) alternatives: ListEdit<String>,
-    pub(crate) tags: ListEdit<String>,
     pub(crate) anchors: ListEdit<AnchorInput>,
     pub(crate) depends_on: ListEdit<String>,
 }
@@ -198,14 +215,13 @@ pub(crate) struct Remove {
 pub(crate) struct AddComponent {
     pub(crate) name: String,
     pub(crate) description: String,
-    pub(crate) connects_to: Vec<String>,
 }
 
+/// A component's new description.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub(crate) struct ReviseComponent {
     pub(crate) name: String,
-    pub(crate) description: Option<String>,
-    pub(crate) connects_to: ListEdit<String>,
+    pub(crate) description: String,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -249,9 +265,6 @@ pub(crate) enum Field {
     Alternatives,
     AddAlternatives,
     RemoveAlternatives,
-    Tags,
-    AddTags,
-    RemoveTags,
     Anchors,
     AddAnchors,
     RemoveAnchors,
@@ -259,54 +272,21 @@ pub(crate) enum Field {
     AddDependsOn,
     RemoveDependsOn,
     Description,
-    ConnectsTo,
-    AddConnectsTo,
-    RemoveConnectsTo,
     Repairs,
 }
 
 impl Field {
-    /// The fields a `revise` of a decision reports as changed, in the order
-    /// of the decision file's keys.
-    pub(crate) const DECISION_CHANGEABLE: [Self; 7] = [
+    /// Every field a revise reports as changed: a decision's, in the order
+    /// of the decision file's keys, then a component's description.
+    pub(crate) const CHANGEABLE: [Self; 7] = [
         Self::Component,
         Self::Choice,
         Self::Reason,
         Self::Alternatives,
-        Self::Tags,
         Self::Anchors,
         Self::DependsOn,
+        Self::Description,
     ];
-
-    /// The fields a `revise_component` reports as changed, in the order of
-    /// the component file's keys.
-    pub(crate) const COMPONENT_CHANGEABLE: [Self; 2] = [Self::Description, Self::ConnectsTo];
-
-    /// Every field a revise reports as changed: a decision's, then a
-    /// component's.
-    pub(crate) const CHANGEABLE: [Self; 9] = {
-        let [
-            component,
-            choice,
-            reason,
-            alternatives,
-            tags,
-            anchors,
-            depends_on,
-        ] = Self::DECISION_CHANGEABLE;
-        let [description, connects_to] = Self::COMPONENT_CHANGEABLE;
-        [
-            component,
-            choice,
-            reason,
-            alternatives,
-            tags,
-            anchors,
-            depends_on,
-            description,
-            connects_to,
-        ]
-    };
 
     #[must_use]
     pub(crate) const fn as_str(self) -> &'static str {
@@ -322,9 +302,6 @@ impl Field {
             Self::Alternatives => "alternatives",
             Self::AddAlternatives => "add_alternatives",
             Self::RemoveAlternatives => "remove_alternatives",
-            Self::Tags => "tags",
-            Self::AddTags => "add_tags",
-            Self::RemoveTags => "remove_tags",
             Self::Anchors => "anchors",
             Self::AddAnchors => "add_anchors",
             Self::RemoveAnchors => "remove_anchors",
@@ -332,9 +309,6 @@ impl Field {
             Self::AddDependsOn => "add_depends_on",
             Self::RemoveDependsOn => "remove_depends_on",
             Self::Description => "description",
-            Self::ConnectsTo => "connects_to",
-            Self::AddConnectsTo => "add_connects_to",
-            Self::RemoveConnectsTo => "remove_connects_to",
             Self::Repairs => "repairs",
         }
     }
@@ -345,10 +319,8 @@ impl Field {
     pub(crate) const fn by_element(self) -> Option<(Self, Self)> {
         match self {
             Self::Alternatives => Some((Self::AddAlternatives, Self::RemoveAlternatives)),
-            Self::Tags => Some((Self::AddTags, Self::RemoveTags)),
             Self::Anchors => Some((Self::AddAnchors, Self::RemoveAnchors)),
             Self::DependsOn => Some((Self::AddDependsOn, Self::RemoveDependsOn)),
-            Self::ConnectsTo => Some((Self::AddConnectsTo, Self::RemoveConnectsTo)),
             // Every other field holds one value.
             Self::Name
             | Self::To
@@ -360,15 +332,11 @@ impl Field {
             | Self::Reason
             | Self::AddAlternatives
             | Self::RemoveAlternatives
-            | Self::AddTags
-            | Self::RemoveTags
             | Self::AddAnchors
             | Self::RemoveAnchors
             | Self::AddDependsOn
             | Self::RemoveDependsOn
             | Self::Description
-            | Self::AddConnectsTo
-            | Self::RemoveConnectsTo
             | Self::Repairs => None,
         }
     }

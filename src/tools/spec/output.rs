@@ -11,7 +11,7 @@
 
 use std::marker::PhantomData;
 
-use serde_json::{Map, Value};
+use serde_json::{Map, Value, json};
 
 use super::args::{SchemaWalk, schema};
 
@@ -64,6 +64,19 @@ impl<T: ?Sized> Shown<'_, T> {
         }
     }
 
+    /// Exactly one of `names`, fields declared optional, is in each
+    /// result: the schema states it, and the accessors hold it.
+    pub(crate) fn one_of(&mut self, names: &[&'static str]) {
+        if let Walk::Schema(walk) = &mut self.walk {
+            let each = names.iter().map(|&name| {
+                let mut required = Map::new();
+                required.insert("required".into(), Value::Array(vec![name.into()]));
+                Value::Object(required)
+            });
+            walk.one_of = each.collect();
+        }
+    }
+
     /// A field a result holds when `get` gives it a value.
     pub(crate) fn optional<K: Show>(
         &mut self,
@@ -79,6 +92,22 @@ impl<T: ?Sized> Shown<'_, T> {
                     object.insert(name.into(), kind.value(field));
                 }
             }
+        }
+    }
+
+    /// The fields `O` declares, of what `get` gives, as fields of this
+    /// object.
+    pub(crate) fn inline<O: Output>(&mut self, get: impl Fn(&T) -> &O) {
+        match &mut self.walk {
+            Walk::Schema(walk) => O::declare(&mut Shown {
+                walk: Walk::Schema(walk),
+            }),
+            Walk::Value { value, object } => O::declare(&mut Shown {
+                walk: Walk::Value {
+                    value: get(value),
+                    object,
+                },
+            }),
         }
     }
 }
@@ -97,6 +126,24 @@ pub(crate) fn output_schema<O: Output>() -> Map<String, Value> {
         walk: Walk::Schema(&mut walk),
     });
     walk.into_object_schema()
+}
+
+/// The JSON Schema of `O` as the result of a call: its declared fields and
+/// the `truncated` notice a result cut to the budget carries.
+pub(crate) fn result_schema<O: Output>() -> Map<String, Value> {
+    let mut schema = output_schema::<O>();
+    if let Some(Value::Object(properties)) = schema.get_mut("properties") {
+        properties.insert(
+            "truncated".into(),
+            json!({
+                "type": "array",
+                "items": { "type": "object" },
+                "description": "Present only when the result was cut to fit the result \
+                    budget: each cut, by JSON pointer, with what it omitted.",
+            }),
+        );
+    }
+    schema
 }
 
 /// `value` as the JSON object its declaration describes.
@@ -339,5 +386,33 @@ mod tests {
         );
         report.mood = None;
         assert!(to_value(&report).get("mood").is_none());
+    }
+
+    /// A part beside a count, its fields inline.
+    struct Counted {
+        count: usize,
+        part: Part,
+    }
+
+    impl Output for Counted {
+        fn declare(fields: &mut Shown<'_, Self>) {
+            fields.required("count", "How many.", &Count, |counted| &counted.count);
+            fields.inline(|counted| &counted.part);
+        }
+    }
+
+    #[test]
+    fn an_inline_object_s_fields_are_declared_and_written_in_the_object() {
+        let counted = Counted {
+            count: 1,
+            part: Part {
+                label: "one".into(),
+            },
+        };
+
+        let schema = Value::Object(output_schema::<Counted>());
+
+        assert_eq!(schema["required"], json!(["count", "label"]));
+        assert_eq!(to_value(&counted), json!({ "count": 1, "label": "one" }));
     }
 }

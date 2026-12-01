@@ -1,8 +1,8 @@
 //! The code tree of the walked files: crate > module > file >
 //! definitions, with the imports between its nodes, from the code index
-//! alone and from nothing an agent wrote. A file an anchor brought from
-//! outside the walk is no part of it, so the tree is a function of the
-//! walk.
+//! alone and from nothing an agent wrote. A module of one file is that
+//! file ([`Node::Module`]). A file an anchor brought from outside the walk
+//! is no part of it, so the tree is a function of the walk.
 
 use std::collections::{BTreeMap, BTreeSet};
 
@@ -11,7 +11,7 @@ use super::crate_graph::{Crate, crates};
 use super::crates::{Crates, Files};
 use super::entry::Entry;
 use super::imports::{FileEdge, file_edges};
-use super::path::parent;
+use super::path::{file_name, parent};
 use super::places::{Module, ModulePath, ModulePaths, Place, places};
 use crate::code::index::FileIndex;
 
@@ -38,8 +38,9 @@ pub(crate) struct CodeTree<'i> {
 
 /// A node of the code tree. The top holds the crates; a crate holds its
 /// Rust root modules, its directories and the files in its own
-/// directory; a module holds the modules below it and its own files; a
-/// directory holds the directories below it and its files. A file holds
+/// directory; a module holds the modules below it, its own files and the
+/// files of the modules of one file below it; a directory holds the
+/// directories below it and its files. A file holds
 /// its definitions, which its index states (`CodeFacts::definitions`).
 #[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord)]
 pub(crate) enum Node<'t> {
@@ -47,7 +48,9 @@ pub(crate) enum Node<'t> {
     Crate(Option<&'t str>),
     /// A [`Module::Rust`] of the crate `crate_dir`, which a module path
     /// with a file of its own or a module below it makes a node; an
-    /// inline `mod` with neither is a definition of its file alone.
+    /// inline `mod` with neither is a definition of its file alone. A
+    /// module of one file is no node: that file stands in its place
+    /// ([`CodeTree::levels`]).
     Module {
         crate_dir: Option<&'t str>,
         root: &'t str,
@@ -85,9 +88,14 @@ impl<'i> CodeTree<'i> {
         tree
     }
 
+    /// The facts the tree is read from.
+    pub(crate) const fn facts(&self) -> &'i CodeFacts {
+        self.facts
+    }
+
     /// The segments of `path`, a module path of this tree, outermost
     /// first.
-    pub(super) fn module_path(&self, path: ModulePath) -> Vec<&'i str> {
+    pub(crate) fn module_path(&self, path: ModulePath) -> Vec<&'i str> {
         self.paths.segments(path)
     }
 
@@ -109,7 +117,9 @@ impl<'i> CodeTree<'i> {
     }
 
     /// Each level of the tree, in the order [`CodeTree::children`]
-    /// states. Each node is entered once, from the first file below it.
+    /// states. Each node is entered once, from the first file below it;
+    /// then each module of one file gives its place to that file
+    /// ([`CodeTree::folded`]).
     fn levels(&self) -> BTreeMap<Option<Node<'i>>, Vec<Node<'i>>> {
         let mut levels: BTreeMap<Option<Node<'i>>, Vec<Node<'i>>> = BTreeMap::new();
         let mut entered = BTreeSet::new();
@@ -119,14 +129,58 @@ impl<'i> CodeTree<'i> {
                 place: *place,
             });
             while let Some(node) = next.filter(|node| entered.insert(*node)) {
-                next = self.holder(&node);
+                next = self.unfolded_holder(&node);
                 levels.entry(next).or_default().push(node);
             }
         }
+        let files: BTreeSet<(Option<Node<'i>>, &'i str)> = levels
+            .iter()
+            .flat_map(|(holder, nodes)| nodes.iter().map(move |node| (*holder, *node)))
+            .filter_map(|(holder, node)| match node {
+                Node::File { path, .. } => Some((holder, file_name(path))),
+                Node::Crate(_) | Node::Module { .. } | Node::Directory { .. } => None,
+            })
+            .collect();
+        let folded: BTreeMap<Node<'i>, Node<'i>> = levels
+            .iter()
+            .filter_map(|(holder, nodes)| self.folded(*holder, nodes, &files))
+            .collect();
+        for module in folded.keys() {
+            levels.remove(&Some(*module));
+        }
         for level in levels.values_mut() {
+            for node in level.iter_mut() {
+                if let Some(file) = folded.get(node) {
+                    *node = *file;
+                }
+            }
             level.sort_by_key(|node| self.order_of(node));
         }
         levels
+    }
+
+    /// The module `holder` and the file it gives its place to, when it is
+    /// a module of one file: below a root, holding `nodes`, which are its
+    /// own `<name>.rs` alone, a name no file of its holder's level has
+    /// (`files`, each by its level's holder). A root module, a module of a
+    /// `mod.rs`, one whose `#[path]` file has another name and one whose
+    /// file's name its holder's level has stay nodes: their file's name
+    /// would not say the module's, or two nodes of a level would share it.
+    fn folded(
+        &self,
+        holder: Option<Node<'i>>,
+        nodes: &[Node<'i>],
+        files: &BTreeSet<(Option<Node<'i>>, &'i str)>,
+    ) -> Option<(Node<'i>, Node<'i>)> {
+        let (Some(module @ Node::Module { path, .. }), [file @ Node::File { path: own, .. }]) =
+            (holder, nodes)
+        else {
+            return None;
+        };
+        let name = file_name(own);
+        let named = name.strip_suffix(".rs") == Some(self.paths.last(path)?);
+        let shared = files.contains(&(self.unfolded_holder(&module), name));
+        (named && !shared).then_some((module, *file))
     }
 
     /// Where `node` stands among its siblings ([`CodeTree::children`]).
@@ -139,8 +193,31 @@ impl<'i> CodeTree<'i> {
         }
     }
 
-    /// The node that holds `node`; `None` for a crate, at the top.
-    fn holder(&self, node: &Node<'i>) -> Option<Node<'i>> {
+    /// The node that holds `node`; `None` for a crate, at the top. A file
+    /// a module of one file gave its place to is held by the module's
+    /// holder: every other node's holder holds a level, and that module
+    /// holds none.
+    pub(super) fn holder(&self, node: &Node<'i>) -> Option<Node<'i>> {
+        let above = self.unfolded_holder(node)?;
+        match self.levels.contains_key(&Some(above)) {
+            true => Some(above),
+            false => self.unfolded_holder(&above),
+        }
+    }
+
+    /// The path of the module of one file that gave its place to `node`,
+    /// its file; `None` for any other node.
+    pub(crate) fn folded_module(&self, node: Node<'i>) -> Option<ModulePath> {
+        let above = self.unfolded_holder(&node)?;
+        let Node::Module { path, .. } = above else {
+            return None;
+        };
+        (!self.levels.contains_key(&Some(above))).then_some(path)
+    }
+
+    /// The node that holds `node` before any module of one file gives its
+    /// place to its file: a Rust file's module; `None` for a crate.
+    fn unfolded_holder(&self, node: &Node<'i>) -> Option<Node<'i>> {
         match *node {
             Node::Crate(_) => None,
             Node::Module {
@@ -275,8 +352,9 @@ impl<'i> CodeTree<'i> {
     /// The level of the module of the root directory `root` and the path
     /// `path` (`code::index`, `""` for the root module): each edge between
     /// two of its modules that an import or a re-export of no test code is
-    /// behind, each module by the last segment of its path; and how many
-    /// imports under its nodes do not resolve.
+    /// behind, each module by the last segment of its path, a module of one
+    /// file by its file's; and how many imports under its nodes do not
+    /// resolve.
     pub(crate) fn code_imports(
         &self,
         root: &str,
@@ -290,7 +368,15 @@ impl<'i> CodeTree<'i> {
             Node::Crate(_) | Node::Directory { .. } | Node::File { .. } => false,
         });
         let name = |node: &Node<'i>| match *node {
-            Node::Module { path, .. } => self.paths.last(path),
+            Node::Module { path, .. }
+            | Node::File {
+                place:
+                    Place {
+                        module: Module::Rust { path, .. },
+                        ..
+                    },
+                ..
+            } => self.paths.last(path),
             Node::Crate(_) | Node::Directory { .. } | Node::File { .. } => None,
         };
         let level = self.level(Some(*holder.unwrap())).edges();
@@ -599,31 +685,88 @@ mod tests {
                 "directory app/src",
                 "directory app/tools",
                 "file app/Cargo.toml",
-            ]
-        );
-        assert_eq!(
-            level(&tree, "module app/src > "),
-            [
-                "module app/src > cli",
-                "module app/src > dir",
-                "module app/src > inline",
-                "module app/src > one",
-                "module app/src > shared",
-                "file app/src/lib.rs",
-                "file app/src/main.rs",
-            ]
-        );
-        assert_eq!(
-            level(&tree, "module app/src > inline"),
-            ["module app/src > inline::deep"],
-            "an inline module with a file below it is a node with no file of its own"
-        );
-        assert_eq!(
-            level(&tree, "module app/src > dir"),
-            ["module app/src > dir::leaf", "file app/src/dir/mod.rs"]
+            ],
+            "a root module is a node, of one file or more"
         );
         assert_eq!(level(&tree, "crate -"), ["directory scripts"]);
         assert!(level(&tree, "file app/src/lib.rs").is_empty());
+    }
+
+    #[test]
+    fn a_module_whose_one_file_is_named_for_it_is_that_file_in_its_holder_s_level() {
+        let files = [
+            ("Cargo.toml", "[package]\n"),
+            (
+                "src/lib.rs",
+                "mod leaf;\nmod parent;\nmod inline { mod deep; }\n",
+            ),
+            ("src/leaf.rs", "#[cfg(test)]\nmod tests {}\n"),
+            ("src/parent.rs", "mod child;\n"),
+            ("src/parent/child.rs", ""),
+            ("src/inline/deep.rs", ""),
+        ];
+        let facts = facts(&files, &[]);
+        let tree = CodeTree::of(&facts);
+
+        let levels = [
+            "module src > ",
+            "module src > parent",
+            "module src > inline",
+        ];
+
+        assert_eq!(
+            levels.map(|holder| level(&tree, holder)),
+            [
+                &[
+                    "module src > inline",
+                    "module src > parent",
+                    "file src/leaf.rs",
+                    "file src/lib.rs",
+                ][..],
+                &["file src/parent.rs", "file src/parent/child.rs"],
+                &["file src/inline/deep.rs"],
+            ]
+        );
+    }
+
+    #[test]
+    fn a_mod_rs_a_file_a_path_renames_and_a_file_named_as_one_of_its_level_stay_below_their_module()
+    {
+        let files = [
+            ("Cargo.toml", "[package]\n"),
+            (
+                "src/lib.rs",
+                "mod dir;\n#[path = \"other.rs\"]\nmod renamed;\nmod foo;\n",
+            ),
+            ("src/dir/mod.rs", ""),
+            ("src/other.rs", ""),
+            ("src/foo.rs", "mod foo;\n"),
+            ("src/foo/foo.rs", ""),
+        ];
+        let facts = facts(&files, &[]);
+        let tree = CodeTree::of(&facts);
+
+        let levels = [
+            "module src > ",
+            "module src > dir",
+            "module src > renamed",
+            "module src > foo",
+        ];
+
+        assert_eq!(
+            levels.map(|holder| level(&tree, holder)),
+            [
+                &[
+                    "module src > dir",
+                    "module src > foo",
+                    "module src > renamed",
+                    "file src/lib.rs",
+                ][..],
+                &["file src/dir/mod.rs"],
+                &["file src/other.rs"],
+                &["module src > foo::foo", "file src/foo.rs"],
+            ]
+        );
     }
 
     #[test]
@@ -632,8 +775,8 @@ mod tests {
             ("Cargo.toml", "[package]\n"),
             ("src/lib.rs", "mod a;\n"),
             ("src/main.rs", "mod b;\n"),
-            ("src/a.rs", ""),
-            ("src/b.rs", ""),
+            ("src/a/mod.rs", ""),
+            ("src/b/mod.rs", ""),
         ];
         let facts = facts(&files, &[]);
 
@@ -674,18 +817,18 @@ mod tests {
         assert_eq!(
             level_edges(&tree, "module src > "),
             [
-                "module src > a -> module src > b 2",
-                "module src > b -> module src > a 1 test",
-                "module src > c -> module src > b 0 re-exports 1",
+                "module src > a -> file src/b.rs 2",
+                "file src/b.rs -> module src > a 1 test",
+                "file src/c.rs -> file src/b.rs 0 re-exports 1",
                 "module src > a: 1 unresolved",
-                "module src > c: 1 unresolved",
+                "file src/c.rs: 1 unresolved",
             ]
         );
         assert_eq!(
             level_edges(&tree, "module src > a"),
             [
-                "module src > a::x -> module src > a::y 1",
-                "module src > a::x: 1 unresolved",
+                "file src/a/x.rs -> file src/a/y.rs 1",
+                "file src/a/x.rs: 1 unresolved",
             ]
         );
         assert_eq!(level_edges(&tree, ""), ["crate : 2 unresolved"]);

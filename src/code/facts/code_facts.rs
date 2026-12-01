@@ -446,7 +446,7 @@ impl CodeFacts {
                 index: Ok(index),
                 ..
             } => match Symbol::parse(symbol, syntax_of(*kind)) {
-                Ok(symbol) => Self::find(index, &symbol),
+                Ok(symbol) => Self::find(index, &symbol, self.file_role(anchor.file())),
                 Err(fault) => Resolution::Malformed(fault),
             },
         }
@@ -454,8 +454,9 @@ impl CodeFacts {
 
     /// The definitions of `index` that `symbol` names: those of the one
     /// path among them, its whole path winning over paths it ends; with
-    /// definitions of several paths, `Ambiguous`.
-    fn find(index: &FileIndex, symbol: &Symbol) -> Resolution {
+    /// definitions of several paths, `Ambiguous`. Each definition is test
+    /// code by its own mark or by `file_role`.
+    fn find(index: &FileIndex, symbol: &Symbol, file_role: Role) -> Resolution {
         let scopes = Scopes(&index.scopes);
         let named: Vec<&Definition> = index
             .definitions
@@ -477,7 +478,7 @@ impl CodeFacts {
         match (sets.next(), sets.len()) {
             (None, _) => Resolution::SymbolMissing,
             (Some((first, rest)), 0) => {
-                Resolution::Resolved(Target::Symbol(Definitions::of(first, &rest)))
+                Resolution::Resolved(Target::Symbol(Definitions::of(first, &rest, file_role)))
             }
             (Some(_), others) => Resolution::Ambiguous(others + 1),
         }

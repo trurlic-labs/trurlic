@@ -10,11 +10,11 @@
 
 use std::path::Path;
 
-use serde_json::{Map, Value, json};
+use serde_json::{Map, Value};
 
 use super::args::{Args, input_schema, parse};
 use super::invalid::At;
-use super::output::{Output, output_schema, to_value};
+use super::output::{Output, result_schema, to_value};
 use crate::discovery::discover;
 use crate::store::{ProjectState, Store, Writer};
 use crate::tools::result::ToolError;
@@ -68,7 +68,7 @@ impl<A: Args, O: Output> ToolSpec<A, O> {
     /// Parse `arguments`, then run the tool on its access to `store`. An
     /// argument the spec refuses touches no file.
     fn run_on(&self, store: &Store, arguments: &Map<String, Value>) -> Outcome<O> {
-        let arguments = parse::<A>(arguments, At::Root)?;
+        let arguments = parsed::<A>(arguments)?;
         match self.access {
             Access::Read(run) => run(store, &store.load_state()?, arguments),
             Access::Write { read, write } => {
@@ -77,6 +77,13 @@ impl<A: Args, O: Output> ToolSpec<A, O> {
             }
         }
     }
+}
+
+/// `arguments` read as `A`, as every call's are, refused naming the
+/// argument at fault: the one parse of a result's arguments, a spec's or
+/// one a command builds without a spec.
+pub(crate) fn parsed<A: Args>(arguments: &Map<String, Value>) -> Outcome<A> {
+    Ok(parse::<A>(arguments, At::Root)?)
 }
 
 /// A [`ToolSpec`] with its types erased, as the registry holds it.
@@ -133,19 +140,7 @@ where
     }
 
     fn output_schema(&self) -> Map<String, Value> {
-        let mut schema = output_schema::<O>();
-        if let Some(Value::Object(properties)) = schema.get_mut("properties") {
-            properties.insert(
-                "truncated".into(),
-                json!({
-                    "type": "array",
-                    "items": { "type": "object" },
-                    "description": "Present only when the result was cut to fit the result \
-                        budget: each cut, by JSON pointer, with what it omitted.",
-                }),
-            );
-        }
-        schema
+        result_schema::<O>()
     }
 
     fn call(&self, cwd: &Path, arguments: &Map<String, Value>) -> Outcome<Value> {
@@ -155,6 +150,7 @@ where
 
 #[cfg(test)]
 mod tests {
+    use serde_json::json;
     use tempfile::TempDir;
 
     use super::*;

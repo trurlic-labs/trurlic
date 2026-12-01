@@ -36,7 +36,7 @@ pub(crate) struct Span {
     pub(in crate::code) start: usize,
     pub(in crate::code) end: usize,
     pub(crate) first_line: usize,
-    pub(in crate::code) last_line: usize,
+    pub(crate) last_line: usize,
 }
 
 impl fmt::Display for Span {

@@ -1,13 +1,15 @@
 use std::path::Path;
 
+use serde_json::{Map, Value};
+
 use crate::console::{diag, out};
 use crate::discovery::discover;
-use crate::lint::anchors::Severity;
-use crate::sources;
-use crate::store::{HistoryFinding, ProjectState, Store};
+use crate::store::Store;
+use crate::tools::check::{self, CheckArgs, CheckPage, DecisionArgs, DecisionCheck, Verdict};
+use crate::tools::{ToolError, parsed};
 use crate::{Error, Result};
 
-use super::{graph_name, placement};
+use super::{Format, arguments, graph_name, json, placement};
 
 /// `trurlic check`: every issue of the graph and of its placement as an
 /// error, and a `[quality]` pattern that does not compile, which would
@@ -26,96 +28,92 @@ use super::{graph_name, placement};
 /// carries another. A shared graph's history is reported too: a leftover
 /// index lock, which refuses every write, fails it; graph files not
 /// committed, or no repository, are warnings the next write mends.
-pub(crate) fn check(cwd: &Path) -> Result<()> {
+///
+/// The verdict is gathered once and printed in `format`: a line per item
+/// for a terminal, or under `--json` the page of it from `from`, fitted as
+/// a tool's result, a failure to gather it as a refusal's JSON. Either way
+/// it fails on an error.
+pub(crate) fn check(
+    cwd: &Path,
+    format: Format,
+    from: Option<usize>,
+) -> std::result::Result<(), ToolError> {
+    let errors = match format {
+        Format::Text => {
+            let store = discover(cwd)?;
+            let verdict = gather(&store)?;
+            print(&store, &verdict)?;
+            verdict.counts().errors
+        }
+        Format::Json => {
+            let page = json_page(cwd, &arguments([("from_position", from.map(Value::from))]));
+            let errors = page.as_ref().map_or(0, CheckPage::errors);
+            json(page)?;
+            errors
+        }
+    };
+    if errors > 0 {
+        return Err(Error::CheckFailed(errors).into());
+    }
+    Ok(())
+}
+
+/// The page of `check --json` that `arguments` name, of the graph found
+/// from `cwd`, as a tool call takes its steps: the store found, the
+/// arguments parsed, then the verdict gathered. What the command prints
+/// and the UI's server answers.
+pub(super) fn json_page(
+    cwd: &Path,
+    arguments: &Map<String, Value>,
+) -> std::result::Result<CheckPage, ToolError> {
     let store = discover(cwd)?;
+    let CheckArgs { from_position } = parsed(arguments)?;
+    check::page(gather(&store)?, from_position)
+}
+
+/// `trurlic check --json --decision <name>`: the anchor findings of that
+/// one decision as JSON, an unknown name or a failure to gather them as a
+/// refusal's JSON. It fails when one of them is an error.
+pub(crate) fn check_decision(cwd: &Path, name: &str) -> std::result::Result<(), ToolError> {
+    let result = decision_json(cwd, &arguments([("decision", Some(Value::from(name)))]));
+    let errors = result.as_ref().map_or(0, DecisionCheck::errors);
+    json(result)?;
+    if errors > 0 {
+        return Err(Error::CheckFailed(errors).into());
+    }
+    Ok(())
+}
+
+/// The anchor findings of the decision `arguments` name, of the graph
+/// found from `cwd`, as [`json_page`] takes its steps: what the command
+/// prints and the UI's server answers.
+pub(super) fn decision_json(
+    cwd: &Path,
+    arguments: &Map<String, Value>,
+) -> std::result::Result<DecisionCheck, ToolError> {
+    let store = discover(cwd)?;
+    let DecisionArgs { decision } = parsed(arguments)?;
     let state = store.load_state()?;
-    let mut lines = Lines::default();
-    graph_findings(&store, &state, &mut lines)?;
-    anchor_findings(&store, &state, &mut lines);
-    lines.print();
-    if !lines.errors.is_empty() {
-        return Err(Error::CheckFailed(lines.errors.len()));
-    }
-    if lines.is_empty() {
-        out!("{} is consistent", graph_name(&store))?;
-    }
-    Ok(())
+    check::decision_check(&store, &state, &decision)
 }
 
-/// What `check` prints, by severity, each in the order it was found.
-#[derive(Debug, Default)]
-struct Lines {
-    errors: Vec<String>,
-    warnings: Vec<String>,
-    notes: Vec<String>,
-}
-
-impl Lines {
-    fn push(&mut self, severity: Severity, line: String) {
-        match severity {
-            Severity::Error => self.errors.push(line),
-            Severity::Warning => self.warnings.push(line),
-            Severity::Note => self.notes.push(line),
-        }
-    }
-
-    fn is_empty(&self) -> bool {
-        self.errors.is_empty() && self.warnings.is_empty() && self.notes.is_empty()
-    }
-
-    /// Errors first, then warnings, then notes.
-    fn print(&self) {
-        let labelled = [
-            ("error", &self.errors),
-            ("warning", &self.warnings),
-            ("note", &self.notes),
-        ];
-        for (label, lines) in labelled {
-            for line in lines {
-                diag!("  {label}: {line}");
-            }
-        }
-    }
-}
-
-/// The graph's issues, its placement's, a pattern that does not compile,
-/// the files not in canonical form and what a shared graph's history
-/// lacks.
-fn graph_findings(store: &Store, state: &ProjectState, lines: &mut Lines) -> Result<()> {
+/// What `check` finds of the graph of `store`, with the placement facts
+/// git gives of it.
+fn gather(store: &Store) -> Result<Verdict> {
+    let state = store.load_state()?;
     let facts = placement::facts(store)?;
-    let issues = state.validate();
-    let placed = state.placement_issues(store.root(), &facts);
-    for issue in issues.into_iter().chain(placed) {
-        lines.push(Severity::Error, issue.message);
-    }
-    if let Err(error) = store.bar(&state.project.quality) {
-        lines.push(Severity::Error, error.to_string());
-    }
-    let findings = store.history_findings(state.project.placement)?;
-    let (failing, mended): (Vec<_>, Vec<_>) =
-        findings.into_iter().partition(HistoryFinding::is_error);
-    for finding in failing {
-        lines.push(Severity::Error, finding.to_string());
-    }
-    for file in &state.non_canonical {
-        let line = format!("{file} is not in canonical form; run `trurlic fmt`");
-        lines.push(Severity::Warning, line);
-    }
-    for finding in mended {
-        lines.push(Severity::Warning, finding.to_string());
-    }
-    Ok(())
+    check::verdict(store, &state, &facts)
 }
 
-/// Every anchor that does not plainly resolve in the calling tree, and,
-/// as a warning, each other worktree that went unread, where an anchor
-/// stale here may be pending.
-fn anchor_findings(store: &Store, state: &ProjectState, lines: &mut Lines) {
-    let found = sources::checked_findings(store, &state.decisions);
-    for finding in found.findings {
-        lines.push(finding.kind.severity(), finding.to_string());
+/// Each line of `verdict`, labelled with its severity, on stderr; on
+/// stdout that the graph of `store` is consistent when there is none.
+fn print(store: &Store, verdict: &Verdict) -> Result<()> {
+    let mut lines = verdict.lines().peekable();
+    if lines.peek().is_none() {
+        out!("{} is consistent", graph_name(store))?;
     }
-    for unread in found.unread {
-        lines.push(Severity::Warning, unread.to_string());
+    for (severity, line) in lines {
+        diag!("  {}: {line}", severity.as_str());
     }
+    Ok(())
 }

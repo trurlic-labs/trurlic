@@ -1,11 +1,13 @@
 //! What an anchor finding says: the cause of a missing, malformed or
 //! unread anchor, the [`Kind`] of a finding with the verdict of the git it
 //! was or was not judged by, its severity, the [`Worktree`] a pending
-//! anchor names, and the [`Repair`] a stale anchor carries.
+//! anchor names, and the [`Repair`] a stale anchor carries; and what a
+//! result keeps of it ([`AnchorFinding`]) and the line it prints
+//! ([`FindingLine`]).
 
 use std::fmt;
 
-use crate::code::{Code, Resolution};
+use crate::code::{Code, Resolution, Target};
 use crate::store::Anchor;
 
 /// A stale anchor's repair: the anchor it is replaced by, and the code that
@@ -45,27 +47,48 @@ pub(crate) struct Worktree {
 
 /// What a [`Resolution`] makes of an anchor before its decision's status
 /// and the other worktrees are asked.
-pub(super) enum Class {
-    Resolved,
+pub(super) enum Class<'r> {
+    /// It names this.
+    Resolved(&'r Target),
     Missing(Missing),
+    /// A finding whatever the decision's status and the other worktrees.
+    Settled(Settled),
+}
+
+/// The finding of an anchor that names nothing, whatever its decision's
+/// status and the other worktrees.
+pub(super) enum Settled {
     Broken(Broken),
     Unread(Unread),
     Ambiguous(usize),
 }
 
-impl Class {
-    pub(super) fn of(resolution: &Resolution) -> Self {
+impl<'r> Class<'r> {
+    pub(super) fn of(resolution: &'r Resolution) -> Self {
         // clone: the class keeps the cause the finding names, a variant
         // that holds no definition.
         let cause = || resolution.clone();
         match resolution {
-            Resolution::Resolved(_) => Self::Resolved,
+            Resolution::Resolved(target) => Self::Resolved(target),
             Resolution::FileMissing | Resolution::SymbolMissing => Self::Missing(Missing(cause())),
             Resolution::Malformed(_) | Resolution::SymbolOnDirectory => {
-                Self::Broken(Broken(cause()))
+                Self::Settled(Settled::Broken(Broken(cause())))
             }
-            Resolution::NoResolver | Resolution::Unindexable(_) => Self::Unread(Unread(cause())),
-            Resolution::Ambiguous(paths) => Self::Ambiguous(*paths),
+            Resolution::NoResolver | Resolution::Unindexable(_) => {
+                Self::Settled(Settled::Unread(Unread(cause())))
+            }
+            Resolution::Ambiguous(paths) => Self::Settled(Settled::Ambiguous(*paths)),
+        }
+    }
+}
+
+impl Settled {
+    /// The finding, of a judgement of any verdict.
+    pub(super) fn kind<V>(self) -> Kind<V> {
+        match self {
+            Self::Broken(cause) => Kind::Malformed(cause),
+            Self::Unread(cause) => Kind::Unverified(cause),
+            Self::Ambiguous(paths) => Kind::Ambiguous(paths),
         }
     }
 }
@@ -147,8 +170,8 @@ pub(crate) enum KindName {
     Planned,
 }
 
-/// How `check` reports a finding.
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+/// How `check` reports a finding, in the order it reports them.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord)]
 pub(crate) enum Severity {
     /// Fails `check`.
     Error,
@@ -156,24 +179,41 @@ pub(crate) enum Severity {
     Note,
 }
 
+impl Severity {
+    pub(crate) const ALL: [Self; 3] = [Self::Error, Self::Warning, Self::Note];
+
+    pub(crate) const fn as_str(self) -> &'static str {
+        match self {
+            Self::Error => "error",
+            Self::Warning => "warning",
+            Self::Note => "note",
+        }
+    }
+}
+
 impl KindName {
-    /// The kinds of a judgement with git not asked.
-    pub(crate) const UNASKED: [Self; 5] = [
+    pub(crate) const ALL: [Self; 8] = [
+        Self::Stale,
         Self::Unresolved,
         Self::Malformed,
         Self::Ambiguous,
         Self::Unverified,
         Self::Weak,
-    ];
-
-    /// The kinds of a finding [`in_tree`](super::in_tree) gives.
-    pub(crate) const IN_TREE: [Self; 5] = [
-        Self::Unresolved,
-        Self::Malformed,
-        Self::Ambiguous,
-        Self::Unverified,
+        Self::Pending,
         Self::Planned,
     ];
+
+    /// Whether an anchor of this kind counts as not resolving in the
+    /// calling tree: a kind `check` fails on, or unresolved, which only git
+    /// tells stale from pending. A pending anchor resolves in another
+    /// worktree; an unverified, weak or planned one is no fault of the
+    /// anchor.
+    pub(crate) const fn is_not_resolving(self) -> bool {
+        match self {
+            Self::Stale | Self::Unresolved | Self::Malformed | Self::Ambiguous => true,
+            Self::Pending | Self::Unverified | Self::Weak | Self::Planned => false,
+        }
+    }
 
     pub(crate) const fn as_str(self) -> &'static str {
         match self {
@@ -195,6 +235,12 @@ pub(crate) trait Verdict: fmt::Debug {
 
     /// The cause, as a sentence after the anchor.
     fn describe(&self, cause: &Missing, f: &mut fmt::Formatter<'_>) -> fmt::Result;
+
+    /// The anchor a missing one is repaired as: only `check`'s stale
+    /// verdict carries one.
+    fn repair(&self) -> Option<&Anchor> {
+        None
+    }
 }
 
 impl Verdict for Checked {
@@ -208,14 +254,7 @@ impl Verdict for Checked {
 
     fn describe(&self, cause: &Missing, f: &mut fmt::Formatter<'_>) -> fmt::Result {
         match self {
-            Self::Planned => fmt::Display::fmt(cause, f),
-            Self::Stale { repair } => {
-                fmt::Display::fmt(cause, f)?;
-                match repair {
-                    Some(repair) => write!(f, "; repair: `{}`", repair.to),
-                    None => Ok(()),
-                }
-            }
+            Self::Planned | Self::Stale { .. } => fmt::Display::fmt(cause, f),
             Self::Pending(worktree) => {
                 let path = &worktree.path;
                 write!(f, "{cause} here; it resolves in the worktree at {path}")?;
@@ -224,6 +263,13 @@ impl Verdict for Checked {
                     None => f.write_str(", whose HEAD is detached"),
                 }
             }
+        }
+    }
+
+    fn repair(&self) -> Option<&Anchor> {
+        match self {
+            Self::Stale { repair } => repair.as_ref().map(|repair| &repair.to),
+            Self::Pending(_) | Self::Planned => None,
         }
     }
 }
@@ -262,6 +308,15 @@ impl<V: Verdict> Kind<V> {
             Self::Unverified(_) => KindName::Unverified,
             Self::Ambiguous(_) => KindName::Ambiguous,
             Self::Weak(_) => KindName::Weak,
+        }
+    }
+
+    /// The anchor a missing one is repaired as, when its verdict carries
+    /// one.
+    pub(crate) fn repair(&self) -> Option<&Anchor> {
+        match self {
+            Self::Missing(_, verdict) => verdict.repair(),
+            Self::Malformed(_) | Self::Unverified(_) | Self::Ambiguous(_) | Self::Weak(_) => None,
         }
     }
 }
@@ -309,12 +364,65 @@ pub(crate) struct Finding<'s, V> {
 
 impl<V: Verdict> fmt::Display for Finding<'_, V> {
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        let line = FindingLine {
+            decision: self.decision,
+            anchor: self.anchor,
+            kind: self.kind.name(),
+            cause: &self.kind,
+            repair: self.kind.repair().map(|to| to as &dyn fmt::Display),
+        };
+        line.fmt(f)
+    }
+}
+
+/// An anchor finding as every result keeps it, whatever judged it: its
+/// kind, its cause, as a sentence after the anchor, and the repair a stale
+/// anchor carries. `S` is its severity as `check` reports it, or
+/// [`Unasked`] where git was not asked and no severity was judged.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub(crate) struct AnchorFinding<S> {
+    pub(crate) kind: KindName,
+    pub(crate) cause: String,
+    pub(crate) severity: S,
+    /// `file` or `file::symbol`.
+    pub(crate) repair: Option<String>,
+}
+
+impl<S> AnchorFinding<S> {
+    /// `kind`, its severity `severity`.
+    pub(crate) fn of<V: Verdict>(kind: &Kind<V>, severity: S) -> Self {
+        Self {
+            kind: kind.name(),
+            cause: kind.to_string(),
+            severity,
+            repair: kind.repair().map(ToString::to_string),
+        }
+    }
+}
+
+/// The line a finding prints, its one composer: a [`Finding`]'s, and
+/// that of a finding a result keeps as its fields.
+pub(crate) struct FindingLine<'l> {
+    pub(crate) decision: &'l str,
+    /// `file` or `file::symbol`.
+    pub(crate) anchor: &'l dyn fmt::Display,
+    pub(crate) kind: KindName,
+    pub(crate) cause: &'l dyn fmt::Display,
+    pub(crate) repair: Option<&'l dyn fmt::Display>,
+}
+
+impl fmt::Display for FindingLine<'_> {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
         let (anchor, decision) = (self.anchor, self.decision);
-        let name = self.kind.name().as_str();
+        let name = self.kind.as_str();
         write!(
             f,
             "anchor `{anchor}` of `{decision}` is {name}: {}",
-            self.kind
-        )
+            self.cause
+        )?;
+        match self.repair {
+            Some(to) => write!(f, "; repair: `{to}`"),
+            None => Ok(()),
+        }
     }
 }

@@ -17,6 +17,7 @@ mod patterns;
 pub(crate) use finding::LintItem;
 pub(super) use finding::LintKind;
 pub(super) use gather::{LintCounts, LintItems, fitted, gather};
+pub(super) use pairs::is_under;
 pub(crate) use pairs::{PAIRS_MORE, PairCounts};
 pub(super) use patterns::Patterns;
 pub(crate) use patterns::{Cut, PatternCounts};

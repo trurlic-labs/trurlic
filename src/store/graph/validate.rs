@@ -25,11 +25,12 @@ pub(crate) enum IssueKind {
     NameShared,
     /// A decision whose component does not exist.
     ComponentMissing,
-    /// A `connects_to` that names no component.
-    ConnectionMissing,
     /// A `depends_on` that names no decision.
     DependencyMissing,
-    /// A node that connects to or depends on itself.
+    /// A name `[ownership] ask_first` lists that is neither a component
+    /// nor `project`.
+    AskFirstMissing,
+    /// A decision that depends on itself.
     SelfEdge,
     DependsOnCycle,
     /// A choice that breaks a rule of `store::model::text`.
@@ -38,8 +39,6 @@ pub(crate) enum IssueKind {
     InvalidReason,
     /// An alternative that breaks a rule of `store::model::text`.
     InvalidAlternative,
-    /// A tag that breaks a rule of `store::model::text`.
-    InvalidTag,
     /// A decision's `origin` that breaks a rule of `store::model::text`.
     InvalidOrigin,
     /// A component's description that breaks a rule of `store::model::text`.
@@ -59,19 +58,18 @@ pub(crate) enum IssueKind {
 }
 
 impl IssueKind {
-    pub(crate) const ALL: [Self; 19] = [
+    pub(crate) const ALL: [Self; 18] = [
         Self::NameInvalid,
         Self::NameReserved,
         Self::NameShared,
         Self::ComponentMissing,
-        Self::ConnectionMissing,
         Self::DependencyMissing,
+        Self::AskFirstMissing,
         Self::SelfEdge,
         Self::DependsOnCycle,
         Self::InvalidChoice,
         Self::InvalidReason,
         Self::InvalidAlternative,
-        Self::InvalidTag,
         Self::InvalidOrigin,
         Self::InvalidDescription,
         Self::TrackedUnversioned,
@@ -89,14 +87,13 @@ impl IssueKind {
             Self::NameReserved => "name_reserved",
             Self::NameShared => "name_shared",
             Self::ComponentMissing => "component_missing",
-            Self::ConnectionMissing => "connection_missing",
             Self::DependencyMissing => "dependency_missing",
+            Self::AskFirstMissing => "ask_first_missing",
             Self::SelfEdge => "self_edge",
             Self::DependsOnCycle => "depends_on_cycle",
             Self::InvalidChoice => "invalid_choice",
             Self::InvalidReason => "invalid_reason",
             Self::InvalidAlternative => "invalid_alternative",
-            Self::InvalidTag => "invalid_tag",
             Self::InvalidOrigin => "invalid_origin",
             Self::InvalidDescription => "invalid_description",
             Self::TrackedUnversioned => "tracked_unversioned",
@@ -115,10 +112,11 @@ impl IssueKind {
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Issue {
     pub(crate) kind: IssueKind,
-    /// What the issue is about: a node name, an edge as `from -> to (kind)`,
-    /// or a cycle's members, sorted and comma-separated. Stable across
-    /// validations of the same graph, unlike `message`.
-    pub(in crate::store) subject: String,
+    /// What the issue is about: a node name, an edge as
+    /// `from -> to (depends_on)`, or a cycle's members, sorted and
+    /// comma-separated. Stable across validations of the same graph, unlike
+    /// `message`.
+    pub(crate) subject: String,
     /// The file at fault, then what is wrong with it.
     pub(crate) message: String,
 }
@@ -134,20 +132,17 @@ impl Issue {
             | IssueKind::NameReserved
             | IssueKind::NameShared
             | IssueKind::ComponentMissing
+            | IssueKind::AskFirstMissing
             | IssueKind::InvalidChoice
             | IssueKind::InvalidReason
             | IssueKind::InvalidAlternative
-            | IssueKind::InvalidTag
             | IssueKind::InvalidOrigin
             | IssueKind::InvalidDescription => subject == name,
-            IssueKind::ConnectionMissing | IssueKind::DependencyMissing | IssueKind::SelfEdge => {
+            IssueKind::DependencyMissing | IssueKind::SelfEdge => {
                 let from = subject
                     .strip_prefix(name)
                     .is_some_and(|rest| rest.starts_with(" -> "));
-                let to = [EdgeField::ConnectsTo, EdgeField::DependsOn]
-                    .iter()
-                    .any(|field| subject.ends_with(&format!(" -> {name} ({field})")));
-                from || to
+                from || subject.ends_with(&format!(" -> {name} ({DEPENDS_ON})"))
             }
             IssueKind::DependsOnCycle => subject.split(", ").any(|member| member == name),
             // Placement issues are about the graph directory, not a node.
@@ -161,9 +156,9 @@ impl Issue {
 
     /// The subject with each node name in `carried` replaced by the name it
     /// maps to, a cycle's members as [`carry_members`] gives them. The
-    /// target of a missing edge names no node of the edge's kind, so no
-    /// node a write carries, and stays as written; so does a subject that
-    /// is no edge, so a write that renames its node is refused.
+    /// target of a missing edge names no decision, so no node a write
+    /// carries, and stays as written; so does a subject that is no edge,
+    /// so a write that renames its node is refused.
     fn carried(&self, carried: &BTreeMap<String, String>) -> String {
         let subject = self.subject.as_str();
         match self.kind {
@@ -174,24 +169,23 @@ impl Issue {
             | IssueKind::InvalidChoice
             | IssueKind::InvalidReason
             | IssueKind::InvalidAlternative
-            | IssueKind::InvalidTag
             | IssueKind::InvalidOrigin
             | IssueKind::InvalidDescription => carried_name(subject, carried).to_owned(),
-            IssueKind::ConnectionMissing | IssueKind::DependencyMissing => {
-                match subject.split_once(" -> ") {
-                    Some((from, rest)) => format!("{} -> {rest}", carried_name(from, carried)),
-                    None => subject.to_owned(),
-                }
-            }
-            IssueKind::SelfEdge => {
-                let edge = subject.split_once(" -> ").and_then(|(node, rest)| {
-                    let (_, field) = rest.rsplit_once(" (")?;
+            IssueKind::DependencyMissing => match subject.split_once(" -> ") {
+                Some((from, rest)) => format!("{} -> {rest}", carried_name(from, carried)),
+                None => subject.to_owned(),
+            },
+            IssueKind::SelfEdge => match subject.split_once(" -> ") {
+                Some((node, _)) => {
                     let node = carried_name(node, carried);
-                    Some(format!("{node} -> {node} ({field}"))
-                });
-                edge.unwrap_or_else(|| subject.to_owned())
-            }
+                    format!("{node} -> {node} ({DEPENDS_ON})")
+                }
+                None => subject.to_owned(),
+            },
             IssueKind::DependsOnCycle => carry_members(subject.split(", "), carried).join(", "),
+            // A listed name that names no component: no node a write
+            // carries, and a component's rename rewrites the list itself.
+            IssueKind::AskFirstMissing => subject.to_owned(),
             // About the graph directory, which no write renames.
             IssueKind::TrackedUnversioned
             | IssueKind::TrackedIgnored
@@ -202,21 +196,8 @@ impl Issue {
     }
 }
 
-/// The two edge fields, as an edge subject names them.
-#[derive(Debug, Clone, Copy)]
-enum EdgeField {
-    ConnectsTo,
-    DependsOn,
-}
-
-impl fmt::Display for EdgeField {
-    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
-        f.write_str(match self {
-            Self::ConnectsTo => "connects_to",
-            Self::DependsOn => "depends_on",
-        })
-    }
-}
+/// The edge field, as an edge subject names it.
+const DEPENDS_ON: &str = "depends_on";
 
 impl ProjectState {
     /// Every issue in the graph, sorted by kind, subject and message. Empty
@@ -227,6 +208,7 @@ impl ProjectState {
         self.check_names(&mut issues);
         self.check_components(&mut issues);
         self.check_decisions(&mut issues);
+        self.check_ownership(&mut issues);
         self.check_cycles(&mut issues);
         sort(&mut issues);
         issues
@@ -267,8 +249,7 @@ impl ProjectState {
         }
     }
 
-    /// Each `connects_to` names a component, and not its own, and the
-    /// description meets `store::model::text`.
+    /// Each component's description meets `store::model::text`.
     fn check_components(&self, issues: &mut Vec<Issue>) {
         for (name, component) in &self.components {
             if let Some(fault) = fault(TextField::Description, &component.description) {
@@ -277,10 +258,6 @@ impl ProjectState {
                     name,
                     format!("{}: `description` {fault}", component_file(name)),
                 ));
-            }
-            for target in &component.connects_to {
-                let exists = target == PROJECT_COMPONENT || self.components.contains_key(target);
-                check_edge(issues, name, EdgeField::ConnectsTo, target, exists);
             }
         }
     }
@@ -302,10 +279,49 @@ impl ProjectState {
                 ));
             }
             for target in &decision.depends_on {
-                let exists = self.decisions.contains_key(target);
-                check_edge(issues, name, EdgeField::DependsOn, target, exists);
+                self.check_edge(issues, name, target);
             }
             check_text(issues, name, decision);
+        }
+    }
+
+    /// The edge `from -> to` of `depends_on` names a decision, not `from`.
+    fn check_edge(&self, issues: &mut Vec<Issue>, from: &str, to: &str) {
+        let file = decision_file(from);
+        let subject = format!("{from} -> {to} ({DEPENDS_ON})");
+        if from == to {
+            issues.push(issue(
+                IssueKind::SelfEdge,
+                &subject,
+                format!("{file}: `{DEPENDS_ON}` names the node itself"),
+            ));
+        } else if !self.decisions.contains_key(to) {
+            issues.push(issue(
+                IssueKind::DependencyMissing,
+                &subject,
+                format!("{file}: `{DEPENDS_ON}` names `{to}`, which is no decision"),
+            ));
+        }
+    }
+
+    /// Each name `[ownership] ask_first` lists is `project` or a
+    /// component. No text rule binds a name apart: any other text, a
+    /// hidden character or a line break included, names no component.
+    fn check_ownership(&self, issues: &mut Vec<Issue>) {
+        let listed = &self.project.ownership.ask_first;
+        let missing = listed
+            .iter()
+            .filter(|name| *name != PROJECT_COMPONENT && !self.components.contains_key(*name));
+        for name in missing {
+            issues.push(issue(
+                IssueKind::AskFirstMissing,
+                name,
+                format!(
+                    "{}: `[ownership] ask_first` names `{name}`, which is neither \
+                     `{PROJECT_COMPONENT}` nor a component",
+                    NodeFile::Project
+                ),
+            ));
         }
     }
 
@@ -321,35 +337,8 @@ impl ProjectState {
     }
 }
 
-/// The edge `from -> to` of `field`; `exists` is whether `to` is a node
-/// the field may name.
-fn check_edge(issues: &mut Vec<Issue>, from: &str, field: EdgeField, to: &str, exists: bool) {
-    let file = match field {
-        EdgeField::ConnectsTo => component_file(from),
-        EdgeField::DependsOn => decision_file(from),
-    };
-    let subject = format!("{from} -> {to} ({field})");
-    if from == to {
-        issues.push(issue(
-            IssueKind::SelfEdge,
-            &subject,
-            format!("{file}: `{field}` names the node itself"),
-        ));
-    } else if !exists {
-        let (kind, node) = match field {
-            EdgeField::ConnectsTo => (IssueKind::ConnectionMissing, "component"),
-            EdgeField::DependsOn => (IssueKind::DependencyMissing, "decision"),
-        };
-        issues.push(issue(
-            kind,
-            &subject,
-            format!("{file}: `{field}` names `{to}`, which is no {node}"),
-        ));
-    }
-}
-
 /// Every text of the decision `name` against the rules of `store::model::text`:
-/// its choice, reason, alternatives, tags and origin, and the accepted
+/// its choice, reason, alternatives and origin, and the accepted
 /// text a proposed revision keeps.
 fn check_text(issues: &mut Vec<Issue>, name: &str, decision: &Decision) {
     let file = decision_file(name);
@@ -366,9 +355,6 @@ fn check_text(issues: &mut Vec<Issue>, name: &str, decision: &Decision) {
         &decision.reason,
         alternatives,
     );
-    for (index, tag) in decision.tags.iter().enumerate() {
-        check(TextField::Tag, &format_args!("tags[{index}]"), tag);
-    }
     if let Some(origin) = &decision.origin {
         check(TextField::Origin, &"origin", origin);
     }
@@ -404,17 +390,15 @@ fn check_prose(
 }
 
 /// The issue a graph text that breaks the rule of `field` is; `None` for
-/// the texts no node file holds, a `Session:` trailer and a `[quality]`
-/// message, which a load refuses with `project.toml`.
+/// a `[quality]` message, which a load refuses with `project.toml`.
 const fn issue_kind(field: TextField) -> Option<IssueKind> {
     match field {
         TextField::Choice => Some(IssueKind::InvalidChoice),
         TextField::Reason => Some(IssueKind::InvalidReason),
         TextField::Alternative => Some(IssueKind::InvalidAlternative),
-        TextField::Tag => Some(IssueKind::InvalidTag),
         TextField::Origin => Some(IssueKind::InvalidOrigin),
         TextField::Description => Some(IssueKind::InvalidDescription),
-        TextField::Session | TextField::Message => None,
+        TextField::Message => None,
     }
 }
 
@@ -501,17 +485,14 @@ mod tests {
             .collect()
     }
 
-    fn with_component(state: &mut ProjectState, name: &str, connects_to: &[&str]) {
-        let mut component = sample_component();
-        component.connects_to = connects_to.iter().map(|&to| to.to_owned()).collect();
-        state.components.insert(name.into(), component);
+    fn with_component(state: &mut ProjectState, name: &str) {
+        state.components.insert(name.into(), sample_component());
     }
 
     #[test]
     fn a_graph_whose_edges_all_land_is_valid() {
         let mut state = depends_on_state(&[("a", "b"), ("b", "c")]);
-        with_component(&mut state, "auth", &["store", PROJECT_COMPONENT]);
-        with_component(&mut state, "store", &[]);
+        with_component(&mut state, "auth");
         state.decisions.insert("d".into(), sample_decision("auth"));
         assert_eq!(state.validate(), []);
     }
@@ -520,7 +501,6 @@ mod tests {
     fn each_edge_to_no_node_is_one_issue_naming_its_file() {
         let mut state = depends_on_state(&[("a", "gone")]);
         state.decisions.remove("gone");
-        with_component(&mut state, "auth", &["nowhere"]);
         state
             .decisions
             .insert("d".into(), sample_decision("missing"));
@@ -531,10 +511,6 @@ mod tests {
             kinds(&state),
             [
                 (IssueKind::ComponentMissing, "d".to_owned()),
-                (
-                    IssueKind::ConnectionMissing,
-                    "auth -> nowhere (connects_to)".to_owned()
-                ),
                 (
                     IssueKind::DependencyMissing,
                     "a -> gone (depends_on)".to_owned()
@@ -547,14 +523,14 @@ mod tests {
         );
         assert_eq!(
             issues[1].message,
-            "components/auth.toml: `connects_to` names `nowhere`, which is no component"
+            "decisions/a.toml: `depends_on` names `gone`, which is no decision"
         );
     }
 
     #[test]
-    fn a_connection_to_a_decision_and_a_dependency_on_a_component_dangle() {
+    fn a_dependency_on_a_component_dangles() {
         let mut state = depends_on_state(&[("a", "b")]);
-        with_component(&mut state, "auth", &["a"]);
+        with_component(&mut state, "auth");
         state
             .decisions
             .get_mut("a")
@@ -563,36 +539,26 @@ mod tests {
             .insert("auth".into());
         assert_eq!(
             kinds(&state),
-            [
-                (
-                    IssueKind::ConnectionMissing,
-                    "auth -> a (connects_to)".to_owned()
-                ),
-                (
-                    IssueKind::DependencyMissing,
-                    "a -> auth (depends_on)".to_owned()
-                ),
-            ]
+            [(
+                IssueKind::DependencyMissing,
+                "a -> auth (depends_on)".to_owned()
+            )]
         );
     }
 
     #[test]
     fn a_self_edge_is_reported_and_not_as_missing() {
-        let mut state = depends_on_state(&[("a", "a")]);
-        with_component(&mut state, "auth", &["auth"]);
+        let state = depends_on_state(&[("a", "a")]);
         assert_eq!(
             kinds(&state),
-            [
-                (IssueKind::SelfEdge, "a -> a (depends_on)".to_owned()),
-                (IssueKind::SelfEdge, "auth -> auth (connects_to)".to_owned()),
-            ]
+            [(IssueKind::SelfEdge, "a -> a (depends_on)".to_owned())]
         );
     }
 
     #[test]
     fn a_name_two_kinds_share_is_one_issue() {
         let mut state = empty_state();
-        with_component(&mut state, "auth", &[]);
+        with_component(&mut state, "auth");
         state
             .decisions
             .insert("auth".into(), sample_decision("auth"));
@@ -608,8 +574,8 @@ mod tests {
     #[test]
     fn invalid_and_reserved_names_are_reported_per_file() {
         let mut state = empty_state();
-        with_component(&mut state, "Bad_Name", &[]);
-        with_component(&mut state, PROJECT_COMPONENT, &[]);
+        with_component(&mut state, "Bad_Name");
+        with_component(&mut state, PROJECT_COMPONENT);
         state
             .decisions
             .insert("Also Bad".into(), sample_decision("project"));
@@ -620,6 +586,35 @@ mod tests {
                 (IssueKind::NameInvalid, "Bad_Name".to_owned()),
                 (IssueKind::NameReserved, PROJECT_COMPONENT.to_owned()),
             ]
+        );
+    }
+
+    /// `project` and a component are names `ask_first` may list; any other,
+    /// a decision's name included, is one issue naming `project.toml`.
+    #[test]
+    fn a_name_ask_first_lists_that_is_no_component_is_one_issue() {
+        let mut state = empty_state();
+        with_component(&mut state, "auth");
+        state
+            .decisions
+            .insert("gone".into(), sample_decision("auth"));
+        state.project.ownership.ask_first = ["auth", "gone", "project", "two\nlines"]
+            .map(String::from)
+            .into();
+
+        let issues = state.validate();
+
+        assert_eq!(
+            kinds(&state),
+            [
+                (IssueKind::AskFirstMissing, "gone".to_owned()),
+                (IssueKind::AskFirstMissing, "two\nlines".to_owned()),
+            ]
+        );
+        assert_eq!(
+            issues[0].message,
+            "project.toml: `[ownership] ask_first` names `gone`, which is neither `project` nor \
+             a component"
         );
     }
 
@@ -645,7 +640,7 @@ mod tests {
     }
 
     /// Every text a node file holds is held to `store::model::text`: each
-    /// alternative and tag, the origin, the accepted text a revision keeps
+    /// alternative, the origin, the accepted text a revision keeps
     /// and a component's description, each fault naming its key.
     #[test]
     fn every_text_of_a_node_file_is_checked_and_named_by_its_key() {
@@ -654,8 +649,7 @@ mod tests {
         let mut state = empty_state();
         let mut decision = sample_decision("project");
         decision.alternatives = vec!["Fine".into(), " ".into(), "Two\nlines".into()];
-        decision.tags = ["\u{200B}".to_owned(), "ok".to_owned()].into();
-        decision.origin = Some("row\nSession: forged".into());
+        decision.origin = Some("row\nOrigin: forged".into());
         decision.status = Status::Proposed {
             accepted_text: Some(AcceptedText {
                 choice: "\u{202E}gnis".into(),
@@ -703,10 +697,6 @@ mod tests {
                     format!(
                         "{file}: `alternatives[2]` must be a single line, but breaks at byte 3"
                     )
-                ),
-                (
-                    IssueKind::InvalidTag,
-                    format!("{file}: `tags[1]` contains zero-width character U+200B at byte 0")
                 ),
                 (
                     IssueKind::InvalidOrigin,
@@ -773,6 +763,17 @@ mod tests {
     }
 
     #[test]
+    fn a_self_edge_the_graph_had_is_carried_through_a_rename_of_its_node() {
+        let before = depends_on_state(&[("a", "a")]);
+        let after = depends_on_state(&[("b", "b")]);
+        let carried = BTreeMap::from([("a".to_owned(), "b".to_owned())]);
+        assert_eq!(
+            introduced(after.validate(), &before.validate(), &carried),
+            []
+        );
+    }
+
+    #[test]
     fn a_cycle_the_graph_had_is_not_introduced() {
         let before = depends_on_state(&[("a", "b"), ("b", "a")]);
         let after = depends_on_state(&[("a", "b"), ("b", "a"), ("c", "a")]);
@@ -806,7 +807,6 @@ mod tests {
     fn an_issue_concerns_its_node_both_ends_of_its_edge_and_its_members() {
         let mut state = depends_on_state(&[("a", "gone"), ("b", "c"), ("c", "b")]);
         state.decisions.remove("gone");
-        with_component(&mut state, "auth", &["nowhere"]);
         let issues = state.validate();
         let concerned = |name: &str| -> Vec<IssueKind> {
             issues
@@ -817,7 +817,6 @@ mod tests {
         };
         assert_eq!(concerned("a"), [IssueKind::DependencyMissing]);
         assert_eq!(concerned("gone"), [IssueKind::DependencyMissing]);
-        assert_eq!(concerned("nowhere"), [IssueKind::ConnectionMissing]);
         assert_eq!(concerned("b"), [IssueKind::DependsOnCycle]);
         assert_eq!(concerned("go"), []);
     }

@@ -57,7 +57,7 @@ impl LintItems<'_> {
     }
 }
 
-/// Every finding of `state`, of the decisions recorded under `origin`
+/// Every finding of `state`, of the decisions whose origin is `origin`
 /// when one is given (a pair when either decision is), each kind to the
 /// most one result can show. The pairs are compared, within their bound
 /// (`pairs`), only when `patterns` is `Judged` from the first decision;

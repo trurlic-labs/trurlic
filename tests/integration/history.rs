@@ -12,12 +12,12 @@ use tempfile::TempDir;
 
 use crate::harness::{Project, decision, git, graph_git, graph_log, record};
 
-/// The decision file a hand edit writes out of canonical form, its tags
-/// out of order: `trurlic fmt` rewrites it.
+/// The decision file a hand edit writes out of canonical form, its
+/// alternatives on one line: `trurlic fmt` rewrites it.
 const EDITED: &str = "decisions/sign-tokens.toml";
 
 fn hand_edit(project: &Project) -> String {
-    let text = decision("project", "Sign tokens", "tags = [\"b\", \"a\"]\n");
+    let text = decision("project", "Sign tokens", "alternatives = [\"B\", \"A\"]\n");
     project.write(EDITED, &text);
     text
 }
@@ -598,9 +598,8 @@ fn batch(origin: &str, component: &str) -> serde_json::Value {
 }
 
 /// Over MCP, each batch is one commit of the shared graph's history,
-/// named `apply`, with the batch's origin as its `Origin:` trailer and
-/// no `Session:`, which no request carries; under `tracked` the project's
-/// history gains no commit.
+/// named `apply`, with the batch's origin as its `Origin:` trailer; under
+/// `tracked` the project's history gains no commit.
 #[test]
 fn each_apply_is_one_commit_with_its_origin() {
     use crate::harness::McpClient;
@@ -696,6 +695,70 @@ fn a_stopped_batch_is_finished_by_the_next_opener_with_one_commit() {
                 "{spec}"
             );
         }
+    }
+}
+
+/// A rename of a component `[ownership] ask_first` lists, stopped at each
+/// step of its commit under `shared`: `project.toml` lands with the
+/// batch's node files and in its one commit, or neither does.
+#[cfg(feature = "failpoints")]
+#[test]
+fn a_stopped_batch_that_writes_project_toml_lands_with_it_in_one_commit() {
+    use crate::harness::trurlic_ok;
+
+    let rename = serde_json::json!({ "origin": "row 2", "ops": [
+        { "op": "rename_component", "name": "auth", "to": "identity" },
+    ]});
+    for (spec, lands) in [
+        ("commit.staged:1", false),
+        ("history.blobs:1", false),
+        ("commit.journaled:1", true),
+        ("commit.applied:4", true),
+        ("history.staged:1", true),
+        ("commit.finished:1", true),
+    ] {
+        let project = Project::shared();
+        assert!(project.apply(&batch("row 1", "auth"), &[]).status.success());
+        let settings = project.read("project.toml");
+        project.write(
+            "project.toml",
+            &format!("{settings}\n[ownership]\nask_first = [\n    \"auth\",\n]\n"),
+        );
+        project.run_ok(&["fmt"]);
+        let file = project.path().join("rename.json");
+        fs::write(&file, rename.to_string()).unwrap();
+        let output = project
+            .command()
+            .arg("apply")
+            .arg(&file)
+            .env("TRURLIC_FAILPOINT", spec)
+            .output()
+            .unwrap();
+        assert!(!output.status.success(), "{spec}: {output:?}");
+
+        assert_eq!(
+            trurlic_ok(project.path(), &["check"]),
+            ".trurlic/ is consistent\n"
+        );
+        let log = graph_log(&project.graph());
+        let listed = if lands { "identity" } else { "auth" };
+        let on_disk = project.read("project.toml");
+        assert!(
+            on_disk.contains(&format!("\"{listed}\"")),
+            "{spec}: {on_disk}"
+        );
+        assert_eq!(
+            committed(&project, "HEAD", "project.toml"),
+            on_disk,
+            "{spec}"
+        );
+        let head = if lands {
+            "apply\n\nOrigin: row 2"
+        } else {
+            "hand edit"
+        };
+        assert_eq!(log[0], head, "{spec}");
+        assert_eq!(log.len(), if lands { 4 } else { 3 }, "{spec}: {log:?}");
     }
 }
 

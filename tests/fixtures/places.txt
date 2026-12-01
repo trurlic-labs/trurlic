@@ -99,6 +99,10 @@ src/commands/placement.rs: . src > commands::placement
 src/commands/query.rs: . src > commands::query
 src/commands/serve.rs: . src > commands::serve
 src/commands/status.rs: . src > commands::status
+src/commands/ui/mod.rs: . src > commands::ui
+src/commands/ui/request.rs: . src > commands::ui::request
+src/commands/ui/response.rs: . src > commands::ui::response
+src/commands/ui/route.rs: . src > commands::ui::route
 src/console.rs: . src > console
 src/discovery.rs: . src > discovery
 src/error.rs: . src > error
@@ -149,6 +153,7 @@ src/purity/pure.rs: . src > purity::pure
 src/purity/read.rs: . src > purity::read
 src/purity/test_code.rs: . src > purity::test_code
 src/purity/tests.rs: . src > purity::tests
+src/sources/anchored.rs: . src > sources::anchored
 src/sources/blobs.rs: . src > sources::blobs
 src/sources/cache.rs: . src > sources::cache
 src/sources/findings.rs: . src > sources::findings
@@ -156,6 +161,7 @@ src/sources/frame.rs: . src > sources::frame
 src/sources/indexer.rs: . src > sources::indexer
 src/sources/level.rs: . src > sources::level
 src/sources/lexical.rs: . src > sources::lexical
+src/sources/listed.rs: . src > sources::listed
 src/sources/mod.rs: . src > sources
 src/sources/reads.rs: . src > sources::reads
 src/sources/repair/mod.rs: . src > sources::repair
@@ -166,6 +172,7 @@ src/sources/search.rs: . src > sources::search
 src/sources/source.rs: . src > sources::source
 src/sources/testing.rs: . src > sources::testing
 src/sources/tests.rs: . src > sources::tests
+src/sources/text.rs: . src > sources::text
 src/sources/walk.rs: . src > sources::walk
 src/sources/worktrees.rs: . src > sources::worktrees
 src/store/apply/applied.rs: . src > store::apply::applied
@@ -195,6 +202,7 @@ src/store/format/load.rs: . src > store::format::load
 src/store/format/migration/format_0_5/anchors.rs: . src > store::format::migration::format_0_5::anchors
 src/store/format/migration/format_0_5/graph.rs: . src > store::format::migration::format_0_5::graph
 src/store/format/migration/format_0_5/mod.rs: . src > store::format::migration::format_0_5
+src/store/format/migration/format_0_6.rs: . src > store::format::migration::format_0_6
 src/store/format/migration/mod.rs: . src > store::format::migration
 src/store/format/migration/placement.rs: . src > store::format::migration::placement
 src/store/format/migration/report.rs: . src > store::format::migration::report
@@ -202,9 +210,11 @@ src/store/format/migration/steps.rs: . src > store::format::migration::steps
 src/store/format/migration/testing.rs: . src > store::format::migration::testing
 src/store/format/migration/tree.rs: . src > store::format::migration::tree
 src/store/format/mod.rs: . src > store::format
+src/store/format/regular.rs: . src > store::format::regular
 src/store/format/standing.rs: . src > store::format::standing
 src/store/graph/cycles.rs: . src > store::graph::cycles
 src/store/graph/mod.rs: . src > store::graph
+src/store/graph/ownership.rs: . src > store::graph::ownership
 src/store/graph/placement.rs: . src > store::graph::placement
 src/store/graph/query.rs: . src > store::graph::query
 src/store/graph/state.rs: . src > store::graph::state
@@ -213,6 +223,7 @@ src/store/mod.rs: . src > store
 src/store/model/limits.rs: . src > store::model::limits
 src/store/model/mod.rs: . src > store::model
 src/store/model/name.rs: . src > store::model::name
+src/store/model/ownership.rs: . src > store::model::ownership
 src/store/model/quality.rs: . src > store::model::quality
 src/store/model/schema.rs: . src > store::model::schema
 src/store/model/text.rs: . src > store::model::text
@@ -242,16 +253,23 @@ src/tools/apply/ops.rs: . src > tools::apply::ops
 src/tools/apply/repairs.rs: . src > tools::apply::repairs
 src/tools/apply/result.rs: . src > tools::apply::result
 src/tools/apply/tool.rs: . src > tools::apply::tool
+src/tools/check/args.rs: . src > tools::check::args
+src/tools/check/decision.rs: . src > tools::check::decision
+src/tools/check/mod.rs: . src > tools::check
+src/tools/check/page.rs: . src > tools::check::page
+src/tools/check/verdict.rs: . src > tools::check::verdict
 src/tools/handwritten/context.rs: . src > tools::handwritten::context
 src/tools/handwritten/mod.rs: . src > tools::handwritten
 src/tools/handwritten/tool.rs: . src > tools::handwritten::tool
 src/tools/map/child.rs: . src > tools::map::child
+src/tools/map/decisions.rs: . src > tools::map::decisions
 src/tools/map/frame.rs: . src > tools::map::frame
 src/tools/map/mod.rs: . src > tools::map
 src/tools/map/page.rs: . src > tools::map::page
 src/tools/map/search.rs: . src > tools::map::search
 src/tools/map/tool.rs: . src > tools::map::tool
 src/tools/mod.rs: . src > tools
+src/tools/paging.rs: . src > tools::paging
 src/tools/registry.rs: . src > tools::registry
 src/tools/result.rs: . src > tools::result
 src/tools/spec/args.rs: . src > tools::spec::args
@@ -260,9 +278,11 @@ src/tools/spec/kinds.rs: . src > tools::spec::kinds
 src/tools/spec/mod.rs: . src > tools::spec
 src/tools/spec/output.rs: . src > tools::spec::output
 src/tools/spec/tool.rs: . src > tools::spec::tool
+src/tools/stamp.rs: . src > tools::stamp
 src/tools/status/anchors.rs: . src > tools::status::anchors
 src/tools/status/components.rs: . src > tools::status::components
 src/tools/status/counts.rs: . src > tools::status::counts
+src/tools/status/decision.rs: . src > tools::status::decision
 src/tools/status/fit.rs: . src > tools::status::fit
 src/tools/status/history.rs: . src > tools::status::history
 src/tools/status/issues.rs: . src > tools::status::issues
@@ -273,14 +293,18 @@ src/tools/status/lint/pairs.rs: . src > tools::status::lint::pairs
 src/tools/status/lint/patterns.rs: . src > tools::status::lint::patterns
 src/tools/status/mod.rs: . src > tools::status
 src/tools/status/part.rs: . src > tools::status::part
+src/tools/status/queue.rs: . src > tools::status::queue
 src/tools/status/report.rs: . src > tools::status::report
 src/tools/status/section.rs: . src > tools::status::section
 src/tools/status/tool.rs: . src > tools::status::tool
+src/tools/testing.rs: . src > tools::testing
+src/tools/text.rs: . src > tools::text
 src/tools/truncate.rs: . src > tools::truncate
 tests/integration/anchors.rs: . tests/integration > anchors
 tests/integration/apply.rs: . tests/integration > apply
 tests/integration/budget.rs: . tests/integration > budget
 tests/integration/canonical_form.rs: . tests/integration > canonical_form
+tests/integration/check.rs: . tests/integration > check
 tests/integration/decision_text.rs: . tests/integration > decision_text
 tests/integration/determinism.rs: . tests/integration > determinism
 tests/integration/failpoints.rs: . tests/integration > failpoints
@@ -299,5 +323,7 @@ tests/integration/output.rs: . tests/integration > output
 tests/integration/placement.rs: . tests/integration > placement
 tests/integration/repair.rs: . tests/integration > repair
 tests/integration/server_failpoints.rs: . tests/integration > server_failpoints
+tests/integration/status.rs: . tests/integration > status
 tests/integration/stdio.rs: . tests/integration > stdio
+tests/integration/ui.rs: . tests/integration > ui
 tests/lints.rs: . tests > 

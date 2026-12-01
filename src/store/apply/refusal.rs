@@ -21,9 +21,9 @@ const LISTED_NAMES: usize = 10;
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Refusal {
     /// The op at fault; `None` when the fault is the batch's own: an
-    /// empty batch, its origin or session.
+    /// empty batch or its origin.
     pub(crate) op: Option<OpAt>,
-    /// The argument at fault, within the op (`add_tags[0]`) or the batch
+    /// The argument at fault, within the op (`add_anchors[0]`) or the batch
     /// (`origin`). A rule of the quality bar on one element names the
     /// argument that brought it, by its index there; a rule on what no one
     /// argument holds (a count of a whole list, a merge's union, an element
@@ -34,7 +34,7 @@ pub struct Refusal {
 }
 
 impl Refusal {
-    /// Where the fault is in the batch's arguments: `ops[3].add_tags[0]`,
+    /// Where the fault is in the batch's arguments: `ops[3].add_anchors[0]`,
     /// `ops[3]`, `origin`.
     #[must_use]
     pub(crate) fn path(&self) -> String {
@@ -50,7 +50,7 @@ pub(super) fn refused(op: Option<OpAt>, field: Option<String>, rule: Rule) -> Er
 }
 
 /// `field` within the op at index `op`, or within the batch for `None`, as
-/// a refusal and a warning name it: `ops[3].add_tags[0]`, `ops[3]` for the
+/// a refusal and a warning name it: `ops[3].add_anchors[0]`, `ops[3]` for the
 /// op as a whole, `origin`, and `ops` for the batch as a whole.
 pub(super) fn argument_path(op: Option<usize>, field: Option<&str>) -> String {
     match (op, field) {
@@ -108,13 +108,10 @@ pub(crate) enum Rule {
     ComponentMissing {
         component: String,
     },
-    ConnectionMissing {
-        target: String,
-    },
     DependencyMissing {
         target: String,
     },
-    /// An edge from a node to itself.
+    /// A decision that depends on itself.
     SelfEdge,
     /// A `depends_on` cycle the graph did not have, by its sorted members.
     Cycle {
@@ -128,12 +125,12 @@ pub(crate) enum Rule {
     Dependents {
         names: Vec<String>,
     },
-    /// A component removed while decisions belong to it or components
-    /// connect to it, by name.
+    /// A component removed while decisions belong to it, by name.
     InUse {
         decisions: Vec<String>,
-        components: Vec<String>,
     },
+    /// A component removed while `[ownership] ask_first` lists it.
+    AsksFirst,
     /// A list given whole and by element in one op.
     BothForms {
         whole: Field,
@@ -185,7 +182,6 @@ impl Rule {
             Self::NameTaken { .. } => "name_taken",
             Self::NotFound { .. } => "not_found",
             Self::ComponentMissing { .. } => "component_missing",
-            Self::ConnectionMissing { .. } => "connection_missing",
             Self::DependencyMissing { .. } => "dependency_missing",
             Self::SelfEdge => "self_edge",
             Self::Cycle { .. } => "depends_on_cycle",
@@ -193,6 +189,7 @@ impl Rule {
             Self::SameNode => "same_node",
             Self::Dependents { .. } => "has_dependents",
             Self::InUse { .. } => "component_in_use",
+            Self::AsksFirst => "component_asks_first",
             Self::BothForms { .. } => "both_forms",
             Self::NotHeld { .. } => "not_held",
             Self::NoRepair => "no_repair",
@@ -217,8 +214,8 @@ impl fmt::Display for Rule {
             Self::NotFound { name, kind } => {
                 write!(f, "names `{name}`, which is no {}", kind.as_str())
             }
-            Self::ComponentMissing { component: target } | Self::ConnectionMissing { target } => {
-                write!(f, "names `{target}`, which is no component")
+            Self::ComponentMissing { component } => {
+                write!(f, "names `{component}`, which is no component")
             }
             Self::DependencyMissing { target } => {
                 write!(f, "names `{target}`, which is no decision")
@@ -235,10 +232,17 @@ impl fmt::Display for Rule {
                 names.len(),
                 listed(names)
             ),
-            Self::InUse {
-                decisions,
-                components,
-            } => in_use(f, decisions, components),
+            Self::InUse { decisions } => write!(
+                f,
+                "the decisions {} belong to it; move them first",
+                listed(decisions)
+            ),
+            Self::AsksFirst => write!(
+                f,
+                "`[ownership] ask_first` in {} lists it; only the owner takes it out of the \
+                 list, by hand",
+                NodeFile::Project
+            ),
             Self::BothForms { whole } => write!(
                 f,
                 "is given with `{}`, which sets the whole list; give one form",
@@ -270,22 +274,6 @@ impl fmt::Display for Refusal {
         located(f, self.op.as_ref(), self.field.as_deref())?;
         write!(f, "{}", self.rule)
     }
-}
-
-/// What uses a component a remove is refused for: the decisions that
-/// belong to it, the components that connect to it, or both.
-fn in_use(f: &mut fmt::Formatter<'_>, decisions: &[String], components: &[String]) -> fmt::Result {
-    let mut uses = Vec::new();
-    if !decisions.is_empty() {
-        uses.push(format!("the decisions {} belong to it", listed(decisions)));
-    }
-    if !components.is_empty() {
-        uses.push(format!(
-            "the components {} connect to it",
-            listed(components)
-        ));
-    }
-    write!(f, "{}; move them first", uses.join(" and "))
 }
 
 /// The start of a refusal's message: the op and the argument it is about,

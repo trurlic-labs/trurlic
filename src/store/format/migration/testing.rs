@@ -45,7 +45,8 @@ pub(in crate::store) fn tracked() -> PlacementSource {
 /// The fixture graph of format `version` as a tree.
 pub(super) fn fixture_tree(version: &str) -> (TempDir, Tree) {
     let (tmp, store) = fixture_store(version);
-    let (tree, _) = store.read_tree(tracked()).unwrap();
+    let from = FormatVersion::parse(version).unwrap();
+    let (tree, _) = store.read_tree(from, tracked()).unwrap();
     (tmp, tree)
 }
 

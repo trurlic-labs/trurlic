@@ -369,7 +369,7 @@ pub fn record(name: &str, component: &str, choice: &str) -> Value {
 /// The lines `stream` yields, read on a thread of their own so that every
 /// receive can carry a timeout: a server that hangs or dies fails the test
 /// instead of blocking it.
-fn read_lines(stream: impl Read + Send + 'static) -> Receiver<String> {
+pub fn read_lines(stream: impl Read + Send + 'static) -> Receiver<String> {
     let (sender, lines) = mpsc::channel();
     thread::spawn(move || {
         for line in BufReader::new(stream).lines() {

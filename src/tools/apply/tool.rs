@@ -4,7 +4,7 @@
 
 use crate::failpoint::{self, Site};
 use crate::sources::{self, Seen};
-use crate::store::limits::MAX_TRAILER_BYTES;
+use crate::store::limits::MAX_ORIGIN_BYTES;
 use crate::store::{Batch, Op, PreparedBar, RepairAnchors, Store, Writer};
 use crate::tools::spec::kinds::Text;
 use crate::tools::spec::tool::{Access, Destructive, Outcome, ToolSpec};
@@ -33,18 +33,20 @@ before its decisions and a decision before those that depend on it. A refusal \
 names the first op at fault (`op`), the argument (`field`) and the `rule`.\n\
 Ops (`op` tag): record a decision (always `proposed`; carries `origin`); revise \
 any of its fields, a list whole or by `add_*`/`remove_*` (never both for one list); \
-rename (rewrites every edge to it); merge `absorbed` into `survivor` (its edges, \
-anchors and tags join the survivor, its text is dropped); remove (refused while \
+rename (rewrites every edge to it); merge `absorbed` into `survivor` (its edges \
+and anchors join the survivor, its text is dropped); remove (refused while \
 decisions depend on it, unless `repoint_to` names their new target); \
-add_component, revise_component, rename_component, remove_component (refused while \
-in use); repair_anchors (stale anchors replaced: the `repairs` given, or with none \
-every repair `trurlic check` shows but one the bar refuses or cannot judge, in every \
-decision ever accepted that holds the stale anchor; the result lists them and the \
-stale anchors left).\n\
+add_component, revise_component (its description), rename_component (rewrites its \
+decisions and its name in `[ownership] ask_first`), remove_component (refused \
+while a decision belongs to it or `ask_first` lists it); repair_anchors (stale \
+anchors replaced: the `repairs` given, or with none every repair `trurlic check` \
+shows but one the bar refuses or cannot judge, in every decision ever accepted \
+that holds the stale anchor; the result lists them and the stale anchors left).\n\
 Refused too: a revise that changes nothing, an edge to a missing node or to itself, \
-an edge that closes a depends_on cycle. Revising the choice, reason or alternatives \
-of an accepted decision proposes the new text and keeps the accepted one; revising \
-back accepts it again. A repair leaves the status alone.\n\
+an edge that closes a depends_on cycle. A revise that changes the choice, reason or \
+alternatives sets the decision's `origin` to the batch's, or clears it when the batch has \
+none; of an accepted decision it proposes the new text and keeps the accepted one, and \
+revising back accepts it again. A repair leaves the status alone.\n\
 Quality: each field a record, revise, merge or repair changes meets the bar: built \
 in, a one-line choice of at most 200 bytes, a reason of real text, an alternative \
 and an anchor at least, no hidden character in any text; then `[quality]` in \
@@ -71,10 +73,12 @@ impl Args for ApplyArgs {
             ops: fields.required("ops", "The changes, applied in order.", &OPS),
             origin: fields.optional(
                 "origin",
-                "The task or plan row behind the batch: stored on each decision it records \
-                 and named in the graph's history.",
+                "The change the batch belongs to, named as the owner would name it (`export \
+                 to csv`), the same for every batch of that change: the owner's queue groups \
+                 the proposals by it. Set on each decision the batch records or whose choice, \
+                 reason or alternatives it changes, and named in the graph's history.",
                 &Text {
-                    max_bytes: MAX_TRAILER_BYTES,
+                    max_bytes: MAX_ORIGIN_BYTES,
                 },
             ),
             seen: Seen::default(),
@@ -109,13 +113,7 @@ fn apply(mut writer: Writer<'_>, arguments: ApplyArgs) -> Outcome<Answer> {
             unrepaired.extend(sources::still_holding(writer.store(), map, &seen));
         }
     }
-    let batch = Batch {
-        ops,
-        origin,
-        // No call names the agent's session: the arguments hold none, and
-        // what a surface holds of its caller names at most the program.
-        session: None,
-    };
+    let batch = Batch { ops, origin };
     let applied = writer.apply(batch, &bar)?;
     let left = repairs::left(writer.state(), unrepaired, &applied.left);
     // The warnings read the graph the write left, the lock released.

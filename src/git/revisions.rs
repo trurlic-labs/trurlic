@@ -3,10 +3,11 @@
 
 use std::collections::BTreeSet;
 use std::ffi::OsStr;
-use std::path::Path;
+use std::path::{Path, PathBuf};
 
 use crate::{Error, Result};
 
+use super::encoding::path;
 use super::process::{command, failed, finish, run, shown};
 
 /// The best common ancestor of commits `ours` and `theirs`, in the
@@ -26,7 +27,7 @@ pub(crate) fn merge_base(dir: &Path, ours: &str, theirs: &str) -> Result<Option<
         // No common ancestor: the exit status says so, with no output.
         Some(1) if output.stdout.is_empty() => Ok(None),
         // A commit the repository lacks, a fatal error, or a signal.
-        _ => Err(failed(dir, &args, &output)),
+        _ => Err(failed(dir, &args, output.status, &output.stderr)),
     }
 }
 
@@ -40,6 +41,57 @@ pub(crate) fn head(dir: &Path) -> Result<String> {
             args: shown(&args),
             detail: "a commit id that is not UTF-8",
         })
+}
+
+/// The commit `HEAD` names and the index of the worktree holding a
+/// directory, as [`head_and_index`] reads them.
+#[derive(Debug, PartialEq, Eq)]
+pub(crate) struct HeadAndIndex {
+    /// `None` on a branch with no commit yet.
+    pub(crate) head: Option<String>,
+    /// The index file's path, joined to the directory when git prints it
+    /// relative.
+    pub(crate) index: PathBuf,
+}
+
+/// The commit `HEAD` names and the index of the worktree holding `dir`, in
+/// one child: `git rev-parse --git-path index --verify --quiet HEAD`, which
+/// prints the index's path, then the commit, or exits 1 after the path on
+/// a branch with no commit yet.
+pub(crate) fn head_and_index(dir: &Path) -> Result<HeadAndIndex> {
+    let args = [
+        "rev-parse",
+        "--git-path",
+        "index",
+        "--verify",
+        "--quiet",
+        "HEAD",
+    ]
+    .map(OsStr::new);
+    let output = finish(command(dir), &args, None)?;
+    let mut lines = output.stdout.split(|&byte| byte == b'\n');
+    let (index, commit) = (lines.next().unwrap_or_default(), lines.next());
+    let head = match (output.status.code(), commit.filter(|line| !line.is_empty())) {
+        (Some(0), Some(commit)) => match std::str::from_utf8(commit) {
+            Ok(commit) => Some(commit.to_owned()),
+            Err(_) => {
+                return Err(Error::GitOutput {
+                    args: shown(&args),
+                    detail: "a commit id that is not UTF-8",
+                });
+            }
+        },
+        (Some(1), None) => None,
+        // A fatal error, a signal, or output of another shape.
+        _ => return Err(failed(dir, &args, output.status, &output.stderr)),
+    };
+    if index.is_empty() {
+        return Err(failed(dir, &args, output.status, &output.stderr));
+    }
+    Ok(HeadAndIndex {
+        head,
+        index: dir.join(path(index)),
+    })
 }
 
 /// Which of `paths`, relative to `dir`, differ in the work tree at `dir`
@@ -97,6 +149,30 @@ mod tests {
     use super::super::testing::{git, main_and_linked};
     use super::super::worktrees;
     use super::*;
+
+    /// A branch with no commit has no `HEAD` commit but an index; a
+    /// linked worktree reads its own index and the commit its `HEAD` names.
+    #[test]
+    fn head_and_index_name_the_worktree_s_commit_and_index_none_before_a_commit() {
+        let tmp = TempDir::new().unwrap();
+        let (main, linked) = main_and_linked(tmp.path());
+        let unborn = tmp.path().join("unborn");
+        fs::create_dir(&unborn).unwrap();
+        git(&unborn, &["init", "--quiet"]);
+
+        let fresh = head_and_index(&unborn).unwrap();
+        let read = head_and_index(&linked).unwrap();
+
+        assert_eq!(fresh.head, None);
+        assert!(fresh.index.ends_with(".git/index"), "{:?}", fresh.index);
+        assert_eq!(read.head, Some(head(&linked).unwrap()));
+        assert_ne!(read.index, head_and_index(&main).unwrap().index);
+        assert!(
+            read.index.ends_with("worktrees/linked/index"),
+            "{:?}",
+            read.index
+        );
+    }
 
     /// The commit each worktree's HEAD names; the fork of two lines is
     /// their merge base, the older commit itself when one holds the other;

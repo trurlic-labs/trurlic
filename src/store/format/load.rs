@@ -14,9 +14,9 @@
 //! commit halfway through its renames.
 
 use std::collections::BTreeMap;
-use std::fs::{self, File, Metadata, ReadDir};
-use std::io::{ErrorKind, Read};
-use std::path::Path;
+use std::fs::{self, ReadDir};
+use std::io::ErrorKind;
+use std::path::{Path, PathBuf};
 
 use rayon::prelude::*;
 use serde::de::DeserializeOwned;
@@ -25,31 +25,22 @@ use crate::{Error, Result};
 
 use super::Store;
 use super::canonical::{Canonical, is_canonical};
+use super::regular::{ReadFailure, read_regular};
 use crate::store::graph::{NodeFile, ProjectState};
 use crate::store::model::limits::MAX_NODE_FILE_BYTES;
 use crate::store::model::{COMPONENTS_DIR, Component, DECISIONS_DIR, Decision, Project};
 
-/// One byte past the cap, so a read that fills it proves the file too large.
-const READ_LIMIT: u64 = MAX_NODE_FILE_BYTES as u64 + 1;
-
-/// The bytes of the node file or `project.toml` at `path`, refused unopened
-/// when it is no regular file ([`ensure_regular`]), and unread past
-/// [`MAX_NODE_FILE_BYTES`]: the read stops at the cap, so a file that grows
-/// while it is read costs no more.
+/// The bytes of the node file or `project.toml` at `path`, its symlinks
+/// followed, refused when it is no regular file and unread past
+/// [`MAX_NODE_FILE_BYTES`] ([`read_regular`]).
 fn read_node_bytes(path: &Path) -> Result<Vec<u8>> {
-    let hint = ensure_regular(path)?.len().min(READ_LIMIT);
-    let file = File::open(path).map_err(Error::io(path))?;
-    let mut bytes = Vec::with_capacity(usize::try_from(hint).unwrap_or(0));
-    file.take(READ_LIMIT)
-        .read_to_end(&mut bytes)
-        .map_err(Error::io(path))?;
-    if bytes.len() > MAX_NODE_FILE_BYTES {
-        return Err(Error::NodeTooLarge {
+    read_regular(path, MAX_NODE_FILE_BYTES).map_err(|failure| match failure {
+        ReadFailure::TooLarge { max, .. } => Error::NodeTooLarge {
             path: path.to_path_buf(),
-            max: MAX_NODE_FILE_BYTES,
-        });
-    }
-    Ok(bytes)
+            max,
+        },
+        ReadFailure::NotAFile | ReadFailure::Io(_) => failure.at(path),
+    })
 }
 
 /// The TOML file at `path` as a table, with its bytes; `project.toml` and
@@ -58,20 +49,6 @@ pub(in crate::store) fn read_table(path: &Path) -> Result<(toml::Table, Vec<u8>)
     let bytes = read_node_bytes(path)?;
     let table = toml::from_slice(&bytes).map_err(Error::toml(path))?;
     Ok((table, bytes))
-}
-
-/// The metadata of `path`, refused unless it is a regular file once its
-/// symlinks are followed: checked before it is opened, so a FIFO never
-/// blocks a read.
-pub(in crate::store) fn ensure_regular(path: &Path) -> Result<Metadata> {
-    let metadata = fs::metadata(path).map_err(Error::io(path))?;
-    if metadata.is_file() {
-        Ok(metadata)
-    } else {
-        Err(Error::NotAFile {
-            path: path.to_path_buf(),
-        })
-    }
 }
 
 /// The entries of `dir`; `None` when it is gone.
@@ -173,6 +150,19 @@ impl Store {
             .collect();
         reads.into_iter().collect()
     }
+
+    /// The files a load reads: `project.toml` and every node file, by the
+    /// listing a load makes, each directory's by name. It takes no lock, so a write in
+    /// flight can show some of its files renamed and not the rest.
+    pub(crate) fn graph_files(&self) -> Result<Vec<PathBuf>> {
+        let mut files = vec![self.project_path()];
+        for kind in [COMPONENTS_DIR, DECISIONS_DIR] {
+            let dir = self.root.join(kind);
+            let stems = list_toml_stems(&dir)?.into_iter();
+            files.extend(stems.map(|name| dir.join(format!("{name}.toml"))));
+        }
+        Ok(files)
+    }
 }
 
 /// The nodes of `reads`, which are sorted by name, keyed by name; each one
@@ -201,7 +191,9 @@ mod tests {
 
     use super::*;
     use crate::store::format::canonical;
-    use crate::store::testing::{sample_component, sample_decision, setup_store, write_node};
+    use crate::store::testing::{
+        fifo, sample_component, sample_decision, setup_store, within_bound, write_node,
+    };
     use tempfile::TempDir;
 
     #[test]
@@ -269,7 +261,7 @@ mod tests {
         let mut permissions = fs::metadata(&unreadable).unwrap().permissions();
         std::os::unix::fs::PermissionsExt::set_mode(&mut permissions, 0o000);
         fs::set_permissions(&unreadable, permissions).unwrap();
-        if File::open(&unreadable).is_ok() {
+        if fs::File::open(&unreadable).is_ok() {
             // Run as root, which reads any file.
             return;
         }
@@ -282,20 +274,18 @@ mod tests {
         );
     }
 
-    /// `mkfifo <path>`: std makes no FIFO.
-    fn fifo(path: &Path) {
-        let made = std::process::Command::new("mkfifo").arg(path).status();
-        assert!(made.unwrap().success(), "mkfifo {}", path.display());
-    }
-
     /// A directory, a FIFO, a symlink to either, and `project.toml` as a
-    /// FIFO are refused unopened, naming the entry: a reader that opened
-    /// the FIFO would wait for a writer forever.
+    /// FIFO fail the load at once, naming the entry: a load that waits on
+    /// the FIFO for a writer fails the test at the bound.
     #[test]
-    fn an_entry_that_is_no_regular_file_is_refused_unopened() {
+    fn an_entry_that_is_no_regular_file_fails_the_load_at_once() {
         let tmp = TempDir::new().unwrap();
         let store = setup_store(tmp.path());
         let decisions = store.root().join(DECISIONS_DIR);
+        let load = || {
+            let root = store.root().to_path_buf();
+            within_bound(move || Store::at(root).load_state().map(|_| ()))
+        };
         /// What a case makes at the entry's path.
         type Make = fn(&Path);
         let cases: [(&str, Make); 4] = [
@@ -313,7 +303,7 @@ mod tests {
             let path = decisions.join(name);
             make(&path);
 
-            let err = store.load_state().map(|_| ()).unwrap_err();
+            let err = load().unwrap_err();
 
             assert!(
                 matches!(&err, Error::NotAFile { path: named } if *named == path),
@@ -335,7 +325,7 @@ mod tests {
         let project = store.project_path();
         fs::remove_file(&project).unwrap();
         fifo(&project);
-        let err = store.load_state().map(|_| ()).unwrap_err();
+        let err = load().unwrap_err();
         assert!(
             matches!(&err, Error::NotAFile { path } if *path == project),
             "{err:?}"

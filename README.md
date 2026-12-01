@@ -55,8 +55,8 @@ COMPONENT: rate-limiter
 - 429 + retry-after header, RFC 6585 compliant (...) (proposed)
   Code: src/limiter/window.rs::SlidingWindow
 
-RELATED:
-- auth: JWT with DPoP, rate limiter runs AFTER auth
+DEPENDENCIES:
+- auth: JWT with DPoP, rate limiter runs AFTER auth (...)
 
 OVERRIDE POLICY:
 RULES are inviolable. Component decisions are strong defaults:
@@ -74,6 +74,18 @@ Every decision states whether you accepted it.
 |--|------------|-------------|
 | **Recorded when** | You accepted it: set `status = "accepted"` in its file | `apply` records every decision so, the agent's and yours alike |
 | **In the brief** | A plain constraint | Marked `(proposed)` until you accept it |
+
+Some decisions are yours to answer before an agent builds on them: those of the components `[ownership] ask_first` in `.trurlic/project.toml` lists, `project` (the project-wide rules) alone when the key is absent, and none when it is `[]`. Edit the list by hand, in the form trurlic writes:
+
+```toml
+[ownership]
+ask_first = [
+    "project",
+    "store",
+]
+```
+
+A name that is neither `project` nor a component fails `trurlic check`. `rename_component` rewrites the component's name in the list, and with it the whole of `project.toml` in canonical form, comments dropped; `remove_component` is refused while the list holds it.
 
 ## The files
 
@@ -101,7 +113,7 @@ The index runs no preprocessor, so it reads every `#if` arm as written. Before a
 
 The index runs no Rust macro either. A `macro_rules!` macro is a definition, but an item a macro invocation produces is not, whether the macro's body or the invocation's own tokens spell it (`bitflags!`, `proptest!`, `thread_local!`, a crate's own item macros). Anchor such code by an item written outside the invocation (a method in the type's `impl`), by the macro, or by the file. An anchor that names such an item does not resolve.
 
-The file stem is the decision's name. A component file holds `description` and `connects_to`. Write them through `apply`, a batch of ops (`record`, `revise`, `rename`, `merge`, `remove`, and the component ops) that lands whole in one commit or not at all, with every edge a rename or a merge touches rewritten; a decision it records is `proposed`. A hand edit is legal too: every load validates it, `trurlic check` reports what is wrong with the graph, and `trurlic fmt` puts each file in its canonical form (sorted sets, one element per line) so branches merge cleanly.
+The file stem is the decision's name. A component file holds its `description`; the decisions name their component. Write them through `apply`, a batch of ops (`record`, `revise`, `rename`, `merge`, `remove`, and the component ops) that lands whole in one commit or not at all, with every edge a rename or a merge touches rewritten; a decision it records is `proposed`. A hand edit is legal too: every load validates it, `trurlic check` reports what is wrong with the graph, and `trurlic fmt` puts each file in its canonical form (sorted sets, one element per line) so branches merge cleanly.
 
 ## Quality rules
 
@@ -113,18 +125,18 @@ reason_words = { min = 30, max = 180 }   # words of a reason
 alternatives_max = 4                      # alternatives of a decision
 alternative_words_max = 30                # words of each alternative
 anchors_max = 8                           # anchors of a decision
-require_origin = true                     # a batch that records a decision names its origin
+require_origin = true                     # a batch that records a decision or gives a revise a choice, reason or alternatives names its origin
 
 [[quality.patterns]]
 pattern = '(?i)(?:^|\W)(?:we|our)(?:\W|$)'  # a regular expression (Rust regex syntax)
-fields = ["choice", "reason", "alternatives"]  # also tags, anchors, origin
+fields = ["choice", "reason", "alternatives"]  # also anchors, origin
 level = "refuse"                          # or "warn": written, with a warning in the result
 message = "The subject is a code entity, never \"we\"."
 ```
 
 A word is a run of text between whitespace. Patterns run on a lazy DFA, compiled before a write takes its lock. A Unicode word boundary (`\b`, `\B`) is refused, so write a whole word as `(?:^|\W)word(?:\W|$)` (or `(?-u:\b)` over ASCII text); so are case-insensitive classes that fold more than 2,097,152 code points (`(?i)[\s\S]` twice) and an automaton that cannot start within its cache (`\w{9}`), each naming the pattern and the rewrite. Each pattern charges the bytes of the texts it reads before it reads them, and builds its automaton in a cache of 320 KiB that gives up when full; a batch past 100 MB is refused at that op as `pattern_work`, one over whose texts a pattern's cache fills as `pattern_gave_up`, and one whose patterns' caches grow past 1.5 MiB together as `pattern_cache_total`, naming the pattern that grew the most; shorten the text, split the batch, or simplify the pattern. An op is held to the bar only in the fields it changes, so a decision migrated or edited below the bar stays revisable, and a field it writes must meet the bar whole. A `warn` pattern warns once per op at its first match: the result lists one warning per op in `warnings`, by argument, pattern index and byte offset, counts the rest in the op's `more_warnings`, and carries each named pattern's message once in `patterns`; `trurlic apply` prints them on stderr. The bar refuses writes alone: `trurlic check` reports the text rules of every file, not the bar, and fails when a pattern does not compile, which would refuse every write. `trurlic status` counts the rules the table sets and shows, under `lint`, every limit of the bar a stored decision breaks, with the field, the measure and the bound: the graph below its own bar, never an error. `trurlic status --section lint` judges the patterns too, a `warn` pattern's included, over the decisions by name while the bytes they read stay within a bound and the result has room; a pattern whose cache fills, or caches that grow past 1.5 MiB together, end the page before that decision, and one fresh caches cannot judge is listed as `pattern_gave_up` or `pattern_cache_total`. It counts the decisions it left unjudged and names in `next` where the page ended; `--from <name>` reads on from there. It lists there too each decision whose anchors all name a file and no symbol, none of which says what part of its file the decision constrains. [`examples/quality.toml`](examples/quality.toml) is a complete bar for decisions that coding agents follow.
 
-A likely duplicate is a warning, never a refusal. Two decisions are likely duplicates when the TF-IDF cosine of their `choice` and `reason` is 0.5 or more: the terms are lowercased runs of ASCII letters and underscores, two characters or more, starting with a letter, less 35 common stop words, weighted by count times ln((1 + n) / (1 + df)) + 1 over the graph's n decisions. `apply` names, in `duplicates`, each decision whose choice or reason the batch wrote with its three nearest, looked for once the write has released its lock, and `trurlic apply` prints them on stderr. `trurlic status --section lint` ranks the pairs under `lint`: the section lists the best pairs and `counts.lint.duplicates` counts them all; the ones left out rank at or below the last listed, and come into view as the listed ones are settled (merged, or revised apart). A term many decisions hold pairs most of them, so each decision's comparisons are counted as work before they run, and the decisions are compared by name while the work fits a fixed bound; past it `counts.lint.pairs` says how many were compared, and `origin` compares only the pairs of the decisions recorded under it. The default call, and one with `--from`, compare none. Scores are computed in integers, so every machine reports the same pairs and the same six decimals.
+A likely duplicate is a warning, never a refusal. Two decisions are likely duplicates when the TF-IDF cosine of their `choice` and `reason` is 0.5 or more: the terms are lowercased runs of ASCII letters and underscores, two characters or more, starting with a letter, less 35 common stop words, weighted by count times ln((1 + n) / (1 + df)) + 1 over the graph's n decisions. `apply` names, in `duplicates`, each decision whose choice or reason the batch wrote with its three nearest, looked for once the write has released its lock, and `trurlic apply` prints them on stderr. `trurlic status --section lint` ranks the pairs under `lint`: the section lists the best pairs and `counts.lint.duplicates` counts them all; the ones left out rank at or below the last listed, and come into view as the listed ones are settled (merged, or revised apart). A term many decisions hold pairs most of them, so each decision's comparisons are counted as work before they run, and the decisions are compared by name while the work fits a fixed bound; past it `counts.lint.pairs` says how many were compared, and `origin` compares only the pairs of the decisions whose origin it is. The default call, and one with `--from`, compare none. Scores are computed in integers, so every machine reports the same pairs and the same six decimals.
 
 ## Where the graph lives
 
@@ -136,7 +148,7 @@ ln -s /path/to/project/.trurlic .trurlic   # in the clone's root
 
 Every command and the MCP server find the graph from the directory they run in, and resolve anchors against that tree, not against the graph's. `trurlic status` names both when they differ. `trurlic check` fails when git contradicts the placement (a tracked graph git does not track or ignores, a shared one git tracks) and when a worktree carries a second graph beside a shared one.
 
-History: a tracked graph's history is the project's git, and trurlic never commits to it. A shared graph is a git repository of its own, `.trurlic/.git`, which `init` makes: every write is one commit there, named after the command, with `Origin:` and `Session:` trailers when the write has them, and edits made by hand are committed first as `hand edit`. Read it with git:
+History: a tracked graph's history is the project's git, and trurlic never commits to it. A shared graph is a git repository of its own, `.trurlic/.git`, which `init` makes: every write is one commit there, named after the command, with an `Origin:` trailer when the write has one, and edits made by hand are committed first as `hand edit`. Read it with git:
 
 ```bash
 git -C .trurlic log --stat
@@ -218,13 +230,20 @@ Before writing a line, the agent pulls the component's brief and generates code 
 ```bash
 trurlic status              # the graph at a glance: counts, issues, history, components, lint
 trurlic status --section anchors  # the anchors that do not plainly resolve in this tree
+trurlic status --section queue    # the proposed decisions in the order you answer them
+trurlic status --section decision --name <decision>  # one decision whole
 trurlic map --json          # the code tree a level at a time: crates, then any node's address
+trurlic map --json --decisions crate:.      # the decisions at and under a node, with their choice
 trurlic map --json --frame file:src/lib.rs  # one file: definitions, decisions by line range
 trurlic map --json --search store           # nodes and definitions by name or path
 trurlic apply batch.json    # a batch of ops, the JSON the apply tool takes, all or none
 trurlic check               # every issue and anchor finding; fails on an issue, a stale, malformed or ambiguous anchor
+trurlic check --json        # the same verdict as JSON: each item by part, the counts, the exit code, the repair prompt
+trurlic check --json --decision <decision>  # one decision's anchor findings and the prompt that repairs them, nothing else
 trurlic fmt                 # rewrite the files that are not in canonical form
 ```
+
+A frame lists, for a Rust struct, enum or union, the impls of its name in other files: every inherent impl, and a trait impl whose self type has no path before the name (`T`, `&T`, `T<U>`, `dyn T`, never `std::io::Error` or `crate::x::T`), and none when a type, trait or type alias elsewhere shares the name. A search takes 1 to 256 bytes and matches names and paths with ASCII case aside: an exact name first, then a name's prefix, then a path's substring, the shorter path first, then by path.
 
 ## Documentation
 
@@ -262,14 +281,14 @@ trurlic check                         →  no issue
 | `pending` | It would be stale, but another worktree of the repository resolves it, one whose work tree differs at the anchor's file from where its line forked from this tree's (committed there, edited and not committed, or a new file not yet added) and where the fork did not resolve it, so code this tree deleted since is never pending. It is named with its branch. Only that file is read there | note |
 | `planned` | No file at its path or no definition its symbol names, on a decision never accepted, which may anchor what is not written yet | note |
 
-A worktree whose work tree matches the fork at the anchor's file, such as one of an older branch or of a branch that left the file alone, makes nothing pending, and a worktree git cannot say enough of is a warning. A symbol that names one place's definitions of several kinds, a field and its getter, is no finding. A stale anchor shows its repair only when git's history shows its code itself there: the same tokens, comments and whitespace aside, by span hash, nothing else tolerated, not a changed visibility or attribute. A gone file is followed by its bytes: where the commit that deleted it, or the work tree (`git mv`), gave exactly one other path its unchanged blob, then through every later change of that path, an edit keeping it there, a move of its bytes taking it on, and a deletion ending it whatever fills the path again. A file anchor follows only such a move, into a file that defines an item. A symbol anchor is looked for only in the files the change that lost its code changed: the newest of its file's 8 newest changes, or the work tree's, whose file before wrote the item and after it writes none or was deleted (a side branch's edit that kept it lost nothing, whatever a merge did later). Each such file of the anchor's file kind (`.ts`, `.d.ts` and `.tsx`, with JavaScript, are kinds apart), followed by its bytes to where it is now, that writes the symbol as its whole path now, never a re-export or a `mod` declaration, is a candidate, at most 16 of them (past that, no repair). The repair is the one candidate that, across that change, went from writing no item of the symbol to the same code the anchor's file lost, and that held an item of those kinds after each of its changes since (at most 128 read) and holds one now; none, or two, and no repair. A file git does not track is neither a candidate nor a second one. A namesake the change did not write, in another crate, target or test module, is never one, while a file moved into another crate and edited in the same commit carries the functions it moved unchanged. The history is read in at most six git processes, from the 10000 newest commits, and none when no stale anchor can be repaired. `apply` with `{"op": "repair_anchors"}` writes every repair `check` shows, or the `repairs` you list, and leaves each decision's status alone; with no `repairs`, each repair is held once more under the write lock to the code it named when the op read it before taking the lock, and left when `HEAD` moved meanwhile, a repair the `[quality]` bar refuses or cannot judge is left, the rule its cause, and the rest are written, while a listed repair a pattern refuses refuses the batch, naming the decision. `status` with `section: "anchors"` asks the project's git nothing, so it reports what this tree alone shows: `unresolved` for an anchor that would be stale or pending, `malformed`, `ambiguous`, `unverified` and `weak`. It computes the section only when asked for it, since it reads every source file of the tree, and `origin` narrows it to the decisions recorded under it.
+A worktree whose work tree matches the fork at the anchor's file, such as one of an older branch or of a branch that left the file alone, makes nothing pending, and a worktree git cannot say enough of is a warning. A symbol that names one place's definitions of several kinds, a field and its getter, is no finding. A stale anchor shows its repair only when git's history shows its code itself there: the same tokens, comments and whitespace aside, by span hash, nothing else tolerated, not a changed visibility or attribute. A gone file is followed by its bytes: where the commit that deleted it, or the work tree (`git mv`), gave exactly one other path its unchanged blob, then through every later change of that path, an edit keeping it there, a move of its bytes taking it on, and a deletion ending it whatever fills the path again. A file anchor follows only such a move, into a file that defines an item. A symbol anchor is looked for only in the files the change that lost its code changed: the newest of its file's 8 newest changes, or the work tree's, whose file before wrote the item and after it writes none or was deleted (a side branch's edit that kept it lost nothing, whatever a merge did later). Each such file of the anchor's file kind (`.ts`, `.d.ts` and `.tsx`, with JavaScript, are kinds apart), followed by its bytes to where it is now, that writes the symbol as its whole path now, never a re-export or a `mod` declaration, is a candidate, at most 16 of them (past that, no repair). The repair is the one candidate that, across that change, went from writing no item of the symbol to the same code the anchor's file lost, and that held an item of those kinds after each of its changes since (at most 128 read) and holds one now; none, or two, and no repair. A file git does not track is neither a candidate nor a second one. A namesake the change did not write, in another crate, target or test module, is never one, while a file moved into another crate and edited in the same commit carries the functions it moved unchanged. The history is read in at most eight git processes, the eighth a read of `HEAD` alone when a repair stands and no walk was read or the walk failed, and no further than the oldest of the 10000 newest commits a repair needs; none run when no stale file anchor's file is gone and no stale symbol anchor has another file that writes its symbol now. `apply` with `{"op": "repair_anchors"}` writes every repair `check` shows, or the `repairs` you list, and leaves each decision's status alone; with no `repairs`, each repair is held once more under the write lock to the code it named when the op read it before taking the lock, and left when `HEAD` moved meanwhile, a repair the `[quality]` bar refuses or cannot judge is left, the rule its cause, and the rest are written, while a listed repair a pattern refuses refuses the batch, naming the decision. `status` with `section: "anchors"` asks the project's git nothing, so it reports what this tree alone shows: `unresolved` for an anchor that would be stale or pending, `malformed`, `ambiguous`, `unverified` and `weak`. It computes the section only when asked for it, since it reads every source file of the tree, and `origin` narrows it to the decisions whose origin it is. Every JSON result gives a finding as one object under `finding`: its `kind`, `cause` and `not_resolving`, and from `check --json` its `severity` and `repair`; a list of findings holds `{decision, anchor, finding}`.
 
 ## MCP tools
 
 | Tool | Purpose |
 |------|---------|
 | `apply` | The one write: a batch of ops applied in order, all or none, in one commit; a refusal names the op, the argument and the rule; held to the [quality rules](#quality-rules) |
-| `status` | The graph at a glance: counts, the quality rules `[quality]` sets, validation issues, what a shared graph's history lacks, each component's decisions, and under `lint` each rule of the bar a decision breaks and the decisions with only file anchors; asked for, the likely duplicate pairs and the [anchor findings](#anchor-findings) |
+| `status` | The graph at a glance: counts, the quality rules `[quality]` sets, validation issues, what a shared graph's history lacks, each component's decisions, and under `lint` each rule of the bar a decision breaks and the decisions with only file anchors; asked for, the likely duplicate pairs, the [anchor findings](#anchor-findings), the queue of proposed decisions in the order the owner answers them, paged by `from`, and one decision whole by `name` |
 | `get_context` | Architectural brief for a component: decisions, rules, related constraints, health |
 | `get_decisions_for_file` | Every decision anchored on a file, on a file under a directory, or on a directory that holds the file |
 
@@ -277,11 +296,39 @@ A worktree whose work tree matches the fork at the anchor's file, such as one of
 
 All tools carry [annotations](https://modelcontextprotocol.io/specification/2025-11-25/server/tools#annotations) (`readOnlyHint`, `destructiveHint`, `openWorldHint`) so MCP clients can reason about each invocation.
 
+## The owner's page
+
+`trurlic ui` prints `http://127.0.0.1:7387/` and serves there, on the loopback interface alone, a page and the JSON it reads; open the address in a browser, and Ctrl-C stops the server. `--port <n>` serves on another port, `0` on one the system picks; a port in use is refused naming it. The server writes no graph file, only the code index's cache a read fills, and holds nothing between requests.
+
+The page reads and never writes. It has four places, and a key for each move (`?` lists them):
+
+- **Review** (`1`): how many proposals wait, how many errors of the graph's own and how many anchors `check` fails on, how many proposals ask first and how many are revisions, and how many decisions of all you accepted; then each list of what `check` finds beyond anchors (validation and placement issues, a pattern that does not compile, the graph's history, files not in canonical form, unread worktrees), each item with its severity, then the anchors `check` fails on, with the prompt that has an agent repair them, the proposals that ask you first, the revisions of accepted decisions with their words marked against the accepted choice, and the rest by the change (`origin`) that last wrote their text.
+- **Decision**: one decision whole: its choice over the alternatives it rejected, a revision marked against its accepted text and the alternatives it drops, why, what it leans on and what leans on it, each anchor as this tree and `check` read it with the prompt that repairs its stale ones, and its nearest likely duplicate. `j` and `k` walk the queue.
+- **System** (`2`): the code tree beside a level of it, its children as tiles in rows, users above what they use; focus on a tile draws its edges and names what it uses and what uses it. `d` lists the decisions at and under the node, `m` returns to the map; a level with no edge shows its decisions.
+- **File**: the whole file in one scroll, its code coloured (Rust, Python, TypeScript and JavaScript, C and C++, TOML), a rail beside each run of lines a decision covers and its note in the margin; `n` and `p` step through the notes. A file the index refused is shown unread, with why; a file an anchor names outside the code tree, its text alone.
+
+Its colours start in the system's colour scheme; Shift+T turns them to the other until a reload. An action is a prompt or a command you copy. The page asks the server's change stamp every 2 seconds while its tab is shown and reads its place again when the stamp moves; a reload is the refresh. A route's query is its arguments by name; seven routes give a command's `--json` for the same arguments, and two only the page reads:
+
+| Route | Command |
+|---|---|
+| `/api/status?section=&origin=&from=&name=` | `trurlic status --json` |
+| `/api/check?from_position=` | `trurlic check --json` |
+| `/api/check/decision?decision=` | `trurlic check --json --decision` |
+| `/api/map?node=&from=` | `trurlic map --json` |
+| `/api/map/decisions?node=&from_position=` | `trurlic map --decisions --json` |
+| `/api/map/frame?file=&from_position=` | `trurlic map --frame --json` |
+| `/api/map/search?query=&from_position=` | `trurlic map --search --json` |
+| `/api/stamp` | none: a value that moves when a file the answers stand on, the commit `HEAD` names or the index moves |
+| `/api/text?file=&from_position=` | none: a window of a file's lines, in a place the code tree's walk reaches (no hidden name, no skipped directory) and of a kind it reads or named by an anchor |
+
+A result is answered 200 and a command's refusal 422, each with the JSON the command prints. The server answers `GET` alone (405), to a `Host` of `127.0.0.1` or `localhost` with its port alone and to no request the browser marks `Sec-Fetch-Site: cross-site` or `same-site` (403), closes a request that passes 16 KiB of request line, 32 KiB of headers or 5 seconds, and serves 8 connections at once (503 past them).
+
 ## Development
 
 ```bash
 make setup        # install the git hooks
 make ci           # fmt + clippy + test + audit (run before pushing)
+make page         # the page's generated types, type check and unit tests (needs Node)
 ```
 
 See [CONTRIBUTING.md](CONTRIBUTING.md) for the full development guide.

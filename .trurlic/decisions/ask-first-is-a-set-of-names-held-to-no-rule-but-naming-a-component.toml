@@ -1,0 +1,19 @@
+component = "store"
+choice = "ask_first is a set, sorted and each name once in canonical form, [] written for none and the default never; a name meets no text rule or count limit beyond naming a component"
+reason = "The list is read as a set, as depends_on and anchors are, so a name given twice reads as one and another order is no second value: the file is listed as non-canonical and fmt rewrites it, never an issue. A key at its default is left out, so a file that states ask_first = [\"project\"], or an empty [ownership] table, holds the default in a second spelling, and fmt takes it out. The empty list is the one empty list the canonical form writes, since leaving it out would read as the default. A name meets no text rule and no count limit of its own: it must be project or a component's name, which the name rule bounds, so any other text, a hidden character or a line break included, is the issue ask_first_missing naming it, as a decision's component is judged. The list is bounded by the 1 MiB cap of project.toml, as a decision's lists are by the cap of its file. The issue's subject is kept as written through a batch's renames: a name that is no component names no node a write carries, and a component's rename rewrites the list itself."
+alternatives = [
+    "A duplicate or an unsorted list as a validation issue: rejected because the same slip in depends_on or anchors is a matter of form, and two rules for one shape would differ",
+    "A count limit in limits.rs: rejected because a valid list holds at most one name per component, so a limit would only cap how many components the owner may list",
+    "Refuse at load a name that is no valid node name: rejected because one misnamed entry would stop every read, and one issue kind already covers every name that is no component",
+]
+status = "proposed"
+origin = "the components that ask the owner first"
+created = "2026-11-30T20:19:28.708040535Z"
+anchors = [
+    { file = "src/store/format/canonical.rs", symbol = "Ownership::<Canonical>::emit" },
+    { file = "src/store/graph/validate.rs", symbol = "Issue::carried" },
+    { file = "src/store/model/ownership.rs", symbol = "Ownership::ask_first" },
+]
+depends_on = [
+    "ownership-ask-first-in-project-toml-lists-the-components-whose-decisions-ask-the-owner-first",
+]

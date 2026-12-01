@@ -8,6 +8,7 @@ use crate::tools::spec::{Output, Shown};
 
 use super::anchors::AnchorCounts;
 use super::lint::LintCounts;
+use super::queue::QueueCounts;
 
 pub(crate) struct Counts {
     pub(crate) components: usize,
@@ -20,6 +21,8 @@ pub(crate) struct Counts {
     pub(crate) lint: Option<LintCounts>,
     /// The anchor findings by kind, when the report has the section.
     pub(crate) anchors: Option<AnchorCounts>,
+    /// The queue's totals, when the report has the section.
+    pub(crate) queue: Option<QueueCounts>,
 }
 
 /// What `[quality]` adds to the built-in rules, counted.
@@ -37,15 +40,9 @@ pub(super) fn counts(state: &ProjectState, origin: Option<&str>, issues: usize) 
         .filter(|decision| origin.is_none_or(|origin| decision.origin.as_deref() == Some(origin)))
         .collect();
     let edges = state
-        .components
+        .decisions
         .values()
-        .map(|component| component.connects_to.len())
-        .chain(
-            state
-                .decisions
-                .values()
-                .map(|decision| decision.depends_on.len()),
-        )
+        .map(|decision| decision.depends_on.len())
         .sum();
     Counts {
         components: state.components.len(),
@@ -63,6 +60,7 @@ pub(super) fn counts(state: &ProjectState, origin: Option<&str>, issues: usize) 
         non_canonical: state.non_canonical.len(),
         lint: None,
         anchors: None,
+        queue: None,
     }
 }
 
@@ -112,12 +110,9 @@ impl Output for Counts {
         fields.required("proposed", "Of them, the proposed.", &Count, |counts| {
             &counts.proposed
         });
-        fields.required(
-            "edges",
-            "`connects_to` and `depends_on` edges.",
-            &Count,
-            |counts| &counts.edges,
-        );
+        fields.required("edges", "`depends_on` edges.", &Count, |counts| {
+            &counts.edges
+        });
         fields.required("issues", "Validation issues.", &Count, |counts| {
             &counts.issues
         });
@@ -127,14 +122,23 @@ impl Output for Counts {
             &Count,
             |counts| &counts.non_canonical,
         );
-        let lint = "The `lint` findings of each kind, when the section is asked for.";
-        let kind = Nested::<LintCounts>::new();
-        fields.optional("lint", lint, &kind, |counts| counts.lint.as_ref());
-        let anchors = "The anchor findings by kind, under `origin` when given, when the \
-                       report has the `anchors` section.";
-        let kind = Nested::<AnchorCounts>::new();
-        fields.optional("anchors", anchors, &kind, |counts| counts.anchors.as_ref());
+        declare_sections(fields);
     }
+}
+
+/// The counts of [`Counts`] that a section asked for brings.
+fn declare_sections(fields: &mut Shown<'_, Counts>) {
+    let lint = "The `lint` findings of each kind, when the section is asked for.";
+    let kind = Nested::<LintCounts>::new();
+    fields.optional("lint", lint, &kind, |counts| counts.lint.as_ref());
+    let anchors = "The anchor findings by kind, under `origin` when given, when the report \
+                   has the `anchors` section.";
+    let kind = Nested::<AnchorCounts>::new();
+    fields.optional("anchors", anchors, &kind, |counts| counts.anchors.as_ref());
+    let queue = "The queue's totals under `origin` when given, when the report has the \
+                 `queue` section.";
+    let kind = Nested::<QueueCounts>::new();
+    fields.optional("queue", queue, &kind, |counts| counts.queue.as_ref());
 }
 
 impl Output for QualityCounts {

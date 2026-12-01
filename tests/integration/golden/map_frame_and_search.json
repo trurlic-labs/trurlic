@@ -1,6 +1,29 @@
 [
   {
     "address": "file:src/other.rs",
+    "chain": [
+      "crate:.",
+      "module:@src",
+      "file:src/other.rs"
+    ],
+    "decisions": [
+      {
+        "anchors_not_resolving": 0,
+        "asks_first": true,
+        "choice": "Rule i-src",
+        "decision": "i-src",
+        "revised": false,
+        "status": "proposed"
+      },
+      {
+        "anchors_not_resolving": 0,
+        "asks_first": true,
+        "choice": "Rule j-other",
+        "decision": "j-other",
+        "revised": false,
+        "status": "accepted"
+      }
+    ],
     "definitions": [
       {
         "first_line": 3,
@@ -121,12 +144,17 @@
         "last_line": 23
       }
     ],
-    "total": 12,
+    "total": 14,
     "unspanned_anchors": []
   },
   {
     "hits": [
       {
+        "chain": [
+          "crate:.",
+          "module:@src",
+          "file:src/other.rs"
+        ],
         "definition": {
           "file": "file:src/other.rs",
           "first_line": 15,
@@ -141,6 +169,11 @@
         "name": "Circle"
       },
       {
+        "chain": [
+          "crate:.",
+          "module:@src",
+          "file:src/shapes.rs"
+        ],
         "definition": {
           "file": "file:src/shapes.rs",
           "first_line": 12,
@@ -155,6 +188,11 @@
         "name": "Circle"
       },
       {
+        "chain": [
+          "crate:.",
+          "module:@src",
+          "file:src/shapes.rs"
+        ],
         "definition": {
           "file": "file:src/shapes.rs",
           "first_line": 15,
@@ -170,6 +208,11 @@
         "name": "area"
       },
       {
+        "chain": [
+          "crate:.",
+          "module:@src",
+          "file:src/other.rs"
+        ],
         "definition": {
           "file": "file:src/other.rs",
           "first_line": 18,

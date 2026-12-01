@@ -1,8 +1,8 @@
-//! The files of a store in format 0.5, as types.
+//! The files of a store in format 0.6, as types.
 //!
-//! A node's name is its file stem; no file holds it. Edges live in the file
-//! of their source: a component lists what it `connects_to`, a decision
-//! what it `depends_on`. Every type refuses a key it does not know, and a
+//! A node's name is its file stem; no file holds it. The one edge is a
+//! decision's `depends_on`, in the file of its source. Every type refuses a
+//! key it does not know, and a
 //! value the type cannot hold (a status its fields contradict, an anchor
 //! path that leaves the code root) fails the read of its file. Node files
 //! are written only in the canonical form of `canonical.rs`.
@@ -13,6 +13,7 @@ use std::fmt;
 use serde::Deserialize;
 
 use super::limits::{MAX_ANCHOR_PATH_BYTES, MAX_ANCHOR_SYMBOL_BYTES};
+use super::ownership::Ownership;
 use super::quality::Quality;
 use super::text::{character_class, hidden_character};
 use super::time::Timestamp;
@@ -25,11 +26,14 @@ use super::version::FormatVersion;
 pub(crate) struct Project {
     pub(in crate::store) format_version: FormatVersion,
     pub(crate) name: String,
-    pub(crate) description: String,
     pub(crate) placement: Placement,
     /// The write rules beyond the built-in ones; absent means none.
     #[serde(default)]
     pub(crate) quality: Quality,
+    /// Which decisions ask the owner first; absent means the project-wide
+    /// ones.
+    #[serde(default)]
+    pub(crate) ownership: Ownership,
 }
 
 /// Where the graph is versioned: in the project's git, or out of it.
@@ -60,8 +64,6 @@ impl Placement {
 #[serde(deny_unknown_fields)]
 pub struct Component {
     pub(crate) description: String,
-    #[serde(default)]
-    pub(crate) connects_to: BTreeSet<String>,
 }
 
 // -- decisions/<name>.toml ---------------------------------------------------
@@ -74,11 +76,11 @@ pub struct Decision {
     pub(crate) choice: String,
     pub(crate) reason: String,
     pub(crate) alternatives: Vec<String>,
-    pub(crate) tags: BTreeSet<String>,
     pub(crate) status: Status,
-    /// The task or plan row that recorded the decision, as its writer named it.
+    /// The change that last wrote the decision's text, as its writer named
+    /// it.
     pub(crate) origin: Option<String>,
-    pub(in crate::store) created: Timestamp,
+    pub(crate) created: Timestamp,
     pub anchors: BTreeSet<Anchor>,
     pub(crate) depends_on: BTreeSet<String>,
 }
@@ -106,6 +108,16 @@ impl Status {
     #[must_use]
     pub(crate) const fn name(&self) -> &'static str {
         self.kind().as_str()
+    }
+
+    /// Whether the decision is a proposed revision of an accepted one,
+    /// which keeps the text the owner accepted.
+    #[must_use]
+    pub(crate) const fn is_revision(&self) -> bool {
+        match self {
+            Self::Proposed { accepted_text } => accepted_text.is_some(),
+            Self::Accepted { .. } => false,
+        }
     }
 
     /// Whether the owner accepted the decision once: an accepted one, or a
@@ -190,8 +202,6 @@ struct DecisionFields {
     reason: String,
     #[serde(default)]
     alternatives: Vec<String>,
-    #[serde(default)]
-    tags: BTreeSet<String>,
     status: StatusName,
     accepted_via: Option<AcceptedVia>,
     accepted_text: Option<AcceptedText>,
@@ -242,7 +252,6 @@ impl TryFrom<DecisionFields> for Decision {
             choice: fields.choice,
             reason: fields.reason,
             alternatives: fields.alternatives,
-            tags: fields.tags,
             status,
             origin: fields.origin,
             created: fields.created,
@@ -427,7 +436,7 @@ fn symbol_fault(symbol: &str) -> Option<AnchorFault> {
 /// The format this binary reads and writes. A change to the on-disk shape
 /// raises it and appends the step that reaches it to the migration registry
 /// (`store/format/migration/steps.rs`).
-pub const FORMAT_VERSION: FormatVersion = FormatVersion::new(0, 5, 0);
+pub const FORMAT_VERSION: FormatVersion = FormatVersion::new(0, 6, 0);
 
 /// The component every project has without a file: its decisions are the
 /// rules that hold everywhere.
@@ -463,7 +472,7 @@ created = "2025-06-01T10:30:00Z"
     fn a_minimal_decision_reads_with_empty_sets() {
         let read = decision("").unwrap();
         assert_eq!(read.status, Status::Accepted { via: None });
-        assert!(read.alternatives.is_empty() && read.tags.is_empty());
+        assert!(read.alternatives.is_empty());
         assert!(read.anchors.is_empty() && read.depends_on.is_empty());
         assert_eq!(read.origin, None);
     }
@@ -525,11 +534,13 @@ created = "2025-06-01T10:30:00Z"
             decision("\n[accepted_text]\nchoice = \"c\"\nreason = \"r\"\nweight = 1\n").is_err()
         );
         assert!(toml::from_str::<Component>("description = \"\"\nname = \"auth\"\n").is_err());
-        let project = "format_version = \"0.5.0\"\nname = \"x\"\ndescription = \"\"\n\
-                       placement = \"tracked\"\n";
+        let project = "format_version = \"0.6.0\"\nname = \"x\"\nplacement = \"tracked\"\n";
         assert!(toml::from_str::<Project>(project).is_ok());
         assert!(toml::from_str::<Project>(&format!("{project}[budget]\n")).is_err());
         assert!(toml::from_str::<Project>(&format!("{project}[quality]\nlimit = 1\n")).is_err());
+        let ownership = format!("{project}[ownership]\nask_later = []\n");
+        let err = toml::from_str::<Project>(&ownership).unwrap_err();
+        assert!(err.message().contains("unknown field `ask_later`"), "{err}");
     }
 
     #[test]

@@ -1,9 +1,13 @@
 [
   {
+    "chain": [],
     "children": [
       {
         "address": "crate:.",
         "crate": {
+          "crates": [
+            "crate:crates/core"
+          ],
           "dependencies": {
             "build": [],
             "dev": [
@@ -23,8 +27,11 @@
           "package": "app"
         },
         "decisions": {
-          "accepted": 3,
-          "proposed": 3
+          "asks_first": 3,
+          "decisions_not_resolving": 1,
+          "proposed": 3,
+          "revised": 0,
+          "total": 6
         },
         "definitions": {
           "all": 23,
@@ -42,6 +49,7 @@
       {
         "address": "crate:crates/core",
         "crate": {
+          "crates": [],
           "dependencies": {
             "build": [],
             "dev": [],
@@ -51,8 +59,11 @@
           "package": "core"
         },
         "decisions": {
-          "accepted": 1,
-          "proposed": 0
+          "asks_first": 0,
+          "decisions_not_resolving": 0,
+          "proposed": 0,
+          "revised": 0,
+          "total": 1
         },
         "definitions": {
           "all": 3,
@@ -70,11 +81,15 @@
       {
         "address": "crate:crates/old",
         "crate": {
+          "crates": [],
           "manifest": "unread"
         },
         "decisions": {
-          "accepted": 0,
-          "proposed": 0
+          "asks_first": 0,
+          "decisions_not_resolving": 0,
+          "proposed": 0,
+          "revised": 0,
+          "total": 0
         },
         "definitions": {
           "all": 0,
@@ -91,47 +106,35 @@
       }
     ],
     "decisions": {
-      "accepted": 4,
-      "proposed": 3
+      "asks_first": 3,
+      "decisions_not_resolving": 2,
+      "proposed": 3,
+      "revised": 0,
+      "total": 7
     },
     "decisions_in_no_child": {
-      "accepted": 1,
-      "proposed": 0
+      "asks_first": 0,
+      "decisions_not_resolving": 1,
+      "proposed": 0,
+      "revised": 0,
+      "total": 1
     },
     "total": 3
   },
   {
+    "chain": [
+      "crate:.",
+      "module:@src"
+    ],
     "children": [
-      {
-        "address": "module:broken@src",
-        "decisions": {
-          "accepted": 0,
-          "proposed": 0
-        },
-        "definitions": {
-          "all": 0,
-          "non_test": 0,
-          "unindexed_files": 1
-        },
-        "kind": "module",
-        "lines": {
-          "counted": 2,
-          "unread_files": 0
-        },
-        "module": {
-          "imports": {
-            "outside_level": 0,
-            "siblings": []
-          }
-        },
-        "name": "broken",
-        "unresolved_imports": 0
-      },
       {
         "address": "module:inline@src",
         "decisions": {
-          "accepted": 0,
-          "proposed": 0
+          "asks_first": 0,
+          "decisions_not_resolving": 0,
+          "proposed": 0,
+          "revised": 0,
+          "total": 0
         },
         "definitions": {
           "all": 1,
@@ -162,8 +165,11 @@
       {
         "address": "module:store@src",
         "decisions": {
-          "accepted": 2,
-          "proposed": 0
+          "asks_first": 0,
+          "decisions_not_resolving": 1,
+          "proposed": 0,
+          "revised": 0,
+          "total": 2
         },
         "definitions": {
           "all": 4,
@@ -187,7 +193,7 @@
                 "count": 1,
                 "reexports": 0,
                 "test_only": false,
-                "to": "module:util@src"
+                "to": "file:src/util.rs"
               }
             ]
           }
@@ -196,71 +202,45 @@
         "unresolved_imports": 1
       },
       {
-        "address": "module:tests@src",
+        "address": "file:src/broken.rs",
         "decisions": {
-          "accepted": 0,
-          "proposed": 0
+          "asks_first": 0,
+          "decisions_not_resolving": 0,
+          "proposed": 0,
+          "revised": 0,
+          "total": 0
         },
         "definitions": {
-          "all": 1,
+          "all": 0,
           "non_test": 0,
-          "unindexed_files": 0
+          "unindexed_files": 1
         },
-        "kind": "module",
-        "lines": {
-          "counted": 5,
-          "unread_files": 0
-        },
-        "module": {
+        "file": {
           "imports": {
             "outside_level": 0,
-            "siblings": [
-              {
-                "count": 1,
-                "reexports": 0,
-                "test_only": true,
-                "to": "module:store@src"
-              }
-            ]
-          }
+            "siblings": []
+          },
+          "module": [
+            "broken"
+          ],
+          "place": "in_module"
         },
-        "name": "tests",
-        "unresolved_imports": 0
-      },
-      {
-        "address": "module:util@src",
-        "decisions": {
-          "accepted": 1,
-          "proposed": 1
-        },
-        "definitions": {
-          "all": 1,
-          "non_test": 1,
-          "unindexed_files": 0
-        },
-        "kind": "module",
+        "kind": "file",
         "lines": {
           "counted": 2,
           "unread_files": 0
         },
-        "module": {
-          "doc": {
-            "cut": false,
-            "text": "Small helpers."
-          },
-          "imports": {
-            "outside_level": 0,
-            "siblings": []
-          }
-        },
-        "name": "util",
+        "name": "broken.rs",
         "unresolved_imports": 0
       },
       {
         "address": "file:src/lib.rs",
         "decisions": {
-          "accepted": 0,
-          "proposed": 0
+          "asks_first": 0,
+          "decisions_not_resolving": 0,
+          "proposed": 0,
+          "revised": 0,
+          "total": 0
         },
         "definitions": {
           "all": 6,
@@ -285,15 +265,96 @@
         },
         "name": "lib.rs",
         "unresolved_imports": 0
+      },
+      {
+        "address": "file:src/tests.rs",
+        "decisions": {
+          "asks_first": 0,
+          "decisions_not_resolving": 0,
+          "proposed": 0,
+          "revised": 0,
+          "total": 0
+        },
+        "definitions": {
+          "all": 1,
+          "non_test": 0,
+          "unindexed_files": 0
+        },
+        "file": {
+          "imports": {
+            "outside_level": 0,
+            "siblings": [
+              {
+                "count": 1,
+                "reexports": 0,
+                "test_only": true,
+                "to": "module:store@src"
+              }
+            ]
+          },
+          "module": [
+            "tests"
+          ],
+          "place": "in_module"
+        },
+        "kind": "file",
+        "lines": {
+          "counted": 5,
+          "unread_files": 0
+        },
+        "name": "tests.rs",
+        "unresolved_imports": 0
+      },
+      {
+        "address": "file:src/util.rs",
+        "decisions": {
+          "asks_first": 1,
+          "decisions_not_resolving": 0,
+          "proposed": 1,
+          "revised": 0,
+          "total": 2
+        },
+        "definitions": {
+          "all": 1,
+          "non_test": 1,
+          "unindexed_files": 0
+        },
+        "file": {
+          "doc": {
+            "cut": false,
+            "text": "Small helpers."
+          },
+          "imports": {
+            "outside_level": 0,
+            "siblings": []
+          },
+          "module": [
+            "util"
+          ],
+          "place": "in_module"
+        },
+        "kind": "file",
+        "lines": {
+          "counted": 2,
+          "unread_files": 0
+        },
+        "name": "util.rs",
+        "unresolved_imports": 0
       }
     ],
     "decisions": {
-      "accepted": 3,
-      "proposed": 2
+      "asks_first": 2,
+      "decisions_not_resolving": 1,
+      "proposed": 2,
+      "revised": 0,
+      "total": 5
     },
     "decisions_in_no_child": {
-      "accepted": 0,
-      "proposed": 1
+      "asks_first": 1,
+      "decisions_not_resolving": 0,
+      "proposed": 1,
+      "revised": 0,
+      "total": 1
     },
     "total": 6
   }

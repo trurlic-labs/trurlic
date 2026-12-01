@@ -8,6 +8,7 @@ use std::collections::BTreeMap;
 use std::ops::Bound::{Included, Unbounded};
 
 use super::entry::Entry;
+use super::places::Module;
 use super::tree::{CodeTree, Node};
 use crate::code::index::{Doc, Role};
 
@@ -136,16 +137,18 @@ impl<'i> CodeTree<'i> {
     /// The first doc paragraph the index holds of `node`: a file's own, a
     /// module's own file's when it has one and no other (targets whose
     /// roots share a directory share a root module), none of any other
-    /// node.
+    /// node. The file of a module of one file below a module is not that
+    /// module's own file.
     pub(crate) fn doc(&self, node: Node<'i>) -> Option<&'i Doc> {
         let own = match node {
             Node::File { path, .. } => path,
-            Node::Module { .. } => {
+            Node::Module { root, path, .. } => {
+                let module = Module::Rust { root, path };
                 let mut files = self
                     .children(Some(node))
                     .iter()
                     .filter_map(|child| match child {
-                        Node::File { path, .. } => Some(*path),
+                        Node::File { path, place } => (place.module == module).then_some(*path),
                         Node::Crate(_) | Node::Module { .. } | Node::Directory { .. } => None,
                     });
                 let own = files.next()?;
@@ -376,7 +379,7 @@ mod tests {
                 &["src/a/x.rs", "src/a/x", "src/a", "src/a.rs"]
             ),
             [
-                "src/a/x.rs -> module:a::x@src",
+                "src/a/x.rs -> file:src/a/x.rs",
                 "src/a/x -> -",
                 "src/a -> -",
                 "src/a.rs -> file:src/a.rs",
@@ -385,7 +388,7 @@ mod tests {
         );
         assert_eq!(
             held(&tree, "module:@src", &["src/a/x", "src"]),
-            ["src/a/x -> module:far@src", "src -> across"]
+            ["src/a/x -> file:src/a/x/far.rs", "src -> across"]
         );
     }
 
@@ -398,7 +401,8 @@ mod tests {
                 "//! The library.\nmod one;\nmod inline { mod deep; }\n",
             ),
             ("src/main.rs", "//! The binary.\n"),
-            ("src/one.rs", "//! One module.\n"),
+            ("src/one.rs", "//! One module.\nmod two;\n"),
+            ("src/one/two.rs", "//! Two.\n"),
             ("src/inline/deep.rs", "//! Deep.\n"),
         ];
         let facts = facts(&files, &[]);
@@ -410,7 +414,6 @@ mod tests {
             "module:@src",
             "module:one@src",
             "module:inline@src",
-            "module:inline::deep@src",
             "file:src/lib.rs",
             "file:Cargo.toml",
         ]
@@ -423,10 +426,10 @@ mod tests {
                 None,
                 Some("One module."),
                 None,
-                Some("Deep."),
                 Some("The library."),
                 None
-            ]
+            ],
+            "the file of a module below, of one file, is no own file of its holder"
         );
     }
 
@@ -468,11 +471,11 @@ mod tests {
         assert_eq!(
             nodes,
             [
-                "module:a@src",
-                "module:big@src",
-                "module:deep@src",
-                "module:tests@src",
-                "file:src/lib.rs"
+                "file:src/a.rs",
+                "file:src/big.rs",
+                "file:src/deep.rs",
+                "file:src/lib.rs",
+                "file:src/tests.rs"
             ]
         );
         assert_eq!(
@@ -481,8 +484,8 @@ mod tests {
                 sum(4, 0, 2, 1, 0),
                 sum(0, 1, 0, 0, 1),
                 sum(1, 0, 0, 0, 1),
-                sum(1, 0, 1, 0, 0),
                 sum(5, 0, 4, 3, 0),
+                sum(1, 0, 1, 0, 0),
             ]
         );
         assert_eq!(

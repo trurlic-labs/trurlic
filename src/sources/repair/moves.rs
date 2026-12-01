@@ -1,11 +1,16 @@
 //! The repairs git's history shows for stale anchors ([`with_history`]):
 //! a gone file followed by its blob, and a symbol's code followed into the
-//! one file its loss changed that shows it moved there.
+//! one file its loss changed that shows it moved there. What each repair
+//! needs of the history is read first, and the walk only as far as the
+//! last of it: a symbol's loss is found among its file's newest versions, listed by a log
+//! limited to that file, before any walk.
 
 use std::collections::{BTreeMap, BTreeSet};
+use std::path::Path;
 
 use crate::code::CodeFacts;
-use crate::git::renames::Change;
+use crate::git::renames::{Change, PathChanges, newest_changes, uncommitted};
+use crate::git::{self, DotGit};
 use crate::lint::anchors::repair::{self, Search, Shown};
 use crate::lint::anchors::{Asked, Here, Prior, Renames, Repair};
 use crate::store::{Anchor, Store};
@@ -32,8 +37,9 @@ const MAX_LOSS_CANDIDATES: usize = 16;
 
 /// `asked` with the repair of each stale anchor git's history shows: a
 /// move of its gone file's blob, or of its symbol's code into the one file
-/// its loss changed that shows it; and the commit `HEAD` named when the
-/// history was read, `None` when it was not.
+/// its loss changed that shows it; and the commit `HEAD` named, `None` when
+/// no repair needed git's history. The walk is read only when a gone path's
+/// newest change or a loss is a commit, to the oldest of them.
 pub(in crate::sources) fn with_history<'s>(
     store: &Store,
     facts: &CodeFacts,
@@ -43,23 +49,144 @@ pub(in crate::sources) fn with_history<'s>(
 ) -> (Asked<'s>, Option<String>) {
     let gone = asked.gone(here);
     let missing = repair::missing(&asked, here);
-    if gone.is_empty() && missing.is_empty() {
+    let root = store.code_root();
+    let absent = || {
+        git::dot_git(root)
+            .ok()
+            .is_none_or(|found| found == DotGit::Absent)
+    };
+    if (gone.is_empty() && missing.is_empty()) || absent() {
         return (asked, None);
     }
-    let Some(history) = History::read(store.code_root()) else {
-        return (asked, None);
-    };
+    let uncommitted = uncommitted(root).unwrap_or_default();
+    let committed = |path: &&str| !uncommitted.iter().any(|change| change.path == *path);
+    let gone_committed: BTreeSet<&str> = gone.iter().copied().filter(committed).collect();
+    let mut paths: BTreeMap<&str, usize> = gone_committed.iter().map(|&path| (path, 1)).collect();
+    paths.extend(
+        missing
+            .keys()
+            .map(|anchor| (anchor.file(), MAX_LOSS_CHANGES)),
+    );
+    let changes = newest_changes(root, &paths).unwrap_or_default();
+    let (lost, prior) = losses(store, &missing, (&changes, &uncommitted), reads);
+    let newest = gone_committed
+        .iter()
+        .filter_map(|path| changes.get(*path)?.first());
+    let mut questions: BTreeSet<&str> = newest.map(|(id, _)| id.as_str()).collect();
+    questions.extend(lost.iter().filter_map(|l| l.version.commit.as_deref()));
+    let history = History::read(root, uncommitted, questions);
     let to = history.renamed(&gone);
-    // clone: the paths are read apart from the map that keeps them.
-    let paths = to.values().cloned().collect();
-    let read = facts.beside(&read_paths(store, store.code_root(), paths, reads));
-    let mut repairs = repair::followed(&asked, here, &Renames { to, facts: read });
-    repairs.extend(moves(store, &history, facts, &missing, reads));
-    // clone: the head is named past the history read.
-    (
-        asked.with_repairs(repairs),
-        history.head().map(str::to_owned),
-    )
+    let mut repairs = BTreeMap::new();
+    if !to.is_empty() {
+        // clone: the paths are read apart from the map that keeps them.
+        let paths = to.values().cloned().collect();
+        let read = facts.beside(&read_paths(store, root, paths, reads));
+        repairs = repair::followed(&asked, here, &Renames { to, facts: read });
+    }
+    repairs.extend(moves(store, &history, facts, (lost, prior), reads));
+    let head = head(&history, root, &repairs);
+    (asked.with_repairs(repairs), head)
+}
+
+/// The commit `HEAD` names: the walk's newest, else, when there are
+/// `repairs`, which the write holds to the same `HEAD`, read alone.
+fn head(history: &History, root: &Path, repairs: &BTreeMap<&Anchor, Repair>) -> Option<String> {
+    match history.head() {
+        Some(head) => Some(head.to_owned()),
+        None if repairs.is_empty() => None,
+        None => git::head(root).ok(),
+    }
+}
+
+/// A stale symbol anchor, the files that write its symbol now, and the
+/// version of its file that lost its code.
+struct Lost<'s, 'w> {
+    anchor: &'s Anchor,
+    writers: &'w BTreeSet<&'w str>,
+    version: Version,
+}
+
+/// Each of `missing`, the stale symbol anchors with the files that write
+/// their symbol now, whose file lost its code, with the newest version that
+/// lost it: of the work tree's, in `uncommitted`, and the file's newest
+/// `changes`, each read before and after in one batch, newest versions
+/// first, kept in the [`Prior`] given beside them.
+fn losses<'s, 'w>(
+    store: &Store,
+    missing: &'w BTreeMap<&'s Anchor, BTreeSet<&'w str>>,
+    (changes, uncommitted): (&PathChanges, &[Change]),
+    reads: &mut Reads,
+) -> (Vec<Lost<'s, 'w>>, Prior) {
+    let root = store.code_root();
+    let versions: BTreeMap<&Anchor, Vec<Version>> = missing
+        .keys()
+        .map(|&anchor| (anchor, versions(changes, uncommitted, anchor.file())))
+        .collect();
+    let mut prior = Prior::default();
+    prior.extend(Blobs { root, store }.read(reads, &around_versions(&versions)));
+    let lost = versions.into_iter().filter_map(|(anchor, versions)| {
+        let sides = versions
+            .iter()
+            .map(|v| (v.before.as_str(), v.after.as_deref()));
+        let at = repair::lost(anchor, sides, &prior)?;
+        let version = versions.into_iter().nth(at)?;
+        let writers = missing.get(anchor)?;
+        Some(Lost {
+            anchor,
+            writers,
+            version,
+        })
+    });
+    (lost.collect(), prior)
+}
+
+/// The repair of each of `lost`, whose files the [`Prior`] beside it holds
+/// around its versions, that git's history shows moved, by the calling
+/// tree's facts `here`: the files its loss changed that write its symbol
+/// now, around it and after each change since, read in a second batch.
+fn moves<'s>(
+    store: &Store,
+    history: &History,
+    here: &CodeFacts,
+    (lost, mut prior): (Vec<Lost<'s, '_>>, Prior),
+    reads: &mut Reads,
+) -> BTreeMap<&'s Anchor, Repair> {
+    let writers: BTreeSet<&str> = lost
+        .iter()
+        .flat_map(|l| l.writers.iter().copied())
+        .collect();
+    let lineages = Lineages {
+        history,
+        of: writers
+            .into_iter()
+            .map(|path| (path, history.lineage(path)))
+            .collect(),
+    };
+    let judged: Vec<(&'s Anchor, Vec<(Search<'s>, Shown)>)> = lost
+        .into_iter()
+        .filter_map(|lost| {
+            let loss = match &lost.version.commit {
+                Some(id) => Loss::Commit(history.place(id)?),
+                None => Loss::WorkTree,
+            };
+            let at = (lost.anchor, loss, lost.version.before.as_str());
+            Some((lost.anchor, lineages.candidates(at, lost.writers)?))
+        })
+        .collect();
+    // The versions read for the losses but the losses themselves are done
+    // with: their indexes are dropped before the second read.
+    let kept = judged.iter().flat_map(|(anchor, searches)| {
+        // clone: each file kept is named by its blob and path.
+        let names = searches.iter().map(|(_, shown)| shown.lost.clone());
+        names.map(|name| (name, anchor.file().to_owned()))
+    });
+    prior.retain(&kept.collect());
+    let root = store.code_root();
+    prior.extend(Blobs { root, store }.read(reads, &around(&judged)));
+    judged
+        .iter()
+        .filter_map(|(anchor, searches)| Some((*anchor, repair::moved_to(searches, here, &prior)?)))
+        .collect()
 }
 
 /// Where a file lost an item.
@@ -71,77 +198,12 @@ enum Loss {
     Commit(usize),
 }
 
-/// The repair of each of `missing`, with the files that write its symbol
-/// now, that git's history shows moved, by the calling tree's facts
-/// `here`: where each anchor's file last lost the code, found from its
-/// files before its newest changes, read in one batch; then the files
-/// that loss changed that are now among those, around it and after each
-/// change since, read in a second batch.
-fn moves<'s>(
-    store: &Store,
-    history: &History,
-    here: &CodeFacts,
-    missing: &BTreeMap<&'s Anchor, BTreeSet<&str>>,
-    reads: &mut Reads,
-) -> BTreeMap<&'s Anchor, Repair> {
-    let blobs = Blobs {
-        root: store.code_root(),
-        store,
-    };
-    let writers: BTreeSet<&str> = missing.values().flatten().copied().collect();
-    let lineages = Lineages {
-        history,
-        of: writers
-            .into_iter()
-            .map(|path| (path, history.lineage(path)))
-            .collect(),
-    };
-    let versions: Vec<Searched<'s, '_>> = missing
-        .iter()
-        .filter_map(|(&anchor, writers)| lineages.searched(anchor, writers))
-        .collect();
-    let mut prior = Prior::default();
-    prior.extend(blobs.read(reads, &losses(&versions)));
-    let judged: Vec<(&'s Anchor, Vec<(Search<'s>, Shown)>)> = versions
-        .into_iter()
-        .filter_map(|(anchor, writers, versions)| {
-            let sides = versions
-                .iter()
-                .map(|v| (v.before.as_str(), v.after.as_deref()));
-            let at = repair::lost(anchor, sides, &prior)?;
-            let Version { loss, before, .. } = versions.into_iter().nth(at)?;
-            Some((
-                anchor,
-                lineages.candidates((anchor, loss, &before), writers)?,
-            ))
-        })
-        .collect();
-    // The versions read for the losses but the losses themselves are done
-    // with: their indexes are dropped before the second read.
-    let lost = judged.iter().flat_map(|(anchor, searches)| {
-        // clone: each file kept is named by its blob and path.
-        let names = searches.iter().map(|(_, shown)| shown.lost.clone());
-        names.map(|name| (name, anchor.file().to_owned()))
-    });
-    prior.retain(&lost.collect());
-    prior.extend(blobs.read(reads, &around(&judged)));
-    judged
-        .iter()
-        .filter_map(|(anchor, searches)| Some((*anchor, repair::moved_to(searches, here, &prior)?)))
-        .collect()
-}
-
-/// An anchor whose code is looked for, the files that write its symbol
-/// now, and its file around each of its newest changes that may hold the
-/// loss.
-type Searched<'s, 'w> = (&'s Anchor, &'w BTreeSet<&'w str>, Vec<Version>);
-
-/// A change of an anchor's file that may have lost its code: where it was
-/// made, and the file's blob before it and after it, `None` after a
-/// deletion or for the work tree's file, which writes nothing the anchor
-/// names.
+/// A change of an anchor's file that may have lost its code: the commit
+/// that made it, `None` for the work tree, and the file's blob before it
+/// and after it, `None` after a deletion or for the work tree's file, which
+/// writes nothing the anchor names.
 struct Version {
-    loss: Loss,
+    commit: Option<String>,
     before: String,
     after: Option<String>,
 }
@@ -154,25 +216,6 @@ struct Lineages<'h, 'f> {
 }
 
 impl Lineages<'_, '_> {
-    /// `anchor` with its versions, up to the oldest change that changed a
-    /// file of the lineage of one of `writers`, the files that write its
-    /// symbol now: a loss older than it can show no move; `None` when no
-    /// change does.
-    fn searched<'s, 'w>(
-        &self,
-        anchor: &'s Anchor,
-        writers: &'w BTreeSet<&'w str>,
-    ) -> Option<Searched<'s, 'w>> {
-        let mut found = versions(self.history, anchor.file());
-        let reaches = |loss: Loss| {
-            let mut other = writers.iter().filter_map(|writer| self.at(writer, loss));
-            other.any(|change| change.path != anchor.file())
-        };
-        let last = found.iter().rposition(|version| reaches(version.loss))?;
-        found.truncate(last + 1);
-        Some((anchor, writers, found))
-    }
-
     /// The change `loss` made to the file of `writer`'s lineage there, one
     /// that left a file at the path.
     fn at(&self, writer: &str, loss: Loss) -> Option<&Change> {
@@ -227,23 +270,22 @@ impl Lineages<'_, '_> {
 }
 
 /// The file at `path` around each of its newest changes, newest first,
-/// where each may have lost an item: the work tree's, then each of its
-/// [`MAX_LOSS_CHANGES`] newest commits that held it before.
-fn versions(history: &History, path: &str) -> Vec<Version> {
-    let version = |loss: Loss, change: &Change| {
+/// where each may have lost an item: the work tree's, in `uncommitted`,
+/// then each of `changes`, its newest commits, that held it before.
+fn versions(changes: &PathChanges, uncommitted: &[Change], path: &str) -> Vec<Version> {
+    let version = |commit: Option<&String>, change: &Change| {
         Some(Version {
-            loss,
+            commit: commit.cloned(),
             // clone: each version names its blobs.
             before: change.before.clone()?,
-            // clone: as above.
-            after: change.after.clone().filter(|_| loss != Loss::WorkTree),
+            // clone: as above; the work tree's file is the tree's.
+            after: change.after.clone().filter(|_| commit.is_some()),
         })
     };
-    let head = history
-        .uncommitted(path)
-        .and_then(|change| version(Loss::WorkTree, change));
-    let committed = history.changes(path).take(MAX_LOSS_CHANGES);
-    let committed = committed.filter_map(|(at, change)| version(Loss::Commit(at), change));
+    let head = uncommitted.iter().find(|change| change.path == path);
+    let head = head.and_then(|change| version(None, change));
+    let committed = changes.get(path).into_iter().flatten();
+    let committed = committed.filter_map(|(id, change)| version(Some(id), change));
     head.into_iter().chain(committed).collect()
 }
 
@@ -258,23 +300,34 @@ fn followed(history: &History, loss: Loss, change: &Change) -> Option<(String, V
     }
 }
 
-/// The reads of the anchors' files around their losses: each of
-/// `searched` before and after each of its versions.
-fn losses(searched: &[Searched<'_, '_>]) -> BTreeSet<(String, String)> {
-    let mut reads = BTreeSet::new();
-    for (anchor, _, found) in searched {
-        let named = found
-            .iter()
-            .flat_map(|v| std::iter::once(&v.before).chain(&v.after));
-        // clone: each read names its blob and path.
-        reads.extend(named.map(|name| (name.clone(), anchor.file().to_owned())));
+/// The reads of the anchors' files around their losses: each file before
+/// and after each of its `versions`, every anchor's newest version first,
+/// then every anchor's next, so a read cut at its bound leaves out the
+/// oldest.
+fn around_versions(versions: &BTreeMap<&Anchor, Vec<Version>>) -> Vec<(String, String)> {
+    let deepest = versions.values().map(Vec::len).max().unwrap_or(0);
+    let (mut reads, mut seen) = (Vec::new(), BTreeSet::new());
+    for at in 0..deepest {
+        for (anchor, versions) in versions {
+            let Some(version) = versions.get(at) else {
+                continue;
+            };
+            for name in std::iter::once(&version.before).chain(&version.after) {
+                // clone: each read names its blob and path.
+                let read = (name.clone(), anchor.file().to_owned());
+                // clone: the set keeps each read the list holds, to name it once.
+                if seen.insert(read.clone()) {
+                    reads.push(read);
+                }
+            }
+        }
     }
     reads
 }
 
 /// The reads of each candidate of `judged` around its loss, by its name
-/// and the candidate's path.
-fn around(judged: &[(&Anchor, Vec<(Search<'_>, Shown)>)]) -> BTreeSet<(String, String)> {
+/// and the candidate's path, in their order.
+fn around(judged: &[(&Anchor, Vec<(Search<'_>, Shown)>)]) -> Vec<(String, String)> {
     let mut reads = BTreeSet::new();
     for (search, shown) in judged.iter().flat_map(|(_, searches)| searches) {
         let path = search.there.file();
@@ -282,5 +335,47 @@ fn around(judged: &[(&Anchor, Vec<(Search<'_>, Shown)>)]) -> BTreeSet<(String, S
         // clone: each read names its blob and path.
         reads.extend(names.map(|name| (name.clone(), path.to_owned())));
     }
-    reads
+    reads.into_iter().collect()
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    /// The files around the losses are read every anchor's newest version
+    /// first, then every anchor's next, so a read its bound cuts leaves out
+    /// the oldest; a blob two versions share is read once.
+    #[test]
+    fn the_newest_version_of_every_anchor_is_read_before_any_older_one() {
+        let version = |before: &str, after: Option<&str>| Version {
+            commit: Some("c".to_owned()),
+            before: before.to_owned(),
+            after: after.map(str::to_owned),
+        };
+        let a = Anchor::new("a.rs".to_owned(), Some("f".to_owned())).unwrap();
+        let b = Anchor::new("b.rs".to_owned(), Some("g".to_owned())).unwrap();
+        let versions = BTreeMap::from([
+            (
+                &a,
+                vec![
+                    version("a1", Some("a0")),
+                    version("a2", Some("a1")),
+                    version("a3", None),
+                ],
+            ),
+            (&b, vec![version("b1", None)]),
+        ]);
+
+        let reads = around_versions(&versions);
+
+        let read = |name: &str, path: &str| (name.to_owned(), path.to_owned());
+        let expected = [
+            read("a1", "a.rs"),
+            read("a0", "a.rs"),
+            read("b1", "b.rs"),
+            read("a2", "a.rs"),
+            read("a3", "a.rs"),
+        ];
+        assert_eq!(reads, expected);
+    }
 }

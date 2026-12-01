@@ -1,0 +1,13 @@
+component = "commands"
+choice = "The page draws a decision, and a node, by the first state in a fixed order whose field the command gives: does not resolve, ask first, revised, proposed, accepted"
+reason = "Each state's glyph, colour and word is the same on every place, and each stands on fields a command gives. stateOf draws a decision: an anchor that does not resolve whatever the status, then ask first and a revision on a proposal alone, then proposed or accepted. signalOf draws a node by the first of decisions_not_resolving, asks_first, revised and proposed above zero, with that count. A count names its unit in one word wherever it appears: Review counts anchors that fail check, a node counts decisions. A mark's count is no section's size, and no section head states a count."
+alternatives = [
+    "Every state of a decision drawn at once: rejected because a row would carry three chips and say nothing first",
+]
+status = "proposed"
+origin = "the owner's page: Review, Decision, System and File"
+created = "2026-12-01T00:07:10.452627803Z"
+anchors = [
+    { file = "ui/logic/state.js", symbol = "signalOf" },
+    { file = "ui/logic/state.js", symbol = "stateOf" },
+]

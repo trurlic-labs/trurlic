@@ -153,7 +153,11 @@ fn hand_edits(project: &Project) {
     project.write("components/store.toml", "description='Store'\n");
     project.write(
         "decisions/use-jwt.toml",
-        &decision("auth", "Use JWT", "tags = [\"b\", \"a\"]\n"),
+        &decision(
+            "auth",
+            "Use JWT",
+            "alternatives = [\"Sessions\", \"Cookies\"]\n",
+        ),
     );
 }
 
@@ -190,6 +194,32 @@ fn every_stop_in_a_batch_with_removals_recovers_the_old_or_the_new_graph() {
     assert!(!scenario.after.contains_key("decisions/old.toml"));
     assert!(scenario.after.contains_key("decisions/sign-tokens.toml"));
     scenario.assert_every_stop_recovers(5);
+}
+
+/// A component `[ownership] ask_first` lists, with one decision, and a
+/// batch that renames it: the batch's files and `project.toml` in one
+/// commit.
+fn listed_component_and_batch(project: &Project) {
+    let settings = project.read("project.toml");
+    project.write(
+        "project.toml",
+        &format!("{settings}\n[ownership]\nask_first = [\n    \"auth\",\n]\n"),
+    );
+    project.write("components/auth.toml", "description = \"Auth\"\n");
+    project.write("decisions/sign.toml", &decision("auth", "Sign tokens", ""));
+    let batch = json!({ "origin": "row 7", "ops": [
+        { "op": "rename_component", "name": "auth", "to": "identity" },
+    ]});
+    fs::write(project.path().join("batch.json"), batch.to_string()).unwrap();
+}
+
+/// Renamed: the decision file, the component file, then `project.toml`;
+/// removed: the old component file.
+#[test]
+fn every_stop_in_a_batch_that_writes_project_toml_recovers_the_old_or_the_new_graph() {
+    let scenario = Scenario::new(listed_component_and_batch, &["apply", "batch.json"]);
+    assert!(scenario.after["project.toml"].contains("\"identity\""));
+    scenario.assert_every_stop_recovers(4);
 }
 
 /// The second rename fails once the journal is in place: the command

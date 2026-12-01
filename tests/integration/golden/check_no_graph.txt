@@ -1,0 +1,4 @@
+exit status: Some(1)
+--- stdout
+--- stderr
+error: not a trurlic project (no .trurlic/ in <project> or any parent directory, and no shared graph in the main worktree of its repository); run `trurlic init --placement tracked|shared` in the project root

@@ -21,7 +21,6 @@ fn every_op() -> Value {
             "choice": "Sign tokens with Ed25519",
             "reason": "Verification needs no session store",
             "alternatives": ["HMAC: rejected, a shared secret"],
-            "tags": ["security"],
             "anchors": [{ "file": "src/auth.rs", "symbol": "sign" }],
         },
         {
@@ -36,10 +35,10 @@ fn every_op() -> Value {
             "alternatives": ["Weekly: rejected, too often"],
             "depends_on": ["sign-tokens"], "anchors": [{ "file": "src/keys.rs" }],
         },
-        { "op": "revise", "name": "rotate-keys", "add_tags": ["keys"] },
+        { "op": "revise", "name": "rotate-keys", "add_alternatives": ["Rotate monthly"] },
         { "op": "merge", "survivor": "rotate-keys", "absorbed": "old-rotation" },
         { "op": "rename", "name": "rotate-keys", "to": "rotate-signing-keys" },
-        { "op": "revise_component", "name": "auth", "add_connects_to": ["ledger"] },
+        { "op": "revise_component", "name": "auth", "description": "Sign-in and keys" },
         { "op": "rename_component", "name": "ledger", "to": "billing" },
         {
             "op": "record", "name": "temp", "component": "billing",
@@ -188,7 +187,10 @@ fn a_batch_from_stdin_prints_a_line_per_op() {
             "choice": "Sign tokens", "reason": "Verification needs no store",
             "alternatives": ["HMAC"], "anchors": [{ "file": "src/auth.rs" }],
         },
-        { "op": "revise", "name": "sign", "choice": "Sign every token", "add_tags": ["keys"] },
+        {
+            "op": "revise", "name": "sign", "choice": "Sign every token",
+            "add_alternatives": ["Sign none"],
+        },
         { "op": "rename", "name": "sign", "to": "sign-tokens" },
     ]});
     let mut child = project
@@ -210,7 +212,7 @@ fn a_batch_from_stdin_prints_a_line_per_op() {
     assert!(output.status.success(), "{output:?}");
     assert_eq!(
         String::from_utf8(output.stdout).unwrap(),
-        "added component `auth`\nrecorded `sign`\nrevised `sign`: choice, tags\n\
+        "added component `auth`\nrecorded `sign`\nrevised `sign`: choice, alternatives\n\
          renamed `sign` to `sign-tokens`\n2 file(s) written, 0 removed\n"
     );
 }
@@ -393,9 +395,19 @@ fn the_section_flag_takes_the_tools_sections() {
         .map(|section| section.as_str().unwrap())
         .collect();
 
+    project.write("decisions/rule.toml", &decision("project", "Rule", ""));
     for &section in &sections {
-        let tool = client.call_tool_text("status", json!({ "section": section }));
-        let output = project.run_ok(&["status", "--json", "--section", section]);
+        // The `decision` section shows the one decision `name` names.
+        let (arguments, flags) = match section {
+            "decision" => (
+                json!({ "section": section, "name": "rule" }),
+                vec!["--name", "rule"],
+            ),
+            _ => (json!({ "section": section }), Vec::new()),
+        };
+        let tool = client.call_tool_text("status", arguments);
+        let output =
+            project.run_ok(&[&["status", "--json", "--section", section][..], &flags].concat());
         assert_eq!(
             String::from_utf8(output.stdout).unwrap(),
             format!("{tool}\n")

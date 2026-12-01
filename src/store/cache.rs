@@ -14,13 +14,13 @@
 use std::collections::{BTreeMap, BTreeSet};
 use std::fmt;
 use std::fs::{self, File};
-use std::io::{ErrorKind, Read, Write};
+use std::io::{ErrorKind, Write};
 use std::path::{Path, PathBuf};
 use std::sync::atomic::{AtomicU64, Ordering};
 
 use crate::{Error, Result};
 
-use crate::store::format::Store;
+use crate::store::format::{Store, read_regular};
 use crate::store::write::StoreLock;
 
 /// The directory of the cache, in `.state/`.
@@ -71,19 +71,7 @@ impl Store {
     /// it is no regular file, is over `max_bytes` (the largest entry the
     /// caller's file can have) or cannot be read.
     pub(crate) fn read_symbols(&self, key: SymbolsKey, max_bytes: usize) -> Option<Vec<u8>> {
-        let path = self.symbols_dir().join(key.to_string());
-        let metadata = fs::metadata(&path).ok()?;
-        let cap = max_bytes as u64;
-        if !metadata.is_file() || metadata.len() > cap {
-            return None;
-        }
-        let mut bytes = Vec::with_capacity(usize::try_from(metadata.len()).ok()?);
-        File::open(&path)
-            .ok()?
-            .take(cap + 1)
-            .read_to_end(&mut bytes)
-            .ok()?;
-        (bytes.len() <= max_bytes).then_some(bytes)
+        read_regular(&self.symbols_dir().join(key.to_string()), max_bytes).ok()
     }
 
     /// Write each of `entries` over its key's name, and remove everything

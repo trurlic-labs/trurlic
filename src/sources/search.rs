@@ -8,7 +8,8 @@ use std::fmt;
 use crate::code::{self, CodeTree, Found};
 use crate::store::Store;
 
-use super::level::{ChildKind, walked};
+use super::findings::calling_facts;
+use super::level::{ChildKind, stood_for};
 
 /// The fewest bytes a query holds.
 pub(crate) const MIN_QUERY_BYTES: usize = 1;
@@ -105,8 +106,14 @@ pub(crate) struct Hit {
     /// A node's name ([`CodeTree::name`]), a definition's last segment.
     pub(crate) name: String,
     pub(crate) matched: Match,
+    /// A file's that stands for a module of one file alone: the module's
+    /// segments, which the file is matched by too.
+    pub(crate) module: Option<Vec<String>>,
     /// A definition's alone.
     pub(crate) definition: Option<HitDefinition>,
+    /// The addresses from the top down to the node, or to a definition's
+    /// file ([`CodeTree::chain`]).
+    pub(crate) chain: Vec<String>,
 }
 
 /// What a hit is: a node of a kind, as a level names it, or a definition.
@@ -179,7 +186,7 @@ pub(crate) struct HitDefinition {
 /// It reads every source file the walk takes, and fills the index's
 /// cache.
 pub(crate) fn search(store: &Store, query: &Query, window: Window) -> Search {
-    let facts = walked(store);
+    let facts = calling_facts(store, &[]);
     search_in(&CodeTree::of(&facts), query, window)
 }
 
@@ -203,13 +210,16 @@ fn owned(tree: &CodeTree<'_>, hit: code::Hit<'_>) -> Hit {
             kind: HitKind::Node(ChildKind::of(node)),
             name: tree.name(node).to_owned(),
             matched,
+            module: stood_for(tree, node),
             definition: None,
+            chain: tree.chain(node),
         },
         Found::Definition(definition) => Hit {
             address: None,
             kind: HitKind::Definition,
             name: definition.name().to_owned(),
             matched,
+            module: None,
             definition: Some(HitDefinition {
                 file: tree.address(definition.file),
                 kind: definition.kind.name(),
@@ -217,6 +227,7 @@ fn owned(tree: &CodeTree<'_>, hit: code::Hit<'_>) -> Hit {
                 first_line: definition.first_line,
                 last_line: definition.last_line,
             }),
+            chain: tree.chain(definition.file),
         },
     }
 }

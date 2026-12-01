@@ -8,6 +8,7 @@
 
 pub(crate) mod limits;
 mod name;
+mod ownership;
 mod quality;
 mod schema;
 mod text;
@@ -16,6 +17,7 @@ mod version;
 
 pub(crate) use name::NameFault;
 pub(in crate::store) use name::name_fault;
+pub(in crate::store) use ownership::Ownership;
 pub(crate) use quality::{DecisionField, Level, Pattern, Quality, WordRange};
 pub(crate) use schema::{
     AcceptedText, AcceptedVia, Anchor, AnchorFault, COMPONENTS_DIR, Component, DECISIONS_DIR,

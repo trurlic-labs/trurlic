@@ -30,13 +30,12 @@ pub(super) fn record(
         dependency(edit, &op.name, target)
     })?;
     let gains_edges = !depends_on.is_empty();
-    let sources = record_sources(&op.alternatives, &op.tags, &anchors);
+    let sources = record_sources(&op.alternatives, &anchors);
     let decision = Decision {
         component: op.component,
         choice: op.choice,
         reason: op.reason,
         alternatives: op.alternatives,
-        tags: op.tags.into_iter().collect(),
         status: Status::Proposed {
             accepted_text: None,
         },
@@ -57,18 +56,17 @@ pub(super) fn record(
 
 /// A record's lists in the caller's order, for a verdict of the bar to
 /// name.
-fn record_sources(alternatives: &[String], tags: &[String], anchors: &[Anchor]) -> Sources {
+fn record_sources(alternatives: &[String], anchors: &[Anchor]) -> Sources {
     let mut sources = Sources::default();
     let rendered = anchors.iter().map(ToString::to_string).collect();
     sources.add(DecisionField::Anchors, Field::Anchors, rendered);
-    // clone: the decision owns its lists, and the sources keep them beside it.
-    let (alternatives, tags) = (alternatives.to_vec(), tags.to_vec());
+    // clone: the decision owns its list, and the sources keep it beside it.
+    let alternatives = alternatives.to_vec();
     sources.add(
         DecisionField::Alternatives,
         Field::Alternatives,
         alternatives,
     );
-    sources.add(DecisionField::Tags, Field::Tags, tags);
     sources
 }
 
@@ -81,15 +79,14 @@ pub(super) fn revise(
 ) -> Result<Done, Fault> {
     // clone: the op is consumed by its revision, and the result names it.
     let name = op.name.clone();
-    let mut sources = revise_sources(&op);
-    let mut after = revised(edit, op, &mut sources)?;
+    let (mut after, sources) = revised(edit, op)?;
     let before = existing(edit, &name, Field::Name)?;
     if after == *before {
         return Err(Fault::op(Rule::NoChange));
     }
     let changed = changed(before, &after);
     check::bar(batch, &after, &check::judged(&changed), &sources)?;
-    restatus(before, &mut after);
+    restatus(before, &mut after, batch.origin);
     let gains_edges = !after.depends_on.is_subset(&before.depends_on);
     let status = (after.status.kind() != before.status.kind()).then(|| after.status.kind());
     // clone: the graph keys the node by its name, and the result names it.
@@ -104,26 +101,10 @@ pub(super) fn revise(
     })
 }
 
-/// The text lists of `op` that bring elements into the decision; its
-/// anchors join them once they are read as anchors (`revised`).
-fn revise_sources(op: &Revise) -> Sources {
-    let mut sources = Sources::default();
-    // clone: the sources keep the caller's text beside the revision.
-    let text = |text: &String| text.clone();
-    sources.add_edit(
-        DecisionField::Alternatives,
-        Field::Alternatives,
-        &op.alternatives,
-        text,
-    );
-    sources.add_edit(DecisionField::Tags, Field::Tags, &op.tags, text);
-    sources
-}
-
 /// The decision `op` names with each field `op` gives, its names and
-/// lists checked; its status is the old one. Its anchors join `sources`,
-/// as the bar reads them.
-fn revised(edit: &Edit<'_>, op: Revise, sources: &mut Sources) -> Result<Decision, Fault> {
+/// lists checked, its status the old one; and the lists of `op` that bring
+/// elements into it, as the bar reads them.
+fn revised(edit: &Edit<'_>, op: Revise) -> Result<(Decision, Sources), Fault> {
     // clone: the revision is built beside the value it is judged against.
     let mut after = existing(edit, &op.name, Field::Name)?.clone();
     if let Some(component) = op.component
@@ -138,14 +119,16 @@ fn revised(edit: &Edit<'_>, op: Revise, sources: &mut Sources) -> Result<Decisio
     if let Some(reason) = op.reason {
         after.reason = reason;
     }
-    let free = |_: &_| None;
+    let mut sources = Sources::default();
+    // clone: the sources keep the caller's text beside the revision.
+    let (field, render) = (DecisionField::Alternatives, String::clone);
+    sources.add_edit(field, Field::Alternatives, &op.alternatives, render);
     edit_list(
         &mut after.alternatives,
         op.alternatives,
         Field::Alternatives,
-        free,
+        |_| None,
     )?;
-    edit_list(&mut after.tags, op.tags, Field::Tags, free)?;
     let anchors = anchor_edit(op.anchors)?;
     let (field, render) = (DecisionField::Anchors, Anchor::to_string);
     sources.add_edit(field, Field::Anchors, &anchors, render);
@@ -156,7 +139,7 @@ fn revised(edit: &Edit<'_>, op: Revise, sources: &mut Sources) -> Result<Decisio
         Field::DependsOn,
         |target| dependency(edit, &op.name, target),
     )?;
-    Ok(after)
+    Ok((after, sources))
 }
 
 pub(super) fn rename(edit: &mut Edit<'_>, op: Rename) -> Result<Done, Fault> {
@@ -179,8 +162,8 @@ pub(super) fn rename(edit: &mut Edit<'_>, op: Rename) -> Result<Done, Fault> {
     })
 }
 
-/// A merge is held to the bar in the survivor's anchors and tags, when
-/// the absorbed decision brings it ones it lacks.
+/// A merge is held to the bar in the survivor's anchors, when the
+/// absorbed decision brings it ones it lacks.
 pub(super) fn merge(
     edit: &mut Edit<'_>,
     op: Merge,
@@ -194,27 +177,20 @@ pub(super) fn merge(
     let absorbed = edit.take_decision(&op.absorbed);
     edit.carry(&op.absorbed, &op.survivor);
     if let (Some(absorbed), Some(survivor)) = (absorbed, edit.decision_mut(&op.survivor)) {
-        let grown = [
-            (
-                DecisionField::Anchors,
-                !absorbed.anchors.is_subset(&survivor.anchors),
-            ),
-            (
-                DecisionField::Tags,
-                !absorbed.tags.is_subset(&survivor.tags),
-            ),
-        ];
+        let grown = !absorbed.anchors.is_subset(&survivor.anchors);
         survivor.anchors.extend(absorbed.anchors);
-        survivor.tags.extend(absorbed.tags);
         survivor.depends_on.extend(absorbed.depends_on);
         survivor.depends_on.remove(&op.survivor);
         survivor.depends_on.remove(&op.absorbed);
-        let held: Vec<DecisionField> = grown
-            .into_iter()
-            .filter_map(|(field, grew)| grew.then_some(field))
-            .collect();
-        // A merge brings no argument's elements: a fault names the field.
-        check::bar(batch, survivor, &held, &Sources::default())?;
+        if grown {
+            // A merge brings no argument's elements: a fault names the field.
+            check::bar(
+                batch,
+                survivor,
+                &[DecisionField::Anchors],
+                &Sources::default(),
+            )?;
+        }
     }
     let rewrote = repoint_dependents(edit, &op.absorbed, Some(&op.survivor));
     closes_no_cycle(edit, &op.survivor, Field::Absorbed)?;
@@ -336,12 +312,14 @@ fn repoint(depends_on: &mut BTreeSet<String>, from: &str, to: Option<&str>) {
     }
 }
 
-/// The status a revision leaves: a change of an accepted decision's text
-/// keeps that text in `accepted_text` and proposes the new one; a later
-/// change keeps the first `accepted_text`, and a change back to it accepts
-/// the decision again as it was accepted. Anchors, tags, edges and the
-/// component leave the status alone.
-fn restatus(before: &Decision, after: &mut Decision) {
+/// Give a revision that changes the text the batch's `origin`, none for a
+/// batch with none: a decision's origin names the change that last wrote
+/// its text. A change of an accepted decision's text keeps that text in
+/// `accepted_text` and proposes the new one; a later change keeps the
+/// first `accepted_text`, and a change back to it accepts the decision
+/// again with its `accepted_via`. Anchors, edges and the component leave
+/// the origin and the status alone.
+fn restatus(before: &Decision, after: &mut Decision, origin: Option<&str>) {
     let same_text = |choice: &str, reason: &str, alternatives: &[String]| {
         after.choice == choice && after.reason == reason && after.alternatives == alternatives
     };
@@ -349,7 +327,7 @@ fn restatus(before: &Decision, after: &mut Decision) {
         return;
     }
     let status = match &before.status {
-        Status::Accepted { via } => Status::Proposed {
+        Status::Accepted { via } => Some(Status::Proposed {
             accepted_text: Some(AcceptedText {
                 // clone: the accepted text stays beside its revision.
                 choice: before.choice.clone(),
@@ -357,15 +335,18 @@ fn restatus(before: &Decision, after: &mut Decision) {
                 alternatives: before.alternatives.clone(),
                 via: *via,
             }),
-        },
+        }),
         Status::Proposed {
             accepted_text: Some(text),
         } if same_text(&text.choice, &text.reason, &text.alternatives) => {
-            Status::Accepted { via: text.via }
+            Some(Status::Accepted { via: text.via })
         }
-        Status::Proposed { .. } => return,
+        Status::Proposed { .. } => None,
     };
-    after.status = status;
+    after.origin = origin.map(str::to_owned);
+    if let Some(status) = status {
+        after.status = status;
+    }
 }
 
 /// The fields whose values differ, in the order of the file's keys.
@@ -378,7 +359,6 @@ fn changed(before: &Decision, after: &Decision) -> Vec<Field> {
             Field::Alternatives,
             before.alternatives != after.alternatives,
         ),
-        (Field::Tags, before.tags != after.tags),
         (Field::Anchors, before.anchors != after.anchors),
         (Field::DependsOn, before.depends_on != after.depends_on),
     ]
@@ -399,8 +379,8 @@ mod tests {
     use crate::store::graph::NodeFile;
     use crate::store::model::{AcceptedText, AcceptedVia, Anchor, Status, StatusName};
     use crate::store::testing::{
-        add, anchor, apply, decision, graph, record, refused, rename, revise, sample_decision,
-        write_node,
+        add, anchor, apply, apply_batch, batch_under, decision, graph, record, refused, rename,
+        revise, sample_decision, write_node,
     };
     use crate::store::{Field, Store};
 
@@ -423,7 +403,6 @@ mod tests {
             }
         );
         assert_eq!(written.origin.as_deref(), Some("row 7"));
-        assert_eq!(written.tags, ["a", "b"].map(String::from).into());
         assert_eq!(written.depends_on, ["sign"].map(String::from).into());
         let text = fs::read_to_string(store.decision_path("expire")).unwrap();
         assert_eq!(text, canonical(&written));
@@ -502,8 +481,8 @@ mod tests {
         let store = graph(tmp.path());
         let mut op = revise("rotate");
         op.choice = Some("Rotate keys daily".into());
-        op.tags = ListEdit {
-            whole: Some(vec!["keys".into(), "keys".into()]),
+        op.alternatives = ListEdit {
+            whole: Some(vec!["Rotate weekly".into()]),
             ..ListEdit::keep()
         };
         op.anchors = ListEdit {
@@ -528,10 +507,15 @@ mod tests {
         let done = &applied.ops[1];
         assert_eq!(
             done.changed,
-            [Field::Choice, Field::Tags, Field::Anchors, Field::DependsOn]
+            [
+                Field::Choice,
+                Field::Alternatives,
+                Field::Anchors,
+                Field::DependsOn
+            ]
         );
         let rotate = decision(&store, "rotate");
-        assert_eq!(rotate.tags, ["keys"].map(String::from).into());
+        assert_eq!(rotate.alternatives, ["Rotate weekly"]);
         assert_eq!(rotate.anchors.len(), 1);
         assert_eq!(rotate.depends_on, ["keys"].map(String::from).into());
     }
@@ -545,7 +529,7 @@ mod tests {
         fs::write(store.decision_path("sign"), text.replace(" = ", "=")).unwrap();
         let mut same = revise("sign");
         same.choice = Some(sample_decision("auth").choice);
-        same.tags = add(&[]);
+        same.alternatives = add(&[]);
         let mut back = revise("rotate");
         back.depends_on = ListEdit {
             remove: Some(vec!["sign".into()]),
@@ -616,21 +600,40 @@ mod tests {
     }
 
     #[test]
-    fn a_tag_or_edge_change_of_an_accepted_decision_keeps_it_accepted() {
+    fn an_anchor_edge_or_component_change_keeps_the_status_and_the_origin() {
         let tmp = TempDir::new().unwrap();
         let store = graph(tmp.path());
         let mut op = revise("audit");
-        op.tags = add(&["security"]);
         op.depends_on = add(&["sign"]);
         op.component = Some("billing".into());
+        op.anchors = ListEdit {
+            add: Some(vec![anchor("src/audit.rs", None)]),
+            ..ListEdit::keep()
+        };
 
         let applied = apply(&store, vec![Op::Revise(op)]).unwrap();
 
         assert_eq!(applied.ops[0].status, None);
+        let audit = decision(&store, "audit");
         assert_eq!(
-            decision(&store, "audit").status,
-            Status::Accepted { via: None }
+            (audit.status, audit.origin),
+            (Status::Accepted { via: None }, None)
         );
+    }
+
+    /// The second batch, with no origin, clears the first's.
+    #[test]
+    fn a_text_revision_takes_its_batch_origin() {
+        let tmp = TempDir::new().unwrap();
+        let store = graph(tmp.path());
+        for (index, origin) in [Some("row 8"), None].into_iter().enumerate() {
+            let mut op = revise("sign");
+            op.choice = Some(format!("Sign with key {index}"));
+
+            apply_batch(&store, batch_under(origin, vec![Op::Revise(op)])).unwrap();
+
+            assert_eq!(decision(&store, "sign").origin.as_deref(), origin);
+        }
     }
 
     #[test]
@@ -673,17 +676,16 @@ mod tests {
     }
 
     /// The survivor keeps its text and status and takes the absorbed
-    /// decision's anchors, tags and edges; edges to the absorbed one point at
-    /// the survivor.
+    /// decision's anchors and edges; edges to the absorbed one point at the
+    /// survivor.
     #[test]
-    fn a_merge_repoints_edges_and_unions_anchors_and_tags() {
+    fn a_merge_repoints_edges_and_unions_anchors() {
         let tmp = TempDir::new().unwrap();
         let store = graph(tmp.path());
         let mut rotate = decision(&store, "rotate");
         rotate
             .anchors
             .insert(Anchor::new("src/rotate.rs".into(), None).unwrap());
-        rotate.tags.insert("keys".into());
         rotate.status = Status::Proposed {
             accepted_text: None,
         };
@@ -709,7 +711,6 @@ mod tests {
             (&sign.choice, &sign.status)
         );
         assert_eq!(merged.anchors, rotate.anchors);
-        assert_eq!(merged.tags, rotate.tags);
         assert!(
             merged.depends_on.is_empty(),
             "the edge to itself is dropped"

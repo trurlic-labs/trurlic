@@ -11,6 +11,7 @@
 //! no place for, so a step must map or drop every value it meets.
 
 mod format_0_5;
+mod format_0_6;
 mod placement;
 mod report;
 mod steps;
@@ -22,7 +23,7 @@ pub(crate) use placement::PlacementDoubt;
 pub(crate) use placement::PlacementSource;
 pub(crate) use report::{Fact, Loss, MigrationReport, PatternRecord, PlacementBasis};
 pub(in crate::store) use steps::{STEPS, Step, chain, names, walk};
-pub(in crate::store) use tree::{File, PATTERNS_DIR, version_key};
+pub(in crate::store) use tree::{FORMAT_0_5, File, PATTERNS_DIR, version_key};
 
 #[cfg(test)]
 pub(in crate::store) use report::{RefText, StepReport};

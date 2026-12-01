@@ -250,8 +250,7 @@ impl Output for Done {
         let status = "The decision's new status, when the op changed it.";
         fields.optional("status", status, &STATUS, |done| done.status.as_ref());
         let rewrote = "Files of other nodes it rewrote: edges repointed, a component's \
-                       decisions and connections renamed, the decisions a repair changed \
-                       after its first.";
+                       decisions renamed, the decisions a repair changed after its first.";
         fields.optional("rewrote", rewrote, &Count, |done| {
             (done.rewrote > 0).then_some(&done.rewrote)
         });
@@ -321,12 +320,11 @@ mod tests {
                     OpKind::Merge => done.absorbed = Some(name()),
                     OpKind::Remove => done.repoint_to = Some(name()),
                     OpKind::Revise => {
-                        done.changed = Field::DECISION_CHANGEABLE.to_vec();
+                        let decision = |&field: &Field| field != Field::Description;
+                        done.changed = Field::CHANGEABLE.into_iter().filter(decision).collect();
                         done.status = Some(StatusName::Proposed);
                     }
-                    OpKind::ReviseComponent => {
-                        done.changed = Field::COMPONENT_CHANGEABLE.to_vec();
-                    }
+                    OpKind::ReviseComponent => done.changed = vec![Field::Description],
                     OpKind::RepairAnchors => done.changed = vec![Field::Anchors],
                     OpKind::Record | OpKind::AddComponent | OpKind::RemoveComponent => {}
                 }
@@ -424,10 +422,7 @@ mod tests {
                 holder: NodeKind::Component,
             },
             Rule::Dependents { names: names() },
-            Rule::InUse {
-                decisions: names(),
-                components: names(),
-            },
+            Rule::InUse { decisions: names() },
             Rule::Cycle { members: names() },
             Rule::NotHeld {
                 element: "\"".repeat(MAX_ALTERNATIVE_BYTES),

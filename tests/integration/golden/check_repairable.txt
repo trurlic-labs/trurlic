@@ -1,0 +1,5 @@
+exit status: Some(1)
+--- stdout
+--- stderr
+  error: anchor `src/lib.rs::moved` of `moved-rule` is stale: its file defines nothing its symbol names; repair: `src/other.rs::moved`
+error: 1 consistency error(s) found

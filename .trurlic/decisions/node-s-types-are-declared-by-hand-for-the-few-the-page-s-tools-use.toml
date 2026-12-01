@@ -1,0 +1,12 @@
+component = "commands"
+choice = "The few Node functions the type generator and the page's tests call are typed by hand in ui/types/node.d.ts, so typescript stays the one package"
+reason = "The generator and the tests call a handful of Node's functions: reading and writing a file, a path to a URL, and the test runner's assertions. Declaring those few by hand keeps one package in the job, typescript, pinned. A function the declarations lack fails the type check, so a test that needs one declares it."
+alternatives = [
+    "The @types/node package: rejected because it is a second package for a handful of functions",
+]
+status = "proposed"
+origin = "the owner's page: Review, Decision, System and File"
+created = "2026-12-01T03:50:32.923230660Z"
+anchors = [
+    { file = "ui/types/node.d.ts", symbol = "node:fs" },
+]

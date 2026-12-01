@@ -36,6 +36,7 @@ pub(crate) use format::{
     Fact, Loss, MigrationReport, PatternRecord, PlacementBasis, PlacementSource,
 };
 pub(crate) use format::{PlacementDoubt, StorePathFault};
+pub(crate) use format::{ReadFailure, read_regular, read_regular_nofollow};
 pub use graph::ProjectState;
 pub(crate) use graph::{
     Issue, IssueKind, LinkedGraph, MainWorktree, Named, PlacementFacts, WorkTreeFacts, anchors_in,
@@ -44,8 +45,7 @@ pub(crate) use graph::{
 pub(crate) use model::limits;
 pub(crate) use model::{
     Anchor, AnchorFault, Component, Decision, FormatVersion, Level, PROJECT_COMPONENT,
-    PROJECT_FILE, Quality, STORE_DIR, Status, StatusName, TextFault, TextField, Timestamp,
-    TimestampError,
+    PROJECT_FILE, Quality, STORE_DIR, Status, StatusName, Timestamp, TimestampError,
 };
 pub use model::{FORMAT_VERSION, Placement};
 pub(crate) use quality::Bar;
@@ -58,7 +58,9 @@ pub(crate) use apply::{NodeKind, OpAt, Rule};
 #[cfg(test)]
 pub(crate) use graph::NodeFile;
 #[cfg(test)]
-pub(crate) use model::{AcceptedText, DecisionField, NameFault, Pattern, STATE_DIR, WordRange};
+pub(crate) use model::{
+    AcceptedText, DecisionField, NameFault, Pattern, STATE_DIR, TextFault, TextField, WordRange,
+};
 #[cfg(test)]
 pub(crate) use quality::PatternMatch;
 

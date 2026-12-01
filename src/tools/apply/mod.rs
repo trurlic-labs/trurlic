@@ -13,6 +13,6 @@ mod repairs;
 mod result;
 mod tool;
 
-pub(crate) use duplicates::Duplicates;
+pub(crate) use duplicates::{Duplicates, Nearest, nearest};
 pub(crate) use result::Answer;
 pub(crate) use tool::APPLY;

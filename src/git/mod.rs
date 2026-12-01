@@ -36,4 +36,4 @@ pub(crate) use layout::{
     DotGit, Head, Worktree, common_dir, dot_git, dot_git_in, git_dir, toplevel, work_tree_of,
     worktrees,
 };
-pub(crate) use revisions::{changed_since, head, merge_base};
+pub(crate) use revisions::{changed_since, head, head_and_index, merge_base};

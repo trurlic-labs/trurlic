@@ -1,0 +1,3252 @@
+{
+  "/api/check": {
+    "inputSchema": {
+      "additionalProperties": false,
+      "properties": {
+        "from_position": {
+          "description": "The position of the first item to list: a previous page's `next`.",
+          "minimum": 0,
+          "type": "integer"
+        }
+      },
+      "type": "object"
+    },
+    "outputSchema": {
+      "additionalProperties": false,
+      "properties": {
+        "anchors": {
+          "description": "The anchors that do not plainly resolve, the other worktrees asked: by severity, then kind, decision and anchor.",
+          "items": {
+            "additionalProperties": false,
+            "properties": {
+              "anchor": {
+                "description": "The anchor, `file` or `file::symbol`.",
+                "type": "string"
+              },
+              "decision": {
+                "description": "The decision.",
+                "type": "string"
+              },
+              "finding": {
+                "additionalProperties": false,
+                "description": "The finding.",
+                "properties": {
+                  "cause": {
+                    "description": "What makes it one, as a sentence after the anchor: the cause, or the count.",
+                    "type": "string"
+                  },
+                  "kind": {
+                    "description": "`stale`: it names nothing in this tree and no other worktree holds it, on a decision ever accepted; `unresolved`: the same where git was not asked, so stale or pending, which only `trurlic check` tells apart; `malformed`: a symbol out of the grammar or on a directory; `ambiguous`: its symbol names definitions of several paths; `unverified`: its file is of a kind no resolver reads or cannot be indexed; `weak`: its symbol is one name, not the whole path of what it names, that 10 or more files of its kind define; `pending`: it names nothing here and another worktree holds what it names; `planned`: it names nothing here, on a decision never accepted. `stale` and `pending` only where git was asked, `unresolved` only where it was not.",
+                    "enum": [
+                      "stale",
+                      "unresolved",
+                      "malformed",
+                      "ambiguous",
+                      "unverified",
+                      "weak",
+                      "pending",
+                      "planned"
+                    ],
+                    "type": "string"
+                  },
+                  "not_resolving": {
+                    "description": "Whether the anchor counts as not resolving in this tree, as a `map` list counts it: a kind `trurlic check` fails on, `stale`, `malformed` or `ambiguous`, or `unresolved`, which it finds stale or pending. A `pending` one resolves in another worktree; an `unverified`, `weak` or `planned` one is no fault of the anchor.",
+                    "type": "boolean"
+                  },
+                  "repair": {
+                    "description": "Present on a stale anchor the tree and git's history show moved: the anchor `repair_anchors` replaces it by.",
+                    "type": "string"
+                  },
+                  "severity": {
+                    "description": "Where git was asked, `trurlic check`: `error` for `stale`, `malformed` and `ambiguous`, which fail it; `warning` for `unverified` and `weak`; `note` for `pending` and `planned`.",
+                    "enum": [
+                      "error",
+                      "warning",
+                      "note"
+                    ],
+                    "type": "string"
+                  }
+                },
+                "required": [
+                  "kind",
+                  "cause",
+                  "not_resolving"
+                ],
+                "type": "object"
+              }
+            },
+            "required": [
+              "decision",
+              "anchor",
+              "finding"
+            ],
+            "type": "object"
+          },
+          "type": "array"
+        },
+        "counts": {
+          "additionalProperties": false,
+          "description": "The items of the verdict by severity, on every page.",
+          "properties": {
+            "anchor_errors": {
+              "description": "Of `errors`, the anchors: stale, malformed or ambiguous.",
+              "minimum": 0,
+              "type": "integer"
+            },
+            "errors": {
+              "description": "The items that fail `check`.",
+              "minimum": 0,
+              "type": "integer"
+            },
+            "graph_errors": {
+              "description": "Of `errors`, the rest, the graph's own: a validation or placement issue, a `[quality]` pattern that does not compile, a lock on its history.",
+              "minimum": 0,
+              "type": "integer"
+            },
+            "notes": {
+              "description": "The notes, which need no action now.",
+              "minimum": 0,
+              "type": "integer"
+            },
+            "warnings": {
+              "description": "The warnings.",
+              "minimum": 0,
+              "type": "integer"
+            }
+          },
+          "required": [
+            "errors",
+            "warnings",
+            "notes",
+            "anchor_errors",
+            "graph_errors"
+          ],
+          "type": "object"
+        },
+        "exit_code": {
+          "description": "The status `trurlic check` exits with: 1 when an item is an error, else 0. On every page.",
+          "minimum": 0,
+          "type": "integer"
+        },
+        "history": {
+          "description": "What a shared graph's own history lacks, empty under `tracked`: `index_locked` is an error, as it refuses every write, the other kinds warnings the next write mends.",
+          "items": {
+            "additionalProperties": false,
+            "properties": {
+              "kind": {
+                "description": "The finding's kind.",
+                "enum": [
+                  "missing",
+                  "index_locked",
+                  "uncommitted"
+                ],
+                "type": "string"
+              },
+              "message": {
+                "description": "What is lacking and what mends it.",
+                "type": "string"
+              },
+              "severity": {
+                "description": "`error`, which fails `trurlic check`, or `warning`.",
+                "enum": [
+                  "error",
+                  "warning"
+                ],
+                "type": "string"
+              }
+            },
+            "required": [
+              "severity",
+              "kind",
+              "message"
+            ],
+            "type": "object"
+          },
+          "type": "array"
+        },
+        "issues": {
+          "description": "The graph's validation issues, sorted; each an error.",
+          "items": {
+            "additionalProperties": false,
+            "properties": {
+              "kind": {
+                "description": "The issue's kind.",
+                "enum": [
+                  "name_invalid",
+                  "name_reserved",
+                  "name_shared",
+                  "component_missing",
+                  "dependency_missing",
+                  "ask_first_missing",
+                  "self_edge",
+                  "depends_on_cycle",
+                  "invalid_choice",
+                  "invalid_reason",
+                  "invalid_alternative",
+                  "invalid_origin",
+                  "invalid_description",
+                  "tracked_unversioned",
+                  "tracked_ignored",
+                  "shared_versioned",
+                  "shared_off_main",
+                  "second_graph"
+                ],
+                "type": "string"
+              },
+              "message": {
+                "description": "The file at fault, then the fault.",
+                "type": "string"
+              },
+              "severity": {
+                "description": "`error`, which fails `trurlic check`, or `warning`.",
+                "enum": [
+                  "error",
+                  "warning"
+                ],
+                "type": "string"
+              },
+              "subject": {
+                "description": "What it is about, the same however its message reads: a node's name, an edge as `from -> to (depends_on)`, a cycle's members by name, comma-separated, or the graph directory of a placement issue.",
+                "type": "string"
+              }
+            },
+            "required": [
+              "severity",
+              "kind",
+              "subject",
+              "message"
+            ],
+            "type": "object"
+          },
+          "type": "array"
+        },
+        "next": {
+          "description": "The position of the first item after the page: `--from-position` lists from it.",
+          "minimum": 0,
+          "type": "integer"
+        },
+        "non_canonical": {
+          "description": "The graph's files not in canonical form, by path; each a warning, which `trurlic fmt` mends.",
+          "items": {
+            "additionalProperties": false,
+            "properties": {
+              "file": {
+                "description": "Its path under the graph directory.",
+                "type": "string"
+              },
+              "severity": {
+                "description": "`error`, which fails `trurlic check`, or `warning`.",
+                "enum": [
+                  "error",
+                  "warning"
+                ],
+                "type": "string"
+              }
+            },
+            "required": [
+              "severity",
+              "file"
+            ],
+            "type": "object"
+          },
+          "type": "array"
+        },
+        "omitted": {
+          "description": "The items after the page, when it leaves any out.",
+          "minimum": 0,
+          "type": "integer"
+        },
+        "patterns": {
+          "description": "The first `[quality]` pattern that does not compile, an error: it refuses every write.",
+          "items": {
+            "additionalProperties": false,
+            "properties": {
+              "message": {
+                "description": "The pattern, by its place in `[quality] patterns`, and why it does not compile.",
+                "type": "string"
+              },
+              "severity": {
+                "description": "`error`, which fails `trurlic check`, or `warning`.",
+                "enum": [
+                  "error",
+                  "warning"
+                ],
+                "type": "string"
+              }
+            },
+            "required": [
+              "severity",
+              "message"
+            ],
+            "type": "object"
+          },
+          "type": "array"
+        },
+        "placement": {
+          "description": "The placement project.toml states, which git is held to: `tracked` when the project's git versions the graph, `shared` when the graph is a repository of its own.",
+          "enum": [
+            "tracked",
+            "shared"
+          ],
+          "type": "string"
+        },
+        "placement_issues": {
+          "description": "Each way git contradicts the placement, and a second graph beside a shared one; each an error.",
+          "items": {
+            "additionalProperties": false,
+            "properties": {
+              "kind": {
+                "description": "The issue's kind.",
+                "enum": [
+                  "name_invalid",
+                  "name_reserved",
+                  "name_shared",
+                  "component_missing",
+                  "dependency_missing",
+                  "ask_first_missing",
+                  "self_edge",
+                  "depends_on_cycle",
+                  "invalid_choice",
+                  "invalid_reason",
+                  "invalid_alternative",
+                  "invalid_origin",
+                  "invalid_description",
+                  "tracked_unversioned",
+                  "tracked_ignored",
+                  "shared_versioned",
+                  "shared_off_main",
+                  "second_graph"
+                ],
+                "type": "string"
+              },
+              "message": {
+                "description": "The file at fault, then the fault.",
+                "type": "string"
+              },
+              "severity": {
+                "description": "`error`, which fails `trurlic check`, or `warning`.",
+                "enum": [
+                  "error",
+                  "warning"
+                ],
+                "type": "string"
+              },
+              "subject": {
+                "description": "What it is about, the same however its message reads: a node's name, an edge as `from -> to (depends_on)`, a cycle's members by name, comma-separated, or the graph directory of a placement issue.",
+                "type": "string"
+              }
+            },
+            "required": [
+              "severity",
+              "kind",
+              "subject",
+              "message"
+            ],
+            "type": "object"
+          },
+          "type": "array"
+        },
+        "repair_prompt": {
+          "description": "The text to give an agent so it applies every repair through `apply`'s `repair_anchors`: present when a stale anchor carries a repair and no item refuses every write. On every page.",
+          "type": "string"
+        },
+        "total": {
+          "description": "The items of the verdict, on every page: the lists below, over all pages, in the order `trurlic check` prints them, errors, then warnings, then notes. An item longer than a page has its longest texts cut, each ending `... [N bytes cut]`.",
+          "minimum": 0,
+          "type": "integer"
+        },
+        "truncated": {
+          "description": "Present only when the result was cut to fit the result budget: each cut, by JSON pointer, with what it omitted.",
+          "items": {
+            "type": "object"
+          },
+          "type": "array"
+        },
+        "unread_worktrees": {
+          "description": "The other worktrees that went unread, where an anchor stale here may be pending; each a warning.",
+          "items": {
+            "additionalProperties": false,
+            "properties": {
+              "cause": {
+                "description": "Why it went unread.",
+                "type": "string"
+              },
+              "severity": {
+                "description": "`error`, which fails `trurlic check`, or `warning`.",
+                "enum": [
+                  "error",
+                  "warning"
+                ],
+                "type": "string"
+              },
+              "worktree": {
+                "description": "The worktree's path; absent when git listed none to read, so none was.",
+                "type": "string"
+              }
+            },
+            "required": [
+              "severity",
+              "cause"
+            ],
+            "type": "object"
+          },
+          "type": "array"
+        }
+      },
+      "required": [
+        "exit_code",
+        "placement",
+        "counts",
+        "total",
+        "issues",
+        "placement_issues",
+        "patterns",
+        "history",
+        "non_canonical",
+        "anchors",
+        "unread_worktrees"
+      ],
+      "type": "object"
+    }
+  },
+  "/api/check/decision": {
+    "inputSchema": {
+      "additionalProperties": false,
+      "properties": {
+        "decision": {
+          "description": "The decision whose anchor findings to give, by name.",
+          "maxLength": 1020,
+          "type": "string"
+        }
+      },
+      "required": [
+        "decision"
+      ],
+      "type": "object"
+    },
+    "outputSchema": {
+      "additionalProperties": false,
+      "properties": {
+        "anchors": {
+          "description": "Its anchors that do not plainly resolve, the other worktrees asked, as the whole verdict lists them: by severity, then kind and anchor.",
+          "items": {
+            "additionalProperties": false,
+            "properties": {
+              "anchor": {
+                "description": "The anchor, `file` or `file::symbol`.",
+                "type": "string"
+              },
+              "decision": {
+                "description": "The decision.",
+                "type": "string"
+              },
+              "finding": {
+                "additionalProperties": false,
+                "description": "The finding.",
+                "properties": {
+                  "cause": {
+                    "description": "What makes it one, as a sentence after the anchor: the cause, or the count.",
+                    "type": "string"
+                  },
+                  "kind": {
+                    "description": "`stale`: it names nothing in this tree and no other worktree holds it, on a decision ever accepted; `unresolved`: the same where git was not asked, so stale or pending, which only `trurlic check` tells apart; `malformed`: a symbol out of the grammar or on a directory; `ambiguous`: its symbol names definitions of several paths; `unverified`: its file is of a kind no resolver reads or cannot be indexed; `weak`: its symbol is one name, not the whole path of what it names, that 10 or more files of its kind define; `pending`: it names nothing here and another worktree holds what it names; `planned`: it names nothing here, on a decision never accepted. `stale` and `pending` only where git was asked, `unresolved` only where it was not.",
+                    "enum": [
+                      "stale",
+                      "unresolved",
+                      "malformed",
+                      "ambiguous",
+                      "unverified",
+                      "weak",
+                      "pending",
+                      "planned"
+                    ],
+                    "type": "string"
+                  },
+                  "not_resolving": {
+                    "description": "Whether the anchor counts as not resolving in this tree, as a `map` list counts it: a kind `trurlic check` fails on, `stale`, `malformed` or `ambiguous`, or `unresolved`, which it finds stale or pending. A `pending` one resolves in another worktree; an `unverified`, `weak` or `planned` one is no fault of the anchor.",
+                    "type": "boolean"
+                  },
+                  "repair": {
+                    "description": "Present on a stale anchor the tree and git's history show moved: the anchor `repair_anchors` replaces it by.",
+                    "type": "string"
+                  },
+                  "severity": {
+                    "description": "Where git was asked, `trurlic check`: `error` for `stale`, `malformed` and `ambiguous`, which fail it; `warning` for `unverified` and `weak`; `note` for `pending` and `planned`.",
+                    "enum": [
+                      "error",
+                      "warning",
+                      "note"
+                    ],
+                    "type": "string"
+                  }
+                },
+                "required": [
+                  "kind",
+                  "cause",
+                  "not_resolving"
+                ],
+                "type": "object"
+              }
+            },
+            "required": [
+              "decision",
+              "anchor",
+              "finding"
+            ],
+            "type": "object"
+          },
+          "type": "array"
+        },
+        "decision": {
+          "description": "The decision `decision` names. The result holds its anchor findings alone: nothing else of the verdict, no count and no exit code, which `trurlic check --json` gives whole.",
+          "type": "string"
+        },
+        "repair_prompt": {
+          "description": "The text to give an agent so it applies the repairs its stale anchors carry, those alone, through `apply`'s `repair_anchors` with each listed: present when one carries a repair and no item of the verdict refuses every write.",
+          "type": "string"
+        },
+        "truncated": {
+          "description": "Present only when the result was cut to fit the result budget: each cut, by JSON pointer, with what it omitted.",
+          "items": {
+            "type": "object"
+          },
+          "type": "array"
+        },
+        "unread_worktrees": {
+          "description": "The other worktrees that went unread, where an anchor of it stale here may be pending.",
+          "items": {
+            "additionalProperties": false,
+            "properties": {
+              "cause": {
+                "description": "Why it went unread.",
+                "type": "string"
+              },
+              "worktree": {
+                "description": "The worktree's path; absent when git listed none to read, so none was.",
+                "type": "string"
+              }
+            },
+            "required": [
+              "cause"
+            ],
+            "type": "object"
+          },
+          "type": "array"
+        }
+      },
+      "required": [
+        "decision",
+        "anchors",
+        "unread_worktrees"
+      ],
+      "type": "object"
+    }
+  },
+  "/api/map": {
+    "inputSchema": {
+      "additionalProperties": false,
+      "properties": {
+        "from": {
+          "description": "The address of the first child to list: a previous page's `next`.",
+          "maxLength": 24576,
+          "type": "string"
+        },
+        "node": {
+          "description": "The address of the node whose children to list, as a level gives it; the crates, and what lies outside every crate, without it.",
+          "maxLength": 24576,
+          "type": "string"
+        }
+      },
+      "type": "object"
+    },
+    "outputSchema": {
+      "additionalProperties": false,
+      "properties": {
+        "chain": {
+          "description": "The addresses from the top down to the node whose level this is, its own last, each holding the next; none at the top.",
+          "items": {
+            "type": "string"
+          },
+          "type": "array"
+        },
+        "children": {
+          "description": "The page's children, in the order of the level: crates, modules, directories, then files, each kind by its path.",
+          "items": {
+            "additionalProperties": false,
+            "properties": {
+              "address": {
+                "description": "Its address: `node` set to it lists the nodes it holds.",
+                "type": "string"
+              },
+              "crate": {
+                "additionalProperties": false,
+                "description": "Present on a child of kind `crate` alone.",
+                "properties": {
+                  "crates": {
+                    "description": "The addresses of the crates of the level its dependencies name, whatever their table, each once, by address: the crate's edges in the level, listed even when a page leaves its dependencies out.",
+                    "items": {
+                      "type": "string"
+                    },
+                    "type": "array"
+                  },
+                  "dependencies": {
+                    "additionalProperties": false,
+                    "description": "Its path and workspace dependencies, by the table of its manifest that states them, when its manifest is read.",
+                    "properties": {
+                      "build": {
+                        "description": "`[build-dependencies]`.",
+                        "items": {
+                          "additionalProperties": false,
+                          "properties": {
+                            "endpoint": {
+                              "description": "`crate`: a crate of the tree; `unwalked`: a path whose directory holds no walked manifest; `no_workspace_root`: a workspace dependency of a crate with no workspace root the walked manifests show; `not_in_workspace`: a workspace dependency its root does not name.",
+                              "enum": [
+                                "crate",
+                                "unwalked",
+                                "no_workspace_root",
+                                "not_in_workspace"
+                              ],
+                              "type": "string"
+                            },
+                            "value": {
+                              "description": "For `crate` the crate's address, a child of the top level; for `unwalked` the path as the manifest writes it; for the other two the dependency's name.",
+                              "type": "string"
+                            }
+                          },
+                          "required": [
+                            "endpoint",
+                            "value"
+                          ],
+                          "type": "object"
+                        },
+                        "type": "array"
+                      },
+                      "dev": {
+                        "description": "`[dev-dependencies]`.",
+                        "items": {
+                          "additionalProperties": false,
+                          "properties": {
+                            "endpoint": {
+                              "description": "`crate`: a crate of the tree; `unwalked`: a path whose directory holds no walked manifest; `no_workspace_root`: a workspace dependency of a crate with no workspace root the walked manifests show; `not_in_workspace`: a workspace dependency its root does not name.",
+                              "enum": [
+                                "crate",
+                                "unwalked",
+                                "no_workspace_root",
+                                "not_in_workspace"
+                              ],
+                              "type": "string"
+                            },
+                            "value": {
+                              "description": "For `crate` the crate's address, a child of the top level; for `unwalked` the path as the manifest writes it; for the other two the dependency's name.",
+                              "type": "string"
+                            }
+                          },
+                          "required": [
+                            "endpoint",
+                            "value"
+                          ],
+                          "type": "object"
+                        },
+                        "type": "array"
+                      },
+                      "normal": {
+                        "description": "`[dependencies]`.",
+                        "items": {
+                          "additionalProperties": false,
+                          "properties": {
+                            "endpoint": {
+                              "description": "`crate`: a crate of the tree; `unwalked`: a path whose directory holds no walked manifest; `no_workspace_root`: a workspace dependency of a crate with no workspace root the walked manifests show; `not_in_workspace`: a workspace dependency its root does not name.",
+                              "enum": [
+                                "crate",
+                                "unwalked",
+                                "no_workspace_root",
+                                "not_in_workspace"
+                              ],
+                              "type": "string"
+                            },
+                            "value": {
+                              "description": "For `crate` the crate's address, a child of the top level; for `unwalked` the path as the manifest writes it; for the other two the dependency's name.",
+                              "type": "string"
+                            }
+                          },
+                          "required": [
+                            "endpoint",
+                            "value"
+                          ],
+                          "type": "object"
+                        },
+                        "type": "array"
+                      },
+                      "omitted": {
+                        "description": "The dependencies the page left out of the tables, every one, when the crate passes a page with them.",
+                        "minimum": 0,
+                        "type": "integer"
+                      }
+                    },
+                    "required": [
+                      "normal",
+                      "dev",
+                      "build"
+                    ],
+                    "type": "object"
+                  },
+                  "manifest": {
+                    "description": "`read`, or `unread` when its manifest has no index (a syntax error, a file past its size), so its package and dependencies are unknown.",
+                    "enum": [
+                      "read",
+                      "unread"
+                    ],
+                    "type": "string"
+                  },
+                  "package": {
+                    "description": "Its package name, when its manifest is read and names one.",
+                    "type": "string"
+                  }
+                },
+                "required": [
+                  "manifest",
+                  "crates"
+                ],
+                "type": "object"
+              },
+              "decisions": {
+                "additionalProperties": false,
+                "description": "The decisions anchored in it, each once: one of whose anchors names a walked file at or below it, or a directory whose walked files all are.",
+                "properties": {
+                  "asks_first": {
+                    "description": "Of the proposed, those that ask the owner first: their component is one `[ownership] ask_first` lists.",
+                    "minimum": 0,
+                    "type": "integer"
+                  },
+                  "decisions_not_resolving": {
+                    "description": "Of them, the decisions with an anchor that does not resolve in this tree, whatever their status: missing on a decision ever accepted, malformed or ambiguous. A count of decisions, as the counts beside it are, not of anchors.",
+                    "minimum": 0,
+                    "type": "integer"
+                  },
+                  "proposed": {
+                    "description": "Of them, the proposed.",
+                    "minimum": 0,
+                    "type": "integer"
+                  },
+                  "revised": {
+                    "description": "Of the proposed, the revisions of accepted decisions; one that also asks first is counted under each.",
+                    "minimum": 0,
+                    "type": "integer"
+                  },
+                  "total": {
+                    "description": "The decisions.",
+                    "minimum": 0,
+                    "type": "integer"
+                  }
+                },
+                "required": [
+                  "total",
+                  "proposed",
+                  "asks_first",
+                  "revised",
+                  "decisions_not_resolving"
+                ],
+                "type": "object"
+              },
+              "definitions": {
+                "additionalProperties": false,
+                "description": "The definitions the index holds of the walked files at or below it.",
+                "properties": {
+                  "all": {
+                    "description": "Every definition, test code included.",
+                    "minimum": 0,
+                    "type": "integer"
+                  },
+                  "non_test": {
+                    "description": "The definitions neither marked test code nor in a file that is.",
+                    "minimum": 0,
+                    "type": "integer"
+                  },
+                  "unindexed_files": {
+                    "description": "The files with no index (unread, not UTF-8, too large or too complex to index), whose definitions both counts leave out.",
+                    "minimum": 0,
+                    "type": "integer"
+                  }
+                },
+                "required": [
+                  "all",
+                  "non_test",
+                  "unindexed_files"
+                ],
+                "type": "object"
+              },
+              "file": {
+                "additionalProperties": false,
+                "description": "Present on a child of kind `file` alone.",
+                "properties": {
+                  "doc": {
+                    "additionalProperties": false,
+                    "description": "The first paragraph of its doc the index holds: a Rust file's.",
+                    "properties": {
+                      "cut": {
+                        "description": "Whether the paragraph runs on past `text`, the bytes of it the index holds.",
+                        "type": "boolean"
+                      },
+                      "text": {
+                        "description": "The paragraph, on one line.",
+                        "type": "string"
+                      }
+                    },
+                    "required": [
+                      "text",
+                      "cut"
+                    ],
+                    "type": "object"
+                  },
+                  "imports": {
+                    "additionalProperties": false,
+                    "description": "The Rust imports of the files below it that resolve to a file: those into the other children of the level, listed, and the dependency imports into files outside the level, counted.",
+                    "properties": {
+                      "omitted": {
+                        "description": "The edges the page left out of `siblings`, every one, when the child passes a page with them.",
+                        "minimum": 0,
+                        "type": "integer"
+                      },
+                      "outside_level": {
+                        "description": "The dependency imports into files outside the level, counted and not listed; re-exports are left out.",
+                        "minimum": 0,
+                        "type": "integer"
+                      },
+                      "siblings": {
+                        "description": "Into the files below the other children of the level, by the order of the child they go to.",
+                        "items": {
+                          "additionalProperties": false,
+                          "properties": {
+                            "count": {
+                              "description": "The dependency imports: every import but a re-export. 0 for an edge of re-exports alone, which is listed.",
+                              "minimum": 0,
+                              "type": "integer"
+                            },
+                            "reexports": {
+                              "description": "The re-exports: `use`s a visibility opens, which are no dependency.",
+                              "minimum": 0,
+                              "type": "integer"
+                            },
+                            "test_only": {
+                              "description": "Whether every one of them, dependency or re-export, is test code.",
+                              "type": "boolean"
+                            },
+                            "to": {
+                              "description": "The address of the child they go to.",
+                              "type": "string"
+                            }
+                          },
+                          "required": [
+                            "to",
+                            "count",
+                            "reexports",
+                            "test_only"
+                          ],
+                          "type": "object"
+                        },
+                        "type": "array"
+                      }
+                    },
+                    "required": [
+                      "siblings",
+                      "outside_level"
+                    ],
+                    "type": "object"
+                  },
+                  "module": {
+                    "description": "Present on a file that stands for a module of one file alone: the module's path, its segments outermost first.",
+                    "items": {
+                      "type": "string"
+                    },
+                    "type": "array"
+                  },
+                  "place": {
+                    "description": "`in_module`: a Rust file at its module; `no_module`: a file of a language with no modules, or a manifest; `unreached`: a Rust file no target's mod declarations reach; `unresolved_several`: one reached at two or more module paths; `unresolved_in_item`: one a mod inside a function or another item declares; `unresolved_two_files`: one declared where both name.rs and name/mod.rs are.",
+                    "enum": [
+                      "in_module",
+                      "no_module",
+                      "unreached",
+                      "unresolved_several",
+                      "unresolved_in_item",
+                      "unresolved_two_files"
+                    ],
+                    "type": "string"
+                  }
+                },
+                "required": [
+                  "place",
+                  "imports"
+                ],
+                "type": "object"
+              },
+              "kind": {
+                "description": "`crate`, with the key `crate`; `outside_crates`: what lies outside every crate, from the code root, first of the top level when it is there; `module`: a Rust module, its own file or files and the modules below it, with the key `module`; `directory`: files in no Rust module; `file`, with the key `file`: a walked file, or a module of one file as its file, which then names the module under `module`.",
+                "enum": [
+                  "crate",
+                  "outside_crates",
+                  "module",
+                  "directory",
+                  "file"
+                ],
+                "type": "string"
+              },
+              "lines": {
+                "additionalProperties": false,
+                "description": "The lines of the walked files at or below it.",
+                "properties": {
+                  "counted": {
+                    "description": "The lines of the files whose bytes were read.",
+                    "minimum": 0,
+                    "type": "integer"
+                  },
+                  "unread_files": {
+                    "description": "The files none of whose bytes were read (past the size a source file may have, unreadable), whose lines `counted` leaves out.",
+                    "minimum": 0,
+                    "type": "integer"
+                  }
+                },
+                "required": [
+                  "counted",
+                  "unread_files"
+                ],
+                "type": "object"
+              },
+              "module": {
+                "additionalProperties": false,
+                "description": "Present on a child of kind `module` alone.",
+                "properties": {
+                  "doc": {
+                    "additionalProperties": false,
+                    "description": "The first paragraph of its own file's doc the index holds, when it has one own file and no other.",
+                    "properties": {
+                      "cut": {
+                        "description": "Whether the paragraph runs on past `text`, the bytes of it the index holds.",
+                        "type": "boolean"
+                      },
+                      "text": {
+                        "description": "The paragraph, on one line.",
+                        "type": "string"
+                      }
+                    },
+                    "required": [
+                      "text",
+                      "cut"
+                    ],
+                    "type": "object"
+                  },
+                  "imports": {
+                    "additionalProperties": false,
+                    "description": "The Rust imports of the files below it that resolve to a file: those into the other children of the level, listed, and the dependency imports into files outside the level, counted.",
+                    "properties": {
+                      "omitted": {
+                        "description": "The edges the page left out of `siblings`, every one, when the child passes a page with them.",
+                        "minimum": 0,
+                        "type": "integer"
+                      },
+                      "outside_level": {
+                        "description": "The dependency imports into files outside the level, counted and not listed; re-exports are left out.",
+                        "minimum": 0,
+                        "type": "integer"
+                      },
+                      "siblings": {
+                        "description": "Into the files below the other children of the level, by the order of the child they go to.",
+                        "items": {
+                          "additionalProperties": false,
+                          "properties": {
+                            "count": {
+                              "description": "The dependency imports: every import but a re-export. 0 for an edge of re-exports alone, which is listed.",
+                              "minimum": 0,
+                              "type": "integer"
+                            },
+                            "reexports": {
+                              "description": "The re-exports: `use`s a visibility opens, which are no dependency.",
+                              "minimum": 0,
+                              "type": "integer"
+                            },
+                            "test_only": {
+                              "description": "Whether every one of them, dependency or re-export, is test code.",
+                              "type": "boolean"
+                            },
+                            "to": {
+                              "description": "The address of the child they go to.",
+                              "type": "string"
+                            }
+                          },
+                          "required": [
+                            "to",
+                            "count",
+                            "reexports",
+                            "test_only"
+                          ],
+                          "type": "object"
+                        },
+                        "type": "array"
+                      }
+                    },
+                    "required": [
+                      "siblings",
+                      "outside_level"
+                    ],
+                    "type": "object"
+                  }
+                },
+                "required": [
+                  "imports"
+                ],
+                "type": "object"
+              },
+              "name": {
+                "description": "The last segment of its path: of a crate's or a root module's directory, `.` for the code root, a module's own name, a directory's or a file's; `outside_crates` for what lies outside every crate.",
+                "type": "string"
+              },
+              "unresolved_imports": {
+                "description": "The Rust imports of the files at or below it that resolve to no file, re-exports included.",
+                "minimum": 0,
+                "type": "integer"
+              }
+            },
+            "required": [
+              "address",
+              "kind",
+              "name",
+              "lines",
+              "definitions",
+              "decisions",
+              "unresolved_imports"
+            ],
+            "type": "object"
+          },
+          "type": "array"
+        },
+        "decisions": {
+          "additionalProperties": false,
+          "description": "The decisions anchored in the node whose level this is, each once; at the top, every decision of the graph.",
+          "properties": {
+            "asks_first": {
+              "description": "Of the proposed, those that ask the owner first: their component is one `[ownership] ask_first` lists.",
+              "minimum": 0,
+              "type": "integer"
+            },
+            "decisions_not_resolving": {
+              "description": "Of them, the decisions with an anchor that does not resolve in this tree, whatever their status: missing on a decision ever accepted, malformed or ambiguous. A count of decisions, as the counts beside it are, not of anchors.",
+              "minimum": 0,
+              "type": "integer"
+            },
+            "proposed": {
+              "description": "Of them, the proposed.",
+              "minimum": 0,
+              "type": "integer"
+            },
+            "revised": {
+              "description": "Of the proposed, the revisions of accepted decisions; one that also asks first is counted under each.",
+              "minimum": 0,
+              "type": "integer"
+            },
+            "total": {
+              "description": "The decisions.",
+              "minimum": 0,
+              "type": "integer"
+            }
+          },
+          "required": [
+            "total",
+            "proposed",
+            "asks_first",
+            "revised",
+            "decisions_not_resolving"
+          ],
+          "type": "object"
+        },
+        "decisions_in_no_child": {
+          "additionalProperties": false,
+          "description": "Those of `decisions` anchored in no one child: through a directory whose walked files lie under two children or more, and at the top through no walked file.",
+          "properties": {
+            "asks_first": {
+              "description": "Of the proposed, those that ask the owner first: their component is one `[ownership] ask_first` lists.",
+              "minimum": 0,
+              "type": "integer"
+            },
+            "decisions_not_resolving": {
+              "description": "Of them, the decisions with an anchor that does not resolve in this tree, whatever their status: missing on a decision ever accepted, malformed or ambiguous. A count of decisions, as the counts beside it are, not of anchors.",
+              "minimum": 0,
+              "type": "integer"
+            },
+            "proposed": {
+              "description": "Of them, the proposed.",
+              "minimum": 0,
+              "type": "integer"
+            },
+            "revised": {
+              "description": "Of the proposed, the revisions of accepted decisions; one that also asks first is counted under each.",
+              "minimum": 0,
+              "type": "integer"
+            },
+            "total": {
+              "description": "The decisions.",
+              "minimum": 0,
+              "type": "integer"
+            }
+          },
+          "required": [
+            "total",
+            "proposed",
+            "asks_first",
+            "revised",
+            "decisions_not_resolving"
+          ],
+          "type": "object"
+        },
+        "next": {
+          "description": "The address of the first child after the page: `from` lists from it.",
+          "type": "string"
+        },
+        "omitted": {
+          "description": "The children after the page, when it leaves any out.",
+          "minimum": 0,
+          "type": "integer"
+        },
+        "too_large": {
+          "description": "The children between the page's first and `next` that no page lists: one whose record passes a page of its own even with its list left out, or whose address takes more than a quarter of the result.",
+          "minimum": 0,
+          "type": "integer"
+        },
+        "total": {
+          "description": "The children of the level, on every page.",
+          "minimum": 0,
+          "type": "integer"
+        },
+        "truncated": {
+          "description": "Present only when the result was cut to fit the result budget: each cut, by JSON pointer, with what it omitted.",
+          "items": {
+            "type": "object"
+          },
+          "type": "array"
+        }
+      },
+      "required": [
+        "total",
+        "decisions",
+        "decisions_in_no_child",
+        "chain",
+        "children"
+      ],
+      "type": "object"
+    }
+  },
+  "/api/map/decisions": {
+    "inputSchema": {
+      "additionalProperties": false,
+      "properties": {
+        "from_position": {
+          "description": "The position of the first decision to list: a previous page's `next`.",
+          "minimum": 0,
+          "type": "integer"
+        },
+        "node": {
+          "description": "The address of the node, as a level gives it; every decision of the graph without it.",
+          "maxLength": 24576,
+          "type": "string"
+        }
+      },
+      "type": "object"
+    },
+    "outputSchema": {
+      "additionalProperties": false,
+      "properties": {
+        "decisions": {
+          "description": "The page's, by name.",
+          "items": {
+            "additionalProperties": false,
+            "properties": {
+              "anchors_not_resolving": {
+                "description": "Its anchors that do not resolve in this tree: missing on a decision ever accepted, malformed or ambiguous. `check` tells a stale one from a pending one.",
+                "minimum": 0,
+                "type": "integer"
+              },
+              "asks_first": {
+                "description": "Whether it asks the owner first, whatever its status: its component is one `[ownership] ask_first` lists.",
+                "type": "boolean"
+              },
+              "children": {
+                "description": "The addresses of the node's children it is anchored in, in the level's order, as `map` with `node` lists them; none when it lies in the node through no one child: a directory over two of them, or at the top no walked file.",
+                "items": {
+                  "type": "string"
+                },
+                "type": "array"
+              },
+              "choice": {
+                "description": "Its choice, cut with the marker `... [N bytes cut]` on a page it passes alone.",
+                "type": "string"
+              },
+              "decision": {
+                "description": "The decision's name.",
+                "type": "string"
+              },
+              "revised": {
+                "description": "Whether it is a proposed revision of an accepted decision.",
+                "type": "boolean"
+              },
+              "status": {
+                "description": "Its status.",
+                "enum": [
+                  "proposed",
+                  "accepted"
+                ],
+                "type": "string"
+              }
+            },
+            "required": [
+              "decision",
+              "choice",
+              "status",
+              "asks_first",
+              "revised",
+              "anchors_not_resolving",
+              "children"
+            ],
+            "type": "object"
+          },
+          "type": "array"
+        },
+        "next": {
+          "description": "The position of the first decision after the page: `from_position` lists from it.",
+          "minimum": 0,
+          "type": "integer"
+        },
+        "omitted": {
+          "description": "The decisions after the page, when it leaves any out.",
+          "minimum": 0,
+          "type": "integer"
+        },
+        "too_large": {
+          "description": "The decisions between the page's first and `next` that no page lists, as one passes a page alone.",
+          "minimum": 0,
+          "type": "integer"
+        },
+        "total": {
+          "description": "The decisions of the list, on every page: those anchored in the node, each once; without `node`, every decision of the graph.",
+          "minimum": 0,
+          "type": "integer"
+        },
+        "truncated": {
+          "description": "Present only when the result was cut to fit the result budget: each cut, by JSON pointer, with what it omitted.",
+          "items": {
+            "type": "object"
+          },
+          "type": "array"
+        }
+      },
+      "required": [
+        "total",
+        "decisions"
+      ],
+      "type": "object"
+    }
+  },
+  "/api/map/frame": {
+    "inputSchema": {
+      "additionalProperties": false,
+      "properties": {
+        "file": {
+          "description": "The address of a file, as a level gives it: `file:<path>`.",
+          "maxLength": 24576,
+          "type": "string"
+        },
+        "from_position": {
+          "description": "The position of the first item to list: a previous page's `next`.",
+          "minimum": 0,
+          "type": "integer"
+        }
+      },
+      "required": [
+        "file"
+      ],
+      "type": "object"
+    },
+    "outputSchema": {
+      "additionalProperties": false,
+      "properties": {
+        "address": {
+          "description": "Its address, as a level gives it.",
+          "type": "string"
+        },
+        "cause": {
+          "description": "Present when it is not `indexed`: why, as a sentence.",
+          "type": "string"
+        },
+        "chain": {
+          "description": "The addresses from the top down to the file, its own last, each holding the next.",
+          "items": {
+            "type": "string"
+          },
+          "type": "array"
+        },
+        "decisions": {
+          "description": "Each decision `on_file`, `unspanned_anchors` and the ranges name, once, with its choice and what the page marks it by. By name.",
+          "items": {
+            "additionalProperties": false,
+            "properties": {
+              "anchors_not_resolving": {
+                "description": "Its anchors that do not resolve in this tree: missing on a decision ever accepted, malformed or ambiguous. `check` tells a stale one from a pending one.",
+                "minimum": 0,
+                "type": "integer"
+              },
+              "asks_first": {
+                "description": "Whether it asks the owner first, whatever its status: its component is one `[ownership] ask_first` lists.",
+                "type": "boolean"
+              },
+              "choice": {
+                "description": "Its choice, cut with the marker `... [N bytes cut]` on a page it passes alone.",
+                "type": "string"
+              },
+              "decision": {
+                "description": "The decision's name.",
+                "type": "string"
+              },
+              "revised": {
+                "description": "Whether it is a proposed revision of an accepted decision.",
+                "type": "boolean"
+              },
+              "status": {
+                "description": "Its status.",
+                "enum": [
+                  "proposed",
+                  "accepted"
+                ],
+                "type": "string"
+              }
+            },
+            "required": [
+              "decision",
+              "choice",
+              "status",
+              "asks_first",
+              "revised",
+              "anchors_not_resolving"
+            ],
+            "type": "object"
+          },
+          "type": "array"
+        },
+        "definitions": {
+          "description": "Its definitions, in the order of their spans in the file.",
+          "items": {
+            "additionalProperties": false,
+            "properties": {
+              "doc": {
+                "additionalProperties": false,
+                "description": "The first paragraph of its doc the index holds: a Rust definition's.",
+                "properties": {
+                  "cut": {
+                    "description": "Whether the paragraph runs on past `text`, the bytes of it the index holds.",
+                    "type": "boolean"
+                  },
+                  "text": {
+                    "description": "The paragraph, on one line.",
+                    "type": "string"
+                  }
+                },
+                "required": [
+                  "text",
+                  "cut"
+                ],
+                "type": "object"
+              },
+              "first_line": {
+                "description": "The first line of its span, its attributes and doc comments included.",
+                "minimum": 0,
+                "type": "integer"
+              },
+              "impls": {
+                "additionalProperties": false,
+                "description": "Present on a struct, an enum or a union of a Rust file alone.",
+                "properties": {
+                  "elsewhere": {
+                    "description": "Present when `types_named` is 1: the impls of the name in the other walked Rust files, by file, then by line. Every inherent impl of the name, however written, and a trait impl whose self type has no path before the name (`T`, `&T`, `T<U>`, `dyn T`); one written `std::io::Error` or `crate::x::T` is not listed. Matched by the name alone: a generic parameter or a type a `use` renames to it is taken for it, an impl through a type alias of another name is not found, and an inherent impl with no member is not listed.",
+                    "items": {
+                      "additionalProperties": false,
+                      "properties": {
+                        "file": {
+                          "description": "Its file's address.",
+                          "type": "string"
+                        },
+                        "first_line": {
+                          "description": "A trait impl's first line; an inherent impl's first member's, as the index holds its members alone.",
+                          "minimum": 0,
+                          "type": "integer"
+                        },
+                        "last_line": {
+                          "description": "Its last line; an inherent impl's last member's.",
+                          "minimum": 0,
+                          "type": "integer"
+                        },
+                        "path": {
+                          "description": "Its path's segments, outermost first: those of what holds it, the type's name, then a trait impl's `<Trait>`.",
+                          "items": {
+                            "type": "string"
+                          },
+                          "type": "array"
+                        }
+                      },
+                      "required": [
+                        "file",
+                        "path",
+                        "first_line",
+                        "last_line"
+                      ],
+                      "type": "object"
+                    },
+                    "type": "array"
+                  },
+                  "omitted": {
+                    "description": "The impls the page left out of `elsewhere`, every one, when the definition passes a page with them.",
+                    "minimum": 0,
+                    "type": "integer"
+                  },
+                  "types_named": {
+                    "description": "The structs, enums, unions, traits and type aliases of the walked Rust files that have this type's name, this one included.",
+                    "minimum": 0,
+                    "type": "integer"
+                  }
+                },
+                "required": [
+                  "types_named"
+                ],
+                "type": "object"
+              },
+              "kind": {
+                "description": "What it is.",
+                "enum": [
+                  "module",
+                  "struct",
+                  "union",
+                  "enum",
+                  "trait",
+                  "impl",
+                  "function",
+                  "method",
+                  "field",
+                  "variant",
+                  "constant",
+                  "static",
+                  "type_alias",
+                  "associated_type",
+                  "macro",
+                  "reexport",
+                  "key",
+                  "target",
+                  "heading",
+                  "class",
+                  "variable",
+                  "interface",
+                  "test"
+                ],
+                "type": "string"
+              },
+              "last_line": {
+                "description": "The last line of its span.",
+                "minimum": 0,
+                "type": "integer"
+              },
+              "path": {
+                "description": "Its path's segments as the index spells them, outermost first, as an anchor's symbol joins them with `::`: a definition is nested in the one whose path its own extends.",
+                "items": {
+                  "type": "string"
+                },
+                "type": "array"
+              },
+              "test": {
+                "description": "Whether it is test code, by its own mark or its file's.",
+                "type": "boolean"
+              },
+              "visibility": {
+                "description": "Who may name it, where its source states it.",
+                "enum": [
+                  "private",
+                  "crate",
+                  "super",
+                  "in_path",
+                  "public",
+                  "protected"
+                ],
+                "type": "string"
+              }
+            },
+            "required": [
+              "path",
+              "kind",
+              "test",
+              "first_line",
+              "last_line"
+            ],
+            "type": "object"
+          },
+          "type": "array"
+        },
+        "doc": {
+          "additionalProperties": false,
+          "description": "The first paragraph of its doc the index holds: a Rust file's.",
+          "properties": {
+            "cut": {
+              "description": "Whether the paragraph runs on past `text`, the bytes of it the index holds.",
+              "type": "boolean"
+            },
+            "text": {
+              "description": "The paragraph, on one line.",
+              "type": "string"
+            }
+          },
+          "required": [
+            "text",
+            "cut"
+          ],
+          "type": "object"
+        },
+        "index_state": {
+          "description": "`indexed`, or why the index holds none of it, so it lists no definition: `too_large` (past the size a source file may have, or its kind is indexed within), `not_a_file`, `unreadable`, `no_thread` (no thread to index it on started), `not_utf8`, `syntax` (TOML or JSON that does not parse), `too_complex` (past its budget of work or size), `too_deep` (a path past the nesting bound), `grammar` (a grammar the parser does not load), `too_many_indentations` (a Python file).",
+          "enum": [
+            "indexed",
+            "too_large",
+            "not_a_file",
+            "unreadable",
+            "no_thread",
+            "not_utf8",
+            "syntax",
+            "too_complex",
+            "too_deep",
+            "grammar",
+            "too_many_indentations"
+          ],
+          "type": "string"
+        },
+        "line_count": {
+          "description": "Its line count; absent when its bytes were not read, which `index_state` says why.",
+          "minimum": 0,
+          "type": "integer"
+        },
+        "name": {
+          "description": "Its file name, the last segment of its path.",
+          "type": "string"
+        },
+        "next": {
+          "description": "The position of the first item after the page: `from_position` lists from it.",
+          "minimum": 0,
+          "type": "integer"
+        },
+        "omitted": {
+          "description": "The items after the page, when it leaves any out.",
+          "minimum": 0,
+          "type": "integer"
+        },
+        "on_file": {
+          "description": "The decisions with an anchor on the file whole, or on a directory above it, with no symbol: they cover every line, and no range lists them, whatever their symbol anchors cover. By name.",
+          "items": {
+            "additionalProperties": false,
+            "properties": {
+              "decision": {
+                "description": "The decision's name.",
+                "type": "string"
+              },
+              "status": {
+                "description": "Its status.",
+                "enum": [
+                  "proposed",
+                  "accepted"
+                ],
+                "type": "string"
+              }
+            },
+            "required": [
+              "decision",
+              "status"
+            ],
+            "type": "object"
+          },
+          "type": "array"
+        },
+        "ranges": {
+          "description": "Its lines cut into ranges, from line 1 to its line count with no gap or overlap, each covered by one set of the decisions not in `on_file`, through the spans their symbol anchors resolve to; a range ends where that set changes. None when its bytes were not read or it has no line.",
+          "items": {
+            "additionalProperties": false,
+            "properties": {
+              "decisions": {
+                "description": "The decisions one of whose symbol anchors resolves to a span covering each of its lines, by name; empty where none does.",
+                "items": {
+                  "additionalProperties": false,
+                  "properties": {
+                    "decision": {
+                      "description": "The decision's name.",
+                      "type": "string"
+                    },
+                    "status": {
+                      "description": "Its status.",
+                      "enum": [
+                        "proposed",
+                        "accepted"
+                      ],
+                      "type": "string"
+                    }
+                  },
+                  "required": [
+                    "decision",
+                    "status"
+                  ],
+                  "type": "object"
+                },
+                "type": "array"
+              },
+              "first_line": {
+                "description": "Its first line, from 1.",
+                "minimum": 0,
+                "type": "integer"
+              },
+              "last_line": {
+                "description": "Its last line.",
+                "minimum": 0,
+                "type": "integer"
+              }
+            },
+            "required": [
+              "first_line",
+              "last_line",
+              "decisions"
+            ],
+            "type": "object"
+          },
+          "type": "array"
+        },
+        "too_large": {
+          "description": "The items between the page's first and `next` that no page lists, as one passes a page alone even with its impls left out.",
+          "minimum": 0,
+          "type": "integer"
+        },
+        "total": {
+          "description": "The items of the frame, on every page: the five lists below, over all pages.",
+          "minimum": 0,
+          "type": "integer"
+        },
+        "truncated": {
+          "description": "Present only when the result was cut to fit the result budget: each cut, by JSON pointer, with what it omitted.",
+          "items": {
+            "type": "object"
+          },
+          "type": "array"
+        },
+        "unspanned_anchors": {
+          "description": "The symbol anchors on the file that resolve to no definition in this tree, so they cover no line, with their finding. By decision.",
+          "items": {
+            "additionalProperties": false,
+            "properties": {
+              "anchor": {
+                "description": "The anchor, `file::symbol`.",
+                "type": "string"
+              },
+              "decision": {
+                "description": "The decision's name.",
+                "type": "string"
+              },
+              "finding": {
+                "additionalProperties": false,
+                "description": "Why it resolves to no definition here.",
+                "properties": {
+                  "cause": {
+                    "description": "What makes it one, as a sentence after the anchor: the cause, or the count.",
+                    "type": "string"
+                  },
+                  "kind": {
+                    "description": "`stale`: it names nothing in this tree and no other worktree holds it, on a decision ever accepted; `unresolved`: the same where git was not asked, so stale or pending, which only `trurlic check` tells apart; `malformed`: a symbol out of the grammar or on a directory; `ambiguous`: its symbol names definitions of several paths; `unverified`: its file is of a kind no resolver reads or cannot be indexed; `weak`: its symbol is one name, not the whole path of what it names, that 10 or more files of its kind define; `pending`: it names nothing here and another worktree holds what it names; `planned`: it names nothing here, on a decision never accepted. `stale` and `pending` only where git was asked, `unresolved` only where it was not.",
+                    "enum": [
+                      "stale",
+                      "unresolved",
+                      "malformed",
+                      "ambiguous",
+                      "unverified",
+                      "weak",
+                      "pending",
+                      "planned"
+                    ],
+                    "type": "string"
+                  },
+                  "not_resolving": {
+                    "description": "Whether the anchor counts as not resolving in this tree, as a `map` list counts it: a kind `trurlic check` fails on, `stale`, `malformed` or `ambiguous`, or `unresolved`, which it finds stale or pending. A `pending` one resolves in another worktree; an `unverified`, `weak` or `planned` one is no fault of the anchor.",
+                    "type": "boolean"
+                  },
+                  "repair": {
+                    "description": "Present on a stale anchor the tree and git's history show moved: the anchor `repair_anchors` replaces it by.",
+                    "type": "string"
+                  },
+                  "severity": {
+                    "description": "Where git was asked, `trurlic check`: `error` for `stale`, `malformed` and `ambiguous`, which fail it; `warning` for `unverified` and `weak`; `note` for `pending` and `planned`.",
+                    "enum": [
+                      "error",
+                      "warning",
+                      "note"
+                    ],
+                    "type": "string"
+                  }
+                },
+                "required": [
+                  "kind",
+                  "cause",
+                  "not_resolving"
+                ],
+                "type": "object"
+              },
+              "status": {
+                "description": "Its status.",
+                "enum": [
+                  "proposed",
+                  "accepted"
+                ],
+                "type": "string"
+              }
+            },
+            "required": [
+              "decision",
+              "status",
+              "anchor",
+              "finding"
+            ],
+            "type": "object"
+          },
+          "type": "array"
+        }
+      },
+      "required": [
+        "address",
+        "chain",
+        "name",
+        "index_state",
+        "total",
+        "decisions",
+        "on_file",
+        "unspanned_anchors",
+        "ranges",
+        "definitions"
+      ],
+      "type": "object"
+    }
+  },
+  "/api/map/search": {
+    "inputSchema": {
+      "additionalProperties": false,
+      "properties": {
+        "from_position": {
+          "description": "The position of the first hit to list: a previous page's `next`.",
+          "minimum": 0,
+          "type": "integer"
+        },
+        "query": {
+          "description": "The text to find, ASCII letters of either case alike: 1 to 256 bytes of UTF-8, which the lengths here count in characters and so state exactly for ASCII alone, and no control character (U+0000 to U+001F, U+007F to U+009F).",
+          "maxLength": 256,
+          "minLength": 1,
+          "pattern": "^[^\\u0000-\\u001F\\u007F-\\u009F]*$",
+          "type": "string"
+        }
+      },
+      "required": [
+        "query"
+      ],
+      "type": "object"
+    },
+    "outputSchema": {
+      "additionalProperties": false,
+      "properties": {
+        "hits": {
+          "description": "The page's hits, in rank: by `match`, the better first, then the shorter path, then the path's bytes; then a node before a definition, nodes by address, definitions by file, lines and kind.",
+          "items": {
+            "additionalProperties": false,
+            "properties": {
+              "address": {
+                "description": "Present on a node's hit alone: its address, `node` of a level.",
+                "type": "string"
+              },
+              "chain": {
+                "description": "The addresses from the top down to the node, its own last, or to a definition's file: each holds the next.",
+                "items": {
+                  "type": "string"
+                },
+                "type": "array"
+              },
+              "definition": {
+                "additionalProperties": false,
+                "description": "Present on a hit of kind `definition` alone.",
+                "properties": {
+                  "file": {
+                    "description": "Its file's address, `file` of a frame.",
+                    "type": "string"
+                  },
+                  "first_line": {
+                    "description": "The first line of its span: where its file's frame shows it.",
+                    "minimum": 0,
+                    "type": "integer"
+                  },
+                  "kind": {
+                    "description": "What it is.",
+                    "enum": [
+                      "module",
+                      "struct",
+                      "union",
+                      "enum",
+                      "trait",
+                      "impl",
+                      "function",
+                      "method",
+                      "field",
+                      "variant",
+                      "constant",
+                      "static",
+                      "type_alias",
+                      "associated_type",
+                      "macro",
+                      "reexport",
+                      "key",
+                      "target",
+                      "heading",
+                      "class",
+                      "variable",
+                      "interface",
+                      "test"
+                    ],
+                    "type": "string"
+                  },
+                  "last_line": {
+                    "description": "The last line of its span.",
+                    "minimum": 0,
+                    "type": "integer"
+                  },
+                  "path": {
+                    "description": "Its path's segments as the index spells them, outermost first.",
+                    "items": {
+                      "type": "string"
+                    },
+                    "type": "array"
+                  }
+                },
+                "required": [
+                  "file",
+                  "kind",
+                  "path",
+                  "first_line",
+                  "last_line"
+                ],
+                "type": "object"
+              },
+              "kind": {
+                "description": "A node's kind, as a level names it, or `definition`, with the key `definition`.",
+                "enum": [
+                  "crate",
+                  "outside_crates",
+                  "module",
+                  "directory",
+                  "file",
+                  "definition"
+                ],
+                "type": "string"
+              },
+              "match": {
+                "description": "`exact_name`: its name is the query; `name_prefix`: its name starts with it; `path_substring`: its path holds it. A node's path is a crate's, a directory's or a file's, a root module's root directory, any other module's segments joined by `::`, none for what lies outside every crate; a definition's is its segments joined by `::`. A file with `module` is matched by that module's last segment and path too, by the better.",
+                "enum": [
+                  "exact_name",
+                  "name_prefix",
+                  "path_substring"
+                ],
+                "type": "string"
+              },
+              "module": {
+                "description": "Present on the hit of a file that stands for a module of one file alone: the module's path, its segments outermost first.",
+                "items": {
+                  "type": "string"
+                },
+                "type": "array"
+              },
+              "name": {
+                "description": "A node's name as a level gives it: the last segment of its path, `.` for the code root's crate, `outside_crates` for what lies outside every crate. A definition's last segment.",
+                "type": "string"
+              }
+            },
+            "required": [
+              "kind",
+              "name",
+              "match",
+              "chain"
+            ],
+            "type": "object"
+          },
+          "type": "array"
+        },
+        "next": {
+          "description": "The position of the first hit after the page: `from_position` lists from it.",
+          "minimum": 0,
+          "type": "integer"
+        },
+        "omitted": {
+          "description": "The hits after the page, when it leaves any out.",
+          "minimum": 0,
+          "type": "integer"
+        },
+        "too_large": {
+          "description": "The hits between the page's first and `next` that no page lists, as one passes a page alone.",
+          "minimum": 0,
+          "type": "integer"
+        },
+        "total": {
+          "description": "Every hit of the query, on every page.",
+          "minimum": 0,
+          "type": "integer"
+        },
+        "truncated": {
+          "description": "Present only when the result was cut to fit the result budget: each cut, by JSON pointer, with what it omitted.",
+          "items": {
+            "type": "object"
+          },
+          "type": "array"
+        }
+      },
+      "required": [
+        "total",
+        "hits"
+      ],
+      "type": "object"
+    }
+  },
+  "/api/stamp": {
+    "inputSchema": {
+      "additionalProperties": false,
+      "properties": {},
+      "type": "object"
+    },
+    "outputSchema": {
+      "additionalProperties": false,
+      "properties": {
+        "stamp": {
+          "description": "An opaque value that moves when a file the commands' answers stand on moves: `project.toml`, a node file, a file the walk of the code tree takes, the commit `HEAD` names or the index. A reader that holds an answer requests it again when it moves; it says nothing else, and no other worktree is in it.",
+          "type": "string"
+        },
+        "truncated": {
+          "description": "Present only when the result was cut to fit the result budget: each cut, by JSON pointer, with what it omitted.",
+          "items": {
+            "type": "object"
+          },
+          "type": "array"
+        }
+      },
+      "required": [
+        "stamp"
+      ],
+      "type": "object"
+    }
+  },
+  "/api/status": {
+    "inputSchema": {
+      "additionalProperties": false,
+      "properties": {
+        "from": {
+          "description": "With `section: \"lint\"`: the quality findings of the decisions named this or after, the `[quality]` patterns reading on from here: a previous call's `counts.lint.patterns.next`. A call with it compares no likely duplicate pair. With `section: \"queue\"`: the queue from this decision on, a previous call's `counts.queue.next`.",
+          "maxLength": 1020,
+          "type": "string"
+        },
+        "name": {
+          "description": "With `section: \"decision\"`, which needs it: the decision to show whole.",
+          "maxLength": 1020,
+          "type": "string"
+        },
+        "origin": {
+          "description": "Count only the decisions whose origin is this.",
+          "maxLength": 200,
+          "type": "string"
+        },
+        "section": {
+          "description": "The one section to return.",
+          "enum": [
+            "issues",
+            "history",
+            "components",
+            "lint",
+            "anchors",
+            "queue",
+            "decision"
+          ],
+          "type": "string"
+        }
+      },
+      "type": "object"
+    },
+    "outputSchema": {
+      "additionalProperties": false,
+      "properties": {
+        "anchors": {
+          "additionalProperties": false,
+          "description": "The anchors that do not plainly resolve in this tree, by kind, decision, anchor.",
+          "properties": {
+            "items": {
+              "description": "The items that fit, in order.",
+              "items": {
+                "additionalProperties": false,
+                "properties": {
+                  "anchor": {
+                    "description": "The anchor, `file` or `file::symbol`.",
+                    "type": "string"
+                  },
+                  "decision": {
+                    "description": "The decision.",
+                    "type": "string"
+                  },
+                  "finding": {
+                    "additionalProperties": false,
+                    "description": "The finding.",
+                    "properties": {
+                      "cause": {
+                        "description": "What makes it one, as a sentence after the anchor: the cause, or the count.",
+                        "type": "string"
+                      },
+                      "kind": {
+                        "description": "`stale`: it names nothing in this tree and no other worktree holds it, on a decision ever accepted; `unresolved`: the same where git was not asked, so stale or pending, which only `trurlic check` tells apart; `malformed`: a symbol out of the grammar or on a directory; `ambiguous`: its symbol names definitions of several paths; `unverified`: its file is of a kind no resolver reads or cannot be indexed; `weak`: its symbol is one name, not the whole path of what it names, that 10 or more files of its kind define; `pending`: it names nothing here and another worktree holds what it names; `planned`: it names nothing here, on a decision never accepted. `stale` and `pending` only where git was asked, `unresolved` only where it was not.",
+                        "enum": [
+                          "stale",
+                          "unresolved",
+                          "malformed",
+                          "ambiguous",
+                          "unverified",
+                          "weak",
+                          "pending",
+                          "planned"
+                        ],
+                        "type": "string"
+                      },
+                      "not_resolving": {
+                        "description": "Whether the anchor counts as not resolving in this tree, as a `map` list counts it: a kind `trurlic check` fails on, `stale`, `malformed` or `ambiguous`, or `unresolved`, which it finds stale or pending. A `pending` one resolves in another worktree; an `unverified`, `weak` or `planned` one is no fault of the anchor.",
+                        "type": "boolean"
+                      },
+                      "repair": {
+                        "description": "Present on a stale anchor the tree and git's history show moved: the anchor `repair_anchors` replaces it by.",
+                        "type": "string"
+                      },
+                      "severity": {
+                        "description": "Where git was asked, `trurlic check`: `error` for `stale`, `malformed` and `ambiguous`, which fail it; `warning` for `unverified` and `weak`; `note` for `pending` and `planned`.",
+                        "enum": [
+                          "error",
+                          "warning",
+                          "note"
+                        ],
+                        "type": "string"
+                      }
+                    },
+                    "required": [
+                      "kind",
+                      "cause",
+                      "not_resolving"
+                    ],
+                    "type": "object"
+                  }
+                },
+                "required": [
+                  "decision",
+                  "anchor",
+                  "finding"
+                ],
+                "type": "object"
+              },
+              "type": "array"
+            },
+            "more": {
+              "description": "Where the items left out are.",
+              "type": "string"
+            },
+            "omitted": {
+              "description": "The items left out.",
+              "minimum": 0,
+              "type": "integer"
+            },
+            "total": {
+              "description": "The section's items.",
+              "minimum": 0,
+              "type": "integer"
+            }
+          },
+          "required": [
+            "total",
+            "items"
+          ],
+          "type": "object"
+        },
+        "code_root": {
+          "description": "The tree anchors resolve against, when the graph is not its own.",
+          "type": "string"
+        },
+        "components": {
+          "additionalProperties": false,
+          "description": "The project-wide decisions, then each component's, by name.",
+          "properties": {
+            "items": {
+              "description": "The items that fit, in order.",
+              "items": {
+                "additionalProperties": false,
+                "properties": {
+                  "decisions": {
+                    "description": "Its decisions.",
+                    "minimum": 0,
+                    "type": "integer"
+                  },
+                  "name": {
+                    "description": "The component, or `project`.",
+                    "type": "string"
+                  },
+                  "proposed": {
+                    "description": "Of them, the proposed.",
+                    "minimum": 0,
+                    "type": "integer"
+                  }
+                },
+                "required": [
+                  "name",
+                  "decisions",
+                  "proposed"
+                ],
+                "type": "object"
+              },
+              "type": "array"
+            },
+            "more": {
+              "description": "Where the items left out are.",
+              "type": "string"
+            },
+            "omitted": {
+              "description": "The items left out.",
+              "minimum": 0,
+              "type": "integer"
+            },
+            "total": {
+              "description": "The section's items.",
+              "minimum": 0,
+              "type": "integer"
+            }
+          },
+          "required": [
+            "total",
+            "items"
+          ],
+          "type": "object"
+        },
+        "counts": {
+          "additionalProperties": false,
+          "description": "The graph's counts.",
+          "properties": {
+            "anchors": {
+              "additionalProperties": false,
+              "description": "The anchor findings by kind, under `origin` when given, when the report has the `anchors` section.",
+              "properties": {
+                "ambiguous": {
+                  "description": "Ambiguous anchors.",
+                  "minimum": 0,
+                  "type": "integer"
+                },
+                "malformed": {
+                  "description": "Malformed anchors.",
+                  "minimum": 0,
+                  "type": "integer"
+                },
+                "unresolved": {
+                  "description": "Anchors that do not resolve in this tree.",
+                  "minimum": 0,
+                  "type": "integer"
+                },
+                "unverified": {
+                  "description": "Unverified anchors.",
+                  "minimum": 0,
+                  "type": "integer"
+                },
+                "weak": {
+                  "description": "Weak anchors.",
+                  "minimum": 0,
+                  "type": "integer"
+                }
+              },
+              "required": [
+                "unresolved",
+                "malformed",
+                "ambiguous",
+                "unverified",
+                "weak"
+              ],
+              "type": "object"
+            },
+            "components": {
+              "description": "Components.",
+              "minimum": 0,
+              "type": "integer"
+            },
+            "decisions": {
+              "description": "Decisions, under `origin` when given.",
+              "minimum": 0,
+              "type": "integer"
+            },
+            "edges": {
+              "description": "`depends_on` edges.",
+              "minimum": 0,
+              "type": "integer"
+            },
+            "issues": {
+              "description": "Validation issues.",
+              "minimum": 0,
+              "type": "integer"
+            },
+            "lint": {
+              "additionalProperties": false,
+              "description": "The `lint` findings of each kind, when the section is asked for.",
+              "properties": {
+                "duplicates": {
+                  "description": "Likely duplicate pairs the pass found, every one among the decisions it compared; absent when the call compares none.",
+                  "minimum": 0,
+                  "type": "integer"
+                },
+                "file_anchors_only": {
+                  "description": "Decisions whose anchors all name a file and no symbol.",
+                  "minimum": 0,
+                  "type": "integer"
+                },
+                "pairs": {
+                  "additionalProperties": false,
+                  "description": "When the pairs' pass left decisions uncompared: how many it compared, why no more, and how to compare them.",
+                  "properties": {
+                    "compared": {
+                      "description": "Decisions the pass compared, the first by name: each with those before it, or under `origin` each whose origin it is with every other decision.",
+                      "minimum": 0,
+                      "type": "integer"
+                    },
+                    "more": {
+                      "description": "How the decisions left uncompared come to be compared.",
+                      "type": "string"
+                    },
+                    "uncompared": {
+                      "description": "Decisions it did not compare.",
+                      "minimum": 0,
+                      "type": "integer"
+                    },
+                    "why": {
+                      "description": "Why: `not_asked`, only `section: \"lint\"` without `from` compares the pairs; `work_limit`, the next decision's probe would take the work past the bound.",
+                      "enum": [
+                        "not_asked",
+                        "work_limit"
+                      ],
+                      "type": "string"
+                    },
+                    "work": {
+                      "additionalProperties": false,
+                      "description": "Past the bound: the work of the whole pass and the bound, in units, the posting entries the probes read and 16 for each pair they may test.",
+                      "properties": {
+                        "bound": {
+                          "description": "The most one call does.",
+                          "minimum": 0,
+                          "type": "integer"
+                        },
+                        "measured": {
+                          "description": "The work over every decision the pass wants.",
+                          "minimum": 0,
+                          "type": "integer"
+                        }
+                      },
+                      "required": [
+                        "measured",
+                        "bound"
+                      ],
+                      "type": "object"
+                    }
+                  },
+                  "required": [
+                    "compared",
+                    "uncompared",
+                    "why",
+                    "more"
+                  ],
+                  "type": "object"
+                },
+                "patterns": {
+                  "additionalProperties": false,
+                  "description": "How far the `[quality]` patterns were judged, when it has any.",
+                  "properties": {
+                    "judged": {
+                      "description": "Decisions the patterns read on this page, by name.",
+                      "minimum": 0,
+                      "type": "integer"
+                    },
+                    "more": {
+                      "description": "How the decisions left unjudged come to be judged.",
+                      "type": "string"
+                    },
+                    "next": {
+                      "description": "The first decision whose findings this page did not list wholly: `from` set to it reads on.",
+                      "type": "string"
+                    },
+                    "uncompiled": {
+                      "additionalProperties": false,
+                      "description": "The pattern that does not compile; `trurlic check` reports it.",
+                      "properties": {
+                        "index": {
+                          "description": "Its index in `[quality] patterns`.",
+                          "minimum": 0,
+                          "type": "integer"
+                        },
+                        "message": {
+                          "description": "Why it does not compile.",
+                          "type": "string"
+                        }
+                      },
+                      "required": [
+                        "index",
+                        "message"
+                      ],
+                      "type": "object"
+                    },
+                    "unjudged": {
+                      "description": "Decisions they did not read on it.",
+                      "minimum": 0,
+                      "type": "integer"
+                    },
+                    "why": {
+                      "description": "Why some went unjudged: `not_asked`, the call judged the limits alone; `work_limit`, the bytes the patterns read reached the bound; `gave_up`, a pattern's cache, or the caches together, filled over the page before `next`; `page`, the result's room ended the listing; `uncompiled`, a pattern does not compile.",
+                      "enum": [
+                        "not_asked",
+                        "work_limit",
+                        "gave_up",
+                        "page",
+                        "uncompiled"
+                      ],
+                      "type": "string"
+                    },
+                    "work": {
+                      "additionalProperties": false,
+                      "description": "The bytes the patterns would read over every decision and the bound: each pattern the texts of the fields it reads, one more per text.",
+                      "properties": {
+                        "bound": {
+                          "description": "The most one call does.",
+                          "minimum": 0,
+                          "type": "integer"
+                        },
+                        "measured": {
+                          "description": "The work over every decision the pass wants.",
+                          "minimum": 0,
+                          "type": "integer"
+                        }
+                      },
+                      "required": [
+                        "measured",
+                        "bound"
+                      ],
+                      "type": "object"
+                    }
+                  },
+                  "required": [
+                    "judged",
+                    "unjudged"
+                  ],
+                  "type": "object"
+                },
+                "quality": {
+                  "description": "Rules of the bar the stored decisions break: every limit's, and the patterns' in the decisions `patterns` says they read.",
+                  "minimum": 0,
+                  "type": "integer"
+                }
+              },
+              "required": [
+                "quality",
+                "file_anchors_only"
+              ],
+              "type": "object"
+            },
+            "non_canonical": {
+              "description": "Files `trurlic fmt` would rewrite.",
+              "minimum": 0,
+              "type": "integer"
+            },
+            "project_wide": {
+              "description": "Of them, the project-wide.",
+              "minimum": 0,
+              "type": "integer"
+            },
+            "proposed": {
+              "description": "Of them, the proposed.",
+              "minimum": 0,
+              "type": "integer"
+            },
+            "queue": {
+              "additionalProperties": false,
+              "description": "The queue's totals under `origin` when given, when the report has the `queue` section.",
+              "properties": {
+                "accepted": {
+                  "description": "Of `counts.decisions`, the accepted: the rest is the queue.",
+                  "minimum": 0,
+                  "type": "integer"
+                },
+                "asks_first": {
+                  "description": "Of the queue, those that ask the owner first.",
+                  "minimum": 0,
+                  "type": "integer"
+                },
+                "next": {
+                  "description": "The first decision after the page: `from` lists from it.",
+                  "type": "string"
+                },
+                "origins": {
+                  "description": "Each `origin` the page's items carry, by origin, those under none first, with the whole queue's decisions whose origin it is.",
+                  "items": {
+                    "additionalProperties": false,
+                    "properties": {
+                      "origin": {
+                        "description": "The origin; absent for the decisions that have none.",
+                        "type": "string"
+                      },
+                      "proposed": {
+                        "description": "The queue's decisions whose origin it is.",
+                        "minimum": 0,
+                        "type": "integer"
+                      }
+                    },
+                    "required": [
+                      "proposed"
+                    ],
+                    "type": "object"
+                  },
+                  "type": "array"
+                },
+                "revised": {
+                  "description": "Of the queue, the revisions of accepted decisions; one that also asks first is counted under each.",
+                  "minimum": 0,
+                  "type": "integer"
+                }
+              },
+              "required": [
+                "accepted",
+                "asks_first",
+                "revised",
+                "origins"
+              ],
+              "type": "object"
+            }
+          },
+          "required": [
+            "components",
+            "decisions",
+            "project_wide",
+            "proposed",
+            "edges",
+            "issues",
+            "non_canonical"
+          ],
+          "type": "object"
+        },
+        "decision": {
+          "additionalProperties": false,
+          "description": "The decision `name` names, whole. Past the result budget its longest texts and lists are cut as any tool result is, `truncated` naming each cut, and its file under .trurlic/decisions/ holds the whole.",
+          "properties": {
+            "accepted_text": {
+              "additionalProperties": false,
+              "description": "With `revised`: the text the owner accepted.",
+              "properties": {
+                "alternatives": {
+                  "description": "The accepted alternatives, in their order.",
+                  "items": {
+                    "additionalProperties": false,
+                    "properties": {
+                      "removed": {
+                        "description": "Whether the revision lacks it. Texts are compared whole, each as often as it is written.",
+                        "type": "boolean"
+                      },
+                      "text": {
+                        "description": "The accepted alternative.",
+                        "type": "string"
+                      }
+                    },
+                    "required": [
+                      "text",
+                      "removed"
+                    ],
+                    "type": "object"
+                  },
+                  "type": "array"
+                },
+                "choice": {
+                  "description": "The accepted choice.",
+                  "type": "string"
+                },
+                "reason": {
+                  "description": "The accepted reason.",
+                  "type": "string"
+                }
+              },
+              "required": [
+                "choice",
+                "reason",
+                "alternatives"
+              ],
+              "type": "object"
+            },
+            "alternatives": {
+              "description": "Its alternatives, in its file's order.",
+              "items": {
+                "additionalProperties": false,
+                "properties": {
+                  "added": {
+                    "description": "Whether the accepted text lacks it: false on a decision with no accepted text. Texts are compared whole, each as often as it is written.",
+                    "type": "boolean"
+                  },
+                  "text": {
+                    "description": "The alternative.",
+                    "type": "string"
+                  }
+                },
+                "required": [
+                  "text",
+                  "added"
+                ],
+                "type": "object"
+              },
+              "type": "array"
+            },
+            "anchors": {
+              "description": "Each anchor, in its file's order, with what this tree says of it; what git tells (stale or pending, a repair, weak) is `trurlic check --json`'s.",
+              "items": {
+                "additionalProperties": false,
+                "oneOf": [
+                  {
+                    "required": [
+                      "resolved"
+                    ]
+                  },
+                  {
+                    "required": [
+                      "finding"
+                    ]
+                  }
+                ],
+                "properties": {
+                  "anchor": {
+                    "description": "The anchor, `file` or `file::symbol`.",
+                    "type": "string"
+                  },
+                  "finding": {
+                    "additionalProperties": false,
+                    "description": "When it does not resolve here: why.",
+                    "properties": {
+                      "cause": {
+                        "description": "What makes it one, as a sentence after the anchor: the cause, or the count.",
+                        "type": "string"
+                      },
+                      "kind": {
+                        "description": "`stale`: it names nothing in this tree and no other worktree holds it, on a decision ever accepted; `unresolved`: the same where git was not asked, so stale or pending, which only `trurlic check` tells apart; `malformed`: a symbol out of the grammar or on a directory; `ambiguous`: its symbol names definitions of several paths; `unverified`: its file is of a kind no resolver reads or cannot be indexed; `weak`: its symbol is one name, not the whole path of what it names, that 10 or more files of its kind define; `pending`: it names nothing here and another worktree holds what it names; `planned`: it names nothing here, on a decision never accepted. `stale` and `pending` only where git was asked, `unresolved` only where it was not.",
+                        "enum": [
+                          "stale",
+                          "unresolved",
+                          "malformed",
+                          "ambiguous",
+                          "unverified",
+                          "weak",
+                          "pending",
+                          "planned"
+                        ],
+                        "type": "string"
+                      },
+                      "not_resolving": {
+                        "description": "Whether the anchor counts as not resolving in this tree, as a `map` list counts it: a kind `trurlic check` fails on, `stale`, `malformed` or `ambiguous`, or `unresolved`, which it finds stale or pending. A `pending` one resolves in another worktree; an `unverified`, `weak` or `planned` one is no fault of the anchor.",
+                        "type": "boolean"
+                      },
+                      "repair": {
+                        "description": "Present on a stale anchor the tree and git's history show moved: the anchor `repair_anchors` replaces it by.",
+                        "type": "string"
+                      },
+                      "severity": {
+                        "description": "Where git was asked, `trurlic check`: `error` for `stale`, `malformed` and `ambiguous`, which fail it; `warning` for `unverified` and `weak`; `note` for `pending` and `planned`.",
+                        "enum": [
+                          "error",
+                          "warning",
+                          "note"
+                        ],
+                        "type": "string"
+                      }
+                    },
+                    "required": [
+                      "kind",
+                      "cause",
+                      "not_resolving"
+                    ],
+                    "type": "object"
+                  },
+                  "resolved": {
+                    "additionalProperties": false,
+                    "description": "When it resolves here: what it names.",
+                    "properties": {
+                      "definitions": {
+                        "description": "With `target: \"definitions\"`: the first 16, in file order.",
+                        "items": {
+                          "additionalProperties": false,
+                          "properties": {
+                            "first_line": {
+                              "description": "The first line of its span, its attributes and doc comments included.",
+                              "minimum": 0,
+                              "type": "integer"
+                            },
+                            "kind": {
+                              "description": "What it is.",
+                              "enum": [
+                                "module",
+                                "struct",
+                                "union",
+                                "enum",
+                                "trait",
+                                "impl",
+                                "function",
+                                "method",
+                                "field",
+                                "variant",
+                                "constant",
+                                "static",
+                                "type_alias",
+                                "associated_type",
+                                "macro",
+                                "reexport",
+                                "key",
+                                "target",
+                                "heading",
+                                "class",
+                                "variable",
+                                "interface",
+                                "test"
+                              ],
+                              "type": "string"
+                            },
+                            "last_line": {
+                              "description": "The last line of its span.",
+                              "minimum": 0,
+                              "type": "integer"
+                            },
+                            "test": {
+                              "description": "Whether it is test code, by its own mark or its file's.",
+                              "type": "boolean"
+                            }
+                          },
+                          "required": [
+                            "kind",
+                            "test",
+                            "first_line",
+                            "last_line"
+                          ],
+                          "type": "object"
+                        },
+                        "type": "array"
+                      },
+                      "definitions_omitted": {
+                        "description": "The definitions left out of `definitions`; `trurlic map --frame` of its file lists every one.",
+                        "minimum": 0,
+                        "type": "integer"
+                      },
+                      "file": {
+                        "description": "The address of the file it names or names definitions in, as `map --frame` and the text route take it; absent for a directory, and for a file under a hidden name or a directory the walk passes over, whose text is not given.",
+                        "type": "string"
+                      },
+                      "files_defining_name": {
+                        "description": "For a symbol that is one plain name resolved through a suffix: the walked files of its file's kind that define that name, its own among them.",
+                        "minimum": 0,
+                        "type": "integer"
+                      },
+                      "target": {
+                        "description": "The `file` or the `directory` it names whole, or the `definitions` of the one path its symbol names.",
+                        "enum": [
+                          "file",
+                          "directory",
+                          "definitions"
+                        ],
+                        "type": "string"
+                      }
+                    },
+                    "required": [
+                      "target"
+                    ],
+                    "type": "object"
+                  }
+                },
+                "required": [
+                  "anchor"
+                ],
+                "type": "object"
+              },
+              "type": "array"
+            },
+            "anchors_not_resolving": {
+              "description": "Of its anchors, those that do not resolve in this tree: missing on a decision ever accepted, malformed or ambiguous, counted as a `map` list counts them.",
+              "minimum": 0,
+              "type": "integer"
+            },
+            "asks_first": {
+              "description": "Whether it asks the owner first: its component is one `[ownership] ask_first` lists.",
+              "type": "boolean"
+            },
+            "choice": {
+              "description": "Its choice.",
+              "type": "string"
+            },
+            "component": {
+              "description": "Its component, or `project`.",
+              "type": "string"
+            },
+            "created": {
+              "description": "When it was first recorded, RFC 3339 in UTC; a revision keeps it.",
+              "type": "string"
+            },
+            "decision": {
+              "description": "Its name.",
+              "type": "string"
+            },
+            "dependents": {
+              "additionalProperties": false,
+              "description": "The decisions whose `depends_on` names it, by name, as many as the room the rest of the result leaves holds.",
+              "properties": {
+                "items": {
+                  "description": "Those that fit, in order.",
+                  "items": {
+                    "type": "string"
+                  },
+                  "type": "array"
+                },
+                "more": {
+                  "description": "Where the items left out are.",
+                  "type": "string"
+                },
+                "omitted": {
+                  "description": "The items left out.",
+                  "minimum": 0,
+                  "type": "integer"
+                },
+                "total": {
+                  "description": "Every one.",
+                  "minimum": 0,
+                  "type": "integer"
+                }
+              },
+              "required": [
+                "total",
+                "items"
+              ],
+              "type": "object"
+            },
+            "depends_on": {
+              "description": "The decisions it depends on, by name.",
+              "items": {
+                "type": "string"
+              },
+              "type": "array"
+            },
+            "duplicates": {
+              "description": "Its likely duplicates, the ones `apply` lists, best first, at most three: its own nearest, whichever decisions name it among theirs.",
+              "items": {
+                "additionalProperties": false,
+                "properties": {
+                  "decision": {
+                    "description": "The other decision.",
+                    "type": "string"
+                  },
+                  "score": {
+                    "description": "The TF-IDF cosine of the two choices and reasons, to six decimals.",
+                    "type": "string"
+                  }
+                },
+                "required": [
+                  "decision",
+                  "score"
+                ],
+                "type": "object"
+              },
+              "type": "array"
+            },
+            "origin": {
+              "description": "The change that last wrote its text, as `apply` was given it.",
+              "type": "string"
+            },
+            "reason": {
+              "description": "Its reason.",
+              "type": "string"
+            },
+            "revised": {
+              "description": "Whether it is a proposed revision of an accepted decision.",
+              "type": "boolean"
+            },
+            "status": {
+              "description": "Its status.",
+              "enum": [
+                "proposed",
+                "accepted"
+              ],
+              "type": "string"
+            }
+          },
+          "required": [
+            "decision",
+            "component",
+            "status",
+            "revised",
+            "created",
+            "asks_first",
+            "choice",
+            "reason",
+            "alternatives",
+            "depends_on",
+            "dependents",
+            "anchors",
+            "anchors_not_resolving",
+            "duplicates"
+          ],
+          "type": "object"
+        },
+        "graph": {
+          "description": "The graph directory, when the tree reaches one it does not hold.",
+          "type": "string"
+        },
+        "history": {
+          "additionalProperties": false,
+          "description": "What a shared graph's own history lacks; empty under `tracked`.",
+          "properties": {
+            "items": {
+              "description": "The items that fit, in order.",
+              "items": {
+                "additionalProperties": false,
+                "properties": {
+                  "kind": {
+                    "description": "The finding's kind.",
+                    "enum": [
+                      "missing",
+                      "index_locked",
+                      "uncommitted"
+                    ],
+                    "type": "string"
+                  },
+                  "message": {
+                    "description": "What is lacking and what mends it.",
+                    "type": "string"
+                  }
+                },
+                "required": [
+                  "kind",
+                  "message"
+                ],
+                "type": "object"
+              },
+              "type": "array"
+            },
+            "more": {
+              "description": "Where the items left out are.",
+              "type": "string"
+            },
+            "omitted": {
+              "description": "The items left out.",
+              "minimum": 0,
+              "type": "integer"
+            },
+            "total": {
+              "description": "The section's items.",
+              "minimum": 0,
+              "type": "integer"
+            }
+          },
+          "required": [
+            "total",
+            "items"
+          ],
+          "type": "object"
+        },
+        "issues": {
+          "additionalProperties": false,
+          "description": "The validation issues, sorted.",
+          "properties": {
+            "items": {
+              "description": "The items that fit, in order.",
+              "items": {
+                "additionalProperties": false,
+                "properties": {
+                  "kind": {
+                    "description": "The issue's kind.",
+                    "enum": [
+                      "name_invalid",
+                      "name_reserved",
+                      "name_shared",
+                      "component_missing",
+                      "dependency_missing",
+                      "ask_first_missing",
+                      "self_edge",
+                      "depends_on_cycle",
+                      "invalid_choice",
+                      "invalid_reason",
+                      "invalid_alternative",
+                      "invalid_origin",
+                      "invalid_description",
+                      "tracked_unversioned",
+                      "tracked_ignored",
+                      "shared_versioned",
+                      "shared_off_main",
+                      "second_graph"
+                    ],
+                    "type": "string"
+                  },
+                  "message": {
+                    "description": "The file at fault, then the fault.",
+                    "type": "string"
+                  },
+                  "subject": {
+                    "description": "What it is about, the same however its message reads: a node's name, an edge as `from -> to (depends_on)`, a cycle's members by name, comma-separated, or the graph directory of a placement issue.",
+                    "type": "string"
+                  }
+                },
+                "required": [
+                  "kind",
+                  "subject",
+                  "message"
+                ],
+                "type": "object"
+              },
+              "type": "array"
+            },
+            "more": {
+              "description": "Where the items left out are.",
+              "type": "string"
+            },
+            "omitted": {
+              "description": "The items left out.",
+              "minimum": 0,
+              "type": "integer"
+            },
+            "total": {
+              "description": "The section's items.",
+              "minimum": 0,
+              "type": "integer"
+            }
+          },
+          "required": [
+            "total",
+            "items"
+          ],
+          "type": "object"
+        },
+        "lint": {
+          "additionalProperties": false,
+          "description": "What to read that refuses nothing: the best likely duplicate pairs, best first, then the quality findings and the decisions with only file anchors by decision name, out of `total`.",
+          "properties": {
+            "items": {
+              "description": "The items that fit, in order.",
+              "items": {
+                "additionalProperties": false,
+                "properties": {
+                  "at": {
+                    "description": "The byte offset of the pattern's first match in the field's text.",
+                    "minimum": 0,
+                    "type": "integer"
+                  },
+                  "decision": {
+                    "description": "The decision it is about; a duplicate's first by name.",
+                    "type": "string"
+                  },
+                  "field": {
+                    "description": "A quality finding's field, an element by its index: `alternatives[1]`.",
+                    "type": "string"
+                  },
+                  "kind": {
+                    "description": "The finding's kind: `duplicate`, two decisions whose choice and reason have a TF-IDF cosine of 0.5 or more; `quality`, a rule of the bar the stored decision breaks; `file_anchors_only`, a decision whose anchors all name a file and no symbol, so none says what part of it the decision constrains.",
+                    "enum": [
+                      "duplicate",
+                      "quality",
+                      "file_anchors_only"
+                    ],
+                    "type": "string"
+                  },
+                  "level": {
+                    "description": "`refuse` for a limit, a give-up and a `refuse` pattern, `warn` for a `warn` one.",
+                    "enum": [
+                      "refuse",
+                      "warn"
+                    ],
+                    "type": "string"
+                  },
+                  "limit": {
+                    "additionalProperties": false,
+                    "description": "A limit's measure and bound, in the rule's unit.",
+                    "properties": {
+                      "bound": {
+                        "description": "The limit it passes.",
+                        "minimum": 0,
+                        "type": "integer"
+                      },
+                      "measured": {
+                        "description": "What the field measures.",
+                        "minimum": 0,
+                        "type": "integer"
+                      },
+                      "unit": {
+                        "description": "What both count: `words`, `alternatives` or `anchors`.",
+                        "type": "string"
+                      }
+                    },
+                    "required": [
+                      "measured",
+                      "bound",
+                      "unit"
+                    ],
+                    "type": "object"
+                  },
+                  "other": {
+                    "description": "A duplicate's other decision.",
+                    "type": "string"
+                  },
+                  "pattern": {
+                    "description": "A pattern's index in `[quality] patterns`.",
+                    "minimum": 0,
+                    "type": "integer"
+                  },
+                  "rule": {
+                    "description": "The rule as a refusal names it: a limit's, `pattern`, `pattern_gave_up` where the pattern's cache filled before it could judge the field, or `pattern_cache_total` where the patterns' caches together passed their total over the decision, `pattern` naming the one that grew the most; a write of it refuses both.",
+                    "type": "string"
+                  },
+                  "score": {
+                    "description": "A duplicate's cosine, to six decimals.",
+                    "type": "string"
+                  }
+                },
+                "required": [
+                  "kind",
+                  "decision"
+                ],
+                "type": "object"
+              },
+              "type": "array"
+            },
+            "more": {
+              "description": "Where the items left out are.",
+              "type": "string"
+            },
+            "omitted": {
+              "description": "The items left out.",
+              "minimum": 0,
+              "type": "integer"
+            },
+            "total": {
+              "description": "The section's items.",
+              "minimum": 0,
+              "type": "integer"
+            }
+          },
+          "required": [
+            "total",
+            "items"
+          ],
+          "type": "object"
+        },
+        "placement": {
+          "description": "`tracked` when the project's git versions the graph, `shared` when the graph is a repository of its own.",
+          "enum": [
+            "tracked",
+            "shared"
+          ],
+          "type": "string"
+        },
+        "project": {
+          "description": "The project's name.",
+          "type": "string"
+        },
+        "quality": {
+          "additionalProperties": false,
+          "description": "What `[quality]` in project.toml adds to the built-in write rules.",
+          "properties": {
+            "limits": {
+              "description": "Limits set: `reason_words` bounds, the maxima, `require_origin`.",
+              "minimum": 0,
+              "type": "integer"
+            },
+            "refusing": {
+              "description": "Patterns that refuse a write.",
+              "minimum": 0,
+              "type": "integer"
+            },
+            "warning": {
+              "description": "Patterns that warn in the result.",
+              "minimum": 0,
+              "type": "integer"
+            }
+          },
+          "required": [
+            "limits",
+            "refusing",
+            "warning"
+          ],
+          "type": "object"
+        },
+        "queue": {
+          "additionalProperties": false,
+          "description": "The proposed decisions in the order the owner answers them: those that ask first, then the revisions of accepted decisions, then by how many decisions depend on each directly, the most first, then the oldest `created` first, then by name.",
+          "properties": {
+            "items": {
+              "description": "The items that fit, in order.",
+              "items": {
+                "additionalProperties": false,
+                "properties": {
+                  "accepted_choice": {
+                    "description": "On a revision of an accepted decision: the choice the owner accepted, kept beside the proposed one until the owner answers.",
+                    "type": "string"
+                  },
+                  "asks_first": {
+                    "description": "Whether it asks the owner first: its component is one `[ownership] ask_first` lists.",
+                    "type": "boolean"
+                  },
+                  "choice": {
+                    "description": "The proposed choice.",
+                    "type": "string"
+                  },
+                  "component": {
+                    "description": "Its component, or `project`.",
+                    "type": "string"
+                  },
+                  "created": {
+                    "description": "When it was first recorded, RFC 3339 in UTC; a revision keeps it.",
+                    "type": "string"
+                  },
+                  "decision": {
+                    "description": "The decision.",
+                    "type": "string"
+                  },
+                  "dependent_count": {
+                    "description": "How many decisions name it in `depends_on`, directly.",
+                    "minimum": 0,
+                    "type": "integer"
+                  },
+                  "origin": {
+                    "description": "The change that last wrote its text, as `apply` was given it.",
+                    "type": "string"
+                  },
+                  "revised": {
+                    "description": "Whether it is a revision of an accepted decision.",
+                    "type": "boolean"
+                  }
+                },
+                "required": [
+                  "decision",
+                  "component",
+                  "choice",
+                  "asks_first",
+                  "revised",
+                  "dependent_count",
+                  "created"
+                ],
+                "type": "object"
+              },
+              "type": "array"
+            },
+            "more": {
+              "description": "Where the items left out are.",
+              "type": "string"
+            },
+            "omitted": {
+              "description": "The items left out.",
+              "minimum": 0,
+              "type": "integer"
+            },
+            "total": {
+              "description": "The section's items.",
+              "minimum": 0,
+              "type": "integer"
+            }
+          },
+          "required": [
+            "total",
+            "items"
+          ],
+          "type": "object"
+        },
+        "truncated": {
+          "description": "Present only when the result was cut to fit the result budget: each cut, by JSON pointer, with what it omitted.",
+          "items": {
+            "type": "object"
+          },
+          "type": "array"
+        }
+      },
+      "required": [
+        "project",
+        "placement",
+        "counts",
+        "quality"
+      ],
+      "type": "object"
+    }
+  },
+  "/api/text": {
+    "inputSchema": {
+      "additionalProperties": false,
+      "properties": {
+        "file": {
+          "description": "The address of a file: `file:<path>`, the path from the code root, as a level gives it or an anchor names it.",
+          "maxLength": 24576,
+          "type": "string"
+        },
+        "from_position": {
+          "description": "The position of the first line to list, 0 for the file's first: a previous window's `next`.",
+          "minimum": 0,
+          "type": "integer"
+        }
+      },
+      "required": [
+        "file"
+      ],
+      "type": "object"
+    },
+    "outputSchema": {
+      "additionalProperties": false,
+      "properties": {
+        "cut_bytes": {
+          "description": "Present when the window's one line passes a window alone: the bytes of its end left out.",
+          "minimum": 0,
+          "type": "integer"
+        },
+        "file": {
+          "description": "The file's address, as the call gave it.",
+          "type": "string"
+        },
+        "first_line": {
+          "description": "The number of the first line listed, counted from 1: the lines before it are the window's left out before it.",
+          "minimum": 0,
+          "type": "integer"
+        },
+        "line_count": {
+          "description": "The file's lines: its line breaks, and one more when its last line has none.",
+          "minimum": 0,
+          "type": "integer"
+        },
+        "lines": {
+          "description": "The lines from `first_line` on, in order, each without its line break and a carriage return before it; a byte that is not UTF-8 reads as U+FFFD. A line that passes a window alone is its window's one line, its end cut at a character's boundary.",
+          "items": {
+            "type": "string"
+          },
+          "type": "array"
+        },
+        "next": {
+          "description": "The position of the first line after the window: `from_position` lists from it.",
+          "minimum": 0,
+          "type": "integer"
+        },
+        "omitted": {
+          "description": "The lines after the window, when it leaves any out.",
+          "minimum": 0,
+          "type": "integer"
+        },
+        "truncated": {
+          "description": "Present only when the result was cut to fit the result budget: each cut, by JSON pointer, with what it omitted.",
+          "items": {
+            "type": "object"
+          },
+          "type": "array"
+        }
+      },
+      "required": [
+        "file",
+        "line_count",
+        "first_line",
+        "lines"
+      ],
+      "type": "object"
+    }
+  }
+}

@@ -30,7 +30,7 @@ impl HistoryKind {
     }
 }
 
-pub(super) fn history_item(finding: &HistoryFinding) -> HistoryItem {
+pub(in crate::tools) fn history_item(finding: &HistoryFinding) -> HistoryItem {
     let kind = match finding {
         HistoryFinding::Missing { .. } => HistoryKind::Missing,
         HistoryFinding::IndexLocked { .. } => HistoryKind::IndexLocked,

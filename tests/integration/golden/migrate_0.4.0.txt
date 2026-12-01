@@ -1,4 +1,4 @@
-Migrated .trurlic/ from format 0.4.0 to 0.5.0.
+Migrated .trurlic/ from format 0.4.0 to 0.6.0.
   0.4.0 -> 0.4.1 (the version key becomes format_version): nothing dropped
   0.4.1 -> 0.5.0 (node files only: edges in their sources, no patterns, status for attribution):
     placement = "tracked": stated with --placement
@@ -13,6 +13,9 @@ Migrated .trurlic/ from format 0.4.0 to 0.5.0.
       tags = ["storage"]
       member_of = ["one-toml-file-per-node", "write-through-a-temp-file-and-rename"]
       applies_to = ["store"]
+  0.5.0 -> 0.6.0 (no component edges, decision tags or project description):
+    1 `connects_to` edge(s) of 1 component(s) taken out of the graph
+    3 tag(s) of 2 decision(s) taken out of the graph
 Rewrote 7 file(s):
   project.toml
   components/api.toml
@@ -27,9 +30,6 @@ Removed 2 file(s):
 
 --- components/api.toml
 description = "The MCP server"
-connects_to = [
-    "store",
-]
 --- components/store.toml
 description = "Node files and the graph index"
 --- decisions/json-rpc-over-stdio.toml
@@ -51,9 +51,6 @@ reason = "Files diff and merge line by line in version control"
 alternatives = [
     "SQLite - rejected: a binary file in version control",
 ]
-tags = [
-    "storage",
-]
 status = "accepted"
 created = "2026-11-23T21:56:31.057091908Z"
 anchors = [
@@ -63,10 +60,6 @@ anchors = [
 component = "store"
 choice = "Write through a temp file and rename"
 reason = "A crash never leaves a half-written node file"
-tags = [
-    "reliability",
-    "storage",
-]
 status = "accepted"
 created = "2026-11-23T21:56:31.147921846Z"
 anchors = [
@@ -77,7 +70,6 @@ depends_on = [
     "one-toml-file-per-node",
 ]
 --- project.toml
-format_version = "0.5.0"
+format_version = "0.6.0"
 name = "demo"
-description = ""
 placement = "tracked"

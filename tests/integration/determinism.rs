@@ -9,15 +9,15 @@ use serde_json::{Value, json};
 
 use crate::harness::{McpClient, Project, decision};
 
-/// The hub every other component connects to or from, so its context
-/// carries the decisions of six neighbours.
+/// The hub whose decisions depend on every other component's, so its
+/// context carries the decisions of six other components.
 const HUB: &str = "auth";
-const DOWNSTREAM: [&str; 4] = ["billing", "mail", "search", "storage"];
-const UPSTREAM: [&str; 2] = ["audit", "gateway"];
+const OTHERS: [&str; 6] = ["audit", "billing", "gateway", "mail", "search", "storage"];
 
 /// Two decisions per component, both anchored in the component's source
-/// file, the second depending on the first, so file queries and
-/// dependencies span several components. The first also anchors `sign`,
+/// file, the second depending on the first, and the hub's second on the
+/// first of every other component, so file queries and dependencies span
+/// several components. The first also anchors `sign`,
 /// a method named alone, which ten files define, a weak anchor; the
 /// second, proposed, also
 /// anchors a function its file does not define yet, a planned anchor.
@@ -25,24 +25,13 @@ fn build_graph(project: &Project) {
     for n in 0..3 {
         project.source(&format!("src/extra{n}.rs"), "pub fn sign() {}\n");
     }
-    let downstream: Vec<String> = DOWNSTREAM.iter().map(|to| format!("\"{to}\"")).collect();
-    project.write(
-        &format!("components/{HUB}.toml"),
-        &format!(
-            "description = \"\"\nconnects_to = [{}]\n",
-            downstream.join(", ")
-        ),
-    );
-    for name in DOWNSTREAM {
-        project.write(&format!("components/{name}.toml"), "description = \"\"\n");
-    }
-    for name in UPSTREAM {
+    for component in std::iter::once(&HUB).chain(&OTHERS) {
         project.write(
-            &format!("components/{name}.toml"),
-            &format!("description = \"\"\nconnects_to = [\"{HUB}\"]\n"),
+            &format!("components/{component}.toml"),
+            "description = \"\"\n",
         );
     }
-    for component in std::iter::once(&HUB).chain(&DOWNSTREAM).chain(&UPSTREAM) {
+    for component in std::iter::once(&HUB).chain(&OTHERS) {
         let signer = "pub struct Signer;\nimpl Signer { pub fn sign(&self) {} }\n";
         project.source(&format!("src/{component}.rs"), signer);
         let anchor = format!(
@@ -61,8 +50,14 @@ fn build_graph(project: &Project) {
             "anchors = [{{ file = \"src/{component}.rs\" }}, \
              {{ file = \"src/{component}.rs\", symbol = \"retry\" }}]\n"
         );
-        let extra =
-            format!("{planned}depends_on = [\"{component}-sign\"]\nstatus = \"proposed\"\n");
+        let mut depends_on = vec![format!("\"{component}-sign\"")];
+        if *component == HUB {
+            depends_on.extend(OTHERS.iter().map(|other| format!("\"{other}-sign\"")));
+        }
+        let extra = format!(
+            "{planned}depends_on = [{}]\nstatus = \"proposed\"\n",
+            depends_on.join(", ")
+        );
         let retry = decision(
             component,
             &format!("{component}: retry with backoff"),

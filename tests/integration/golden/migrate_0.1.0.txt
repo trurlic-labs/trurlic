@@ -1,4 +1,4 @@
-Migrated .trurlic/ from format 0.1.0 to 0.5.0.
+Migrated .trurlic/ from format 0.1.0 to 0.6.0.
   0.1.0 -> 0.2.0 (connections and supersedes links move into graph.toml): nothing dropped
   0.2.0 -> 0.3.0 (decisions record who made them): nothing dropped
   0.3.0 -> 0.4.0 (the supersedes edge is retired):
@@ -7,6 +7,8 @@ Migrated .trurlic/ from format 0.1.0 to 0.5.0.
   0.4.0 -> 0.4.1 (the version key becomes format_version): nothing dropped
   0.4.1 -> 0.5.0 (node files only: edges in their sources, no patterns, status for attribution):
     placement = "tracked": stated with --placement
+  0.5.0 -> 0.6.0 (no component edges, decision tags or project description):
+    1 `connects_to` edge(s) of 1 component(s) taken out of the graph
 Rewrote 7 file(s):
   project.toml
   components/api.toml
@@ -18,9 +20,6 @@ Rewrote 7 file(s):
 
 --- components/api.toml
 description = "The MCP server"
-connects_to = [
-    "store",
-]
 --- components/store.toml
 description = "Node files and the graph index"
 --- decisions/json-rpc-over-stdio.toml
@@ -51,7 +50,6 @@ alternatives = [
 status = "accepted"
 created = "2026-11-23T21:56:59.188724775Z"
 --- project.toml
-format_version = "0.5.0"
+format_version = "0.6.0"
 name = "demo"
-description = ""
 placement = "tracked"

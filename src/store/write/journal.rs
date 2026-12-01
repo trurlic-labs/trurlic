@@ -36,8 +36,9 @@ use super::durable::{place, sync_dir};
 use super::history::{Head, HistoryStep};
 use super::lock::StoreLock;
 use super::message::CommitMessage;
-use crate::store::format::ensure_regular;
+use crate::store::format::{ReadFailure, read_regular};
 use crate::store::format::{Store, StorePathFault};
+use crate::store::model::limits::MAX_NODE_FILE_BYTES;
 
 /// A write's file operations and its history commit. Paths are relative to
 /// the store root.
@@ -110,24 +111,15 @@ impl Journal {
     }
 }
 
-/// The bytes of the file at `path`, `None` when it is gone, refused
-/// unopened when it is no regular file once its symlinks are followed:
+/// The bytes of the file at `path`, `None` when it is gone, refused when
+/// it is no regular file or holds more than `max` bytes ([`read_regular`]):
 /// a replay reads names a stopped writer left, which anyone could have
 /// replaced since.
-fn read_if_regular(path: &Path) -> Result<Option<Vec<u8>>> {
-    let gone = |e: &std::io::Error| e.kind() == ErrorKind::NotFound;
-    match ensure_regular(path) {
-        Ok(_) => {}
-        Err(Error::Io { source, .. }) if gone(&source) => return Ok(None),
-        Err(e) => return Err(e),
-    }
-    match fs::read(path) {
+fn read_if_regular(path: &Path, max: usize) -> Result<Option<Vec<u8>>> {
+    match read_regular(path, max) {
         Ok(bytes) => Ok(Some(bytes)),
-        Err(e) if gone(&e) => Ok(None),
-        Err(source) => Err(Error::Io {
-            path: path.to_path_buf(),
-            source,
-        }),
+        Err(ReadFailure::Io(source)) if source.kind() == ErrorKind::NotFound => Ok(None),
+        Err(failure) => Err(failure.at(path)),
     }
 }
 
@@ -396,7 +388,8 @@ impl Store {
     }
 
     fn read_journal(&self) -> Result<Option<Journal>> {
-        let Some(bytes) = read_if_regular(&self.journal_path())? else {
+        // No limit bounds a journal: its writes grow with the graph.
+        let Some(bytes) = read_if_regular(&self.journal_path(), usize::MAX)? else {
             return Ok(None);
         };
         let journal: Journal =
@@ -432,9 +425,11 @@ impl Store {
         Ok(Journal { writes, ..journal })
     }
 
-    /// The bytes of `path`, relative to the store root; `None` when it is gone.
+    /// The bytes of `path`, relative to the store root, a staged file or
+    /// its target, which a write holds to a node file's cap; `None` when it
+    /// is gone.
     fn read_if_present(&self, path: &Path) -> Result<Option<Vec<u8>>> {
-        read_if_regular(&self.root.join(path))
+        read_if_regular(&self.root.join(path), MAX_NODE_FILE_BYTES)
     }
 
     /// `path` relative to the store root, as the journal records it.
@@ -654,7 +649,7 @@ id = "89abcdef0123456789abcdef0123456789abcdef"
     }
 
     fn traced() -> CommitMessage {
-        CommitMessage::new(Tool::Fmt, Some("plan row 7".into()), Some("s-1".into())).unwrap()
+        CommitMessage::new(Tool::Fmt, Some("plan row 7".into())).unwrap()
     }
 
     /// A write of the component `auth` to a shared store, stopped with its
@@ -680,7 +675,7 @@ id = "89abcdef0123456789abcdef0123456789abcdef"
     }
 
     #[test]
-    fn the_next_opener_makes_the_history_commit_with_the_original_trailers() {
+    fn the_next_opener_makes_the_history_commit_with_the_original_trailer() {
         let tmp = TempDir::new().unwrap();
         let store = shared_store(tmp.path());
         stopped_after_its_renames(&store);
@@ -688,10 +683,7 @@ id = "89abcdef0123456789abcdef0123456789abcdef"
         store.load_state().unwrap();
 
         assert!(!store.has_journal().unwrap());
-        assert_eq!(
-            graph_log(&store),
-            ["fmt\n\nOrigin: plan row 7\nSession: s-1", "init"]
-        );
+        assert_eq!(graph_log(&store), ["fmt\n\nOrigin: plan row 7", "init"]);
     }
 
     /// The commit landed before the stop, and was reworded, packed and
@@ -769,10 +761,7 @@ id = "89abcdef0123456789abcdef0123456789abcdef"
 
         store.load_state().unwrap();
 
-        assert_eq!(
-            graph_log(&store),
-            ["fmt\n\nOrigin: plan row 7\nSession: s-1"]
-        );
+        assert_eq!(graph_log(&store), ["fmt\n\nOrigin: plan row 7"]);
         assert_eq!(
             changed_in(&store, "HEAD"),
             ["components/auth.toml", "project.toml"]

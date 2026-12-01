@@ -74,12 +74,17 @@ enum ProjectCommand {
     /// Start the MCP server for AI coding agent integration.
     Serve,
 
+    /// Serve the owner's page on 127.0.0.1 and print its address; Ctrl-C
+    /// stops it.
+    Ui {
+        /// The port to serve on; 0 for one the system picks.
+        #[arg(long, default_value_t = commands::DEFAULT_PORT)]
+        port: u16,
+    },
+
     /// Query the decision graph.
     #[command(subcommand)]
     Query(QueryCommand),
-
-    /// Validate `.trurlic/` and report each file not in canonical form.
-    Check,
 
     /// Rewrite every file of `.trurlic/` that is not in canonical form.
     Fmt,
@@ -101,7 +106,8 @@ enum ProjectCommand {
 
 /// The commands that run a tool's own code on the project's graph and
 /// print its result, `--json` as the tool returns it: the CLI twins of the
-/// MCP tools, and `map`, a tool no MCP client lists.
+/// MCP tools; `map`, a tool no MCP client lists; and `check`, whose result
+/// no tool returns.
 #[derive(Subcommand, Debug)]
 enum ToolCommand {
     /// Apply a batch of ops to the graph, all or none, in one commit.
@@ -117,43 +123,84 @@ enum ToolCommand {
         json: bool,
     },
 
-    /// Show the graph at a glance: counts, issues, history, components.
+    /// Show the graph at a glance: counts, issues, history, components;
+    /// asked for, the anchor findings, the queue of proposed decisions or
+    /// one decision whole.
     Status {
         /// Show this section alone, with the whole result budget.
         #[arg(long, value_parser = PossibleValuesParser::new(tools::section_names()))]
         section: Option<String>,
 
-        /// Count only the decisions recorded under this origin.
+        /// Count only the decisions whose origin is this.
         #[arg(long)]
         origin: Option<String>,
 
         /// With `--section lint`: the quality findings of the decisions
         /// named this or after, where a call whose page ended said to read
-        /// on; such a call compares no likely duplicate pair.
+        /// on; such a call compares no likely duplicate pair. With
+        /// `--section queue`: the queue from this decision on.
         #[arg(long)]
         from: Option<String>,
+
+        /// With `--section decision`, which needs it: the decision to show
+        /// whole.
+        #[arg(long)]
+        name: Option<String>,
 
         /// Print the tool's JSON result.
         #[arg(long)]
         json: bool,
     },
 
+    /// Validate `.trurlic/`, its placement in git and its anchors in the
+    /// code, and report each file not in canonical form.
+    Check {
+        /// Print the whole verdict as JSON, paged within the result budget:
+        /// each item in the part it belongs to, the counts by severity and
+        /// the exit status.
+        #[arg(long)]
+        json: bool,
+
+        /// The position of the first item to list: a JSON page's `next`.
+        #[arg(long, value_name = "N", requires = "json")]
+        from_position: Option<usize>,
+
+        /// With `--json`, which it needs: the anchor findings of this one
+        /// decision alone, with their severity and repair and the prompt
+        /// that applies those repairs, and nothing else of the verdict.
+        /// It fails when one of them is an error.
+        #[arg(
+            long,
+            value_name = "NAME",
+            requires = "json",
+            conflicts_with = "from_position"
+        )]
+        decision: Option<String>,
+    },
+
     /// Print the code tree as JSON: one level, the nodes one node holds
     /// with the lines, definitions and decisions in and under each and the
-    /// imports between them; with `--frame`, one file; with `--search`,
-    /// the nodes and definitions a text finds.
+    /// imports between them; with `--decisions`, the decisions at and under
+    /// a node; with `--frame`, one file; with `--search`, the nodes and
+    /// definitions a text finds.
     Map(MapCommand),
 }
 
-/// The argument and flags of `trurlic map`: one unit, a level, a frame or
-/// a search, and where its page starts.
+/// The argument and flags of `trurlic map`: one unit, a level, a node's
+/// decisions, a frame or a search, and where its page starts.
 #[derive(clap::Args, Debug)]
-#[command(group(clap::ArgGroup::new("item_unit").args(["frame", "search"])))]
+#[command(group(clap::ArgGroup::new("item_unit").args(["decisions", "frame", "search"])))]
 struct MapCommand {
-    /// The address of the node whose children to list, as a level gives
-    /// it; the crates, and what lies outside every crate, without it.
+    /// The address of the node whose children, or with `--decisions`
+    /// decisions, to list, as a level gives it; the crates, and what lies
+    /// outside every crate, without it.
     #[arg(conflicts_with_all = ["frame", "search"])]
     node: Option<String>,
+
+    /// The decisions anchored at or under the node, each with its choice
+    /// and the children it lies in; every decision without a node.
+    #[arg(long, conflicts_with_all = ["frame", "search"])]
+    decisions: bool,
 
     /// The address of a file, as a level gives it: its frame, its lines,
     /// definitions and the decisions on each line range.
@@ -170,8 +217,8 @@ struct MapCommand {
     #[arg(long, value_name = "ADDRESS", conflicts_with = "item_unit")]
     from: Option<String>,
 
-    /// The position of the first item of a frame or a search to list: a
-    /// frame or search page's `next`.
+    /// The position of the first item of a node's decisions, a frame or a
+    /// search to list: such a page's `next`.
     #[arg(long, value_name = "N", requires = "item_unit")]
     from_position: Option<usize>,
 
@@ -182,15 +229,17 @@ struct MapCommand {
 
 impl MapCommand {
     /// The unit these name, with where its page starts: clap admits
-    /// `--from` with a level alone and `--from-position` with a frame or a
-    /// search alone.
+    /// `--from` with a level alone and `--from-position` with a node's
+    /// decisions, a frame or a search alone.
     fn unit(&self) -> commands::MapUnit<'_> {
         let from = self.from_position;
+        let node = self.node.as_deref();
         match (self.frame.as_deref(), self.search.as_deref()) {
             (Some(file), _) => commands::MapUnit::Frame { file, from },
             (None, Some(query)) => commands::MapUnit::Search { query, from },
+            (None, None) if self.decisions => commands::MapUnit::Decisions { node, from },
             (None, None) => commands::MapUnit::Level {
-                node: self.node.as_deref(),
+                node,
                 from: self.from.as_deref(),
             },
         }
@@ -263,6 +312,7 @@ fn run_tool(command: ToolCommand) -> std::result::Result<(), ToolError> {
             section,
             origin,
             from,
+            name,
             json,
         } => commands::status(
             &cwd,
@@ -270,9 +320,19 @@ fn run_tool(command: ToolCommand) -> std::result::Result<(), ToolError> {
                 section: section.as_deref(),
                 origin: origin.as_deref(),
                 from: from.as_deref(),
+                name: name.as_deref(),
             },
             format(json),
         ),
+        ToolCommand::Check {
+            decision: Some(name),
+            ..
+        } => commands::check_decision(&cwd, &name),
+        ToolCommand::Check {
+            json,
+            from_position,
+            decision: None,
+        } => commands::check(&cwd, format(json), from_position),
         // `--json` is required: the JSON is the one form `map` prints.
         ToolCommand::Map(map) => commands::map(&cwd, map.unit()),
     }
@@ -299,7 +359,7 @@ fn run(command: ProjectCommand) -> Result<()> {
             QueryCommand::File { path } => commands::query_file(&cwd, &path),
         },
         ProjectCommand::Serve => commands::serve(&cwd),
-        ProjectCommand::Check => commands::check(&cwd),
+        ProjectCommand::Ui { port } => commands::ui(&cwd, port),
         ProjectCommand::Fmt => commands::fmt(&cwd),
         ProjectCommand::Migrate { dry_run, placement } => {
             let mode = if dry_run {

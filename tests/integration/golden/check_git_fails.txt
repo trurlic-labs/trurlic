@@ -1,0 +1,4 @@
+exit status: Some(1)
+--- stdout
+--- stderr
+error: `git ls-files -z -- .trurlic` in <project> failed (exit status: 128): fatal: planted

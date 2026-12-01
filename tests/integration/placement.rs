@@ -213,6 +213,26 @@ fn a_linked_worktree_of_a_tracked_graph_reads_its_own() {
     );
 }
 
+/// The main worktree's graph a format behind the linked one's, as a new
+/// format leaves it until that checkout migrates: `check` in the linked
+/// worktree reads only the `placement` key of the main graph, and answers.
+#[test]
+fn check_in_a_linked_worktree_answers_while_the_main_graph_is_a_format_behind() {
+    let trees = Trees::tracked();
+    let path = trees.graph().join("project.toml");
+    let current = format!("format_version = \"{}\"", trurlic::FORMAT_VERSION);
+    let older =
+        fs::read_to_string(&path)
+            .unwrap()
+            .replacen(&current, "format_version = \"0.5.0\"", 1);
+    fs::write(&path, older).unwrap();
+
+    assert_eq!(
+        trurlic_ok(&trees.linked, &["check"]),
+        ".trurlic/ is consistent\n"
+    );
+}
+
 // -- an anchor another worktree holds is pending ----------------------------
 
 /// Under either placement, a symbol only the linked worktree's branch
@@ -257,8 +277,10 @@ fn a_symbol_only_the_branch_defines_is_pending_on_its_branch() {
                 .cloned()
         };
         let unresolved = json!({
-            "decision": "branch-rule", "anchor": "src/lib.rs::only_here", "kind": "unresolved",
-            "cause": "its file defines nothing its symbol names in this tree",
+            "decision": "branch-rule", "anchor": "src/lib.rs::only_here", "finding": {
+                "kind": "unresolved", "not_resolving": true,
+                "cause": "its file defines nothing its symbol names in this tree",
+            },
         });
         assert_eq!(rule(&status), Some(unresolved.clone()));
         let missing = "its file defines nothing its symbol names here";

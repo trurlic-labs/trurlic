@@ -45,6 +45,8 @@ enum Walk<'w, 'a> {
 pub(super) struct SchemaWalk {
     pub(super) properties: Map<String, Value>,
     pub(super) required: Vec<Value>,
+    /// Each alternative of the fields of which exactly one is given.
+    pub(super) one_of: Vec<Value>,
 }
 
 impl SchemaWalk {
@@ -56,6 +58,9 @@ impl SchemaWalk {
         schema.insert("properties".into(), self.properties.into());
         if !self.required.is_empty() {
             schema.insert("required".into(), self.required.into());
+        }
+        if !self.one_of.is_empty() {
+            schema.insert("oneOf".into(), self.one_of.into());
         }
         schema.insert("additionalProperties".into(), false.into());
         schema
@@ -142,7 +147,7 @@ impl Fields<'_, '_> {
 
 /// The JSON Schema of `A`: an object of its declared fields, closed to any
 /// other key.
-pub(super) fn input_schema<A: Args>() -> Map<String, Value> {
+pub(crate) fn input_schema<A: Args>() -> Map<String, Value> {
     declared_schema(A::declare, None)
 }
 

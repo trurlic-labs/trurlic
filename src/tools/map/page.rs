@@ -15,8 +15,9 @@ use serde_json::Value;
 
 use crate::budget::MAX_TOOL_RESULT_BYTES;
 use crate::sources::{Child, DecisionCounts, Dependencies, Level};
+use crate::tools::paging::fill;
 use crate::tools::result::ToolError;
-use crate::tools::spec::output::{Count, Items, Nested, Str};
+use crate::tools::spec::output::{Count, Items, Nested, Str, Texts};
 use crate::tools::spec::tool::Outcome;
 use crate::tools::spec::{Output, Shown, to_value};
 use crate::tools::truncate::json_len;
@@ -33,6 +34,8 @@ pub(crate) struct Page {
     decisions: DecisionCounts,
     /// Those of them anchored in no one child.
     decisions_in_no_child: DecisionCounts,
+    /// The addresses from the top down to the level's holder.
+    chain: Vec<String>,
     /// The page's, in the level's order.
     children: Vec<Child>,
     /// The children after the page.
@@ -57,6 +60,9 @@ impl Output for Page {
         fields.required("decisions_in_no_child", in_no_child, &kind, |page| {
             &page.decisions_in_no_child
         });
+        let chain = "The addresses from the top down to the node whose level this is, its own \
+                     last, each holding the next; none at the top.";
+        fields.required("chain", chain, &Texts, |page| &page.chain);
         let children = "The page's children, in the order of the level: crates, modules, \
                         directories, then files, each kind by its path.";
         let kind = Items {
@@ -85,6 +91,7 @@ pub(super) fn page(level: Level, from: Option<&str>) -> Outcome<Page> {
         children,
         decisions,
         decisions_in_no_child,
+        chain,
     } = level;
     let total = children.len();
     let start = start(&children, from)?;
@@ -92,6 +99,7 @@ pub(super) fn page(level: Level, from: Option<&str>) -> Outcome<Page> {
         total,
         decisions,
         decisions_in_no_child,
+        chain,
         children: Vec::new(),
         omitted: 0,
         too_large: 0,
@@ -106,64 +114,6 @@ pub(super) fn page(level: Level, from: Option<&str>) -> Outcome<Page> {
     page.omitted = pending.len();
     page.next = pending.pop().map(|(child, _)| child.address);
     Ok(page)
-}
-
-/// What a page lists of the items a walk offers it.
-pub(super) struct Filled<T> {
-    /// In the walk's order.
-    pub(super) listed: Vec<T>,
-    /// Those left out, as none fits a page.
-    pub(super) too_large: usize,
-}
-
-/// The items `pending` holds, the next on top, each with the bytes the
-/// items of a page that starts at it may take, taken while they fit the
-/// room of the first. Each is taken as `fitted` makes it fit its own room,
-/// and `bytes` measures it as JSON after the item listed before it, its
-/// comma included. One `fitted` gives none for is counted too large. The
-/// first item that does not fit stays on top of `pending`.
-pub(super) fn fill<T>(
-    pending: &mut Vec<(T, usize)>,
-    fitted: impl Fn(T, usize) -> Option<T>,
-    bytes: impl Fn(&T, Option<&T>) -> usize,
-) -> Filled<T> {
-    let room = pending.last().map_or(0, |(_, room)| *room);
-    let mut filled = Filled {
-        listed: Vec::new(),
-        too_large: 0,
-    };
-    let mut used = 0;
-    while let Some((item, own)) = pending.pop() {
-        let Some(item) = fitted(item, own) else {
-            filled.too_large += 1;
-            continue;
-        };
-        let taken = bytes(&item, filled.listed.last());
-        if used + taken > room {
-            pending.push((item, own));
-            break;
-        }
-        used += taken;
-        filled.listed.push(item);
-    }
-    filled
-}
-
-/// Where a page of `total` items in a stated order starts: at `from`, the
-/// argument `from_position`, a previous page's `next`, or at the first. A
-/// position past the last item is refused, but 0 on an empty order.
-pub(super) fn position(from: Option<usize>, total: usize) -> Outcome<usize> {
-    match from {
-        None | Some(0) => Ok(0),
-        Some(at) if at < total => Ok(at),
-        Some(at) => {
-            let message = format!(
-                "{at} is past the {total} items of this result: a page's `next` names where the \
-                 next starts"
-            );
-            Err(ToolError::invalid("from_position", message))
-        }
-    }
 }
 
 /// The place in `children` of the child whose address is `from`; the
@@ -191,6 +141,8 @@ fn rooms(empty: &Page, pending: Vec<Child>) -> Vec<(Child, usize)> {
         total: empty.total,
         decisions: empty.decisions,
         decisions_in_no_child: empty.decisions_in_no_child,
+        // clone: a page measured with the chain every page carries.
+        chain: empty.chain.clone(),
         children: Vec::new(),
         omitted: usize::MAX,
         too_large: usize::MAX,
@@ -249,8 +201,9 @@ mod tests {
         ChildKind, CrateFacts, Definitions, Dependency, EndpointKind, FileFacts, FilePlace,
         ImportEdge, Imports, Lines, ManifestState,
     };
-    use crate::store::Decision;
+    use crate::store::ProjectState;
     use crate::store::corpus::Corpus;
+    use crate::store::testing::empty_state;
     use crate::tools::result::ToolResult;
 
     /// Each page of `level` as a call's text, from the first page to the
@@ -273,11 +226,11 @@ mod tests {
     /// page fits the budget uncut and counts the children after it, and
     /// the pages list each child once, in the level's order. How many
     /// levels, and the most pages one level took.
-    fn walk(tree: &CodeTree<'_>, decisions: &[Decision]) -> (usize, usize) {
+    fn walk(tree: &CodeTree<'_>, state: &ProjectState) -> (usize, usize) {
         let (mut levels, mut most) = (0, 0);
         let mut pending = vec![None];
         while let Some(node) = pending.pop() {
-            let level = crate::sources::level_in(tree, decisions, node.as_deref()).unwrap();
+            let level = crate::sources::level_in(tree, state, node.as_deref()).unwrap();
             let pages = pages(&level);
             let mut listed = Vec::new();
             for (text, page) in &pages {
@@ -317,9 +270,9 @@ mod tests {
     fn every_level_of_this_repository_pages_within_the_budget_each_child_once() {
         let (facts, _) = crate::sources::testing::this_repository();
 
-        let (levels, _) = walk(&CodeTree::of(facts), &[]);
+        let (levels, _) = walk(&CodeTree::of(facts), &empty_state());
 
-        assert!(levels > 100, "{levels}");
+        assert!(levels > 50, "{levels}");
     }
 
     #[test]
@@ -327,10 +280,9 @@ mod tests {
         let tmp = TempDir::new().unwrap();
         let store = Corpus::new(Corpus::SIZES[1]).write(tmp.path()).unwrap();
         let state = store.load_state().unwrap();
-        let facts = crate::sources::walked(&store);
-        let decisions: Vec<Decision> = state.decisions.into_values().collect();
+        let facts = crate::sources::calling_facts(&store, &[]);
 
-        let (levels, most) = walk(&CodeTree::of(&facts), &decisions);
+        let (levels, most) = walk(&CodeTree::of(&facts), &state);
 
         assert!(levels > 2, "{levels}");
         assert!(most > 1, "the largest level fits one page");
@@ -342,6 +294,7 @@ mod tests {
             children,
             decisions: DecisionCounts::default(),
             decisions_in_no_child: DecisionCounts::default(),
+            chain: Vec::new(),
         }
     }
 
@@ -367,6 +320,7 @@ mod tests {
             module: None,
             file: Some(FileFacts {
                 place: FilePlace::InModule,
+                module: None,
                 doc: None,
                 imports: Imports {
                     siblings: siblings.collect(),
@@ -418,6 +372,7 @@ mod tests {
         big.crate_facts = Some(CrateFacts {
             manifest: ManifestState::Read,
             package: None,
+            crates: Vec::new(),
             dependencies: Some(Dependencies {
                 normal: (0..300).map(dependency).collect(),
                 dev: (0..300).map(dependency).collect(),
@@ -502,6 +457,7 @@ mod tests {
             manifest: ManifestState::Read,
             package: Some("p".repeat(20_000)),
             dependencies: Some(Dependencies::default()),
+            crates: Vec::new(),
         });
         let children = vec![file(&deep, 0), big];
 
@@ -529,21 +485,6 @@ mod tests {
         assert!(
             payload["message"].as_str().unwrap().contains("`file:gone`"),
             "{payload}"
-        );
-    }
-
-    #[test]
-    fn a_position_past_the_last_item_is_refused_naming_from_position_but_0_of_none() {
-        let past = position(Some(2), 2).err().unwrap();
-
-        let payload = serde_json::to_value(&past).unwrap();
-        assert_eq!(
-            [&payload["kind"], &payload["field"]],
-            ["invalid_argument", "from_position"]
-        );
-        assert_eq!(
-            [position(Some(1), 2), position(Some(0), 0)].map(Result::ok),
-            [Some(1), Some(0)]
         );
     }
 }

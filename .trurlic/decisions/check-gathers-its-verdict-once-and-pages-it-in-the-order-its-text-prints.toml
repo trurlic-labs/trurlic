@@ -1,0 +1,20 @@
+component = "tools"
+choice = "check gathers its verdict once, its items in the order its text prints them; the text prints each item's line, and --json pages the same items from a position"
+reason = "One value read once keeps the two forms from saying different things. tools::check::verdict reads the graph's issues, the placement issues of the facts commands hands in, the [quality] bar, the files not in canonical form, the history findings, the anchor findings and the unread worktrees, and sorts them stably by severity, so its order is the text's. Each item is the shape status gives the same finding, an anchor's finding with the severity and repair check adds. The line the text prints is the item's message where that is all of it, and else is composed from the item by the composer the finding prints with (FindingLine, UnreadLine); no item stores it. The JSON lists each item in the array of its part and pages the one order with the fill the map's pages use: next names the first item a page left out and --from-position lists from it. Every page carries the exit code, the counts by severity, total and the repair prompt of the whole verdict. Errors come first, so the first page holds what fails check before the warnings a migration may leave by the hundred. No item is too large for a page: one that passes a page alone has its longest texts cut, each ending in the count of the bytes it left out, its bounded fields whole. A position past the last item is refused naming from_position."
+alternatives = [
+    "Fit one result and send the rest to the text form: rejected because the owner's view serves the JSON as it is, and would show a graph ten times larger cut short",
+    "A cursor per array: rejected because a walk following one cursor skips what another left out",
+    "Items of fields alone, each line composed again for the text: rejected because two composers of one sentence drift",
+]
+status = "proposed"
+origin = "one shape for an anchor finding"
+created = "2026-11-30T19:54:17.126471050Z"
+anchors = [
+    { file = "src/commands/check.rs", symbol = "print" },
+    { file = "src/tools/check/page.rs", symbol = "page" },
+    { file = "src/tools/check/verdict.rs", symbol = "verdict" },
+    { file = "src/tools/paging.rs", symbol = "fill" },
+]
+depends_on = [
+    "check-json-prints-the-whole-verdict-and-every-reason-it-fails",
+]

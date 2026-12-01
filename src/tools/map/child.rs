@@ -6,7 +6,7 @@ use crate::sources::{
     Child, ChildKind, CrateFacts, DecisionCounts, Definitions, Dependencies, Dependency, Doc,
     EndpointKind, FileFacts, FilePlace, ImportEdge, Imports, Lines, ManifestState, ModuleFacts,
 };
-use crate::tools::spec::output::{Bool, Count, Items, Nested, Str, Tag};
+use crate::tools::spec::output::{Bool, Count, Items, Nested, Str, Tag, Texts};
 use crate::tools::spec::{Output, Shown};
 
 impl Output for Child {
@@ -21,7 +21,8 @@ impl Output for Child {
                      crate, from the code root, first of the top level when it is there; \
                      `module`: a Rust module, its own file or files and the modules below it, \
                      with the key `module`; `directory`: files in no Rust module; `file`, with \
-                     the key `file`.";
+                     the key `file`: a walked file, or a module of one file as its file, which \
+                     then names the module under `module`.";
         fields.required("kind", about, &kind, |child| &child.kind);
         let name = "The last segment of its path: of a crate's or a root module's directory, \
                     `.` for the code root, a module's own name, a directory's or a file's; \
@@ -78,6 +79,10 @@ impl Output for CrateFacts {
         fields.optional("dependencies", dependencies, &kind, |facts| {
             facts.dependencies.as_ref()
         });
+        let crates = "The addresses of the crates of the level its dependencies name, whatever \
+                      their table, each once, by address: the crate's edges in the level, \
+                      listed even when a page leaves its dependencies out.";
+        fields.required("crates", crates, &Texts, |facts| &facts.crates);
     }
 }
 
@@ -150,6 +155,9 @@ impl Output for FileFacts {
                      another item declares; `unresolved_two_files`: one declared where both \
                      name.rs and name/mod.rs are.";
         fields.required("place", about, &place, |file| &file.place);
+        let module = "Present on a file that stands for a module of one file alone: the \
+                      module's path, its segments outermost first.";
+        fields.optional("module", module, &Texts, |file| file.module.as_ref());
         let doc = "The first paragraph of its doc the index holds: a Rust file's.";
         let kind = Nested::<Doc>::new();
         fields.optional("doc", doc, &kind, |file| file.doc.as_ref());
@@ -230,11 +238,24 @@ impl Output for Definitions {
 
 impl Output for DecisionCounts {
     fn declare(fields: &mut Shown<'_, Self>) {
-        fields.required("proposed", "Proposed decisions.", &Count, |counts| {
+        fields.required("total", "The decisions.", &Count, |counts| &counts.total);
+        fields.required("proposed", "Of them, the proposed.", &Count, |counts| {
             &counts.proposed
         });
-        fields.required("accepted", "Accepted decisions.", &Count, |counts| {
-            &counts.accepted
+        let asks_first = "Of the proposed, those that ask the owner first: their component is \
+                          one `[ownership] ask_first` lists.";
+        fields.required("asks_first", asks_first, &Count, |counts| {
+            &counts.asks_first
+        });
+        let revised = "Of the proposed, the revisions of accepted decisions; one that also asks \
+                       first is counted under each.";
+        fields.required("revised", revised, &Count, |counts| &counts.revised);
+        let not_resolving = "Of them, the decisions with an anchor that does not resolve in this \
+                             tree, whatever their status: missing on a decision ever accepted, \
+                             malformed or ambiguous. A count of decisions, as the counts beside \
+                             it are, not of anchors.";
+        fields.required("decisions_not_resolving", not_resolving, &Count, |counts| {
+            &counts.decisions_not_resolving
         });
     }
 }

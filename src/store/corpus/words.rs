@@ -101,14 +101,3 @@ pub(super) const MODULE_WORDS: &[&str] = &[
 pub(super) const SYMBOL_WORDS: [&str; SYMBOLS_PER_FILE] = [
     "build", "check", "load", "parse", "read", "render", "store", "write",
 ];
-
-pub(super) const TAGS: &[&str] = &[
-    "api",
-    "concurrency",
-    "error-handling",
-    "integrity",
-    "performance",
-    "persistence",
-    "security",
-    "testing",
-];

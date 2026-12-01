@@ -68,7 +68,12 @@ fn status_lists_each_finding_with_its_kind_and_cause() {
     let malformed = "its symbol has an angle bracket that does not pair";
     let unverified =
         "its symbol is on a kind of file no resolver reads, so what it names is not verified";
-    let item = |decision: &str, anchor: &str, kind: &str, cause: &str| json!({ "decision": decision, "anchor": anchor, "kind": kind, "cause": cause });
+    // An unverified or weak anchor resolves, as far as this tree says.
+    let item = |decision: &str, anchor: &str, kind: &str, cause: &str| {
+        let not_resolving = !matches!(kind, "unverified" | "weak");
+        let finding = json!({ "kind": kind, "cause": cause, "not_resolving": not_resolving });
+        json!({ "decision": decision, "anchor": anchor, "finding": finding })
+    };
     assert_eq!(
         status["anchors"]["items"],
         json!([

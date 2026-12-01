@@ -12,9 +12,12 @@ use crate::harness::{Project, git, graph_git, graph_log, isolated_git};
 /// The report's file in the backup directory.
 const REPORT_FILE: &str = "migration-report.txt";
 
-/// `migrate` with the placement stated, so no test but the placement ones
-/// asks git.
+/// `migrate` with the placement stated, so no test of a store before 0.5
+/// but the placement ones asks git.
 const MIGRATE: [&str; 3] = ["migrate", "--placement", "tracked"];
+
+/// `migrate` of a store that states its placement, which asks no git.
+const MIGRATE_STATED: [&str; 1] = ["migrate"];
 
 /// A project whose `.trurlic/` holds the fixture graph of format `version`,
 /// in the git repository of an `init`-ed tracked graph, whose index still
@@ -159,15 +162,15 @@ fn split_report(project: &Project, output: &str) -> (String, PathBuf) {
     (report.to_owned(), backup)
 }
 
-/// Migrate the fixture of `version`, check the result, and compare the
-/// report and every migrated byte with the golden file. The backup holds
-/// the files as they were and the report, and a second run finds nothing
-/// to do.
-fn migrates_and_passes_check(version: &str) {
+/// Migrate the fixture of `version` with `args`, check the result, and
+/// compare the report and every migrated byte with the golden file. The
+/// backup holds the files as they were and the report, and a second run
+/// finds nothing to do.
+fn migrates_and_passes_check(version: &str, args: &[&str]) {
     let project = fixture_project(version);
     let before = render(&project.graph());
 
-    let output = stdout(&project, &MIGRATE);
+    let output = stdout(&project, args);
 
     let (report, backup) = split_report(&project, &output);
     assert_eq!(backups(&project), std::slice::from_ref(&backup));
@@ -184,33 +187,40 @@ fn migrates_and_passes_check(version: &str) {
         &format!("{report}\n{}", render(&project.graph())),
     );
     assert!(!project.graph().join("patterns").exists());
-    let again = stdout(&project, &MIGRATE);
+    let again = stdout(&project, &MIGRATE_STATED);
     assert!(again.starts_with("Already up to date"), "{again}");
 }
 
 #[test]
 fn format_0_1_0_migrates_and_passes_check() {
-    migrates_and_passes_check("0.1.0");
+    migrates_and_passes_check("0.1.0", &MIGRATE);
 }
 
 #[test]
 fn format_0_2_0_migrates_and_passes_check() {
-    migrates_and_passes_check("0.2.0");
+    migrates_and_passes_check("0.2.0", &MIGRATE);
 }
 
 #[test]
 fn format_0_3_0_migrates_and_passes_check() {
-    migrates_and_passes_check("0.3.0");
+    migrates_and_passes_check("0.3.0", &MIGRATE);
 }
 
 #[test]
 fn format_0_4_0_migrates_and_passes_check() {
-    migrates_and_passes_check("0.4.0");
+    migrates_and_passes_check("0.4.0", &MIGRATE);
 }
 
 #[test]
 fn format_0_4_1_migrates_and_passes_check() {
-    migrates_and_passes_check("0.4.1");
+    migrates_and_passes_check("0.4.1", &MIGRATE);
+}
+
+/// The step to 0.6 counts each key it drops, the `tags` it takes out of a
+/// pattern's `fields` and the pattern it leaves with none.
+#[test]
+fn format_0_5_0_migrates_and_passes_check() {
+    migrates_and_passes_check("0.5.0", &MIGRATE_STATED);
 }
 
 #[test]
@@ -273,7 +283,7 @@ fn a_newer_format_is_refused_naming_both_versions() {
         let stderr = project.run_refused(args);
         assert!(
             stderr.contains(&format!(
-                "{}: format version 0.9.0 is newer than the 0.5.0",
+                "{}: format version 0.9.0 is newer than the 0.6.0",
                 path.display()
             )),
             "{args:?}: {stderr}"
@@ -287,7 +297,7 @@ fn a_newer_format_is_refused_naming_both_versions() {
 /// current format.
 #[test]
 fn the_format_before_this_one_is_refused_until_migrated() {
-    let project = fixture_project("0.4.1");
+    let project = fixture_project("0.5.0");
     let before = render(&project.graph());
 
     for args in [&["check"][..], &["status"], &["fmt"]] {
@@ -298,7 +308,7 @@ fn the_format_before_this_one_is_refused_until_migrated() {
         );
     }
     assert_eq!(render(&project.graph()), before);
-    project.run_ok(&MIGRATE);
+    project.run_ok(&MIGRATE_STATED);
     checked(&project, "");
 }
 
@@ -367,6 +377,43 @@ fn refused_untouched(project: &Project, output: &std::process::Output) -> String
     assert_eq!(output.status.code(), Some(1), "{output:?}");
     assert!(backups(project).is_empty());
     String::from_utf8(output.stderr.clone()).unwrap()
+}
+
+/// A store that states its placement keeps it and asks no git: outside
+/// any work tree, where git could not tell it, it migrates.
+#[test]
+fn a_store_that_states_its_placement_migrates_outside_git() {
+    let project = untracked_fixture("0.5.0");
+
+    let output = migrate_reading_git(&project);
+
+    assert!(output.status.success(), "{output:?}");
+    assert_eq!(placement(&project), "placement = \"tracked\"");
+}
+
+/// `--placement` on a store that states its placement is refused, naming
+/// `project.toml`, and nothing is written.
+#[test]
+fn placement_given_for_a_store_that_states_one_is_refused() {
+    let project = untracked_fixture("0.5.0");
+    let before = render(&project.graph());
+
+    let output = project
+        .command()
+        .args(["migrate", "--placement", "shared"])
+        .output()
+        .unwrap();
+
+    let stderr = refused_untouched(&project, &output);
+    let path = fs::canonicalize(project.graph().join("project.toml")).unwrap();
+    assert!(
+        stderr.contains(&format!(
+            "{}: states its placement already, and `--placement shared`",
+            path.display()
+        )),
+        "{stderr}"
+    );
+    assert_eq!(render(&project.graph()), before);
 }
 
 #[test]

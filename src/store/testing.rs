@@ -12,8 +12,9 @@ use crate::store::apply::{
 use crate::store::format::{Canonical, canonical};
 use crate::store::graph::{NodeFile, ProjectState};
 use crate::store::model::{
-    Anchor, COMPONENTS_DIR, Component, DECISIONS_DIR, Decision, FORMAT_VERSION, PROJECT_COMPONENT,
-    PROJECT_FILE, Placement, Project, Quality, STATE_DIR, STORE_DIR, Status, Timestamp,
+    Anchor, COMPONENTS_DIR, Component, DECISIONS_DIR, Decision, FORMAT_VERSION, Ownership,
+    PROJECT_COMPONENT, PROJECT_FILE, Placement, Project, Quality, STATE_DIR, STORE_DIR, Status,
+    Timestamp,
 };
 use crate::{Error, Result};
 
@@ -22,15 +23,14 @@ pub(crate) fn setup_store(dir: &Path) -> Store {
 }
 
 /// An empty store whose `project.toml` states `version` as its
-/// `format_version`, whatever the text, beside the fields of format 0.5.
+/// `format_version`, whatever the text, beside the fields of format 0.6.
 pub(super) fn setup_store_with_version(dir: &Path, version: &str) -> Store {
     let root = dir.join(STORE_DIR);
     fs::create_dir_all(root.join(COMPONENTS_DIR)).unwrap();
     fs::create_dir_all(root.join(DECISIONS_DIR)).unwrap();
     fs::create_dir_all(root.join(STATE_DIR)).unwrap();
     let project = format!(
-        "format_version = \"{version}\"\nname = \"test-project\"\n\
-         description = \"A test project\"\nplacement = \"tracked\"\n"
+        "format_version = \"{version}\"\nname = \"test-project\"\nplacement = \"tracked\"\n"
     );
     fs::write(root.join(PROJECT_FILE), project).unwrap();
     Store::at(root)
@@ -95,7 +95,6 @@ pub(super) fn ts() -> Timestamp {
 pub(crate) fn sample_component() -> Component {
     Component {
         description: "A sample component".into(),
-        connects_to: std::collections::BTreeSet::new(),
     }
 }
 
@@ -106,7 +105,6 @@ pub(crate) fn sample_decision(component: &str) -> Decision {
         choice: "Choice of the sample".into(),
         reason: "Reason of the sample decision".into(),
         alternatives: vec![],
-        tags: std::collections::BTreeSet::new(),
         status: Status::Accepted { via: None },
         origin: None,
         created: ts(),
@@ -149,9 +147,9 @@ pub(crate) fn empty_state() -> ProjectState {
         project: Project {
             format_version: FORMAT_VERSION,
             name: "test".into(),
-            description: String::new(),
             placement: Placement::Tracked,
             quality: Quality::default(),
+            ownership: Ownership::default(),
         },
         components: BTreeMap::new(),
         decisions: BTreeMap::new(),
@@ -205,11 +203,23 @@ pub(super) fn graph(dir: &Path) -> Store {
     store
 }
 
+/// `project.toml` of `store` rewritten with `[ownership] ask_first`
+/// listing `names`.
+pub(super) fn ask_first(store: &Store, names: &[&str]) {
+    let mut project = store.load_state().unwrap().project;
+    project.ownership.ask_first = names.iter().map(|&name| name.to_owned()).collect();
+    write_node(store, &NodeFile::Project, &project);
+}
+
 pub(super) fn batch(ops: Vec<Op>) -> Batch {
+    batch_under(Some("row 7"), ops)
+}
+
+/// `ops` as a batch of `origin`.
+pub(super) fn batch_under(origin: Option<&str>, ops: Vec<Op>) -> Batch {
     Batch {
         ops,
-        origin: Some("row 7".into()),
-        session: None,
+        origin: origin.map(str::to_owned),
     }
 }
 
@@ -235,9 +245,10 @@ pub(super) fn refused(store: &Store, ops: Vec<Op>) -> Refusal {
     }
 }
 
-/// Every graph file below the store, by path.
+/// Every graph file below the store, by path, `project.toml` included.
 pub(super) fn files(store: &Store) -> BTreeMap<String, String> {
-    let mut files = BTreeMap::new();
+    let project = fs::read_to_string(store.project_path()).unwrap();
+    let mut files = BTreeMap::from([(PROJECT_FILE.to_owned(), project)]);
     for dir in ["components", "decisions"] {
         for entry in fs::read_dir(store.root().join(dir)).unwrap() {
             let path = entry.unwrap().path();
@@ -259,7 +270,6 @@ pub(super) fn record(name: &str, component: &str) -> Record {
         choice: format!("Choice of {name}"),
         reason: "The reason this choice holds".into(),
         alternatives: vec!["Another way: rejected".into()],
-        tags: vec!["b".into(), "a".into()],
         anchors: vec![anchor("src/lib.rs", None)],
         depends_on: Vec::new(),
     }
@@ -279,7 +289,6 @@ pub(super) fn revise(name: &str) -> Revise {
         choice: None,
         reason: None,
         alternatives: ListEdit::keep(),
-        tags: ListEdit::keep(),
         anchors: ListEdit::keep(),
         depends_on: ListEdit::keep(),
     }
@@ -302,4 +311,21 @@ pub(super) fn rename(name: &str, to: &str) -> Rename {
 /// The rule name, the path and the message of `refusal`.
 pub(super) fn named(refusal: &Refusal) -> (&'static str, String, String) {
     (refusal.rule.as_str(), refusal.path(), refusal.to_string())
+}
+
+/// `mkfifo <path>`: std makes no FIFO.
+pub(crate) fn fifo(path: &Path) {
+    let made = std::process::Command::new("mkfifo").arg(path).status();
+    assert!(made.unwrap().success(), "mkfifo {}", path.display());
+}
+
+/// What `read` returns, run on a thread of its own: a read that waits on
+/// a FIFO fails the test at the bound instead of holding it.
+pub(crate) fn within_bound<T: Send + 'static>(read: impl FnOnce() -> T + Send + 'static) -> T {
+    let (sent, received) = std::sync::mpsc::channel();
+    std::thread::spawn(move || sent.send(read()));
+    let bound = std::time::Duration::from_secs(10);
+    received
+        .recv_timeout(bound)
+        .expect("the read waited past the bound")
 }

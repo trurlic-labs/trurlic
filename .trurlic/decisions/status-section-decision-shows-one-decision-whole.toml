@@ -1,0 +1,22 @@
+component = "tools"
+choice = "status section decision with name shows one decision whole: text, asks first, accepted text, edges both ways, each anchor as this tree reads it, its likely duplicates"
+reason = "The owner reaches a decision from the queue and from the map, and the page that shows it computes no fact, so one call gives every part. Its text, status, component, origin and created; whether it asks first, from ProjectState::asks_first, since the map reaches decisions the queue does not rank; beside a proposed revision, the text the owner accepted, with the alternatives the revision added and removed; depends_on and the decisions that depend on it, from ProjectState::dependents; each anchor with what the calling tree says of it, its definitions when it resolves, its finding when it does not; and its likely duplicates, the ones apply lists, through the same lookup, which is one-sided: a decision that names this one among its nearest puts nothing here. What git tells of an anchor, stale or pending and its repair, is check's, so the section asks git nothing. A name no decision has is refused naming it."
+alternatives = [
+    "The page joins the queue, the anchors section and apply's warnings: rejected because the page computes no fact, and three calls can disagree between them",
+    "The duplicates both ways, every decision that names this one: rejected because that needs a probe of every decision, and apply's list is the one an agent was shown",
+]
+status = "accepted"
+origin = "one decision whole in status"
+created = "2026-11-30T22:18:01.895651155Z"
+anchors = [
+    { file = "src/tools/apply/duplicates.rs", symbol = "nearest" },
+    { file = "src/tools/status/decision.rs", symbol = "WholeDecision" },
+    { file = "src/tools/status/decision.rs", symbol = "whole" },
+    { file = "src/tools/status/section.rs", symbol = "Section::Decision" },
+    { file = "tests/integration/status.rs", symbol = "a_decision_whole_shows_its_revision_edges_anchors_and_duplicates" },
+]
+depends_on = [
+    "apply-warns-of-likely-duplicates-from-its-handler-within-the-room-left",
+    "one-function-answers-whether-a-decision-asks-the-owner-first",
+    "the-queue-lists-the-proposed-decisions-in-the-order-the-owner-answers-them",
+]

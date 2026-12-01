@@ -121,6 +121,19 @@ regex-automata = { version = "0.4.19", default-features = false, features = ["st
 # through regex-automata's `syntax` and `unicode`.
 regex-syntax = { version = "0.8.12", default-features = false, features = ["std", "unicode"] }
 
+# The flags a file read by a name another process could replace is opened
+# with (src/store/format/regular.rs): `O_NONBLOCK`, so a FIFO put there
+# opens at once, to be refused by its handle, instead of holding the read
+# until a writer comes, `O_NOCTTY`, so a terminal there is never taken,
+# and `O_NOFOLLOW` where a symlink at the name is refused; and the errors
+# an open answers for what is no regular file (`ENXIO`, `EOPNOTSUPP`,
+# `ELOOP`). std's `OpenOptionsExt::custom_flags` takes the flags with no
+# `unsafe`; their values differ by platform and architecture, which a
+# constant written here would have to track. In the lock file already,
+# through blake3 on aarch64 and tempfile in the tests.
+[target.'cfg(unix)'.dependencies]
+libc = "0.2"
+
 [dev-dependencies]
 criterion = { version = "0.8", default-features = false }
 tempfile = "3"

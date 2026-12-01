@@ -21,6 +21,10 @@ pub(in crate::store) const GRAPH_FILE: &str = "graph.toml";
 /// The pattern nodes of formats before 0.5.
 pub(in crate::store) const PATTERNS_DIR: &str = "patterns";
 
+/// Format 0.5, the first whose graph is `project.toml` and the node files
+/// alone, and whose `project.toml` states the placement.
+pub(in crate::store) const FORMAT_0_5: FormatVersion = FormatVersion::new(0, 5, 0);
+
 /// A graph file of any format.
 #[derive(Debug, Clone, PartialEq, Eq, PartialOrd, Ord)]
 pub(in crate::store) enum File {
@@ -100,23 +104,30 @@ pub(in crate::store) fn version_key(project: &toml::Table) -> Option<&'static st
 }
 
 impl Store {
-    /// Every graph file as a table, with the bytes each had: `project.toml`,
-    /// `graph.toml` when there is one, then the node files of every kind.
-    /// The placement is decided over these files: every chain of the
-    /// registry ends in a format that states it, and none before 0.5 did.
+    /// Every graph file of the store in format `from` as a table, with the
+    /// bytes each had: `project.toml`, `graph.toml` when there is one, then
+    /// the node files of every kind. A store of [`FORMAT_0_5`] or later is
+    /// read as its load reads it: a `graph.toml` or pattern left in it is
+    /// no graph file. The placement is decided over these files, for the
+    /// step to 0.5, which writes it; a later store is told its own
+    /// (`Store::told_placement`).
     pub(in crate::store) fn read_tree(
         &self,
+        from: FormatVersion,
         placement: PlacementSource,
     ) -> Result<(Tree, BTreeMap<File, Vec<u8>>)> {
+        let before_0_5 = from < FORMAT_0_5;
         let mut files = vec![File::Project];
         let index = self.root.join(GRAPH_FILE);
-        if index.try_exists().map_err(Error::io(&index))? {
+        if before_0_5 && index.try_exists().map_err(Error::io(&index))? {
             files.push(File::Index);
         }
         let stems = |dir: &str| list_toml_stems(&self.root.join(dir));
         files.extend(stems(COMPONENTS_DIR)?.into_iter().map(File::Component));
         files.extend(stems(DECISIONS_DIR)?.into_iter().map(File::Decision));
-        files.extend(stems(PATTERNS_DIR)?.into_iter().map(File::Pattern));
+        if before_0_5 {
+            files.extend(stems(PATTERNS_DIR)?.into_iter().map(File::Pattern));
+        }
         let mut tree = Tree {
             files: BTreeMap::new(),
             losses: Vec::new(),

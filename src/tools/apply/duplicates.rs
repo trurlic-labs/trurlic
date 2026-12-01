@@ -10,7 +10,7 @@ use crate::tools::spec::output::{Items, Nested, Str};
 use crate::tools::spec::{Output, Shown};
 
 /// The likely duplicates listed per decision, best first.
-pub(super) const NEAREST: usize = 3;
+pub(crate) const NEAREST: usize = 3;
 
 /// A decision the batch wrote the text of, and its likely duplicates.
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -59,20 +59,32 @@ pub(super) fn warned(ops: &[Done], state: &ProjectState) -> Vec<Duplicates> {
         return Vec::new();
     }
     let names: Vec<&str> = written.iter().map(String::as_str).collect();
-    let nearest = Similarity::of(&state.decisions).nearest(&names, NEAREST);
     names
-        .into_iter()
-        .zip(nearest)
+        .iter()
+        .zip(nearest(state, &names))
         .filter(|(_, nearest)| !nearest.is_empty())
         .map(|(decision, nearest)| Duplicates {
-            decision: decision.to_owned(),
-            nearest: nearest
+            decision: (*decision).to_owned(),
+            nearest,
+        })
+        .collect()
+}
+
+/// The likely duplicates of each of `names` in `state`, in their order:
+/// at most [`NEAREST`] each, best first, then by name. One-sided: they are
+/// the decision's own nearest, whichever decisions name it among theirs.
+pub(crate) fn nearest(state: &ProjectState, names: &[&str]) -> Vec<Vec<Nearest>> {
+    let found = Similarity::of(&state.decisions).nearest(names, NEAREST);
+    found
+        .into_iter()
+        .map(|neighbours| {
+            neighbours
                 .into_iter()
                 .map(|neighbour| Nearest {
                     decision: neighbour.name.to_owned(),
                     score: neighbour.score.to_string(),
                 })
-                .collect(),
+                .collect()
         })
         .collect()
 }
@@ -143,7 +155,7 @@ mod tests {
     fn the_texts_written_follow_the_batch_to_its_last_names() {
         let ops = [
             done(OpKind::Record, "new"),
-            revise("old", &[Field::Anchors, Field::Tags]),
+            revise("old", &[Field::Anchors, Field::DependsOn]),
             revise("reworded", &[Field::Reason]),
             revise("new", &[Field::Choice]),
             Done {

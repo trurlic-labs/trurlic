@@ -11,8 +11,7 @@ use std::path::{Path, PathBuf};
 use std::process::ExitStatus;
 
 use crate::store::{
-    AnchorFault, FormatVersion, PlacementDoubt, Refusal, StorePathFault, TextFault, TextField,
-    TimestampError,
+    AnchorFault, FormatVersion, Placement, PlacementDoubt, Refusal, StorePathFault, TimestampError,
 };
 
 pub(crate) type Result<T> = std::result::Result<T, Error>;
@@ -78,9 +77,10 @@ pub enum Error {
     },
 
     /// A file trurlic reads at a fixed name (a node file, `project.toml`, the
-    /// journal, the lock, the graph repository's `info/attributes`) that is
-    /// no regular file once its symlinks are followed, refused before it is
-    /// read.
+    /// journal, a staged file, the lock, the graph repository's
+    /// `info/attributes`, the ignore file `init` appends to) that is no
+    /// regular file once its symlinks are followed, refused before its
+    /// bytes are read.
     #[error(
         "{}: not a regular file (a directory, a FIFO, a device or a socket), so it is not \
          read; replace it with a file or remove it",
@@ -101,6 +101,12 @@ pub enum Error {
     /// before it is parsed.
     #[error("{}: larger than the {max} bytes a node file may hold", path.display())]
     NodeTooLarge { path: PathBuf, max: usize },
+
+    /// A file trurlic reads at a fixed name, other than a node file, larger
+    /// than the cap its read holds it to, refused before its bytes are
+    /// read past it.
+    #[error("{}: larger than the {max} bytes trurlic reads of it, so it is not read", path.display())]
+    FileTooLarge { path: PathBuf, max: usize },
 
     /// The canonical text of a value for `path` is over the cap a load
     /// reads: nothing is written, since no later load could read it.
@@ -147,6 +153,16 @@ pub enum Error {
         store: PathBuf,
         doubt: PlacementDoubt,
     },
+
+    /// `trurlic migrate --placement` on a store whose `project.toml`
+    /// states its placement, which no migration step writes again.
+    #[error(
+        "{}: states its placement already, and `--placement {}` decides only the placement \
+         of a store before format 0.5; change `placement` in this file instead",
+        path.display(),
+        given.as_str()
+    )]
+    PlacementStated { path: PathBuf, given: Placement },
 
     /// Writing each `A constrains B` as `B depends_on A` would close a
     /// `depends_on` cycle among `members`, sorted.
@@ -279,11 +295,6 @@ pub enum Error {
     )]
     GraphIndexLocked { lock: PathBuf },
 
-    /// An `Origin:` or `Session:` for a history commit that breaks the
-    /// one-line rule of `store::model::text`.
-    #[error("`{field}` {fault}")]
-    TrailerText { field: TextField, fault: TextFault },
-
     #[error(
         "cannot apply the commit recorded in {}: {detail}; delete that file to drop \
          the commit, then run `trurlic check`",
@@ -323,6 +334,10 @@ pub enum Error {
 
     #[error("{0} consistency error(s) found")]
     CheckFailed(usize),
+
+    /// Another server holds the port `trurlic ui` was to bind.
+    #[error("port {port} of 127.0.0.1 is in use; give another with `trurlic ui --port <n>`")]
+    PortInUse { port: u16 },
 }
 
 impl Error {

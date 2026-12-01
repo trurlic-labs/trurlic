@@ -1,12 +1,14 @@
 //! The canonical form of `project.toml` and the node files: the one way
 //! the crate writes them.
 //!
-//! Keys come in a fixed order per file type. A set (tags, edges, anchors)
+//! Keys come in a fixed order per file type. A set (edges, anchors)
 //! is written sorted, one element per line with a trailing comma, so two
 //! branches that each add an element at a different place merge without
-//! a conflict; an empty set or list is left out. A string holding a line
-//! break is a `"""` string, a `[quality]` pattern a `'...'` literal when it
-//! can be one, every other one a basic `"..."` string.
+//! a conflict. A key at its default is left out, so one value has one
+//! spelling: an empty set or list, and `[ownership]` naming `project`
+//! alone, whose empty `ask_first` is the one empty list written. A string
+//! holding a line break is a `"""` string, a `[quality]` pattern a `'...'`
+//! literal when it can be one, every other one a basic `"..."` string.
 //!
 //! The form is defined here, not by the TOML library's printer, so a
 //! dependency update never changes the bytes of a file nobody edited. Every
@@ -16,7 +18,7 @@
 use std::fmt::{self, Write};
 
 use crate::store::model::{AcceptedVia, Anchor, Component, Decision, Project, Status};
-use crate::store::model::{Pattern, Quality, WordRange};
+use crate::store::model::{Ownership, Pattern, Quality, WordRange};
 
 /// A file type with a canonical form.
 pub(crate) trait Canonical {
@@ -214,9 +216,25 @@ impl Canonical for Project {
     fn emit<W: Write>(&self, out: &mut Emitter<W>) -> fmt::Result {
         out.display("format_version", &self.format_version)?;
         out.string("name", &self.name)?;
-        out.string("description", &self.description)?;
         out.string("placement", self.placement.as_str())?;
-        self.quality.emit(out)
+        self.quality.emit(out)?;
+        self.ownership.emit(out)
+    }
+}
+
+/// `[ownership]`, left out when it is the default, so the default has one
+/// spelling: `ask_first` sorted, one name per line, and `[]` when it lists
+/// none, the one empty list written, since its default is not empty.
+impl Canonical for Ownership {
+    fn emit<W: Write>(&self, out: &mut Emitter<W>) -> fmt::Result {
+        if self.is_default() {
+            return Ok(());
+        }
+        out.table("ownership")?;
+        if self.ask_first.is_empty() {
+            return out.0.write_str("ask_first = []\n");
+        }
+        out.strings("ask_first", &self.ask_first)
     }
 }
 
@@ -254,8 +272,7 @@ impl Canonical for Pattern {
 
 impl Canonical for Component {
     fn emit<W: Write>(&self, out: &mut Emitter<W>) -> fmt::Result {
-        out.string("description", &self.description)?;
-        out.strings("connects_to", &self.connects_to)
+        out.string("description", &self.description)
     }
 }
 
@@ -265,7 +282,6 @@ impl Canonical for Decision {
         out.string("choice", &self.choice)?;
         out.string("reason", &self.reason)?;
         out.strings("alternatives", &self.alternatives)?;
-        out.strings("tags", &self.tags)?;
         out.string("status", self.status.name())?;
         let via = match &self.status {
             Status::Accepted { via } => via.map(AcceptedVia::as_str),
@@ -292,8 +308,6 @@ impl Canonical for Decision {
 
 #[cfg(test)]
 mod tests {
-    use std::collections::BTreeSet;
-
     use super::*;
     use crate::store::model::{AcceptedText, Placement};
     use crate::store::testing::{sample_decision, ts};
@@ -309,7 +323,6 @@ mod tests {
             choice: "Write node files in one canonical form".into(),
             reason: "Two branches merge line by line.\n\tA \"set\" is sorted \\ once.\n".into(),
             alternatives: vec!["Pretty-print with the library".into(), "Two\nlines".into()],
-            tags: ["format", "git"].map(String::from).into(),
             status: Status::Proposed {
                 accepted_text: Some(AcceptedText {
                     choice: "Old choice".into(),
@@ -340,10 +353,6 @@ alternatives = [
     """
 Two
 lines""",
-]
-tags = [
-    "format",
-    "git",
 ]
 status = "proposed"
 origin = "format 0.5"
@@ -379,7 +388,6 @@ accepted_via = "cli"
         );
         let component = Component {
             description: String::new(),
-            connects_to: BTreeSet::new(),
         };
         assert_eq!(canonical(&component), "description = \"\"\n");
     }
@@ -391,10 +399,7 @@ accepted_via = "cli"
             .chain(['\u{80}', '\u{9F}', '\u{2028}', '\u{FEFF}', '\u{17c}'])
             .collect();
         for value in [text.replace('\n', ""), text] {
-            let component = Component {
-                description: value,
-                connects_to: BTreeSet::new(),
-            };
+            let component = Component { description: value };
             let written = canonical(&component);
             assert!(!written.contains('\u{0}'), "{written:?}");
             assert_eq!(toml::from_str::<Component>(&written).unwrap(), component);
@@ -410,18 +415,17 @@ accepted_via = "cli"
         );
         let project = Project {
             format_version: FORMAT_VERSION,
-            name: "demo".into(),
-            description: "A \"demo\"\nproject".into(),
+            name: "A \"demo\"".into(),
             placement: Placement::Shared,
             quality: Quality::default(),
+            ownership: Ownership::default(),
         };
         assert_eq!(
             toml::from_str::<Project>(&canonical(&project)).unwrap(),
             project
         );
         let component = Component {
-            description: "Auth".into(),
-            connects_to: ["store", "billing"].map(String::from).into(),
+            description: "Auth\nand sign-in".into(),
         };
         assert_eq!(
             toml::from_str::<Component>(&canonical(&component)).unwrap(),
@@ -445,12 +449,11 @@ accepted_via = "cli"
         let mut project = Project {
             format_version: FORMAT_VERSION,
             name: "demo".into(),
-            description: String::new(),
             placement: Placement::Tracked,
             quality: Quality::default(),
+            ownership: Ownership::default(),
         };
-        let header = "format_version = \"0.5.0\"\nname = \"demo\"\ndescription = \"\"\n\
-                      placement = \"tracked\"\n";
+        let header = HEADER;
         assert_eq!(canonical(&project), header);
         project.quality = Quality {
             reason_words: WordRange {
@@ -479,6 +482,66 @@ accepted_via = "cli"
         );
         assert_eq!(toml::from_str::<Project>(&written).unwrap(), project);
         assert!(is_canonical(&project, written.as_bytes()));
+    }
+
+    fn project_asking_first(names: &[&str]) -> Project {
+        Project {
+            format_version: FORMAT_VERSION,
+            name: "demo".into(),
+            placement: Placement::Tracked,
+            quality: Quality::default(),
+            ownership: Ownership {
+                ask_first: names.iter().map(|&name| name.to_owned()).collect(),
+            },
+        }
+    }
+
+    const HEADER: &str = "format_version = \"0.6.0\"\nname = \"demo\"\nplacement = \"tracked\"\n";
+
+    /// The default, `project` alone, is left out, and a file that states it,
+    /// a name twice included, is no canonical text of it: `fmt` takes the
+    /// key out.
+    #[test]
+    fn ask_first_at_its_default_is_left_out_and_stated_is_not_canonical() {
+        let project = project_asking_first(&["project"]);
+
+        assert_eq!(canonical(&project), HEADER);
+        for stated in [
+            "\n[ownership]\nask_first = [\n    \"project\",\n]\n",
+            "\n[ownership]\nask_first = [\"project\", \"project\"]\n",
+            "\n[ownership]\n",
+        ] {
+            let bytes = format!("{HEADER}{stated}");
+            assert_eq!(toml::from_str::<Project>(&bytes).unwrap(), project);
+            assert!(!is_canonical(&project, bytes.as_bytes()), "{stated:?}");
+        }
+    }
+
+    #[test]
+    fn ask_first_off_its_default_is_written_sorted_after_quality() {
+        let mut project = project_asking_first(&["store", "project"]);
+        project.quality.anchors_max = Some(8);
+
+        let written = canonical(&project);
+
+        assert_eq!(
+            written,
+            format!(
+                "{HEADER}\n[quality]\nanchors_max = 8\n\n[ownership]\nask_first = [\n    \
+                 \"project\",\n    \"store\",\n]\n"
+            )
+        );
+        assert_eq!(toml::from_str::<Project>(&written).unwrap(), project);
+    }
+
+    #[test]
+    fn an_empty_ask_first_is_written_as_an_empty_list() {
+        let project = project_asking_first(&[]);
+
+        let written = canonical(&project);
+
+        assert_eq!(written, format!("{HEADER}\n[ownership]\nask_first = []\n"));
+        assert_eq!(toml::from_str::<Project>(&written).unwrap(), project);
     }
 
     #[test]

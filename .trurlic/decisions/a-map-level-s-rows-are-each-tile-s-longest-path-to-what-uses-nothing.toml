@@ -1,0 +1,12 @@
+component = "commands"
+choice = "A tile's row is its longest path down to the tiles that use nothing, an edge that closes a cycle set aside; a tile used alone sits under its lowest user"
+reason = "The longest path gives each tile the lowest row that keeps every edge of the level pointing down. An edge that closes a cycle is set aside for the layering alone, so a level with a cycle still has rows. A row wider than the board is split. Sweeps by the mean place of each tile's neighbours order the rows. The gaps are fixed, so focus never moves a tile."
+alternatives = [
+    "A graph layout library: rejected because it is a run-time dependency, and the layering a map needs fits one small module",
+]
+status = "proposed"
+origin = "the owner's page: Review, Decision, System and File"
+created = "2026-12-01T02:00:26.292968456Z"
+anchors = [
+    { file = "ui/logic/layout.js", symbol = "rows" },
+]

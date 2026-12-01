@@ -1,0 +1,141 @@
+[
+  {
+    "decisions": [
+      {
+        "anchors_not_resolving": 0,
+        "asks_first": true,
+        "children": [
+          "crate:."
+        ],
+        "choice": "Rule all-of-src",
+        "decision": "all-of-src",
+        "revised": false,
+        "status": "proposed"
+      },
+      {
+        "anchors_not_resolving": 0,
+        "asks_first": true,
+        "children": [
+          "crate:."
+        ],
+        "choice": "Rule check-tools",
+        "decision": "check-tools",
+        "revised": false,
+        "status": "proposed"
+      },
+      {
+        "anchors_not_resolving": 0,
+        "asks_first": true,
+        "children": [
+          "crate:."
+        ],
+        "choice": "Rule help-util",
+        "decision": "help-util",
+        "revised": false,
+        "status": "proposed"
+      },
+      {
+        "anchors_not_resolving": 0,
+        "asks_first": true,
+        "children": [
+          "crate:."
+        ],
+        "choice": "Rule keep-store",
+        "decision": "keep-store",
+        "revised": false,
+        "status": "accepted"
+      },
+      {
+        "anchors_not_resolving": 1,
+        "asks_first": true,
+        "children": [],
+        "choice": "Rule outside",
+        "decision": "outside",
+        "revised": false,
+        "status": "accepted"
+      },
+      {
+        "anchors_not_resolving": 0,
+        "asks_first": true,
+        "children": [
+          "crate:.",
+          "crate:crates/core"
+        ],
+        "choice": "Rule share-core",
+        "decision": "share-core",
+        "revised": false,
+        "status": "accepted"
+      },
+      {
+        "anchors_not_resolving": 1,
+        "asks_first": true,
+        "children": [
+          "crate:."
+        ],
+        "choice": "Rule write-disk",
+        "decision": "write-disk",
+        "revised": false,
+        "status": "accepted"
+      }
+    ],
+    "total": 7
+  },
+  {
+    "decisions": [
+      {
+        "anchors_not_resolving": 0,
+        "asks_first": true,
+        "children": [],
+        "choice": "Rule all-of-src",
+        "decision": "all-of-src",
+        "revised": false,
+        "status": "proposed"
+      },
+      {
+        "anchors_not_resolving": 0,
+        "asks_first": true,
+        "children": [
+          "file:src/util.rs"
+        ],
+        "choice": "Rule help-util",
+        "decision": "help-util",
+        "revised": false,
+        "status": "proposed"
+      },
+      {
+        "anchors_not_resolving": 0,
+        "asks_first": true,
+        "children": [
+          "module:store@src"
+        ],
+        "choice": "Rule keep-store",
+        "decision": "keep-store",
+        "revised": false,
+        "status": "accepted"
+      },
+      {
+        "anchors_not_resolving": 0,
+        "asks_first": true,
+        "children": [
+          "file:src/util.rs"
+        ],
+        "choice": "Rule share-core",
+        "decision": "share-core",
+        "revised": false,
+        "status": "accepted"
+      },
+      {
+        "anchors_not_resolving": 1,
+        "asks_first": true,
+        "children": [
+          "module:store@src"
+        ],
+        "choice": "Rule write-disk",
+        "decision": "write-disk",
+        "revised": false,
+        "status": "accepted"
+      }
+    ],
+    "total": 5
+  }
+]

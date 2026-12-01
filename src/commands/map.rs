@@ -1,10 +1,10 @@
 use std::path::Path;
 
-use serde_json::{Map, Value};
+use serde_json::Value;
 
-use crate::tools::{FRAME, MAP, SEARCH, ToolError};
+use crate::tools::{DECISIONS, FRAME, MAP, SEARCH, ToolError};
 
-use super::json;
+use super::{arguments, json};
 
 /// What `trurlic map` prints, by the argument or flag that names it, with
 /// where its page starts.
@@ -15,6 +15,12 @@ pub(crate) enum MapUnit<'a> {
     Level {
         node: Option<&'a str>,
         from: Option<&'a str>,
+    },
+    /// The decisions at and under the node at an address, every decision
+    /// for `None`, from a position.
+    Decisions {
+        node: Option<&'a str>,
+        from: Option<usize>,
     },
     /// The frame of the file at an address, from a position.
     Frame { file: &'a str, from: Option<usize> },
@@ -34,6 +40,13 @@ pub(crate) fn map(cwd: &Path, unit: MapUnit<'_>) -> Result<(), ToolError> {
                 &arguments([("node", node), ("from", from.map(Value::from))]),
             ))
         }
+        MapUnit::Decisions { node, from } => {
+            let node = node.map(Value::from);
+            json(DECISIONS.run(
+                cwd,
+                &arguments([("node", node), ("from_position", from.map(Value::from))]),
+            ))
+        }
         MapUnit::Frame { file, from } => {
             let file = Some(Value::from(file));
             json(FRAME.run(
@@ -49,13 +62,4 @@ pub(crate) fn map(cwd: &Path, unit: MapUnit<'_>) -> Result<(), ToolError> {
             ))
         }
     }
-}
-
-/// The arguments a call takes of `fields`, each key with its value, one
-/// with none left out.
-fn arguments<const N: usize>(fields: [(&str, Option<Value>); N]) -> Map<String, Value> {
-    let given = fields.into_iter();
-    given
-        .filter_map(|(key, value)| Some((key.to_owned(), value?)))
-        .collect()
 }

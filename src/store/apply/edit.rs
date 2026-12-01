@@ -1,6 +1,7 @@
 //! The graph a batch changes, in place, with the value each node it
-//! touched had when the batch began: what undoes a refused batch, what the
-//! commit writes, and the graph "no new errors" compares with.
+//! touched, and `project.toml` once changed, had when the batch began: what
+//! undoes a refused batch, what the commit writes, and the graph "no new
+//! errors" compares with.
 
 use std::collections::{BTreeMap, BTreeSet};
 use std::mem;
@@ -8,7 +9,7 @@ use std::mem;
 use crate::store::graph::ProjectState;
 use crate::store::graph::cycles;
 use crate::store::graph::{Issue, carry_members, introduced};
-use crate::store::model::{Component, Decision};
+use crate::store::model::{Component, Decision, Ownership, PROJECT_FILE, Project};
 
 /// The writer's graph while a batch applies to it.
 pub(super) struct Edit<'s> {
@@ -16,7 +17,8 @@ pub(super) struct Edit<'s> {
     before: Before,
     /// The index of the op running now.
     op: usize,
-    /// The op that last changed each node, by name.
+    /// The op that last changed each node, by name, and `project.toml`
+    /// under its file name, which no valid node name is: a name holds no `.`.
     last_op: BTreeMap<String, usize>,
     /// Each node of the starting graph the batch renamed or merged into
     /// another and did not remove, by its starting name, and the name it
@@ -31,11 +33,12 @@ pub(super) struct Edit<'s> {
 }
 
 /// The value each touched node had when the batch began, `None` for a
-/// node the batch made.
+/// node the batch made, and `project.toml`'s once an op changed it.
 #[derive(Debug, Default)]
 pub(super) struct Before {
     pub(super) decisions: BTreeMap<String, Option<Decision>>,
     pub(super) components: BTreeMap<String, Option<Component>>,
+    pub(super) project: Option<Project>,
 }
 
 impl<'s> Edit<'s> {
@@ -76,11 +79,6 @@ impl<'s> Edit<'s> {
         self.state.decisions.remove(name)
     }
 
-    pub(super) fn component_mut(&mut self, name: &str) -> Option<&mut Component> {
-        self.touch_component(name);
-        self.state.components.get_mut(name)
-    }
-
     pub(super) fn put_component(&mut self, name: String, component: Component) {
         self.touch_component(&name);
         self.state.components.insert(name, component);
@@ -89,6 +87,17 @@ impl<'s> Edit<'s> {
     pub(super) fn take_component(&mut self, name: &str) -> Option<Component> {
         self.touch_component(name);
         self.state.components.remove(name)
+    }
+
+    /// `[ownership]` of `project.toml`, to change: a component's rename
+    /// rewrites its name there.
+    pub(super) fn ownership_mut(&mut self) -> &mut Ownership {
+        if self.before.project.is_none() {
+            // clone: the batch's first change of the file keeps its old value.
+            self.before.project = Some(self.state.project.clone());
+        }
+        self.changed_by_this_op(PROJECT_FILE);
+        &mut self.state.project.ownership
     }
 
     fn touch_decision(&mut self, name: &str) {
@@ -237,6 +246,9 @@ impl Before {
     fn swap(&mut self, state: &mut ProjectState) {
         swap_nodes(&mut self.decisions, &mut state.decisions);
         swap_nodes(&mut self.components, &mut state.components);
+        if let Some(project) = &mut self.project {
+            mem::swap(project, &mut state.project);
+        }
     }
 }
 
@@ -257,7 +269,7 @@ mod tests {
     use crate::store::apply::*;
     use crate::store::graph::NodeFile;
     use crate::store::testing::{
-        add, apply, decision, graph, record, refused, rename, revise, sample_component, write_node,
+        add, apply, decision, graph, record, refused, rename, revise, write_node,
     };
     use crate::store::{IssueKind, Store};
 
@@ -385,7 +397,7 @@ mod tests {
             "{refusal}"
         );
         let mut unrelated = revise("rotate");
-        unrelated.tags = add(&["keys"]);
+        unrelated.alternatives = add(&["Rotate on demand"]);
         apply(&store, vec![Op::Revise(unrelated)]).unwrap();
     }
 
@@ -481,26 +493,19 @@ mod tests {
     }
 
     /// An edge that names a node of the other kind names no node of its own,
-    /// whatever that node is renamed to: a `connects_to` naming a decision and
-    /// a `depends_on` naming a component keep their issues through a rename of
-    /// that decision and that component.
+    /// whatever that node is renamed to: a `depends_on` naming a component
+    /// keeps its issue through a rename of that component.
     #[test]
     fn a_rename_leaves_an_edge_that_names_a_node_of_the_other_kind_as_it_was() {
         let tmp = TempDir::new().unwrap();
         let store = graph(tmp.path());
-        let mut billing = sample_component();
-        billing.connects_to.insert("sign".into());
-        write_node(&store, &NodeFile::Component("billing".into()), &billing);
         let mut audit = decision(&store, "audit");
         audit.depends_on.insert("auth".into());
         write_node(&store, &NodeFile::Decision("audit".into()), &audit);
 
         apply(
             &store,
-            vec![
-                Op::Rename(rename("sign", "signing")),
-                Op::RenameComponent(rename("auth", "identity")),
-            ],
+            vec![Op::RenameComponent(rename("auth", "identity"))],
         )
         .unwrap();
 
@@ -510,12 +515,6 @@ mod tests {
             .into_iter()
             .map(|issue| issue.subject)
             .collect();
-        assert_eq!(
-            subjects,
-            [
-                "billing -> sign (connects_to)",
-                "audit -> auth (depends_on)"
-            ]
-        );
+        assert_eq!(subjects, ["audit -> auth (depends_on)"]);
     }
 }

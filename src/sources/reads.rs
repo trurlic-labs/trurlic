@@ -8,12 +8,12 @@ use std::path::Path;
 
 use crate::code::{self, Entry, FileFault, FileKind};
 use crate::console::diag;
-use crate::store::{Store, SymbolsKey};
+use crate::store::{Store, SymbolsKey, read_regular};
 
 use super::cache::Content;
 use super::indexer::Indexer;
 use super::lexical::Cached;
-use super::source::{Sourced, read_and_index, read_source};
+use super::source::{Sourced, read_and_index};
 use super::walk::{self, Probe};
 
 /// What is at each of `paths` in the tree at `root`, `None` where nothing
@@ -212,10 +212,7 @@ fn read_headers(store: &Store, reads: &mut Reads, root: &Path) {
         misses: &reads.misses,
     };
     let read = reads.indexer.map(&headers, |_, (path, kind)| {
-        let bytes = read_source(&root.join(path)).ok()?;
-        if bytes.len() > kind.max_bytes() {
-            return None;
-        }
+        let bytes = read_regular(&root.join(path), kind.max_bytes()).ok()?;
         Some(cached.lexed_or_lex(Content::of(&bytes), &bytes))
     });
     let Ok(read) = read else {

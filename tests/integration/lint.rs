@@ -14,10 +14,10 @@ use crate::harness::{McpClient, Project};
 const TABLE: &str = "[quality]\nreason_words = { min = 5, max = 12 }\nalternatives_max = 2\n\
      alternative_words_max = 4\nanchors_max = 2\nrequire_origin = true\n\n\
      [[quality.patterns]]\npattern = 'zz'\n\
-     fields = [\"choice\", \"reason\", \"alternatives\", \"tags\", \"anchors\", \"origin\"]\n\
+     fields = [\"choice\", \"reason\", \"alternatives\", \"anchors\", \"origin\"]\n\
      level = \"refuse\"\nmessage = \"No zz.\"\n\n\
      [[quality.patterns]]\npattern = 'yy'\n\
-     fields = [\"choice\", \"reason\", \"alternatives\", \"tags\", \"anchors\", \"origin\"]\n\
+     fields = [\"choice\", \"reason\", \"alternatives\", \"anchors\", \"origin\"]\n\
      level = \"warn\"\nmessage = \"No yy.\"\n";
 
 /// A decision at the fixture's bar, every field given: a reason of seven
@@ -26,7 +26,6 @@ struct Fields<'a> {
     choice: &'a str,
     reason: &'a str,
     alternatives: &'a [&'a str],
-    tags: &'a [&'a str],
     anchors: &'a str,
     origin: Option<&'a str>,
 }
@@ -35,7 +34,6 @@ const CLEAN: Fields<'static> = Fields {
     choice: "Keep the rule",
     reason: "A reason of exactly seven plain words.",
     alternatives: &["None - rejected: loose"],
-    tags: &[],
     anchors: "{ file = \"src/lib.rs\", symbol = \"run\" }",
     origin: Some("task"),
 };
@@ -50,18 +48,17 @@ fn text(fields: &Fields<'_>) -> String {
         .map_or_else(String::new, |origin| format!("origin = {origin:?}\n"));
     format!(
         "component = \"project\"\nchoice = {:?}\nreason = {:?}\nalternatives = {}\n\
-         tags = {}\nstatus = \"accepted\"\n{origin}created = \"2025-06-01T10:00:00Z\"\n\
+         status = \"accepted\"\n{origin}created = \"2025-06-01T10:00:00Z\"\n\
          anchors = [{}]\n",
         fields.choice,
         fields.reason,
         list(fields.alternatives),
-        list(fields.tags),
         fields.anchors
     )
 }
 
 /// The decisions of [`graph`].
-const DECISIONS: usize = 19;
+const DECISIONS: usize = 18;
 
 fn graph() -> Project {
     let project = Project::init();
@@ -187,13 +184,6 @@ fn graph() -> Project {
             "p-alternatives",
             Fields {
                 alternatives: &["Fine", "zz yy - no"],
-                ..CLEAN
-            },
-        ),
-        (
-            "p-tags",
-            Fields {
-                tags: &["ok", "zz-yy"],
                 ..CLEAN
             },
         ),
@@ -350,8 +340,6 @@ fn the_section_shows_every_rule_a_stored_decision_breaks() {
         row("p-origin", "origin", "pattern", warn, at(1, 8)),
         row("p-reason", "reason", "pattern", refuse, at(0, 19)),
         row("p-reason", "reason", "pattern", warn, at(1, 26)),
-        row("p-tags", "tags[1]", "pattern", refuse, at(0, 0)),
-        row("p-tags", "tags[1]", "pattern", warn, at(1, 3)),
         row("directory-only", "", "", "", json!("files")),
         row("files-only", "", "", "", json!("files")),
     ];
@@ -359,7 +347,7 @@ fn the_section_shows_every_rule_a_stored_decision_breaks() {
     let counts = &status["counts"]["lint"];
     assert_eq!(
         (&counts["quality"], &counts["file_anchors_only"]),
-        (&json!(21), &json!(2))
+        (&json!(19), &json!(2))
     );
     assert_eq!(
         counts["patterns"],
@@ -370,7 +358,7 @@ fn the_section_shows_every_rule_a_stored_decision_breaks() {
     let terminal = String::from_utf8(terminal).unwrap();
     for line in [
         "  `few-words` `reason`: reason_words_min, 3 words against 5 (refuse)\n",
-        "  `p-tags` `tags[1]`: matches `[quality] patterns[1]` at byte 3 (warn)\n",
+        "  `p-alternatives` `alternatives[1]`: matches `[quality] patterns[1]` at byte 3 (warn)\n",
         "  `files-only`: only file anchors, none naming the part of its file it constrains\n",
     ] {
         assert!(terminal.contains(line), "{terminal}");

@@ -2,6 +2,7 @@
 //! JSON: the counts, and each section as the items that fit out of its
 //! total.
 
+use crate::lint::anchors::Unasked;
 use crate::store::Placement;
 use crate::tools::spec::output::{Nested, Str, Tag};
 use crate::tools::spec::{Output, Shown};
@@ -9,10 +10,12 @@ use crate::tools::spec::{Output, Shown};
 use super::anchors::AnchorItem;
 use super::components::ComponentItem;
 use super::counts::{Counts, QualityCounts};
+use super::decision::WholeDecision;
 use super::history::HistoryItem;
 use super::issues::IssueItem;
 use super::lint::LintItem;
 use super::part::Part;
+use super::queue::QueueItem;
 
 /// What `status` answers.
 pub(crate) struct Report {
@@ -28,10 +31,12 @@ pub(crate) struct Report {
     pub(crate) history: Option<Part<HistoryItem>>,
     pub(crate) components: Option<Part<ComponentItem>>,
     pub(crate) lint: Option<Part<LintItem>>,
-    pub(crate) anchors: Option<Part<AnchorItem>>,
+    pub(crate) anchors: Option<Part<AnchorItem<Unasked>>>,
+    pub(crate) queue: Option<Part<QueueItem>>,
+    pub(crate) decision: Option<WholeDecision>,
 }
 
-const PLACEMENT: Tag<Placement> = Tag {
+pub(in crate::tools) const PLACEMENT: Tag<Placement> = Tag {
     all: &Placement::ALL,
     name: Placement::as_str,
 };
@@ -89,6 +94,19 @@ fn declare_sections(fields: &mut Shown<'_, Report>) {
     fields.optional("lint", LINT, &kind, |report| report.lint.as_ref());
     let anchors = "The anchors that do not plainly resolve in this tree, by kind, \
                    decision, anchor.";
-    let kind = Nested::<Part<AnchorItem>>::new();
+    let kind = Nested::<Part<AnchorItem<Unasked>>>::new();
     fields.optional("anchors", anchors, &kind, |report| report.anchors.as_ref());
+    let queue = "The proposed decisions in the order the owner answers them: those that ask \
+                 first, then the revisions of accepted decisions, then by how many decisions \
+                 depend on each directly, the most first, then the oldest `created` first, \
+                 then by name.";
+    let kind = Nested::<Part<QueueItem>>::new();
+    fields.optional("queue", queue, &kind, |report| report.queue.as_ref());
+    let decision = "The decision `name` names, whole. Past the result budget its longest texts \
+                    and lists are cut as any tool result is, `truncated` naming each cut, and its \
+                    file under .trurlic/decisions/ holds the whole.";
+    let kind = Nested::<WholeDecision>::new();
+    fields.optional("decision", decision, &kind, |report| {
+        report.decision.as_ref()
+    });
 }

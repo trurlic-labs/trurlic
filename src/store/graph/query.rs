@@ -1,8 +1,8 @@
 //! The reads the MCP tools and `trurlic query` make of a loaded graph:
-//! a component's decisions and neighbours, a decision's dependencies, and
+//! a component's decisions, a decision's dependencies and dependents, and
 //! the decisions anchored in a path. Each answer is in a fixed order.
 
-use std::collections::{BTreeSet, VecDeque};
+use std::collections::{BTreeMap, BTreeSet, VecDeque};
 
 use super::state::ProjectState;
 use crate::store::model::{Anchor, AnchorFault, Decision, PROJECT_COMPONENT};
@@ -25,30 +25,6 @@ impl ProjectState {
     #[must_use]
     pub(crate) fn project_decisions(&self) -> Vec<Named<'_>> {
         self.decisions_of(PROJECT_COMPONENT)
-    }
-
-    /// The components that connect to `component`, by name.
-    #[must_use]
-    pub(crate) fn connects_from(&self, component: &str) -> Vec<&str> {
-        self.components
-            .iter()
-            .filter(|(_, from)| from.connects_to.contains(component))
-            .map(|(name, _)| name.as_str())
-            .collect()
-    }
-
-    /// The decisions of the components `component` connects to or from,
-    /// by component, then by name.
-    #[must_use]
-    pub(crate) fn related_decisions(&self, component: &str) -> Vec<Named<'_>> {
-        let mut connected: BTreeSet<&str> = self.connects_from(component).into_iter().collect();
-        if let Some(own) = self.components.get(component) {
-            connected.extend(own.connects_to.iter().map(String::as_str));
-        }
-        connected
-            .into_iter()
-            .flat_map(|neighbour| self.decisions_of(neighbour))
-            .collect()
     }
 
     /// The decisions `seeds` depend on, directly or through at most
@@ -86,6 +62,21 @@ impl ProjectState {
             }
         }
         found
+    }
+
+    /// The decisions that depend on each decision directly, by name: each
+    /// name a `depends_on` holds, a missing decision's included, with the
+    /// decisions whose `depends_on` holds it, by name. A decision no edge
+    /// names is absent.
+    #[must_use]
+    pub(crate) fn dependents(&self) -> BTreeMap<&str, Vec<&str>> {
+        let mut dependents: BTreeMap<&str, Vec<&str>> = BTreeMap::new();
+        for (name, decision) in &self.decisions {
+            for target in &decision.depends_on {
+                dependents.entry(target).or_default().push(name);
+            }
+        }
+        dependents
     }
 
     /// The decisions with an anchor that overlaps `path`, a file or a
@@ -142,17 +133,11 @@ mod tests {
         found.iter().map(|(name, _)| (*name).to_owned()).collect()
     }
 
-    /// `auth` connects to `store`, `gateway` to `auth`; two decisions each.
-    fn neighbourhood() -> ProjectState {
+    #[test]
+    fn a_component_has_its_own_decisions_by_name() {
         let mut state = empty_state();
-        for (name, connects_to) in [
-            ("auth", vec!["store"]),
-            ("gateway", vec!["auth"]),
-            ("store", vec![]),
-        ] {
-            let mut component = sample_component();
-            component.connects_to = connects_to.into_iter().map(String::from).collect();
-            state.components.insert(name.into(), component);
+        for name in ["auth", "gateway", "store"] {
+            state.components.insert(name.into(), sample_component());
             for index in [2, 1] {
                 state
                     .decisions
@@ -162,26 +147,10 @@ mod tests {
         state
             .decisions
             .insert("rule".into(), sample_decision(PROJECT_COMPONENT));
-        state
-    }
 
-    #[test]
-    fn a_component_has_its_own_decisions_by_name() {
-        let state = neighbourhood();
         assert_eq!(names(&state.decisions_of("auth")), ["auth-1", "auth-2"]);
         assert_eq!(names(&state.project_decisions()), ["rule"]);
         assert!(state.decisions_of("nothing").is_empty());
-    }
-
-    #[test]
-    fn related_decisions_come_from_both_directions_by_component() {
-        let state = neighbourhood();
-        assert_eq!(state.connects_from("auth"), ["gateway"]);
-        assert_eq!(
-            names(&state.related_decisions("auth")),
-            ["gateway-1", "gateway-2", "store-1", "store-2"]
-        );
-        assert!(state.related_decisions("nothing").is_empty());
     }
 
     #[test]
@@ -190,6 +159,16 @@ mod tests {
         assert_eq!(names(&state.dependencies(&["a"], 1)), ["b", "e"]);
         assert_eq!(names(&state.dependencies(&["a"], 3)), ["b", "e", "c", "d"]);
         assert_eq!(names(&state.dependencies(&["a", "b"], 1)), ["e", "c"]);
+    }
+
+    #[test]
+    fn a_decision_s_dependents_are_those_naming_it_directly() {
+        let state = depends_on_state(&[("b", "a"), ("c", "b"), ("d", "a"), ("d", "gone")]);
+
+        let dependents = state.dependents();
+
+        let expected = [("a", vec!["b", "d"]), ("b", vec!["c"]), ("gone", vec!["d"])];
+        assert_eq!(dependents, BTreeMap::from(expected));
     }
 
     #[test]

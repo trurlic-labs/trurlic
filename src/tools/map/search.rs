@@ -12,13 +12,12 @@ use crate::sources::{
     self, DEFINITION_KINDS, Hit, HitDefinition, HitKind, Match, Query, Search, Window,
 };
 use crate::store::{ProjectState, Store};
+use crate::tools::paging::{fill, position};
 use crate::tools::spec::kinds::{Position, QueryText};
 use crate::tools::spec::output::{Count, Items, Nested, Str, Tag, Texts};
 use crate::tools::spec::tool::{Access, Destructive, Outcome, ToolSpec};
 use crate::tools::spec::{Args, Fields, Output, Shown, to_value};
 use crate::tools::truncate::json_len;
-
-use super::page::{fill, position};
 
 /// The fewest bytes a hit takes on a page: the three keys every hit holds
 /// with empty values, and a comma; a kind's and a match's names are
@@ -174,11 +173,18 @@ impl Output for Hit {
                      it; `path_substring`: its path holds it. A node's path is a crate's, a \
                      directory's or a file's, a root module's root directory, any other \
                      module's segments joined by `::`, none for what lies outside every crate; \
-                     a definition's is its segments joined by `::`.";
+                     a definition's is its segments joined by `::`. A file with `module` is \
+                     matched by that module's last segment and path too, by the better.";
         fields.required("match", about, &matched, |hit| &hit.matched);
+        let module = "Present on the hit of a file that stands for a module of one file \
+                      alone: the module's path, its segments outermost first.";
+        fields.optional("module", module, &Texts, |hit| hit.module.as_ref());
         let own = "Present on a hit of kind `definition` alone.";
         let kind = Nested::<HitDefinition>::new();
         fields.optional("definition", own, &kind, |hit| hit.definition.as_ref());
+        let chain = "The addresses from the top down to the node, its own last, or to a \
+                     definition's file: each holds the next.";
+        fields.required("chain", chain, &Texts, |hit| &hit.chain);
     }
 }
 
@@ -272,6 +278,33 @@ mod tests {
         )
     }
 
+    /// The class of `hit`'s match of `text`, read from its JSON alone: its
+    /// name or its module's last segment, whole or by its start, else its
+    /// path or its module's holding the text, ASCII case aside.
+    fn class(hit: &Value, text: &str) -> &'static str {
+        let text = text.to_ascii_lowercase();
+        let module: Vec<String> = hit.get("module").map_or_else(Vec::new, |module| {
+            let segments = module.as_array().unwrap().iter();
+            segments
+                .map(|segment| segment.as_str().unwrap().to_owned())
+                .collect()
+        });
+        let name = hit["name"].as_str().unwrap().to_owned();
+        let names: Vec<String> = std::iter::once(name)
+            .chain(module.last().cloned())
+            .collect();
+        let paths = [rank(hit).2, module.join("::")];
+        let lower = |text: &String| text.to_ascii_lowercase();
+        if names.iter().any(|name| lower(name) == text) {
+            "exact_name"
+        } else if names.iter().any(|name| lower(name).starts_with(&text)) {
+            "name_prefix"
+        } else {
+            assert!(paths.iter().any(|path| lower(path).contains(&text)));
+            "path_substring"
+        }
+    }
+
     /// The path a node at `address` is searched by.
     fn node_path(address: &str) -> String {
         if address == "outside_crates" {
@@ -290,7 +323,12 @@ mod tests {
     fn nodes(tree: &CodeTree<'_>) -> Vec<(String, String)> {
         let (mut nodes, mut pending) = (Vec::new(), vec![None]);
         while let Some(holder) = pending.pop() {
-            let level = crate::sources::level_in(tree, [], holder.as_deref()).unwrap();
+            let level = crate::sources::level_in(
+                tree,
+                &crate::store::testing::empty_state(),
+                holder.as_deref(),
+            )
+            .unwrap();
             for child in level.children {
                 if child.kind != ChildKind::File {
                     pending.push(Some(child.address.clone()));
@@ -321,6 +359,9 @@ mod tests {
                 .map(to_value)
                 .collect();
             assert_eq!(hits, once, "{text}");
+            for hit in &hits {
+                assert_eq!(hit["match"], class(hit, text), "{text}: {hit}");
+            }
             let ranks: Vec<_> = hits.iter().map(rank).collect();
             assert!(ranks.windows(2).all(|pair| pair[0] <= pair[1]), "{text}");
             let exact = hits.iter().filter(|hit| hit["match"] == "exact_name");
@@ -375,7 +416,7 @@ mod tests {
     fn a_search_of_a_corpus_project_s_names_pages_each_hit_once_in_rank() {
         let tmp = TempDir::new().unwrap();
         let store = Corpus::new(Corpus::SIZES[1]).write(tmp.path()).unwrap();
-        let facts = crate::sources::walked(&store);
+        let facts = crate::sources::calling_facts(&store, &[]);
         let tree = CodeTree::of(&facts);
 
         let most = search_all(&tree, &queries(&tree));

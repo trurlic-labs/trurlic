@@ -88,8 +88,6 @@ mod tests {
                 "store",
                 "tools",
                 "mcp::run_server",
-                "sources",
-                "lint",
                 "git",
                 "discovery",
                 "budget",

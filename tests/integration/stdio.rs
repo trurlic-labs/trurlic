@@ -244,22 +244,14 @@ fn the_next_call_sees_a_hand_edit() {
         .read("decisions/sign-tokens.toml")
         .replace("Sign tokens", "Sign tokens with Ed25519");
     project.write("decisions/sign-tokens.toml", &edited);
-    project.write("components/billing.toml", "description = \"Invoices\"\n");
-    project.write(
-        "components/auth.toml",
-        "description = \"Auth\"\nconnects_to = [\"billing\"]\n",
-    );
+    project.write("components/auth.toml", "description = \"Sign-in\"\n");
 
     let after = client.call_tool("get_context", json!({ "component": "auth" }));
     assert_eq!(
         after["decisions"][0]["choice"], "Sign tokens with Ed25519",
         "{after}"
     );
-    assert_eq!(
-        after["component"]["connects_to"],
-        json!(["billing"]),
-        "{after}"
-    );
+    assert_eq!(after["component"]["description"], "Sign-in", "{after}");
 }
 
 /// Every tool in `tools/list` is called once and succeeds. A tool added to
@@ -294,9 +286,13 @@ fn every_listed_tool_round_trips() {
     assert_eq!(for_file["decisions"][0]["name"], "use-jwt", "{for_file}");
     let applied = client.call_tool(
         "apply",
-        json!({ "ops": [{ "op": "revise", "name": "use-jwt", "add_tags": ["tokens"] }] }),
+        json!({ "ops": [{ "op": "revise", "name": "use-jwt", "add_alternatives": ["Opaque"] }] }),
     );
-    assert_eq!(applied["ops"][0]["changed"], json!(["tags"]), "{applied}");
+    assert_eq!(
+        applied["ops"][0]["changed"],
+        json!(["alternatives"]),
+        "{applied}"
+    );
     let status = client.call_tool("status", json!({}));
     assert_eq!(status["counts"]["decisions"], 1, "{status}");
 

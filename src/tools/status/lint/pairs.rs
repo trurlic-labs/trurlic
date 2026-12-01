@@ -63,7 +63,7 @@ impl Uncompared {
             }
             Self::WorkLimit => {
                 "the pass compares the decisions by name while its work stays within `bound`; \
-                 `origin` compares only the pairs of the decisions recorded under it, for less \
+                 `origin` compares only the pairs of the decisions whose origin it is, for less \
                  work"
             }
         }
@@ -94,12 +94,13 @@ pub(super) fn compared(
     }
 }
 
-/// Whether `decision` is recorded under `origin`: every one when `None`.
-pub(super) fn is_under(origin: Option<&str>, decision: &Decision) -> bool {
+/// Whether `decision`'s origin is `origin`: every one when `None`.
+pub(in crate::tools::status) fn is_under(origin: Option<&str>, decision: &Decision) -> bool {
     origin.is_none_or(|origin| decision.origin.as_deref() == Some(origin))
 }
 
-/// The decisions of `state` recorded under `origin`, every one when `None`.
+/// The decisions of `state` whose origin is `origin`, every one when
+/// `None`.
 fn named<'s>(state: &'s ProjectState, origin: Option<&str>) -> Vec<&'s str> {
     let under = state
         .decisions
@@ -108,7 +109,7 @@ fn named<'s>(state: &'s ProjectState, origin: Option<&str>) -> Vec<&'s str> {
     under.map(|(name, _)| name.as_str()).collect()
 }
 
-/// The pairs of `state`, those touching a decision recorded under
+/// The pairs of `state`, those touching a decision whose origin is
 /// `origin` when one is given, from the decisions the pass compares within
 /// `bound`.
 fn duplicates(state: &ProjectState, origin: Option<&str>, bound: usize) -> Duplicates {
@@ -156,7 +157,7 @@ fn unasked(state: &ProjectState, origin: Option<&str>) -> Duplicates {
 impl Output for PairCounts {
     fn declare(fields: &mut Shown<'_, Self>) {
         let compared = "Decisions the pass compared, the first by name: each with those before \
-                        it, or under `origin` each recorded there with every other decision.";
+                        it, or under `origin` each whose origin it is with every other decision.";
         fields.required("compared", compared, &Count, |p| &p.compared);
         let uncompared = "Decisions it did not compare.";
         fields.required("uncompared", uncompared, &Count, |p| &p.uncompared);

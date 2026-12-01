@@ -1,7 +1,7 @@
 component = "store"
 choice = "ProjectState holds the node files by name and nothing derived from them; queries walk its BTreeMaps, with no adjacency index and no Arc sharing"
 reason = """
-The graph lives for one call: every call loads it, answers and drops it. InMemoryGraph built forward and reverse adjacency maps of interned names on every load, and ProjectState wrapped each node in an Arc to share it with that graph; with the edges in the node files and a brief touching one component and its neighbours, a walk of the maps answers each query, so the index cost every load for lookups a scan does as well. The state holds the Project, BTreeMaps of Component and Decision by stem, and the files not in canonical form; store/graph/query.rs walks them in name order, and make bench times the read tools with the load included.
+The graph lives for one call: every call loads it, answers and drops it. InMemoryGraph built forward and reverse adjacency maps of interned names on every load, and ProjectState wrapped each node in an Arc to share it with that graph; with the edges in the node files and a brief touching one component and its dependencies, a walk of the maps answers each query, so the index cost every load for lookups a scan does as well. The state holds the Project, BTreeMaps of Component and Decision by stem, and the files not in canonical form; store/graph/query.rs walks them in name order, and make bench times the read tools with the load included.
 """
 alternatives = [
     "Keep InMemoryGraph with reverse adjacency: rejected because it is rebuilt on every load for lookups a scan of the maps answers",

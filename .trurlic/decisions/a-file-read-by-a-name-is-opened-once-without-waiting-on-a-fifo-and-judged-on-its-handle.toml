@@ -1,0 +1,39 @@
+component = "store"
+choice = "A file read by a name another process could replace is opened once by store::read_regular with O_NONBLOCK on Unix, judged a regular file within its cap on that handle and read from it"
+reason = "A file trurlic reads by a name another process could replace goes through store::read_regular: a node file, project.toml, the journal, a staged file, an index cache entry, a file the walk takes or an anchor names, the ignore file init appends to. Two reads stay apart: trurlic apply's batch file, a pipe as stdin may be, and the graph repository's info/attributes, which git checks itself, having no arrow to store. Judging the path, then opening it, leaves a gap in which a FIFO put at the name holds the open, and a command or a UI server thread, until a writer comes. So the file is opened first with O_NONBLOCK and O_NOCTTY, a FIFO or a device at once and never as a terminal, and judged a regular file within its cap on that handle, which its bytes are read from. A socket or a device with nothing behind it refuses the open with ENXIO, or EOPNOTSUPP on macOS: NotAFile too. On a regular file O_NONBLOCK changes nothing; a read a file system fails with EAGAIN is an I/O failure of that file. Room for the bytes is reserved only if the system gives it: a sparse file past memory is an I/O failure, no abort. It lives in store, the lowest module its readers share. read_regular follows symlinks: the history stages a symlinked node file's bytes through the link. The text route alone reads with read_regular_nofollow, as it judged a real path: O_NOFOLLOW refuses a symlink at the last name with ELOOP, read as NotAFile; a directory swapped for a symlink above it is followed. Off Unix no FIFO stands at a path and a plain open holds; a directory, which Windows refuses to open so, is NotAFile, and a symlink at the name is followed."
+alternatives = [
+    "Judge the path's metadata, then open it: rejected because a FIFO put at the name between the two holds the open, and a thread or every command with it, until a writer comes",
+    "Write the flags' values as constants here: rejected because O_NOFOLLOW differs by platform and by architecture, and a wrong value fails silently",
+    "rustix or nix for the open: rejected because each is a larger crate for two flags, which std's OpenOptionsExt takes from libc with no unsafe code",
+    "A copy of the read in sources and in store: rejected because two holders of one rule drift, and sources already depends on store",
+    "O_NOFOLLOW on every read: rejected because a symlinked node file, whose bytes the history stages through the link, would fail the load, and an anchored symlinked file would lose its symbols",
+]
+status = "proposed"
+origin = "a non-blocking open of every file read"
+created = "2026-12-01T07:27:13.747924990Z"
+anchors = [
+    { file = "Cargo.toml", symbol = "dependencies::libc" },
+    { file = "src/commands/init.rs", symbol = "append_line" },
+    { file = "src/store/format/load.rs", symbol = "tests::an_entry_that_is_no_regular_file_fails_the_load_at_once" },
+    { file = "src/store/format/regular.rs", symbol = "read_opened" },
+    { file = "src/store/format/regular.rs", symbol = "read_regular" },
+    { file = "src/store/format/regular.rs", symbol = "read_regular_nofollow" },
+    { file = "src/store/format/regular.rs", symbol = "tests::a_fifo_is_refused_as_no_regular_file_without_waiting" },
+    { file = "src/store/format/regular.rs", symbol = "tests::a_file_too_large_to_hold_is_an_io_failure_not_an_abort" },
+    { file = "src/store/format/regular.rs", symbol = "tests::a_socket_is_refused_as_no_regular_file" },
+    { file = "tests/integration/ui.rs", symbol = "a_fifo_at_an_anchored_path_is_refused_as_no_regular_file_at_once" },
+]
+depends_on = [
+    "the-walk-takes-the-tree-s-sources-and-manifests-by-a-rule-of-its-own",
+]
+
+[accepted_text]
+choice = "A file of the code tree is opened once with libc's O_NOFOLLOW and O_NONBLOCK on Unix, then judged a regular file within its cap on that handle and read from it"
+reason = "Every read of the code tree goes through read_source: a file the walk takes, an anchored path, and the text route's real path. A judgement of the path followed by an open of it leaves a gap in which a FIFO put at the name holds the open until a writer comes, and with it an indexing thread or one of the UI server's connection slots, for good. So the file is opened first, with O_NONBLOCK, which opens a FIFO at once and changes nothing for a read of a regular file, and O_NOFOLLOW, which refuses a symlink at the last name with ELOOP, read as NotAFile. What the file is and its size are then judged on that handle and its bytes read from it, so what was judged is what is read. O_NOFOLLOW covers the last name alone. The names above it are the walk's, which passes over every symlink, or the text route's real path, canonicalized and judged by the walk's rule; an anchored path's directories are followed, as an anchor is looked at wherever it is. A directory swapped for a symlink between that judgement and the open is followed: std opens no path one name at a time without unsafe code. A symbol anchored in a symlinked file is thus unindexable, while a file anchor on it resolves by existence. The flags come from libc, a dependency on Unix alone. Off Unix no FIFO stands at a path of the file system, so a plain open waits on nothing, and a symlink at the name is followed there."
+alternatives = [
+    "Judge the path's metadata, then open it: rejected because a FIFO put at the name between the two holds the open, and a thread with it, until a writer comes",
+    "Write the flags' values as constants here: rejected because O_NOFOLLOW differs by platform and by architecture, and a wrong value fails silently",
+    "rustix or nix for the open: rejected because each is a larger crate for two flags, which std's OpenOptionsExt takes from libc with no unsafe code",
+    "Open on a thread given a deadline: rejected because a thread blocked on a FIFO is never freed, so each such read leaks one",
+    "Follow a symlink at the name, as an anchored read did: rejected because the text route judged the real path, and a symlink put there afterwards would lead its read out of the tree",
+]

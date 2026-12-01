@@ -1,11 +1,12 @@
 //! The loaded graph and its judgements: [`ProjectState`], the node files
 //! one load read, with [`NodeFile`], the name of one of them; the issues
 //! validation reports, the cycles of its edges, the reads the tools make
-//! of it, and whether git agrees with its placement. Every function here
-//! takes a state or facts handed in, and reads no file and runs no
-//! process.
+//! of it, which decisions ask the owner first, and whether git agrees with
+//! its placement. Every function here takes a state or facts handed in,
+//! and reads no file and runs no process.
 
 mod cycles;
+mod ownership;
 mod placement;
 mod query;
 mod state;

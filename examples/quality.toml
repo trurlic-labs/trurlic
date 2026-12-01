@@ -11,8 +11,9 @@
 # expressions in the syntax of the Rust `regex` crate, matched anywhere in
 # the text of each field they name. They run on a lazy DFA, which has no
 # Unicode word boundary: a whole word is `(?:^|\W)word(?:\W|$)`, and a
-# match then starts at the character before the word. `trurlic fmt`
-# rewrites the table in its canonical form, without these comments.
+# match then starts at the character before the word. `trurlic fmt`, and
+# an `apply` that renames a component `[ownership] ask_first` lists,
+# rewrite `project.toml` in its canonical form, without these comments.
 
 [quality]
 # A reason says why the shape holds and what breaks without it: 30 to 80
@@ -26,7 +27,8 @@ alternative_words_max = 30
 # The anchors a reader opens first: the type or function that enforces the
 # decision.
 anchors_max = 8
-# Every batch that records a decision names the task or plan row it serves.
+# Every batch that records a decision or gives a revise a choice, reason or
+# alternatives names the change it belongs to.
 require_origin = true
 
 [[quality.patterns]]

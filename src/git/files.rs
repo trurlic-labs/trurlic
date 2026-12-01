@@ -52,7 +52,7 @@ pub(crate) fn is_ignored(dir: &Path, path: &Path) -> Result<bool> {
         Some(0) => Ok(true),
         Some(1) => Ok(false),
         // A fatal error, or a signal.
-        _ => Err(failed(dir, &args, &output)),
+        _ => Err(failed(dir, &args, output.status, &output.stderr)),
     }
 }
 
