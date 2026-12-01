@@ -2,7 +2,7 @@ import { deepEqual, equal, ok } from 'node:assert/strict';
 import { test } from 'node:test';
 
 import { CELL, corners, pathData, route } from '../logic/edges.js';
-import { edgesOf, heights, place, rows } from '../logic/layout.js';
+import { carries, columns, edgesOf, heights, place, rows } from '../logic/layout.js';
 import { lanes, pinned, spans } from '../logic/margin.js';
 
 /** @import { Box } from '../logic/layout.js' */
@@ -119,24 +119,43 @@ test('a note meeting the one above slides under it', () => {
 });
 
 /**
- * A child of a level at `address` with `imports` and `crates`.
+ * A child of a level at `address` with `siblings`, its edges to the
+ * other children.
  * @param {string} address
- * @param {Array<{ to: string, count: number }>} imports
- * @param {string[] | null} crates
+ * @param {Child['edges']['siblings']} siblings
  * @returns {Child}
  */
-function child(address, imports, crates) {
+function child(address, siblings) {
   const none = { total: 0, proposed: 0, asks_first: 0, revised: 0, decisions_not_resolving: 0 };
-  const sums = { address, name: address, lines: { counted: 0, unread_files: 0 }, definitions: { all: 0, non_test: 0, unindexed_files: 0 }, decisions: none, unresolved_imports: 0 };
-  const siblings = imports.map((one) => ({ ...one, reexports: 0, test_only: false }));
-  if (crates) return { ...sums, kind: 'crate', crate: { manifest: 'read', crates } };
-  return { ...sums, kind: 'module', module: { imports: { siblings, outside_level: 0 } } };
+  return {
+    address, kind: 'directory', lines: { counted: 0, unread_files: 0 }, definitions: { all: 0, non_test: 0, unindexed_files: 0 },
+    decisions: none, unresolved_imports: 0, edges: { siblings, outside: [] },
+  };
 }
 
-test('a level\'s edges are the imports that carry a dependency and the crates a crate names, each as given', () => {
+test('a level\'s edges are those to a sibling that carry a dependency, an import, a crate\'s or a target\'s, each as given', () => {
+  /** @param {number} count */
+  const imports = (count) => ({ count, reexports: 1, test_only: false });
   const edges = edgesOf([
-    child('module:a@src', [{ to: 'module:b@src', count: 2 }, { to: 'module:c@src', count: 0 }], null),
-    child('crate:app', [], ['crate:core']),
+    child('src/a', [{ to: 'src/b', imports: imports(2) }, { to: 'src/c', imports: imports(0) }]),
+    child('Cargo.toml', [{ to: 'crates', dependencies: { normal: 1, dev: 0, build: 0 } }]),
+    child('tests', [{ to: 'src', targets: 3 }]),
   ]);
-  deepEqual(edges, [edge('module:a@src', 'module:b@src'), edge('crate:app', 'crate:core')]);
+  deepEqual(edges, [edge('src/a', 'src/b'), edge('Cargo.toml', 'crates'), edge('tests', 'src')]);
+});
+
+test('a link carries a dependency by an import that is one, a crate\'s dependency or a target\'s library, never by re-exports alone', () => {
+  const reexports = { imports: { count: 0, reexports: 2, test_only: false } };
+  deepEqual([
+    carries({ imports: { count: 1, reexports: 0, test_only: true } }),
+    carries(reexports),
+    carries({ ...reexports, dependencies: { normal: 0, dev: 1, build: 0 } }),
+    carries({ targets: 1 }),
+    carries({}),
+  ], [true, false, true, true, false]);
+});
+
+test('a row holds as many tiles as the board\'s width fits with their gaps, one at least', () => {
+  const geometry = { tileWidth: 240, columnGap: 40 };
+  deepEqual([columns(239, geometry), columns(240, geometry), columns(519, geometry), columns(520, geometry), columns(1232, geometry)], [1, 1, 1, 2, 4]);
 });

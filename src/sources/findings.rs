@@ -1,14 +1,15 @@
 //! The anchor findings of `check` and `status`: the decisions that hold an
 //! anchor, judged in the calling tree, and for `check` in the repository's
-//! other worktrees and git's history. What each tree holds is read through
-//! one [`Reads`] (`reads.rs`).
+//! other worktrees and git's history; and the code tree of the calling
+//! tree, which `map` reads. What each tree holds is read through one
+//! [`Reads`] (`reads.rs`).
 
 use std::collections::{BTreeMap, BTreeSet};
 
-use crate::code::{CodeFacts, Entry};
+use crate::code::{CodeFacts, CodeTree, Entry};
 use crate::git::renames::at_revision;
 use crate::lint::anchors::{self, Asked, Checked, Decisions, Elsewhere, Finding, Here, Unasked};
-use crate::store::{Anchor, Decision, Store};
+use crate::store::{Anchor, Decision, ProjectState, Store};
 
 use super::blobs::Blobs;
 use super::reads::{Reads, Scope, read_paths, read_tree};
@@ -75,6 +76,30 @@ pub(crate) fn calling_facts(store: &Store, decisions: &Decisions<'_>) -> CodeFac
     let facts = calling_tree(store, decisions, &mut reads);
     reads.write(store);
     facts
+}
+
+/// What `read` makes of the code tree of the tree at `store`'s code root,
+/// whose nodes are its walked files and every path an anchor of `state`
+/// names: the one tree every unit of `map` reads, so a node one names is a
+/// node of every other. It reads every source file the walk takes and
+/// every file an anchor names, and fills the index's cache.
+pub(crate) fn with_code_tree<R>(
+    store: &Store,
+    state: &ProjectState,
+    read: impl FnOnce(&CodeTree<'_>) -> R,
+) -> R {
+    let facts = calling_facts(store, &anchored(&state.decisions));
+    read(&CodeTree::of(&facts, anchor_paths(state)))
+}
+
+/// The path of every anchor of `state`'s decisions, the code tree's
+/// anchored paths.
+pub(crate) fn anchor_paths(state: &ProjectState) -> impl Iterator<Item = &str> {
+    let anchors = state
+        .decisions
+        .values()
+        .flat_map(|decision| &decision.anchors);
+    anchors.map(Anchor::file)
 }
 
 /// The decisions of `decisions` that hold an anchor, by name.

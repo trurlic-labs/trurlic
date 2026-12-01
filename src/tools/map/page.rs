@@ -3,39 +3,43 @@
 //! what it leaves out. That is the count of the children after it, the
 //! address of the first of them, and the count of those no page lists.
 //!
-//! A child whose record passes a page of its own is listed with its list
-//! left out and counted: a crate's dependencies, a module's or a file's
-//! imports into its siblings. A child that passes it even so, or whose
-//! address takes more than [`MAX_NEXT_BYTES`], is listed by no page. The
-//! page it falls on counts it in `too_large`, and `next` names a child
-//! after it. So a walk from `next` to `next` lists each other child once,
-//! and counts each such one once.
+//! A child whose record passes a page of its own is listed with its lists
+//! left out and counted: a crate's dependencies, its edges to siblings
+//! and outside. A child that passes it even so, or whose address takes
+//! more than [`MAX_NEXT_BYTES`], is listed by no page. The page it falls
+//! on counts it in `too_large`, and `next` names a child after it. So a
+//! walk from `next` to `next` lists each other child once, and counts each
+//! such one once. The holder is given on every page, its dependencies left
+//! out and counted when it takes more than [`MAX_NEXT_BYTES`], and with
+//! its kind alone, as `holder_too_large` says, when it passes it even so.
 
 use serde_json::Value;
 
 use crate::budget::MAX_TOOL_RESULT_BYTES;
-use crate::sources::{Child, DecisionCounts, Dependencies, Level};
+use crate::sources::{Child, DecisionCounts, Dependencies, Level, Roles};
 use crate::tools::paging::fill;
 use crate::tools::result::ToolError;
-use crate::tools::spec::output::{Count, Items, Nested, Str, Texts};
+use crate::tools::spec::output::{Bool, Count, Items, Nested, Str};
 use crate::tools::spec::tool::Outcome;
 use crate::tools::spec::{Output, Shown, to_value};
 use crate::tools::truncate::json_len;
 
 /// The most bytes a child's address may take as JSON for `next` to name
-/// it beside a page's children: a quarter of the result.
+/// it beside a page's children, and the holder's record: a quarter of the
+/// result.
 const MAX_NEXT_BYTES: usize = MAX_TOOL_RESULT_BYTES / 4;
 
 /// What `map` answers: a page of the children of one level.
 pub(crate) struct Page {
     /// The children of the level.
     total: usize,
-    /// The decisions anchored in the level's holder.
+    /// What the level's holder is.
+    holder: Roles,
+    /// Whether `holder` holds its kind alone, as it passes
+    /// [`MAX_NEXT_BYTES`] with its dependencies left out.
+    holder_too_large: bool,
+    /// The decisions anchored at or below the level's holder.
     decisions: DecisionCounts,
-    /// Those of them anchored in no one child.
-    decisions_in_no_child: DecisionCounts,
-    /// The addresses from the top down to the level's holder.
-    chain: Vec<String>,
     /// The page's, in the level's order.
     children: Vec<Child>,
     /// The children after the page.
@@ -50,21 +54,22 @@ impl Output for Page {
     fn declare(fields: &mut Shown<'_, Self>) {
         let total = "The children of the level, on every page.";
         fields.required("total", total, &Count, |page| &page.total);
-        let decisions = "The decisions anchored in the node whose level this is, each once; at \
-                         the top, every decision of the graph.";
+        let holder = "What the node whose level this is is beside its path, its dependencies \
+                      left out and counted when it takes more than a quarter of the result.";
+        fields.required("holder", holder, &Nested::<Roles>::new(), |page| {
+            &page.holder
+        });
+        let too_large = "Present when `holder` holds its kind alone, as it passes a quarter of \
+                         the result even with its dependencies left out.";
+        fields.optional("holder_too_large", too_large, &Bool, |page| {
+            page.holder_too_large.then_some(&page.holder_too_large)
+        });
+        let decisions = "The decisions anchored at or below the node whose level this is, each \
+                         once; at the code root, every decision of the graph.";
         let kind = Nested::<DecisionCounts>::new();
         fields.required("decisions", decisions, &kind, |page| &page.decisions);
-        let in_no_child = "Those of `decisions` anchored in no one child: through a directory \
-                           whose walked files lie under two children or more, and at the top \
-                           through no walked file.";
-        fields.required("decisions_in_no_child", in_no_child, &kind, |page| {
-            &page.decisions_in_no_child
-        });
-        let chain = "The addresses from the top down to the node whose level this is, its own \
-                     last, each holding the next; none at the top.";
-        fields.required("chain", chain, &Texts, |page| &page.chain);
-        let children = "The page's children, in the order of the level: crates, modules, \
-                        directories, then files, each kind by its path.";
+        let children = "The page's children, in the order of the level: directories, files, \
+                        then missing nodes, each kind by name.";
         let kind = Items {
             item: Nested::<Child>::new(),
         };
@@ -74,7 +79,7 @@ impl Output for Page {
             (page.omitted > 0).then_some(&page.omitted)
         });
         let too_large = "The children between the page's first and `next` that no page lists: \
-                         one whose record passes a page of its own even with its list left \
+                         one whose record passes a page of its own even with its lists left \
                          out, or whose address takes more than a quarter of the result.";
         fields.optional("too_large", too_large, &Count, |page| {
             (page.too_large > 0).then_some(&page.too_large)
@@ -88,18 +93,18 @@ impl Output for Page {
 /// or at the first.
 pub(super) fn page(level: Level, from: Option<&str>) -> Outcome<Page> {
     let Level {
-        children,
+        holder,
         decisions,
-        decisions_in_no_child,
-        chain,
+        children,
     } = level;
     let total = children.len();
     let start = start(&children, from)?;
+    let (holder, holder_too_large) = fitted_holder(holder);
     let mut page = Page {
         total,
+        holder,
+        holder_too_large,
         decisions,
-        decisions_in_no_child,
-        chain,
         children: Vec::new(),
         omitted: 0,
         too_large: 0,
@@ -139,10 +144,10 @@ fn start(children: &[Child], from: Option<&str>) -> Outcome<usize> {
 fn rooms(empty: &Page, pending: Vec<Child>) -> Vec<(Child, usize)> {
     let noted = Page {
         total: empty.total,
+        // clone: a page measured with the holder every page carries.
+        holder: empty.holder.clone(),
+        holder_too_large: true,
         decisions: empty.decisions,
-        decisions_in_no_child: empty.decisions_in_no_child,
-        // clone: a page measured with the chain every page carries.
-        chain: empty.chain.clone(),
         children: Vec::new(),
         omitted: usize::MAX,
         too_large: usize::MAX,
@@ -161,10 +166,43 @@ fn rooms(empty: &Page, pending: Vec<Child>) -> Vec<(Child, usize)> {
     rooms.collect()
 }
 
-/// `child` as a page lists it within `room` bytes: whole, or with its list
-/// left out and counted, a crate's dependencies or a module's or a file's
-/// imports into its siblings. `None` when it passes `room` even so, or when
-/// its address takes more than [`MAX_NEXT_BYTES`].
+/// `holder` within [`MAX_NEXT_BYTES`]: whole, with its dependencies left
+/// out and counted, or its kind alone, and whether it is that.
+fn fitted_holder(mut holder: Roles) -> (Roles, bool) {
+    let fits = |roles: &Roles| json_len(&to_value(roles)) <= MAX_NEXT_BYTES;
+    if fits(&holder) {
+        return (holder, false);
+    }
+    leave_out_dependencies(&mut holder);
+    if fits(&holder) {
+        return (holder, false);
+    }
+    let kind_alone = Roles {
+        kind: holder.kind,
+        place: None,
+        doc: None,
+        crate_root: None,
+        module: None,
+        target: None,
+    };
+    (kind_alone, true)
+}
+
+/// Leave out `roles`' crate dependencies, counted.
+fn leave_out_dependencies(roles: &mut Roles) {
+    let crate_root = roles.crate_root.as_mut();
+    if let Some(tables) = crate_root.and_then(|role| role.dependencies.as_mut()) {
+        let Dependencies {
+            normal, dev, build, ..
+        } = std::mem::take(tables);
+        tables.omitted = normal.len() + dev.len() + build.len();
+    }
+}
+
+/// `child` as a page lists it within `room` bytes: whole, or with its lists
+/// left out and counted, its crate's dependencies and its edges. `None`
+/// when it passes `room` even so, or when its address takes more than
+/// [`MAX_NEXT_BYTES`].
 fn fitted(mut child: Child, room: usize) -> Option<Child> {
     if json_len(&Value::from(child.address.as_str())) > MAX_NEXT_BYTES {
         return None;
@@ -173,21 +211,10 @@ fn fitted(mut child: Child, room: usize) -> Option<Child> {
     if fits(&child) {
         return Some(child);
     }
-    let imports = match (&mut child.module, &mut child.file) {
-        (Some(module), _) => Some(&mut module.imports),
-        (None, Some(file)) => Some(&mut file.imports),
-        (None, None) => None,
-    };
-    if let Some(imports) = imports {
-        imports.omitted = std::mem::take(&mut imports.siblings).len();
-    }
-    let facts = child.crate_facts.as_mut();
-    if let Some(tables) = facts.and_then(|facts| facts.dependencies.as_mut()) {
-        let Dependencies {
-            normal, dev, build, ..
-        } = std::mem::take(tables);
-        tables.omitted = normal.len() + dev.len() + build.len();
-    }
+    let edges = &mut child.edges;
+    edges.omitted =
+        std::mem::take(&mut edges.siblings).len() + std::mem::take(&mut edges.outside).len();
+    leave_out_dependencies(&mut child.roles);
     fits(&child).then_some(child)
 }
 
@@ -198,12 +225,11 @@ mod tests {
     use super::*;
     use crate::code::CodeTree;
     use crate::sources::{
-        ChildKind, CrateFacts, Definitions, Dependency, EndpointKind, FileFacts, FilePlace,
-        ImportEdge, Imports, Lines, ManifestState,
+        CrateRole, CrateStanding, Definitions, Dependency, EndpointKind, Lines, NodeKind,
+        OutsideEdge, SiblingEdge, Weights,
     };
     use crate::store::ProjectState;
     use crate::store::corpus::Corpus;
-    use crate::store::testing::empty_state;
     use crate::tools::result::ToolResult;
 
     /// Each page of `level` as a call's text, from the first page to the
@@ -223,9 +249,10 @@ mod tests {
     }
 
     /// Every level of `tree`, its pages walked from `next` to `next`: each
-    /// page fits the budget uncut and counts the children after it, and
-    /// the pages list each child once, in the level's order. How many
-    /// levels, and the most pages one level took.
+    /// page fits the budget uncut and counts the children after it, the
+    /// pages list each child once, in the level's order, and a child whose
+    /// edges a page left out counts them all, every count beside them
+    /// whole. How many levels, and the most pages one level took.
     fn walk(tree: &CodeTree<'_>, state: &ProjectState) -> (usize, usize) {
         let (mut levels, mut most) = (0, 0);
         let mut pending = vec![None];
@@ -246,93 +273,132 @@ mod tests {
                     !children.is_empty() || level.children.is_empty(),
                     "{node:?}"
                 );
-                listed.extend(children.iter().map(|child| child["address"].clone()));
+                listed.extend(children.iter().cloned());
                 let after = level.children.len() - listed.len();
                 let omitted = page.get("omitted").map_or(0, |n| n.as_u64().unwrap());
                 assert_eq!(omitted, after as u64, "{node:?}");
             }
-            let addresses: Vec<Value> = level
-                .children
-                .iter()
-                .map(|child| child.address.as_str().into())
-                .collect();
-            assert_eq!(listed, addresses, "{node:?}");
+            assert_eq!(listed.len(), level.children.len(), "{node:?}");
+            for (shown, child) in listed.iter().zip(&level.children) {
+                assert_eq!(shown["address"], child.address.as_str(), "{node:?}");
+                assert_edges_whole_or_counted(shown, child);
+            }
             levels += 1;
             most = most.max(pages.len());
             let below = level.children.into_iter();
-            let below = below.filter(|child| child.kind != ChildKind::File);
+            let below = below.filter(|child| child.roles.kind != NodeKind::File);
             pending.extend(below.map(|child| Some(child.address)));
         }
         (levels, most)
     }
 
+    /// `shown`, `child` as a page lists it, holds its edges whole or none
+    /// of them with every one counted, and the same counts as `child`.
+    fn assert_edges_whole_or_counted(shown: &Value, child: &Child) {
+        let whole = to_value(child);
+        for key in ["lines", "definitions", "decisions", "unresolved_imports"] {
+            assert_eq!(shown[key], whole[key], "{}", child.address);
+        }
+        let edges = &shown["edges"];
+        match edges.get("omitted") {
+            None => assert_eq!(edges, &whole["edges"], "{}", child.address),
+            Some(omitted) => {
+                let all = child.edges.siblings.len() + child.edges.outside.len();
+                assert_eq!(omitted, all, "{}", child.address);
+                assert_eq!(edges["siblings"], Value::Array(Vec::new()));
+                assert_eq!(edges["outside"], Value::Array(Vec::new()));
+            }
+        }
+    }
+
     #[test]
     fn every_level_of_this_repository_pages_within_the_budget_each_child_once() {
-        let (facts, _) = crate::sources::testing::this_repository();
+        let (state, facts) = crate::sources::testing::this_graph();
+        let tree = CodeTree::of(facts, crate::sources::anchor_paths(state));
 
-        let (levels, _) = walk(&CodeTree::of(facts), &empty_state());
+        let (levels, _) = walk(&tree, state);
 
         assert!(levels > 50, "{levels}");
     }
 
     #[test]
-    fn every_level_of_a_corpus_crate_that_pages_pages_within_the_budget_each_child_once() {
+    fn every_level_of_a_corpus_project_that_pages_pages_within_the_budget_each_child_once() {
         let tmp = TempDir::new().unwrap();
         let store = Corpus::new(Corpus::SIZES[1]).write(tmp.path()).unwrap();
         let state = store.load_state().unwrap();
-        let facts = crate::sources::calling_facts(&store, &[]);
 
-        let (levels, most) = walk(&CodeTree::of(&facts), &state);
+        let (levels, most) =
+            crate::sources::with_code_tree(&store, &state, |tree| walk(tree, &state));
 
         assert!(levels > 2, "{levels}");
         assert!(most > 1, "the largest level fits one page");
     }
 
-    /// A level of `children` with no decision.
+    /// A level of `children` with no decision, under a directory.
     fn level(children: Vec<Child>) -> Level {
         Level {
-            children,
+            holder: roles(NodeKind::Directory),
             decisions: DecisionCounts::default(),
-            decisions_in_no_child: DecisionCounts::default(),
-            chain: Vec::new(),
+            children,
         }
     }
 
-    /// A file child at `address` of `imports` imports, each into a node of
-    /// a long address.
-    fn file(address: &str, imports: usize) -> Child {
-        let to = |n: usize| format!("file:{}/{n}.rs", "dir".repeat(20));
-        let siblings = (0..imports).map(|n| ImportEdge {
-            to: to(n),
-            count: 1,
-            reexports: 0,
-            test_only: false,
+    /// The roles of a node of `kind` and no other.
+    fn roles(kind: NodeKind) -> Roles {
+        Roles {
+            kind,
+            place: None,
+            doc: None,
+            crate_root: None,
+            module: None,
+            target: None,
+        }
+    }
+
+    /// The weights of `count` imports.
+    fn imports(count: usize) -> Weights {
+        Weights {
+            imports: Some(crate::sources::ImportCounts {
+                count,
+                reexports: 0,
+                test_only: false,
+            }),
+            dependencies: None,
+            targets: None,
+        }
+    }
+
+    /// A file child at `address` with `edges` edges to siblings and as
+    /// many to nodes outside, each of a long address.
+    fn file(address: &str, edges: usize) -> Child {
+        let far = |n: usize| format!("{}/{n}.rs", "dir".repeat(20));
+        let siblings = (0..edges).map(|n| SiblingEdge {
+            to: far(n),
+            weights: imports(1),
+        });
+        let outside = (0..edges).map(|n| OutsideEdge {
+            node: far(n),
+            uses: Some(imports(1)),
+            used_by: None,
         });
         Child {
             address: address.to_owned(),
-            kind: ChildKind::File,
-            name: address.to_owned(),
-            lines: Lines::default(),
-            definitions: Definitions::default(),
+            roles: roles(NodeKind::File),
+            lines: Some(Lines::default()),
+            definitions: Some(Definitions::default()),
             decisions: DecisionCounts::default(),
-            unresolved_imports: 0,
-            crate_facts: None,
-            module: None,
-            file: Some(FileFacts {
-                place: FilePlace::InModule,
-                module: None,
-                doc: None,
-                imports: Imports {
-                    siblings: siblings.collect(),
-                    ..Imports::default()
-                },
-            }),
+            unresolved_imports: Some(0),
+            edges: crate::sources::Edges {
+                siblings: siblings.collect(),
+                outside: outside.collect(),
+                omitted: 0,
+            },
         }
     }
 
     #[test]
-    fn a_child_that_passes_a_page_alone_is_listed_with_its_imports_left_out_and_counted() {
-        let children = vec![file("file:a", 3), file("file:b", 2000), file("file:c", 1)];
+    fn a_child_that_passes_a_page_alone_is_listed_with_its_edges_left_out_and_counted() {
+        let children = vec![file("a", 3), file("b", 1000), file("c", 1)];
 
         let pages = pages(&level(children));
 
@@ -342,44 +408,43 @@ mod tests {
                 assert!(text.len() <= MAX_TOOL_RESULT_BYTES, "{}", text.len());
                 let children = page["children"].as_array().unwrap().iter();
                 let shown = children.map(|child| {
-                    let imports = &child["file"]["imports"];
-                    let listed = imports["siblings"].as_array().unwrap().len();
-                    let omitted = imports.get("omitted").map_or(0, |n| n.as_u64().unwrap());
+                    let edges = &child["edges"];
+                    let listed = edges["siblings"].as_array().unwrap().len()
+                        + edges["outside"].as_array().unwrap().len();
+                    let omitted = edges.get("omitted").map_or(0, |n| n.as_u64().unwrap());
                     (child["address"].as_str().unwrap(), listed, omitted)
                 });
                 shown.collect()
             })
             .collect();
-        assert_eq!(
-            shown,
-            [vec![
-                ("file:a", 3, 0),
-                ("file:b", 0, 2000),
-                ("file:c", 1, 0)
-            ]]
-        );
+        assert_eq!(shown, [vec![("a", 6, 0), ("b", 0, 2000), ("c", 2, 0)]]);
     }
 
-    #[test]
-    fn a_crate_that_passes_a_page_alone_is_listed_with_its_dependencies_left_out_and_counted() {
+    /// The roles of a crate of 600 dependencies, each of a long path.
+    fn crate_of_many_dependencies() -> Roles {
         let dependency = |n: usize| Dependency {
             endpoint: EndpointKind::Unwalked,
             value: format!("../{}/{n}", "far".repeat(20)),
         };
-        let mut big = file("crate:big", 0);
-        big.kind = ChildKind::Crate;
-        big.file = None;
-        big.crate_facts = Some(CrateFacts {
-            manifest: ManifestState::Read,
-            package: None,
-            crates: Vec::new(),
-            dependencies: Some(Dependencies {
-                normal: (0..300).map(dependency).collect(),
-                dev: (0..300).map(dependency).collect(),
-                ..Dependencies::default()
+        Roles {
+            crate_root: Some(CrateRole {
+                name: None,
+                standing: CrateStanding::Member,
+                dependencies: Some(Dependencies {
+                    normal: (0..300).map(dependency).collect(),
+                    dev: (0..300).map(dependency).collect(),
+                    ..Dependencies::default()
+                }),
             }),
-        });
-        let children = vec![big, file("file:c", 1)];
+            ..roles(NodeKind::Directory)
+        }
+    }
+
+    #[test]
+    fn a_crate_that_passes_a_page_alone_is_listed_with_its_dependencies_left_out_and_counted() {
+        let mut big = file("big", 0);
+        big.roles = crate_of_many_dependencies();
+        let children = vec![big, file("c", 1)];
 
         let pages = pages(&level(children));
 
@@ -392,7 +457,36 @@ mod tests {
             [&big["normal"], &big["dev"]],
             [&Value::Array(Vec::new()); 2]
         );
-        assert_eq!(page["children"][1]["address"], "file:c");
+        assert_eq!(page["children"][1]["address"], "c");
+    }
+
+    #[test]
+    fn a_holder_past_a_quarter_of_the_result_has_its_dependencies_left_out_and_counted() {
+        let mut level = level(vec![file("c", 1)]);
+        level.holder = crate_of_many_dependencies();
+
+        let pages = pages(&level);
+
+        let (text, page) = &pages[0];
+        assert!(text.len() <= MAX_TOOL_RESULT_BYTES, "{}", text.len());
+        assert_eq!(page["holder"]["crate"]["dependencies"]["omitted"], 600);
+        assert_eq!(page.get("holder_too_large"), None);
+    }
+
+    #[test]
+    fn a_holder_past_a_quarter_of_the_result_even_so_is_given_by_its_kind_alone() {
+        let mut level = level(vec![file("c", 1)]);
+        level.holder = crate_of_many_dependencies();
+        if let Some(role) = level.holder.crate_root.as_mut() {
+            role.name = Some("p".repeat(MAX_NEXT_BYTES));
+        }
+
+        let pages = pages(&level);
+
+        let (text, page) = &pages[0];
+        assert!(text.len() <= MAX_TOOL_RESULT_BYTES, "{}", text.len());
+        assert_eq!(page["holder"], serde_json::json!({ "kind": "directory" }));
+        assert_eq!(page["holder_too_large"], true);
     }
 
     /// Each page of `level`, each within the budget: the first 12 bytes of
@@ -417,48 +511,45 @@ mod tests {
     /// A file of a 13 KiB address of control characters, too long for
     /// `next` to name.
     fn unnamed() -> Child {
-        file(&format!("file:{}", "\u{1}".repeat(13 * 1024)), 0)
+        file(&"\u{1}".repeat(13 * 1024), 0)
     }
 
     #[test]
     fn a_child_too_large_for_any_page_is_counted_and_the_page_lists_on_past_it() {
-        let children = vec![file("file:a", 0), unnamed(), file("file:c", 0)];
+        let children = vec![file("a", 0), unnamed(), file("c", 0)];
 
         let pages = spelled(&level(children));
 
         let a = |name: &str| vec![name.to_owned()];
-        let listed = [a("file:a"), a("file:c")].concat();
+        let listed = [a("a"), a("c")].concat();
         assert_eq!(pages, [(listed, 1, None)]);
     }
 
     #[test]
     fn a_page_that_fills_past_a_child_too_large_for_any_page_names_the_child_after_it() {
-        let children = vec![file("file:a", 180), unnamed(), file("file:c", 120)];
+        let children = vec![file("a", 60), unnamed(), file("c", 40)];
 
         let pages = spelled(&level(children));
 
         let a = |name: &str| vec![name.to_owned()];
         assert_eq!(
             pages,
-            [
-                (a("file:a"), 1, Some("file:c".to_owned())),
-                (a("file:c"), 0, None)
-            ]
+            [(a("a"), 1, Some("c".to_owned())), (a("c"), 0, None)]
         );
     }
 
     #[test]
     fn a_child_that_fits_a_page_of_its_own_starts_one_after_a_child_of_a_long_address() {
-        let deep = format!("crate:{}", ["\u{1}"; 200].concat().repeat(5));
-        let mut big = file("crate:y", 0);
-        big.kind = ChildKind::Crate;
-        big.file = None;
-        big.crate_facts = Some(CrateFacts {
-            manifest: ManifestState::Read,
-            package: Some("p".repeat(20_000)),
-            dependencies: Some(Dependencies::default()),
-            crates: Vec::new(),
-        });
+        let deep = ["\u{1}"; 200].concat().repeat(5);
+        let mut big = file("y", 0);
+        big.roles = Roles {
+            crate_root: Some(CrateRole {
+                name: Some("p".repeat(20_000)),
+                standing: CrateStanding::Member,
+                dependencies: Some(Dependencies::default()),
+            }),
+            ..roles(NodeKind::Directory)
+        };
         let children = vec![file(&deep, 0), big];
 
         let pages = spelled(&level(children));
@@ -467,23 +558,21 @@ mod tests {
         assert_eq!(
             pages,
             [
-                (vec![first], 0, Some("crate:y".to_owned())),
-                (vec!["crate:y".to_owned()], 0, None)
+                (vec![first], 0, Some("y".to_owned())),
+                (vec!["y".to_owned()], 0, None)
             ]
         );
     }
 
     #[test]
     fn a_page_from_an_address_that_is_no_child_of_the_level_is_refused_naming_it() {
-        let refused = page(level(vec![file("file:a", 0)]), Some("file:gone"))
-            .err()
-            .unwrap();
+        let refused = page(level(vec![file("a", 0)]), Some("gone")).err().unwrap();
 
         let payload = serde_json::to_value(&refused).unwrap();
         assert_eq!(payload["kind"], "invalid_argument");
         assert_eq!(payload["field"], "from");
         assert!(
-            payload["message"].as_str().unwrap().contains("`file:gone`"),
+            payload["message"].as_str().unwrap().contains("`gone`"),
             "{payload}"
         );
     }

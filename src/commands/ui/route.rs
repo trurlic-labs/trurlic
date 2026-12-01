@@ -35,7 +35,7 @@ const SCRIPT: &str = "text/javascript; charset=utf-8";
 /// files of `ui/` and of `ui/logic/`, compiled into the binary as they
 /// are, so nothing is read from disk for them and no build step stands
 /// between.
-const PAGE: [(&str, &str, &[u8]); 24] = [
+const PAGE: [(&str, &str, &[u8]); 25] = [
     (
         "/",
         "text/html; charset=utf-8",
@@ -70,6 +70,11 @@ const PAGE: [(&str, &str, &[u8]); 24] = [
         include_bytes!("../../../ui/system.js"),
     ),
     ("/tree.js", SCRIPT, include_bytes!("../../../ui/tree.js")),
+    (
+        "/logic/address.js",
+        SCRIPT,
+        include_bytes!("../../../ui/logic/address.js"),
+    ),
     (
         "/logic/diff.js",
         SCRIPT,
@@ -426,14 +431,14 @@ mod tests {
     #[test]
     fn a_query_value_is_an_integer_where_the_schema_declares_one_and_the_text_is_one() {
         let schema = Route::Frame.input_schema();
-        let query = [("file", "file:12"), ("from_position", "3")]
+        let query = [("file", "12"), ("from_position", "3")]
             .map(|(key, value)| (key.to_owned(), value.to_owned()));
         let not_a_number = [("from_position".to_owned(), "three".to_owned())];
 
         let typed = arguments(&query, &schema);
         let untyped = arguments(&not_a_number, &schema);
 
-        assert_eq!(typed["file"], "file:12");
+        assert_eq!(typed["file"], "12");
         assert_eq!(typed["from_position"], 3);
         assert_eq!(untyped["from_position"], "three");
     }

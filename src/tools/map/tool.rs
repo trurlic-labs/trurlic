@@ -39,8 +39,8 @@ impl Args for MapArgs {
         Self {
             node: fields.optional(
                 "node",
-                "The address of the node whose children to list, as a level gives it; the \
-                 crates, and what lies outside every crate, without it.",
+                "The address of the node whose children to list: its path from the code root, \
+                 as a level gives it, `.` for the code root, which it lists without it.",
                 &address,
             ),
             from: fields.optional(

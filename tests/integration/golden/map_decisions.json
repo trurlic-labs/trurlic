@@ -5,7 +5,7 @@
         "anchors_not_resolving": 0,
         "asks_first": true,
         "children": [
-          "crate:."
+          "src"
         ],
         "choice": "Rule all-of-src",
         "decision": "all-of-src",
@@ -16,7 +16,7 @@
         "anchors_not_resolving": 0,
         "asks_first": true,
         "children": [
-          "crate:."
+          "tools"
         ],
         "choice": "Rule check-tools",
         "decision": "check-tools",
@@ -27,7 +27,7 @@
         "anchors_not_resolving": 0,
         "asks_first": true,
         "children": [
-          "crate:."
+          "src"
         ],
         "choice": "Rule help-util",
         "decision": "help-util",
@@ -38,7 +38,7 @@
         "anchors_not_resolving": 0,
         "asks_first": true,
         "children": [
-          "crate:."
+          "src"
         ],
         "choice": "Rule keep-store",
         "decision": "keep-store",
@@ -48,7 +48,9 @@
       {
         "anchors_not_resolving": 1,
         "asks_first": true,
-        "children": [],
+        "children": [
+          "README.md"
+        ],
         "choice": "Rule outside",
         "decision": "outside",
         "revised": false,
@@ -58,8 +60,8 @@
         "anchors_not_resolving": 0,
         "asks_first": true,
         "children": [
-          "crate:.",
-          "crate:crates/core"
+          "crates",
+          "src"
         ],
         "choice": "Rule share-core",
         "decision": "share-core",
@@ -70,7 +72,7 @@
         "anchors_not_resolving": 1,
         "asks_first": true,
         "children": [
-          "crate:."
+          "src"
         ],
         "choice": "Rule write-disk",
         "decision": "write-disk",
@@ -95,7 +97,7 @@
         "anchors_not_resolving": 0,
         "asks_first": true,
         "children": [
-          "file:src/util.rs"
+          "src/util.rs"
         ],
         "choice": "Rule help-util",
         "decision": "help-util",
@@ -106,7 +108,7 @@
         "anchors_not_resolving": 0,
         "asks_first": true,
         "children": [
-          "module:store@src"
+          "src/store"
         ],
         "choice": "Rule keep-store",
         "decision": "keep-store",
@@ -117,7 +119,7 @@
         "anchors_not_resolving": 0,
         "asks_first": true,
         "children": [
-          "file:src/util.rs"
+          "src/util.rs"
         ],
         "choice": "Rule share-core",
         "decision": "share-core",
@@ -128,7 +130,7 @@
         "anchors_not_resolving": 1,
         "asks_first": true,
         "children": [
-          "module:store@src"
+          "src/store"
         ],
         "choice": "Rule write-disk",
         "decision": "write-disk",

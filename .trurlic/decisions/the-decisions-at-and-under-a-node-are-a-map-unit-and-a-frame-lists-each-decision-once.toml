@@ -1,12 +1,12 @@
 component = "tools"
 choice = "The decisions at and under a node are a map unit of their own, map --decisions, paged by position; a frame lists each decision it names once, with its choice, before its other items"
-reason = "The Decisions view of a node and the notes in a file's margin show each decision's choice, which no other field gave. The list of a node is the level's own tally, by name, each decision with the addresses of the node's children it lies in, none when it lies in no one child; the page groups by those addresses and computes nothing. It pages from a position as a frame does, so a decision listed under three children is one item. A file holds no node, so a file's address is refused, naming --frame, which lists the decisions on it. A frame's decisions are an item kind of its one order, before the decisions on the file, so the ranges keep naming a decision by its name alone and a choice is listed once however many ranges cover it."
+reason = "The Decisions view of a node and the notes in a file's margin show each decision's choice, which no other field gave. The list of a node is the level's own tally, by name, each decision with the addresses of the node's children it lies in, none when its anchors name the node itself alone; the page groups by those addresses and computes nothing. It pages from a position as a frame does, so a decision listed under three children is one item. A file's address is refused, naming --frame, which lists the decisions on it. A frame's decisions are an item kind of its one order, before the decisions on the file, so the ranges keep naming a decision by its name alone and a choice is listed once however many ranges cover it."
 alternatives = [
     "The list as part of a level's page: rejected because a level pages by child address, and two orders on one page need two cursors",
     "The choice on every range that lists a decision: rejected because a decision over many ranges would repeat its choice on each",
 ]
-status = "proposed"
-origin = "the owner's page: Review, Decision, System and File"
+status = "accepted"
+origin = "the code tree is the directory tree"
 created = "2026-12-01T00:07:10.452627803Z"
 anchors = [
     { file = "src/cli.rs", symbol = "MapCommand" },

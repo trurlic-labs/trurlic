@@ -10,8 +10,8 @@ use super::{arguments, json};
 /// where its page starts.
 #[derive(Debug, Clone, Copy)]
 pub(crate) enum MapUnit<'a> {
-    /// The level below the node at an address, the crates for `None`, from
-    /// the child at an address.
+    /// The level below the node at an address, the code root's for `None`,
+    /// from the child at an address.
     Level {
         node: Option<&'a str>,
         from: Option<&'a str>,

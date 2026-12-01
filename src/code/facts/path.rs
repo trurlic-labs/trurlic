@@ -22,6 +22,16 @@ pub(super) fn ancestors(path: &str) -> impl Iterator<Item = &str> {
     })
 }
 
+/// Whether `path` lies below the directory `dir`, `""` for the code root.
+pub(super) fn is_below(dir: &str, path: &str) -> bool {
+    match dir.is_empty() {
+        true => !path.is_empty(),
+        false => path
+            .strip_prefix(dir)
+            .is_some_and(|rest| rest.starts_with('/')),
+    }
+}
+
 /// `dir` and `rest` joined by a `/`; `rest` alone at the root.
 pub(super) fn join(dir: &str, rest: &str) -> String {
     match dir {

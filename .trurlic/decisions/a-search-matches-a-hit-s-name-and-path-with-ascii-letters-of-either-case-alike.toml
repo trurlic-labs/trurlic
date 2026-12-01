@@ -1,16 +1,16 @@
 component = "code"
-choice = "A search matches a hit's name, a node's as a level names it or a definition's last segment, and its path, with ASCII letters of either case alike; decisions are not searched"
-reason = "A hit's path is a crate's, a directory's or a file's path, a root module's root directory, any other module's segments joined by ::, or a definition's segments joined by ::, as an anchor's symbol spells them. What lies outside every crate is named outside_crates and has no path, so its name alone matches. A file a module of one file gave its place to stands for that module, so it is matched by the module's name and path as well as its own, one hit whose class is the better; it is ordered by its own path, which its address shows. The hit names the module under module, so its class is read from the fields it prints. ASCII case folding is the leanest rule that holds for every name. After the rank's class, length and path, a node comes before a definition, nodes order by address and definitions by file, lines and kind, so the order is total. Each definition is a hit of its own, cfg twins two hits of one path. A search reads the code tree, never the graph."
+choice = "A search matches a node by its address and the address's last segment, a definition by its segments and its last, with ASCII letters of either case alike; decisions are not searched"
+reason = "A node's path is its address and its name the address's last segment; a definition's path is its segments joined by ::, as an anchor's symbol spells them, and its name the last of them. A Rust module is matched as the node it is, its file or its directory, by that node's path. Every node of the one code tree is searched, an anchored path the walk passed over included, so a hit's address names a node every level lists. ASCII case folding is the leanest rule that holds for every name. After the rank's class, length and path, a node comes before a definition, and definitions order by file, lines and kind; no two nodes share a path, so the order is total. Each definition is a hit of its own, cfg twins two hits of one path. A search reads the code tree, never the graph's text."
 alternatives = [
     "Unicode case folding: rejected because a folded name can change length, so a prefix of bytes would stop being a prefix of the name",
     "One hit for the definitions of one path: rejected because cfg twins sit at two places a view opens apart",
+    "A module also matched by its module path: rejected because a module is a node whose path the search matches already, and a second path per node needed matching machinery of its own",
 ]
-status = "proposed"
-origin = "the map command: a file's frame and search"
+status = "accepted"
+origin = "the code tree is the directory tree"
 created = "2026-11-28T04:23:14.932032285Z"
 anchors = [
-    { file = "src/code/facts/search.rs", symbol = "CodeTree::node_path" },
     { file = "src/code/facts/search.rs", symbol = "CodeTree::search" },
+    { file = "src/code/facts/search.rs", symbol = "matched" },
     { file = "src/code/facts/search.rs", symbol = "name_match" },
-    { file = "src/code/facts/tree.rs", symbol = "CodeTree::folded_module" },
 ]

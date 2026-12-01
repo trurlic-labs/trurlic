@@ -4,7 +4,8 @@
 // result, a command's refusal or the server's failure, and the line that
 // says what a command cut to fit.
 
-/** @import { Answer, Stop } from './api.js' */
+/** @import { Answer } from './api.js' */
+/** @import { Stop } from './logic/query.js' */
 
 import { byId, h, kbd } from './dom.js';
 import { visible } from './logic/names.js';

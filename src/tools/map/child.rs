@@ -1,88 +1,137 @@
-//! What a page of `map` shows of each child, declared once for the output
-//! schema and the JSON. What one kind of node alone has is an object under
-//! the kind's own key, so a child's kind states which keys it holds.
+//! What a page of `map` shows of each child and of the level's holder,
+//! declared once for the output schema and the JSON. What a node is
+//! beside its path, a crate's root, a module or a target's root, is a key
+//! present on the nodes that are it.
 
 use crate::sources::{
-    Child, ChildKind, CrateFacts, DecisionCounts, Definitions, Dependencies, Dependency, Doc,
-    EndpointKind, FileFacts, FilePlace, ImportEdge, Imports, Lines, ManifestState, ModuleFacts,
+    CargoTarget, Child, CrateRole, CrateStanding, DecisionCounts, Definitions, Dependencies,
+    Dependency, DependencyCounts, Doc, Edges, EndpointKind, FilePlace, ImportCounts, Lines,
+    ModuleRole, NodeKind, OutsideEdge, Roles, SiblingEdge, Weights,
 };
 use crate::tools::spec::output::{Bool, Count, Items, Nested, Str, Tag, Texts};
 use crate::tools::spec::{Output, Shown};
 
 impl Output for Child {
     fn declare(fields: &mut Shown<'_, Self>) {
-        let address = "Its address: `node` set to it lists the nodes it holds.";
+        let address = "Its address, its path from the code root: `node` set to it lists the \
+                       nodes it holds.";
         fields.required("address", address, &Str, |child| &child.address);
-        let kind = Tag {
-            all: &ChildKind::ALL,
-            name: ChildKind::as_str,
-        };
-        let about = "`crate`, with the key `crate`; `outside_crates`: what lies outside every \
-                     crate, from the code root, first of the top level when it is there; \
-                     `module`: a Rust module, its own file or files and the modules below it, \
-                     with the key `module`; `directory`: files in no Rust module; `file`, with \
-                     the key `file`: a walked file, or a module of one file as its file, which \
-                     then names the module under `module`.";
-        fields.required("kind", about, &kind, |child| &child.kind);
-        let name = "The last segment of its path: of a crate's or a root module's directory, \
-                    `.` for the code root, a module's own name, a directory's or a file's; \
-                    `outside_crates` for what lies outside every crate.";
-        fields.required("name", name, &Str, |child| &child.name);
+        declare_roles(fields, |child| &child.roles);
         declare_sums(fields);
-        let own = "Present on a child of kind `crate` alone.";
-        let kind = Nested::<CrateFacts>::new();
-        fields.optional("crate", own, &kind, |child| child.crate_facts.as_ref());
-        let own = "Present on a child of kind `module` alone.";
-        let kind = Nested::<ModuleFacts>::new();
-        fields.optional("module", own, &kind, |child| child.module.as_ref());
-        let own = "Present on a child of kind `file` alone.";
-        let kind = Nested::<FileFacts>::new();
-        fields.optional("file", own, &kind, |child| child.file.as_ref());
+        let edges = "The links of the files at or below it to the other children of the level \
+                     and to nodes outside it.";
+        let kind = Nested::<Edges>::new();
+        fields.required("edges", edges, &kind, |child| &child.edges);
     }
+}
+
+impl Output for Roles {
+    fn declare(fields: &mut Shown<'_, Self>) {
+        declare_roles(fields, |roles| roles);
+    }
+}
+
+/// The fields of what a node is beside its path, `roles` giving them of a
+/// value of `T`.
+pub(super) fn declare_roles<T>(fields: &mut Shown<'_, T>, roles: impl Fn(&T) -> &Roles + Copy) {
+    let kind = Tag {
+        all: &NodeKind::ALL,
+        name: NodeKind::as_str,
+    };
+    let about = "`directory` or `file`, as on disk; `missing`: a path an anchor names where \
+                 nothing is, or a directory above one where nothing is either.";
+    fields.required("kind", about, &kind, move |value| &roles(value).kind);
+    let place = Tag {
+        all: &FilePlace::ALL,
+        name: FilePlace::as_str,
+    };
+    let about = "Present on a walked file at no module path alone, saying why; a Rust \
+                 file at its module has `module`. `no_module`: a file of a language with no \
+                 modules, or a manifest; `unreached`: a Rust file no target's mod declarations \
+                 reach; `unresolved_several`: one \
+                 reached at two or more module paths; `unresolved_in_item`: one a mod inside a \
+                 function or another item declares; `unresolved_two_files`: one declared where \
+                 both name.rs and name/mod.rs are.";
+    fields.optional("place", about, &place, move |value| {
+        roles(value).place.as_ref()
+    });
+    let doc = "The first paragraph of the doc the index holds of a file, or of a directory \
+               module's own file when it has one alone.";
+    let kind = Nested::<Doc>::new();
+    fields.optional("doc", doc, &kind, move |value| roles(value).doc.as_ref());
+    declare_role_keys(fields, roles);
+}
+
+/// The fields of the roles a node may have, `roles` giving them of a value
+/// of `T`: a crate's root, a module, a target's root.
+fn declare_role_keys<T>(fields: &mut Shown<'_, T>, roles: impl Fn(&T) -> &Roles + Copy) {
+    let about = "Present on a directory that holds a walked Cargo.toml alone: the crate whose \
+                 root it is.";
+    let kind = Nested::<CrateRole>::new();
+    fields.optional("crate", about, &kind, move |value| {
+        roles(value).crate_root.as_ref()
+    });
+    let about = "Present on a Rust module alone: a file at its module path, or the directory \
+                 whose files its mod declarations name.";
+    let kind = Nested::<ModuleRole>::new();
+    fields.optional("module", about, &kind, move |value| {
+        roles(value).module.as_ref()
+    });
+    let target = Tag {
+        all: &CargoTarget::ALL,
+        name: CargoTarget::as_str,
+    };
+    let about = "Present on the root file of a cargo target alone, as cargo finds it without \
+                 a manifest table: the target's kind.";
+    fields.optional("target", about, &target, move |value| {
+        roles(value).target.as_ref()
+    });
 }
 
 /// The fields of a [`Child`] that sum what lies in and under it.
 fn declare_sums(fields: &mut Shown<'_, Child>) {
-    let lines = "The lines of the walked files at or below it.";
+    let lines = "The lines of the walked files at or below it; absent, as `definitions` and \
+                 `unresolved_imports` are, where no walked file is, whose lines are unknown.";
     let kind = Nested::<Lines>::new();
-    fields.required("lines", lines, &kind, |child| &child.lines);
+    fields.optional("lines", lines, &kind, |child| child.lines.as_ref());
     let definitions = "The definitions the index holds of the walked files at or below it.";
     let kind = Nested::<Definitions>::new();
-    fields.required("definitions", definitions, &kind, |child| {
-        &child.definitions
+    fields.optional("definitions", definitions, &kind, |child| {
+        child.definitions.as_ref()
     });
-    let decisions = "The decisions anchored in it, each once: one of whose anchors names a \
-                     walked file at or below it, or a directory whose walked files all are.";
+    let decisions = "The decisions anchored in it, each once: one of whose anchors names its \
+                     path or a path below it.";
     let kind = Nested::<DecisionCounts>::new();
     fields.required("decisions", decisions, &kind, |child| &child.decisions);
     let unresolved = "The Rust imports of the files at or below it that resolve to no file, \
                       re-exports included.";
-    fields.required("unresolved_imports", unresolved, &Count, |child| {
-        &child.unresolved_imports
+    fields.optional("unresolved_imports", unresolved, &Count, |child| {
+        child.unresolved_imports.as_ref()
     });
 }
 
-impl Output for CrateFacts {
+impl Output for CrateRole {
     fn declare(fields: &mut Shown<'_, Self>) {
-        let manifest = Tag {
-            all: &ManifestState::ALL,
-            name: ManifestState::as_str,
+        let name = "Its package name, when its manifest is read and names one.";
+        fields.optional("name", name, &Str, |role| role.name.as_deref());
+        let standing = Tag {
+            all: &CrateStanding::ALL,
+            name: CrateStanding::as_str,
         };
-        let about = "`read`, or `unread` when its manifest has no index (a syntax error, a file \
-                     past its size), so its package and dependencies are unknown.";
-        fields.required("manifest", about, &manifest, |facts| &facts.manifest);
-        let package = "Its package name, when its manifest is read and names one.";
-        fields.optional("package", package, &Str, |facts| facts.package.as_deref());
+        let about = "`member`: a package in a workspace, or in none and named by no walked \
+                     crate outside its own directory, the project's own; `path_dependency`: a \
+                     package in no workspace that a walked crate outside its own directory \
+                     names; `workspace`: a virtual workspace's root; `not_a_manifest`: a \
+                     Cargo.toml with neither a `[package]` nor a `[workspace]`, which cargo \
+                     refuses; `unread`: its manifest has no index (a syntax error, a file past \
+                     its size), so its name, standing and dependencies are unknown.";
+        fields.required("standing", about, &standing, |role| &role.standing);
         let dependencies = "Its path and workspace dependencies, by the table of its manifest \
                             that states them, when its manifest is read.";
         let kind = Nested::<Dependencies>::new();
-        fields.optional("dependencies", dependencies, &kind, |facts| {
-            facts.dependencies.as_ref()
+        fields.optional("dependencies", dependencies, &kind, |role| {
+            role.dependencies.as_ref()
         });
-        let crates = "The addresses of the crates of the level its dependencies name, whatever \
-                      their table, each once, by address: the crate's edges in the level, \
-                      listed even when a page leaves its dependencies out.";
-        fields.required("crates", crates, &Texts, |facts| &facts.crates);
     }
 }
 
@@ -119,85 +168,114 @@ impl Output for Dependency {
         fields.required("endpoint", about, &endpoint, |dependency| {
             &dependency.endpoint
         });
-        let value = "For `crate` the crate's address, a child of the top level; for \
-                     `unwalked` the path as the manifest writes it; for the other two the \
-                     dependency's name.";
+        let value = "For `crate` the address of the crate's directory; for `unwalked` the path \
+                     as the manifest writes it; for the other two the dependency's name.";
         fields.required("value", value, &Str, |dependency| &dependency.value);
     }
 }
 
-impl Output for ModuleFacts {
+impl Output for ModuleRole {
     fn declare(fields: &mut Shown<'_, Self>) {
-        let doc = "The first paragraph of its own file's doc the index holds, when it has one \
-                   own file and no other.";
-        let kind = Nested::<Doc>::new();
-        fields.optional("doc", doc, &kind, |module| module.doc.as_ref());
-        let kind = Nested::<Imports>::new();
-        fields.required("imports", IMPORTS, &kind, |module| &module.imports);
+        let path = "Its module path, its segments outermost first, where the node's path from \
+                    its root module's directory does not spell it: a file a `#[path]` brings, \
+                    or one in a directory of another name.";
+        fields.optional("path", path, &Texts, |module| module.path.as_ref());
     }
 }
 
-/// What the `imports` of a module or a file hold.
-const IMPORTS: &str = "The Rust imports of the files below it that resolve to a file: those \
-                       into the other children of the level, listed, and the dependency \
-                       imports into files outside the level, counted.";
-
-impl Output for FileFacts {
+impl Output for Edges {
     fn declare(fields: &mut Shown<'_, Self>) {
-        let place = Tag {
-            all: &FilePlace::ALL,
-            name: FilePlace::as_str,
-        };
-        let about = "`in_module`: a Rust file at its module; `no_module`: a file of a language \
-                     with no modules, or a manifest; `unreached`: a Rust file no target's mod \
-                     declarations reach; `unresolved_several`: one reached at two or more \
-                     module paths; `unresolved_in_item`: one a mod inside a function or \
-                     another item declares; `unresolved_two_files`: one declared where both \
-                     name.rs and name/mod.rs are.";
-        fields.required("place", about, &place, |file| &file.place);
-        let module = "Present on a file that stands for a module of one file alone: the \
-                      module's path, its segments outermost first.";
-        fields.optional("module", module, &Texts, |file| file.module.as_ref());
-        let doc = "The first paragraph of its doc the index holds: a Rust file's.";
-        let kind = Nested::<Doc>::new();
-        fields.optional("doc", doc, &kind, |file| file.doc.as_ref());
-        let kind = Nested::<Imports>::new();
-        fields.required("imports", IMPORTS, &kind, |file| &file.imports);
-    }
-}
-
-impl Output for Imports {
-    fn declare(fields: &mut Shown<'_, Self>) {
-        let siblings = "Into the files below the other children of the level, by the order \
-                        of the child they go to.";
+        let siblings = "To each other child of the level, in its order: the links from the \
+                        files at or below this child into the files at or below that one.";
         let kind = Items {
-            item: Nested::<ImportEdge>::new(),
+            item: Nested::<SiblingEdge>::new(),
         };
-        fields.required("siblings", siblings, &kind, |imports| &imports.siblings);
-        let outside = "The dependency imports into files outside the level, counted and not \
-                       listed; re-exports are left out.";
-        fields.required("outside_level", outside, &Count, |imports| {
-            &imports.outside_level
-        });
-        let omitted = "The edges the page left out of `siblings`, every one, when the child \
-                       passes a page with them.";
-        fields.optional("omitted", omitted, &Count, |imports| {
-            (imports.omitted > 0).then_some(&imports.omitted)
+        fields.required("siblings", siblings, &kind, |edges| &edges.siblings);
+        let outside = "Each node outside the level that a link of the files at or below this \
+                       child runs to or from, by address: the node the far end lies in at the \
+                       level that shows both ends, where that link is an edge.";
+        let kind = Items {
+            item: Nested::<OutsideEdge>::new(),
+        };
+        fields.required("outside", outside, &kind, |edges| &edges.outside);
+        let omitted = "The items the page left out of `siblings` and `outside`, every one, when \
+                       the child passes a page with them.";
+        fields.optional("omitted", omitted, &Count, |edges| {
+            (edges.omitted > 0).then_some(&edges.omitted)
         });
     }
 }
 
-impl Output for ImportEdge {
+impl Output for SiblingEdge {
     fn declare(fields: &mut Shown<'_, Self>) {
         let to = "The address of the child they go to.";
-        fields.required("to", to, &Str, |import| &import.to);
-        let count = "The dependency imports: every import but a re-export. 0 for an edge of \
-                     re-exports alone, which is listed.";
-        fields.required("count", count, &Count, |import| &import.count);
+        fields.required("to", to, &Str, |edge| &edge.to);
+        declare_weights(fields, |edge| &edge.weights);
+    }
+}
+
+impl Output for OutsideEdge {
+    fn declare(fields: &mut Shown<'_, Self>) {
+        let node = "The address of the node outside the level.";
+        fields.required("node", node, &Str, |edge| &edge.node);
+        let kind = Nested::<Weights>::new();
+        let uses = "The links from the child into it, when there is one.";
+        fields.optional("uses", uses, &kind, |edge| edge.uses.as_ref());
+        let used_by = "The links from it into the child, when there is one.";
+        fields.optional("used_by", used_by, &kind, |edge| edge.used_by.as_ref());
+    }
+}
+
+impl Output for Weights {
+    fn declare(fields: &mut Shown<'_, Self>) {
+        declare_weights(fields, |weights| weights);
+    }
+}
+
+/// The fields of the links between two nodes, `weights` giving them of a
+/// value of `T`.
+fn declare_weights<T>(fields: &mut Shown<'_, T>, weights: impl Fn(&T) -> &Weights + Copy) {
+    let imports = "The Rust imports behind them that resolve into a file, when there is one.";
+    let kind = Nested::<ImportCounts>::new();
+    fields.optional("imports", imports, &kind, move |value| {
+        weights(value).imports.as_ref()
+    });
+    let dependencies = "The crate dependencies behind them, from a manifest to a manifest, \
+                        one a kind, when there is one.";
+    let kind = Nested::<DependencyCounts>::new();
+    fields.optional("dependencies", dependencies, &kind, move |value| {
+        weights(value).dependencies.as_ref()
+    });
+    let targets = "The roots of the cargo targets behind them that use their package's \
+                   library, the far end, when there is one.";
+    fields.optional("targets", targets, &Count, move |value| {
+        weights(value).targets.as_ref()
+    });
+}
+
+impl Output for ImportCounts {
+    fn declare(fields: &mut Shown<'_, Self>) {
+        let count = "The dependency imports: every import but a re-export. 0 for re-exports \
+                     alone.";
+        fields.required("count", count, &Count, |imports| &imports.count);
         let reexports = "The re-exports: `use`s a visibility opens, which are no dependency.";
-        fields.required("reexports", reexports, &Count, |import| &import.reexports);
+        fields.required("reexports", reexports, &Count, |imports| &imports.reexports);
         let test_only = "Whether every one of them, dependency or re-export, is test code.";
-        fields.required("test_only", test_only, &Bool, |import| &import.test_only);
+        fields.required("test_only", test_only, &Bool, |imports| &imports.test_only);
+    }
+}
+
+impl Output for DependencyCounts {
+    fn declare(fields: &mut Shown<'_, Self>) {
+        fields.required("normal", "Of `[dependencies]`.", &Count, |counts| {
+            &counts.normal
+        });
+        fields.required("dev", "Of `[dev-dependencies]`.", &Count, |counts| {
+            &counts.dev
+        });
+        fields.required("build", "Of `[build-dependencies]`.", &Count, |counts| {
+            &counts.build
+        });
     }
 }
 

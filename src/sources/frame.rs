@@ -1,14 +1,18 @@
-//! One file of the code tree as `map` frames it: its line count and
-//! whether the index read it, its definitions, and where the decisions'
-//! anchors lie in it. Read as a level is: the file is a node of the
-//! calling tree's walk, an anchor resolves against that walk and every
-//! file one names, and no git runs.
+//! One file of the code tree as `map` frames it: what it is beside its
+//! path, its line count and whether the index read it, whether its text is
+//! given, its definitions, and where the decisions' anchors lie in it.
+//! Read as a level is, from the one code tree, so every file node has a
+//! frame: a file an anchor names that the walk does not take has no lines
+//! and no definitions, and its decisions are listed all the same. An
+//! anchor resolves against the walk and every file one names, and no git
+//! runs.
 //!
 //! An anchor on the file with no symbol, or on a directory above it, puts
 //! its decision on the file, listed apart and in no range. The file's
 //! lines are cut into maximal ranges, each with the other decisions whose
 //! symbol anchors resolve to spans covering it. A symbol anchor on the
-//! file that resolves to no span is listed with its finding, judged as
+//! file that resolves to no span, or on a path below the file, is listed
+//! with its finding, judged as
 //! `lint` judges one with git not asked ([`anchors::in_tree`]). Each
 //! decision those name is listed once more with its choice
 //! ([`ListedDecision`]), so the lists of the file name it alone.
@@ -18,37 +22,38 @@ use std::collections::BTreeSet;
 use std::sync::LazyLock;
 
 use crate::code::{
-    self, CodeTree, Coverage, DefinitionKind, Entry, FileFault, IndexFault, Node, ReadFault, Role,
+    self, CodeTree, Coverage, DefinitionKind, Entry, FileFault, IndexFault, ReadFault, Role, Shape,
     SymbolAnchor, Visibility,
 };
 use crate::lint::anchors::{self, AnchorFinding, Unasked};
 use crate::store::{Decision, ProjectState, StatusName, Store};
 
-use super::findings::{anchored, calling_facts};
-use super::level::Doc;
+use super::findings::{anchor_paths, with_code_tree};
 use super::listed::{ListedDecision, Marks};
+use super::roles::{Doc, Roles, roles};
+use super::text::is_text_given;
 
 /// A file's frame.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub(crate) struct Frame {
-    /// Its address ([`CodeTree::address`]).
+    /// Its address ([`Node::address`]).
     pub(crate) address: String,
-    /// The addresses from the top down to it ([`CodeTree::chain`]).
-    pub(crate) chain: Vec<String>,
-    /// Its file name.
-    pub(crate) name: String,
+    /// What it is beside its path, as a level gives it.
+    pub(crate) roles: Roles,
+    /// Whether the text route gives its text ([`is_text_given`]).
+    pub(crate) text_given: bool,
     /// `None` when its bytes were not read, which `index_state` says why.
     pub(crate) line_count: Option<usize>,
     pub(crate) index_state: IndexState,
-    /// Why the index holds none of it, a sentence; `None` when it does.
+    /// Why the index holds none of it, a sentence; `None` when it does or
+    /// the walk does not take it.
     pub(crate) cause: Option<String>,
-    pub(crate) doc: Option<Doc>,
     /// Every decision the lists below name, once, by name.
     pub(crate) decisions: Vec<ListedDecision>,
     /// The decisions on the file whole, by name.
     pub(crate) on_file: Vec<AnchoredDecision>,
-    /// The symbol anchors on the file that resolve to no span, by
-    /// decision, then in the decision's order.
+    /// The symbol anchors on the file that resolve to no span, and the
+    /// anchors below the file, by decision, then in the decision's order.
     pub(crate) unspanned_anchors: Vec<UnspannedAnchor>,
     /// Lines 1 to its line count, in order; none when its bytes were not
     /// read.
@@ -61,6 +66,9 @@ pub(crate) struct Frame {
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub(crate) enum IndexState {
     Indexed,
+    /// A file an anchor names that the walk does not take: its lines and
+    /// its definitions are not read.
+    NotWalked,
     /// Past the size a source file may have or its kind is indexed within.
     TooLarge,
     NotAFile,
@@ -75,8 +83,9 @@ pub(crate) enum IndexState {
 }
 
 impl IndexState {
-    pub(crate) const ALL: [Self; 11] = [
+    pub(crate) const ALL: [Self; 12] = [
         Self::Indexed,
+        Self::NotWalked,
         Self::TooLarge,
         Self::NotAFile,
         Self::Unreadable,
@@ -92,6 +101,7 @@ impl IndexState {
     pub(crate) const fn as_str(self) -> &'static str {
         match self {
             Self::Indexed => "indexed",
+            Self::NotWalked => "not_walked",
             Self::TooLarge => "too_large",
             Self::NotAFile => "not_a_file",
             Self::Unreadable => "unreadable",
@@ -199,11 +209,10 @@ pub(crate) static VISIBILITIES: LazyLock<Vec<&str>> =
 
 /// The frame of the file at the address `file` in the tree at `store`'s
 /// code root, with the anchors of the decisions of `state`; `None` when
-/// `file` is no file's address. It reads every source file the walk
-/// takes and every file an anchor names, and fills the index's cache.
+/// `file` is no file's address.
 pub(crate) fn frame(store: &Store, state: &ProjectState, file: &str) -> Option<Frame> {
-    let facts = calling_facts(store, &anchored(&state.decisions));
-    frame_in(&CodeTree::of(&facts), state, file)
+    let text_given = is_text_given(store, anchor_paths(state), file);
+    with_code_tree(store, state, |tree| frame_in(tree, state, file, text_given))
 }
 
 /// A decision as a frame's coverage keys it, ordered by its name, which
@@ -234,13 +243,27 @@ impl Ord for Key<'_> {
     }
 }
 
-/// [`frame`] in `tree`.
-pub(crate) fn frame_in(tree: &CodeTree<'_>, state: &ProjectState, file: &str) -> Option<Frame> {
-    let node @ Node::File { path, .. } = tree.node(file)? else {
+/// [`frame`] in `tree`, `text_given` saying whether the text route gives
+/// the file's text.
+pub(crate) fn frame_in(
+    tree: &CodeTree<'_>,
+    state: &ProjectState,
+    file: &str,
+    text_given: bool,
+) -> Option<Frame> {
+    let node = tree.node(file)?;
+    if tree.shape(node) != Shape::File {
         return None;
-    };
-    let Some(Entry::File { lines, index, .. }) = tree.entry(path) else {
-        return None;
+    }
+    let path = node.path();
+    let (line_count, index_state, cause) = match tree.entry(path) {
+        Some(Entry::File { lines, index, .. }) => {
+            let fault = index.as_ref().err();
+            let state = fault.map_or(IndexState::Indexed, |fault| IndexState::of(*fault));
+            (*lines, state, fault.map(ToString::to_string))
+        }
+        // A file an anchor names that the walk does not take.
+        Some(Entry::Directory | Entry::Unindexed) | None => (None, IndexState::NotWalked, None),
     };
     let anchors = state.decisions.iter().flat_map(|(name, decision)| {
         let key = Key { name, decision };
@@ -255,22 +278,18 @@ pub(crate) fn frame_in(tree: &CodeTree<'_>, state: &ProjectState, file: &str) ->
         decisions: range.keys.into_iter().map(named).collect(),
     });
     let definitions = tree.file_definitions(path).into_iter();
-    let fault = index.as_ref().err();
     Some(Frame {
-        address: tree.address(node),
-        chain: tree.chain(node),
-        name: tree.name(node).to_owned(),
-        line_count: *lines,
-        index_state: fault.map_or(IndexState::Indexed, |fault| IndexState::of(*fault)),
-        cause: fault.map(ToString::to_string),
-        doc: tree.doc(node).map(Doc::of),
+        address: node.address().to_owned(),
+        roles: roles(tree, node),
+        text_given,
+        line_count,
+        index_state,
+        cause,
         decisions: listed,
         on_file: coverage.on_file.into_iter().map(named).collect(),
         unspanned_anchors: unspanned.collect(),
         ranges: ranges.collect(),
-        definitions: definitions
-            .map(|definition| framed(tree, definition))
-            .collect(),
+        definitions: definitions.map(framed).collect(),
     })
 }
 
@@ -322,7 +341,7 @@ fn named(key: Key<'_>) -> AnchoredDecision {
 }
 
 /// `definition` as a frame lists it.
-fn framed(tree: &CodeTree<'_>, definition: code::FileDefinition<'_>) -> FileDefinition {
+fn framed(definition: code::FileDefinition<'_>) -> FileDefinition {
     FileDefinition {
         path: definition.path,
         kind: definition.kind.name(),
@@ -334,16 +353,16 @@ fn framed(tree: &CodeTree<'_>, definition: code::FileDefinition<'_>) -> FileDefi
         first_line: definition.first_line,
         last_line: definition.last_line,
         doc: definition.doc.map(Doc::of),
-        impls: definition.impls.map(|found| impls(tree, found)),
+        impls: definition.impls.map(impls),
     }
 }
 
 /// `found`, each file by its address.
-fn impls(tree: &CodeTree<'_>, found: code::Impls<'_>) -> Impls {
+fn impls(found: code::Impls<'_>) -> Impls {
     match found {
         code::Impls::ByName(blocks) => {
             let elsewhere = blocks.into_iter().map(|block| ImplBlock {
-                file: tree.address(block.file),
+                file: block.file.address().to_owned(),
                 path: block.path,
                 first_line: block.first_line,
                 last_line: block.last_line,
@@ -375,7 +394,7 @@ mod tests {
         let read = |fault| Some((FileFault::Read(fault), false));
         let index = |fault| Some((FileFault::Index(fault), true));
         match state {
-            IndexState::Indexed => None,
+            IndexState::Indexed | IndexState::NotWalked => None,
             IndexState::TooLarge => read(ReadFault::TooLarge { bytes: 9, max: 8 }),
             IndexState::NotAFile => read(ReadFault::NotAFile),
             IndexState::Unreadable => read(ReadFault::Unreadable(std::io::ErrorKind::Other)),
@@ -408,13 +427,14 @@ mod tests {
         }
         let walked = entries.keys().cloned().collect();
         let facts = CodeFacts::new(entries, walked);
-        let tree = CodeTree::of(&facts);
+        let tree = CodeTree::of(&facts, []);
 
         for (at, (state, _, read)) in faults.iter().enumerate() {
             let frame = frame_in(
                 &tree,
                 &crate::store::testing::empty_state(),
-                &format!("file:src/{at}.rs"),
+                &format!("src/{at}.rs"),
+                true,
             )
             .unwrap();
 
@@ -429,6 +449,6 @@ mod tests {
             assert_eq!(ranges, expected, "{state:?}");
             assert_eq!(frame.line_count, read.then_some(3), "{state:?}");
         }
-        assert_eq!(faults.len(), IndexState::ALL.len() - 1);
+        assert_eq!(faults.len(), IndexState::ALL.len() - 2);
     }
 }

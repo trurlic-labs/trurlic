@@ -25,7 +25,7 @@ pub(super) fn test_files<'i>(
     outside: &Files<'i>,
     crates: &Crates<'i>,
 ) -> BTreeSet<&'i str> {
-    let reached = walk::<ReachedAs>(files, outside, crates, &mut ());
+    let reached = walk::<ReachedAs>(files, outside, crates, &mut ()).reached;
     let is_test = |path: &str, kind: FileKind| {
         if kind != FileKind::Rust {
             return language_of(kind).is_some_and(|language| language.is_test_place(path));
@@ -43,7 +43,8 @@ pub(super) fn test_files<'i>(
 
 /// The role a file is reached with: test code when its place or a
 /// declaration on the way is, and code once any walk reaches it as code.
-/// It rises once, from test to code, so a file is followed at most twice.
+/// It rises once, from test to code, so a file is followed at most twice
+/// each way it is reached ([`walk`]).
 #[derive(Debug, PartialEq, Eq)]
 struct ReachedAs(Role);
 

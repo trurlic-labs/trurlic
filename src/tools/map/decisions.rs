@@ -8,8 +8,8 @@
 //! the position of the first after it, so a walk from `next` to `next`
 //! lists each once. One that passes a page alone is listed with its choice
 //! cut, and one that passes it even so, by the children it names, is
-//! listed by no page and counted in `too_large`. A file holds no node, so
-//! its address is refused: its frame lists the decisions on it.
+//! listed by no page and counted in `too_large`. A file's address is
+//! refused: its frame lists the decisions on it.
 
 use crate::budget::MAX_TOOL_RESULT_BYTES;
 use crate::sources::{self, ListedDecision, NodeDecision, Unlisted};
@@ -45,8 +45,8 @@ impl Args for DecisionsArgs {
         Self {
             node: fields.optional(
                 "node",
-                "The address of the node, as a level gives it; every decision of the graph \
-                 without it.",
+                "The address of the node, its path from the code root, as a level gives it; \
+                 every decision of the graph without it.",
                 &Text {
                     max_bytes: MAX_ADDRESS_BYTES,
                 },
@@ -92,8 +92,8 @@ fn decisions(
                 Unlisted::NoNode(address) => no_node(address),
                 Unlisted::File(address) => {
                     let message = format!(
-                        "`{address}` is a file, which holds no node: `trurlic map --json --frame \
-                     {address}` lists the decisions on it"
+                        "`{address}` is a file: `trurlic map --json --frame {address}` lists the \
+                     decisions on it"
                     );
                     ToolError::invalid("node", message)
                 }
@@ -169,9 +169,8 @@ impl Output for NodeDecision {
     fn declare(fields: &mut Shown<'_, Self>) {
         declare_listed(fields, |node| &node.decision);
         let children = "The addresses of the node's children it is anchored in, in the level's \
-                        order, as `map` with `node` lists them; none when it lies in the node \
-                        through no one child: a directory over two of them, or at the top no \
-                        walked file.";
+                        order, as `map` with `node` lists them; none when its anchors name the \
+                        node itself alone, or at the code root when it has no anchor.";
         fields.required("children", children, &Texts, |node| &node.children);
     }
 }
@@ -236,7 +235,7 @@ mod tests {
                     anchors_not_resolving: 0,
                 },
             },
-            children: vec!["module:a@src".to_owned()],
+            children: vec!["src/a".to_owned()],
         }
     }
 

@@ -1,9 +1,11 @@
 // The page's routes: the hash of each place and the route a hash names. A
-// route names one node, a file, or a decision; where a node sits in the
-// tree is the chain a command gives with it, never read from its address.
+// route names one node or file by its address, or a decision; where a
+// node sits in the tree is read from its address by `address.js` alone.
 
 /** @import { Child } from './names.js' */
+/** @import { Stop } from './query.js' */
 
+import { ROOT } from './address.js';
 import { enterable } from './names.js';
 import { exhausted } from './state.js';
 
@@ -35,7 +37,8 @@ export function parse(hash) {
   }
   switch (place) {
     case 'system':
-    case 'decisions': return { place, node: target };
+    // The code root has one route, its address none.
+    case 'decisions': return { place, node: target === ROOT ? null : target };
     case 'decision': return target === null ? REVIEW : { place, name: target };
     case 'file': {
       const line = Number(/^line=(\d+)$/.exec(query)?.[1]);
@@ -71,4 +74,32 @@ export function href(route) {
  */
 export function childHref(child) {
   return href(enterable(child) ? { place: 'system', node: child.address } : { place: 'file', file: child.address, line: null });
+}
+
+/**
+ * The door of the node at `chain[depth]`: the hash its kind opens it by,
+ * as `levels[depth]`, the level that lists it, gives its kind; `null`
+ * where that level was not read or lists no such node. Every crumb and
+ * every way up opens a node through it.
+ * @param {string[]} chain
+ * @param {Array<Child[] | Stop>} levels the top's, then each node of `chain`'s but the last, each read
+ * @param {number} depth
+ * @returns {string | null}
+ */
+export function doorAt(chain, levels, depth) {
+  const level = levels[depth];
+  const child = Array.isArray(level) ? level.find((listed) => listed.address === chain[depth]) : undefined;
+  return child ? childHref(child) : null;
+}
+
+/**
+ * Where `esc` goes from the node at the end of `chain`: the door of the
+ * node above it, the top's for a node of the top level; `null` where that
+ * node's kind is not known.
+ * @param {string[]} chain
+ * @param {Array<Child[] | Stop>} levels as `doorAt` reads them
+ * @returns {string | null}
+ */
+export function upFrom(chain, levels) {
+  return chain.length < 2 ? href({ place: 'system', node: null }) : doorAt(chain, levels, chain.length - 2);
 }

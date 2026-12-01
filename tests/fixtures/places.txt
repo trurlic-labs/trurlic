@@ -3,7 +3,6 @@ src/bench.rs: . src > bench
 src/budget.rs: . src > budget
 src/cli.rs: . src > cli
 src/code/dispatch.rs: . src > code::dispatch
-src/code/facts/address.rs: . src > code::facts::address
 src/code/facts/code_facts.rs: . src > code::facts::code_facts
 src/code/facts/coverage.rs: . src > code::facts::coverage
 src/code/facts/crate_graph.rs: . src > code::facts::crate_graph
@@ -13,7 +12,9 @@ src/code/facts/entry.rs: . src > code::facts::entry
 src/code/facts/frame.rs: . src > code::facts::frame
 src/code/facts/imports.rs: . src > code::facts::imports
 src/code/facts/level.rs: . src > code::facts::level
+src/code/facts/links.rs: . src > code::facts::links
 src/code/facts/mod.rs: . src > code::facts
+src/code/facts/node.rs: . src > code::facts::node
 src/code/facts/path.rs: . src > code::facts::path
 src/code/facts/places.rs: . src > code::facts::places
 src/code/facts/roles.rs: . src > code::facts::roles
@@ -168,6 +169,7 @@ src/sources/repair/mod.rs: . src > sources::repair
 src/sources/repair/moves.rs: . src > sources::repair::moves
 src/sources/repair/recheck.rs: . src > sources::repair::recheck
 src/sources/repair/renames.rs: . src > sources::repair::renames
+src/sources/roles.rs: . src > sources::roles
 src/sources/search.rs: . src > sources::search
 src/sources/source.rs: . src > sources::source
 src/sources/testing.rs: . src > sources::testing

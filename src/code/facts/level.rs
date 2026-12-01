@@ -1,29 +1,36 @@
 //! One level of the code tree as a reader takes it in: the nodes one node
-//! holds, what the walked files below each hold summed, the imports
-//! between the nodes, and where an anchor's path lies. A level is read in
-//! time linear in the nodes and files below its holder and in their
-//! files' edges.
+//! holds, what the walked files below each hold summed, the edges between
+//! them, and which of them an anchored path lies in.
+//!
+//! The edges are the links (`links.rs`) whose ends' deepest common
+//! directory is the level's holder, summed by the two children the ends
+//! lie in: a link lies at that one level and no other. A link with one end
+//! below a child and the other outside the holder is no edge of the level.
+//! It is named on that child, by the node its other end lies in at the
+//! level that shows both ends.
+//!
+//! A level is read in time linear in the nodes below its holder and the
+//! links of the walked files among them, each link's ends compared once,
+//! in time linear in their paths: no level read is quadratic.
 
 use std::collections::BTreeMap;
-use std::ops::Bound::{Included, Unbounded};
 
 use super::entry::Entry;
-use super::places::Module;
-use super::tree::{CodeTree, Node};
-use crate::code::index::{Doc, Role};
+use super::links::{Link, Weight};
+use super::path::is_below;
+use super::tree::{CodeTree, Node, child_of, deepest_common_directory};
+use crate::code::index::{DependencyKind, Role};
 
 /// The nodes one node of a code tree holds, with the walked files below
 /// them.
 #[derive(Debug)]
 pub(crate) struct Level<'t, 'i> {
     tree: &'t CodeTree<'i>,
-    /// The node whose level this is; `None` at the top.
-    holder: Option<Node<'i>>,
+    pub(crate) holder: Node<'i>,
     /// In the order [`CodeTree::children`] states.
-    pub(crate) nodes: &'t [Node<'i>],
-    /// Each walked file below the level, by the place in `nodes` of the
-    /// node it is below.
-    files: BTreeMap<&'i str, usize>,
+    pub(crate) children: Vec<Node<'i>>,
+    /// The place in `children` of each child, by its path.
+    at: BTreeMap<&'i str, usize>,
 }
 
 /// What the walked files below a node hold, summed.
@@ -44,131 +51,98 @@ pub(crate) struct Sums {
     pub(crate) unindexed_files: usize,
 }
 
-/// Where the walked files at a path, or below it as a directory, lie in a
-/// level.
+/// The links of one or more kinds between two nodes, summed.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub(crate) enum Covered {
-    /// Below the node at this place in the level's nodes, all of them.
-    Node(usize),
-    /// Below the level's holder, under two of its nodes or more.
-    Across,
-    /// None is there, or one lies outside the holder.
-    Outside,
+pub(crate) struct Weights {
+    /// The imports that are dependencies.
+    pub(crate) imports: usize,
+    /// The re-exports.
+    pub(crate) reexports: usize,
+    /// Whether every import and re-export behind it is test code; `true`
+    /// where none is.
+    pub(crate) test_only: bool,
+    /// The crate dependencies of each kind, `[dependencies]`,
+    /// `[dev-dependencies]` and `[build-dependencies]`.
+    pub(crate) normal: usize,
+    pub(crate) dev: usize,
+    pub(crate) build: usize,
+    /// The roots of targets that use their package's library.
+    pub(crate) libraries: usize,
 }
 
-/// The imports between the nodes of one level of the code tree
-/// ([`Level::edges`]).
+/// The links between a child of a level and the node outside the level
+/// one names, each way.
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]
+pub(crate) struct Outside {
+    /// From the files below the child.
+    pub(crate) uses: Option<Weights>,
+    /// Into the files below the child.
+    pub(crate) used_by: Option<Weights>,
+}
+
+/// The edges of one level ([`Level::edges`]).
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub(crate) struct LevelEdges<'i> {
-    /// In the level's order of the node they come from, then of the node
-    /// they go to.
-    pub(crate) edges: Vec<ImportEdge<'i>>,
-    /// Each node of the level under which imports do not resolve, with
-    /// how many, re-exports included, in the level's order.
-    pub(crate) unresolved_imports: Vec<(Node<'i>, usize)>,
-    /// Each node of the level under which dependency imports, re-exports
-    /// left out, resolve to files outside the level, with how many, in the
-    /// level's order.
-    pub(crate) outside_level: Vec<(Node<'i>, usize)>,
+    /// By the places in the level of the child each starts at and of the
+    /// child it ends at.
+    pub(crate) siblings: BTreeMap<(usize, usize), Weights>,
+    /// By the place of the child, then by the node outside the level.
+    pub(crate) outside: BTreeMap<(usize, Node<'i>), Outside>,
+    /// The imports below each child that resolve to no file, re-exports
+    /// included, by its place.
+    pub(crate) unresolved_imports: Vec<usize>,
 }
 
-/// The imports of the files below one node of a level into the files
-/// below another.
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub(crate) struct ImportEdge<'i> {
-    pub(crate) from: Node<'i>,
-    pub(crate) to: Node<'i>,
-    /// The imports behind it that are dependencies: every import but a
-    /// re-export.
-    pub(crate) count: usize,
-    /// The re-exports behind it, `use`s a visibility opens, which are no
-    /// dependency: a view of dependencies draws an edge of these alone as
-    /// none.
-    pub(crate) reexports: usize,
-    /// Whether every import behind it, dependency or re-export, is test
-    /// code.
-    pub(crate) test_only: bool,
-}
+impl Weights {
+    /// No link.
+    pub(crate) const NONE: Self = Self {
+        imports: 0,
+        reexports: 0,
+        test_only: true,
+        normal: 0,
+        dev: 0,
+        build: 0,
+        libraries: 0,
+    };
 
-/// The imports of the files below a level: the edges between its nodes by
-/// their places, and by the place of each node those that do not resolve,
-/// re-exports included. Apart, by the place of each node, the dependency
-/// imports into files outside the level.
-struct Tally {
-    edges: BTreeMap<(usize, usize), ImportEdgeTally>,
-    unresolved_imports: Vec<usize>,
-    outside_level: Vec<usize>,
-}
-
-/// What a level counts of the imports behind one edge.
-struct ImportEdgeTally {
-    count: usize,
-    reexports: usize,
-    test_only: bool,
+    /// Add `weight`, one link's.
+    fn add(&mut self, weight: Weight) {
+        match weight {
+            Weight::Imports {
+                imports,
+                reexports,
+                test,
+            } => {
+                self.imports += imports;
+                self.reexports += reexports;
+                self.test_only &= test;
+            }
+            Weight::Dependency(DependencyKind::Normal) => self.normal += 1,
+            Weight::Dependency(DependencyKind::Dev) => self.dev += 1,
+            Weight::Dependency(DependencyKind::Build) => self.build += 1,
+            Weight::Library => self.libraries += 1,
+        }
+    }
 }
 
 impl<'i> CodeTree<'i> {
-    /// The level below `holder`, the crates for `None`. A file holds no
-    /// node: its level is empty.
-    pub(crate) fn level(&self, holder: Option<Node<'i>>) -> Level<'_, 'i> {
-        let nodes = self.children(holder);
-        let mut files = BTreeMap::new();
-        for (at, node) in nodes.iter().enumerate() {
-            let mut pending = vec![*node];
-            while let Some(node) = pending.pop() {
-                match node {
-                    Node::File { path, .. } => {
-                        files.insert(path, at);
-                    }
-                    Node::Crate(_) | Node::Module { .. } | Node::Directory { .. } => {
-                        pending.extend(self.children(Some(node)));
-                    }
-                }
-            }
-        }
+    /// The level below `holder`.
+    pub(crate) fn level(&self, holder: Node<'i>) -> Level<'_, 'i> {
+        let children = self.children(holder);
+        let at = children
+            .iter()
+            .enumerate()
+            .map(|(at, child)| (child.path(), at))
+            .collect();
         Level {
             tree: self,
             holder,
-            nodes,
-            files,
+            children,
+            at,
         }
     }
 
-    /// The first doc paragraph the index holds of `node`: a file's own, a
-    /// module's own file's when it has one and no other (targets whose
-    /// roots share a directory share a root module), none of any other
-    /// node. The file of a module of one file below a module is not that
-    /// module's own file.
-    pub(crate) fn doc(&self, node: Node<'i>) -> Option<&'i Doc> {
-        let own = match node {
-            Node::File { path, .. } => path,
-            Node::Module { root, path, .. } => {
-                let module = Module::Rust { root, path };
-                let mut files = self
-                    .children(Some(node))
-                    .iter()
-                    .filter_map(|child| match child {
-                        Node::File { path, place } => (place.module == module).then_some(*path),
-                        Node::Crate(_) | Node::Module { .. } | Node::Directory { .. } => None,
-                    });
-                let own = files.next()?;
-                if files.next().is_some() {
-                    return None;
-                }
-                own
-            }
-            Node::Crate(_) | Node::Directory { .. } => return None,
-        };
-        match self.facts.entries.get(own)? {
-            Entry::File {
-                index: Ok(index), ..
-            } => index.doc.as_ref(),
-            Entry::File { index: Err(_), .. } | Entry::Directory | Entry::Unindexed => None,
-        }
-    }
-
-    /// Add what the walked file at `path` holds to `sums`: no lines and no
-    /// index for a path the facts hold no file at.
+    /// Add what the walked file at `path` holds to `sums`.
     fn add_file(&self, path: &str, sums: &mut Sums) {
         let Some(Entry::File { lines, index, .. }) = self.facts.entries.get(path) else {
             sums.unread_files += 1;
@@ -194,119 +168,136 @@ impl<'i> CodeTree<'i> {
 }
 
 impl<'i> Level<'_, 'i> {
-    /// Whether this is the top level, the crates', whose holder holds the
-    /// whole tree.
-    pub(crate) const fn is_top(&self) -> bool {
-        self.holder.is_none()
+    /// The place among the children of the child `path` lies in: is, or
+    /// lies below. `None` for the holder's own path and a path outside it.
+    pub(crate) fn lies_in(&self, path: &str) -> Option<usize> {
+        if !is_below(self.holder.path(), path) {
+            return None;
+        }
+        self.at.get(child_of(self.holder.path(), path)).copied()
     }
 
-    /// What the walked files below each node of the level hold, in its
-    /// order: the one pass that sums what lies below the nodes.
-    pub(crate) fn sums(&self) -> Vec<Sums> {
-        let mut sums = vec![Sums::default(); self.nodes.len()];
-        for (&file, &at) in &self.files {
+    /// Each walked file below the level, with the place of the child it
+    /// lies in.
+    fn files(&self) -> impl Iterator<Item = (&'i str, usize)> + '_ {
+        let walked = self.tree.subtree(self.holder);
+        let walked = walked.filter(|(path, _)| self.tree.places.contains_key(**path));
+        walked.filter_map(|(&path, _)| Some((path, self.lies_in(path)?)))
+    }
+
+    /// What the walked files at or below each child hold, in the level's
+    /// order; `None` for a child no walked file is at or below, whose
+    /// lines and definitions are unknown rather than none.
+    pub(crate) fn sums(&self) -> Vec<Option<Sums>> {
+        let mut sums = vec![None; self.children.len()];
+        for (file, at) in self.files() {
             if let Some(sum) = sums.get_mut(at) {
-                self.tree.add_file(file, sum);
+                self.tree.add_file(file, sum.get_or_insert_default());
             }
         }
         sums
     }
 
-    /// Where the walked files at `path`, or below it as a directory, lie.
-    pub(crate) fn covered(&self, path: &str) -> Covered {
-        let below = format!("{path}/");
-        let file = self.tree.places.get_key_value(path).map(|(file, _)| *file);
-        let under = self
-            .tree
-            .places
-            .range::<str, _>((Included(below.as_str()), Unbounded));
-        let under = under
-            .map(|(file, _)| *file)
-            .take_while(|file| file.starts_with(&below));
-        let mut covered = file.into_iter().chain(under);
-        let Some(&first) = covered.next().and_then(|file| self.files.get(file)) else {
-            return Covered::Outside;
-        };
-        let mut across = false;
-        for file in covered {
-            match self.files.get(file) {
-                None => return Covered::Outside,
-                Some(&at) => across |= at != first,
-            }
-        }
-        match across {
-            true => Covered::Across,
-            false => Covered::Node(first),
-        }
-    }
-
-    /// The imports between the nodes of the level: an edge from one to
-    /// another where files below the first import files below the second.
-    /// Under each node, how many imports do not resolve, and how many
-    /// dependency imports go to files outside the level. An import into a
-    /// file below the node it stands under is no edge of the level.
+    /// The edges of the level, the links named outside it, and the
+    /// imports that do not resolve, as the module's doc states.
     pub(crate) fn edges(&self) -> LevelEdges<'i> {
-        let tally = self.tally();
-        let node = |at: usize| self.nodes.get(at).copied();
-        let edges = tally.edges.into_iter().filter_map(|((from, to), counted)| {
-            Some(ImportEdge {
-                from: node(from)?,
-                to: node(to)?,
-                count: counted.count,
-                reexports: counted.reexports,
-                test_only: counted.test_only,
-            })
-        });
-        let by_node = |counts: Vec<usize>| -> Vec<(Node<'i>, usize)> {
-            let counted = counts
-                .into_iter()
-                .enumerate()
-                .filter(|(_, count)| *count > 0);
-            counted
-                .filter_map(|(at, count)| Some((node(at)?, count)))
-                .collect()
+        let mut edges = LevelEdges {
+            siblings: BTreeMap::new(),
+            outside: BTreeMap::new(),
+            unresolved_imports: vec![0; self.children.len()],
         };
-        LevelEdges {
-            edges: edges.collect(),
-            unresolved_imports: by_node(tally.unresolved_imports),
-            outside_level: by_node(tally.outside_level),
-        }
-    }
-
-    /// The imports of the files below the level ([`Tally`]).
-    fn tally(&self) -> Tally {
-        let mut tally = Tally {
-            edges: BTreeMap::new(),
-            unresolved_imports: vec![0; self.nodes.len()],
-            outside_level: vec![0; self.nodes.len()],
-        };
-        for (&file, &from) in &self.files {
-            for edge in self.tree.imports.get(file).map_or(&[][..], Vec::as_slice) {
-                let (apart, count) = match edge.to.map(|to| self.files.get(to)) {
-                    None => (
-                        tally.unresolved_imports.get_mut(from),
-                        edge.imports + edge.reexports,
-                    ),
-                    Some(None) => (tally.outside_level.get_mut(from), edge.imports),
-                    Some(Some(&to)) if to == from => continue,
-                    Some(Some(&to)) => {
-                        let counted = tally.edges.entry((from, to)).or_insert(ImportEdgeTally {
-                            count: 0,
-                            reexports: 0,
-                            test_only: true,
-                        });
-                        counted.count += edge.imports;
-                        counted.reexports += edge.reexports;
-                        counted.test_only &= edge.test;
-                        continue;
+        let links = &self.tree.links;
+        for (file, at) in self.files() {
+            for link in links.out.get(file).into_iter().flatten() {
+                match self.lies_in(link.to) {
+                    Some(to) if to == at => {}
+                    Some(to) => {
+                        let weights = edges.siblings.entry((at, to)).or_insert(Weights::NONE);
+                        weights.add(link.weight);
                     }
-                };
-                if let Some(apart) = apart {
-                    *apart += count;
+                    None => name_outside(&mut edges.outside, at, link, Way::Uses),
                 }
             }
+            for link in links.into.get(file).into_iter().flatten() {
+                if self.lies_in(link.from).is_none() {
+                    name_outside(&mut edges.outside, at, link, Way::UsedBy);
+                }
+            }
+            let unresolved = self.tree.imports.get(file).into_iter().flatten();
+            let unresolved = unresolved.filter(|edge| edge.to.is_none());
+            if let Some(count) = edges.unresolved_imports.get_mut(at) {
+                *count += unresolved
+                    .map(|edge| edge.imports + edge.reexports)
+                    .sum::<usize>();
+            }
         }
-        tally
+        edges
+    }
+}
+
+/// Which way a link named outside a level runs from the child it is named
+/// on.
+#[derive(Clone, Copy)]
+enum Way {
+    /// From a file below the child.
+    Uses,
+    /// Into a file below the child.
+    UsedBy,
+}
+
+/// Add `link`, which runs `way` between a file below the child at `at` and
+/// a file outside the level, to `outside`: under the node the far end lies
+/// in at the level that shows both ends.
+fn name_outside<'i>(
+    outside: &mut BTreeMap<(usize, Node<'i>), Outside>,
+    at: usize,
+    link: &Link<'i>,
+    way: Way,
+) {
+    let far = match way {
+        Way::Uses => link.to,
+        Way::UsedBy => link.from,
+    };
+    let met = deepest_common_directory(link.from, link.to);
+    let named = outside
+        .entry((at, Node::at(child_of(met, far))))
+        .or_default();
+    let weights = match way {
+        Way::Uses => &mut named.uses,
+        Way::UsedBy => &mut named.used_by,
+    };
+    weights.get_or_insert(Weights::NONE).add(link.weight);
+}
+
+/// How the tests read a level's imports.
+#[cfg(test)]
+impl<'i> CodeTree<'i> {
+    /// The level of the directory `holder`: each edge between two of its
+    /// modules that an import or a re-export of no test code is behind,
+    /// each module by its name, a file's without `.rs`, a target's root
+    /// being none; and how many imports under its nodes do not resolve.
+    pub(crate) fn code_imports(
+        &self,
+        holder: &str,
+    ) -> (std::collections::BTreeSet<(&'i str, &'i str)>, usize) {
+        let level = self.level(self.node(holder).unwrap());
+        let name = |at: usize| {
+            let node = *level.children.get(at)?;
+            self.module(node)?;
+            if self.target_root(node).is_some() {
+                return None;
+            }
+            let name = super::path::file_name(node.path());
+            Some(name.strip_suffix(".rs").unwrap_or(name))
+        };
+        let found = level.edges();
+        let code = found
+            .siblings
+            .iter()
+            .filter(|(_, weights)| !weights.test_only && weights.imports + weights.reexports > 0);
+        let edges = code.filter_map(|(&(from, to), _)| Some((name(from)?, name(to)?)));
+        let unresolved = found.unresolved_imports.iter().sum();
+        (edges.collect(), unresolved)
     }
 }
 
@@ -315,122 +306,151 @@ mod tests {
     use std::collections::BTreeSet;
 
     use super::*;
-    use crate::code::index::FileKind;
     use crate::code::testing::facts;
-    use crate::code::{CodeFacts, FileFault, ReadFault};
+    use crate::code::{CodeFacts, FileFault, FileKind, ReadFault};
 
-    /// Where each of `paths` lies in the level below `holder`, each
-    /// spelled `path -> address`, `across` or `-` outside.
-    fn held(tree: &CodeTree<'_>, holder: &str, paths: &[&str]) -> Vec<String> {
-        let level = tree.level(tree.node(holder));
-        let held = paths.iter().map(|path| {
-            let lies = match level.covered(path) {
-                Covered::Node(at) => tree.address(level.nodes[at]),
-                Covered::Across => "across".to_owned(),
-                Covered::Outside => "-".to_owned(),
-            };
-            format!("{path} -> {lies}")
+    /// A workspace of two crates, one using the other, the first with a
+    /// test target and modules that import each other.
+    const WORKSPACE: &[(&str, &str)] = &[
+        ("Cargo.toml", "[workspace]\n"),
+        (
+            "crates/app/Cargo.toml",
+            "[package]\nname = 'app'\n[dependencies]\ncore = { path = '../core' }\n",
+        ),
+        ("crates/app/src/lib.rs", "pub mod a;\npub mod b;\n"),
+        (
+            "crates/app/src/a/mod.rs",
+            "mod x;\npub fn f() { crate::b::g(); }\n",
+        ),
+        ("crates/app/src/a/x.rs", "fn h() { crate::b::g(); }\n"),
+        (
+            "crates/app/src/b.rs",
+            "pub fn g() {}\n#[test]\nfn t() { crate::a::f(); }\n",
+        ),
+        ("crates/app/tests/flow.rs", ""),
+        ("crates/core/Cargo.toml", "[package]\nname = 'core'\n"),
+        ("crates/core/src/lib.rs", ""),
+    ];
+
+    /// The edges of the level below `holder`, one a line: each sibling
+    /// edge as `from -> to` with its weights, each node named outside as
+    /// `from ~ node` with its two ways, then each child's unresolved
+    /// imports.
+    fn spelled(tree: &CodeTree<'_>, holder: &str) -> Vec<String> {
+        let level = tree.level(tree.node(holder).unwrap());
+        let address = |at: usize| level.children[at].address();
+        let weights = |weights: &Weights| {
+            let Weights {
+                imports,
+                reexports,
+                test_only,
+                normal,
+                dev,
+                build,
+                libraries,
+            } = weights;
+            format!(
+                "{imports}+{reexports}{} n{normal} d{dev} b{build} l{libraries}",
+                if *test_only { "t" } else { "" }
+            )
+        };
+        let edges = level.edges();
+        let siblings = edges.siblings.iter().map(|((from, to), found)| {
+            format!("{} -> {} {}", address(*from), address(*to), weights(found))
         });
-        held.collect()
+        let outside = edges.outside.iter().map(|((at, node), named)| {
+            let way =
+                |found: &Option<Weights>| found.as_ref().map_or_else(|| "-".to_owned(), weights);
+            format!(
+                "{} ~ {} uses {} used by {}",
+                address(*at),
+                node.address(),
+                way(&named.uses),
+                way(&named.used_by)
+            )
+        });
+        let unresolved = edges.unresolved_imports.iter().enumerate();
+        let unresolved = unresolved
+            .filter(|(_, count)| **count > 0)
+            .map(|(at, count)| format!("{}: {count} unresolved", address(at)));
+        siblings.chain(outside).chain(unresolved).collect()
     }
 
     #[test]
-    fn a_path_lies_in_the_node_below_which_all_its_walked_files_lie() {
-        let files = [
-            ("Cargo.toml", "[package]\n"),
-            ("src/lib.rs", "mod a;\n#[path = \"a/x/far.rs\"]\nmod far;\n"),
-            ("src/a.rs", "mod x;\n"),
-            ("src/a/x.rs", ""),
-            ("src/a/x/far.rs", ""),
-            ("tools/run.py", ""),
-            ("tools/gen/make.py", ""),
-        ];
-        let facts = facts(&files, &[]);
-        let tree = CodeTree::of(&facts);
+    fn a_link_is_an_edge_of_the_level_of_its_ends_deepest_common_directory_alone() {
+        let facts = facts(WORKSPACE, &[]);
+        let tree = CodeTree::of(&facts, []);
 
         assert_eq!(
-            held(
-                &tree,
-                "crate:.",
-                &[
-                    "src/a.rs",
-                    "src",
-                    "tools",
-                    "tools/gen",
-                    "Cargo.toml",
-                    "",
-                    "src/gone.rs"
-                ]
-            ),
+            spelled(&tree, "crates"),
+            ["crates/app -> crates/core 0+0t n1 d0 b0 l0"],
+            "a crate's dependency is drawn between the directories that hold the two"
+        );
+        assert_eq!(
+            spelled(&tree, "crates/app"),
             [
-                "src/a.rs -> module:@src",
-                "src -> module:@src",
-                "tools -> directory:tools",
-                "tools/gen -> directory:tools",
-                "Cargo.toml -> file:Cargo.toml",
-                " -> -",
-                "src/gone.rs -> -",
+                "crates/app/tests -> crates/app/src 0+0t n0 d0 b0 l1",
+                "crates/app/Cargo.toml ~ crates/core uses 0+0t n1 d0 b0 l0 used by -",
             ]
         );
         assert_eq!(
-            held(
-                &tree,
-                "module:a@src",
-                &["src/a/x.rs", "src/a/x", "src/a", "src/a.rs"]
-            ),
+            spelled(&tree, "crates/app/src"),
             [
-                "src/a/x.rs -> file:src/a/x.rs",
-                "src/a/x -> -",
-                "src/a -> -",
-                "src/a.rs -> file:src/a.rs",
-            ],
-            "a directory whose walked files lie partly outside the level lies outside it"
+                "crates/app/src/a -> crates/app/src/b.rs 2+0 n0 d0 b0 l0",
+                "crates/app/src/b.rs -> crates/app/src/a 1+0t n0 d0 b0 l0",
+                "crates/app/src/lib.rs ~ crates/app/tests uses - used by 0+0t n0 d0 b0 l1",
+            ]
         );
         assert_eq!(
-            held(&tree, "module:@src", &["src/a/x", "src"]),
-            ["src/a/x -> file:src/a/x/far.rs", "src -> across"]
+            spelled(&tree, "crates/app/src/a"),
+            [
+                "crates/app/src/a/mod.rs ~ crates/app/src/b.rs \
+                 uses 1+0 n0 d0 b0 l0 used by 1+0t n0 d0 b0 l0",
+                "crates/app/src/a/x.rs ~ crates/app/src/b.rs uses 1+0 n0 d0 b0 l0 used by -",
+            ],
+            "an end outside the level is named by the node it lies in where both ends show"
         );
+        assert_eq!(spelled(&tree, "."), Vec::<String>::new());
     }
 
     #[test]
-    fn a_module_s_doc_is_its_own_file_s_when_it_has_one_alone() {
+    fn an_import_that_resolves_to_no_file_is_counted_under_its_child() {
         let files = [
             ("Cargo.toml", "[package]\n"),
+            ("src/lib.rs", "mod a;\n"),
             (
-                "src/lib.rs",
-                "//! The library.\nmod one;\nmod inline { mod deep; }\n",
+                "src/a.rs",
+                "pub use crate::gone::Y;\nfn f() { crate::none::here(); }\n",
             ),
-            ("src/main.rs", "//! The binary.\n"),
-            ("src/one.rs", "//! One module.\nmod two;\n"),
-            ("src/one/two.rs", "//! Two.\n"),
-            ("src/inline/deep.rs", "//! Deep.\n"),
         ];
         let facts = facts(&files, &[]);
-        let tree = CodeTree::of(&facts);
-        let doc = |address: &str| tree.doc(tree.node(address).unwrap()).map(Doc::text);
+        let tree = CodeTree::of(&facts, []);
 
-        let docs = [
-            "crate:.",
-            "module:@src",
-            "module:one@src",
-            "module:inline@src",
-            "file:src/lib.rs",
-            "file:Cargo.toml",
-        ]
-        .map(doc);
+        assert_eq!(spelled(&tree, "src"), ["src/a.rs: 2 unresolved"]);
+        assert_eq!(spelled(&tree, "."), ["src: 2 unresolved"]);
+    }
 
+    #[test]
+    fn a_path_lies_in_the_child_it_is_or_lies_below_and_in_none_at_its_own_level() {
+        let facts = facts(WORKSPACE, &[]);
+        let tree = CodeTree::of(&facts, ["crates/app/gone/deep.rs"]);
+        let lies = |holder: &str, path: &str| {
+            let level = tree.level(tree.node(holder).unwrap());
+            level.lies_in(path).map(|at| level.children[at].address())
+        };
+
+        assert_eq!(lies(".", "crates/app/src/b.rs"), Some("crates"));
         assert_eq!(
-            docs,
-            [
-                None,
-                None,
-                Some("One module."),
-                None,
-                Some("The library."),
-                None
-            ],
-            "the file of a module below, of one file, is no own file of its holder"
+            lies("crates/app", "crates/app/gone/deep.rs"),
+            Some("crates/app/gone")
         );
+        assert_eq!(
+            lies("crates/app", "crates/app/Cargo.toml"),
+            Some("crates/app/Cargo.toml")
+        );
+        assert_eq!(lies("crates/app", "crates/app"), None);
+        assert_eq!(lies("crates/app", "crates/core/src/lib.rs"), None);
+        assert_eq!(lies("crates/app", "crates/application"), None);
     }
 
     #[test]
@@ -447,7 +467,7 @@ mod tests {
             ("src/tests.rs", "fn helper() {}\n"),
         ];
         let mut entries = facts(&files, &[]).entries;
-        let big = crate::code::Entry::File {
+        let big = Entry::File {
             kind: FileKind::Rust,
             lines: None,
             index: Err(FileFault::Read(ReadFault::TooLarge { bytes: 9, max: 8 })),
@@ -455,8 +475,7 @@ mod tests {
         entries.insert("src/big.rs".to_owned(), big);
         let walked: BTreeSet<String> = entries.keys().cloned().collect();
         let facts = CodeFacts::new(entries, walked);
-        let tree = CodeTree::of(&facts);
-        let level = tree.level(tree.node("module:@src"));
+        let tree = CodeTree::of(&facts, ["README.md"]);
         let sum = |lines, unread_files, definitions, non_test, unindexed_files| Sums {
             lines,
             unread_files,
@@ -465,33 +484,22 @@ mod tests {
             unindexed_files,
         };
 
-        let sums = level.sums();
+        let level = tree.level(tree.node("src").unwrap());
 
-        let nodes: Vec<String> = level.nodes.iter().map(|node| tree.address(*node)).collect();
         assert_eq!(
-            nodes,
+            level.sums(),
             [
-                "file:src/a.rs",
-                "file:src/big.rs",
-                "file:src/deep.rs",
-                "file:src/lib.rs",
-                "file:src/tests.rs"
+                Some(sum(4, 0, 2, 1, 0)),
+                Some(sum(0, 1, 0, 0, 1)),
+                Some(sum(1, 0, 0, 0, 1)),
+                Some(sum(5, 0, 4, 3, 0)),
+                Some(sum(1, 0, 1, 0, 0)),
             ]
         );
         assert_eq!(
-            sums,
-            [
-                sum(4, 0, 2, 1, 0),
-                sum(0, 1, 0, 0, 1),
-                sum(1, 0, 0, 0, 1),
-                sum(5, 0, 4, 3, 0),
-                sum(1, 0, 1, 0, 0),
-            ]
-        );
-        assert_eq!(
-            tree.level(tree.node("crate:.")).sums(),
-            [sum(11, 1, 7, 4, 2), sum(1, 0, 1, 1, 0)],
-            "a node sums every walked file below it"
+            tree.level(CodeTree::root()).sums(),
+            [Some(sum(11, 1, 7, 4, 2)), Some(sum(1, 0, 1, 1, 0)), None],
+            "a node sums every walked file below it, and one with none sums nothing"
         );
     }
 }

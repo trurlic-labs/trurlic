@@ -1,0 +1,15 @@
+component = "code"
+choice = "A link with one end outside a level is named on the child holding its other end, by the node its far end lies in at the level that shows both, each way apart"
+reason = "The far end of a link outside a level is no tile, so the level names it by the node it lies in at the level that shows both ends, the child of their deepest common directory, which a reader can open. The links from and into a child are named apart, uses and used_by, each summed by kind. The deepest common directory is cut at the last slash of the bytes both paths share, so two names that share a first byte, an e with a grave and one with an acute accent, meet at their directory and never at the code root. Level::edges reads the links out of and into the walked files below its holder once, so a level costs time linear in them and in the length of their paths, and no level read is quadratic."
+alternatives = [
+    "The far end named by its file: rejected because a level of many files would name thousands a reader cannot place",
+    "One count of the links leaving the level: rejected because a count says nothing of where the far end is",
+]
+status = "accepted"
+origin = "the code tree is the directory tree"
+created = "2026-12-01T13:12:29.849743678Z"
+anchors = [
+    { file = "src/code/facts/level.rs", symbol = "Level::edges" },
+    { file = "src/code/facts/level.rs", symbol = "name_outside" },
+    { file = "src/code/facts/tree.rs", symbol = "deepest_common_directory" },
+]

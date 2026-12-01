@@ -4,15 +4,15 @@ use std::path::PathBuf;
 
 use tempfile::TempDir;
 
-use super::findings::{checked_findings, tree_findings};
+use super::findings::{anchor_paths, checked_findings, tree_findings};
 use super::reads::{Reads, Scope, read_paths, read_tree};
 use super::repair::{Seen, still_holding};
 use crate::code::{
-    CodeFacts, CodeTree, Entry, FileKind, MAX_SOURCE_BYTES, Node, Resolution, SpanHash, Target,
+    CodeFacts, CodeTree, Entry, FileKind, MAX_SOURCE_BYTES, Resolution, SpanHash, Target,
 };
 use crate::store::corpus::Corpus;
-use crate::store::testing::setup_store;
-use crate::store::{Anchor, Store, SymbolsKey};
+use crate::store::testing::{empty_state, sample_decision, setup_store};
+use crate::store::{Anchor, ProjectState, Store, SymbolsKey};
 
 /// The per-construct fixture corpus, `tests/fixtures/code/`. Its manifests
 /// are named `Cargo.toml.fixture`, so cargo takes no directory of the
@@ -1608,42 +1608,24 @@ fn an_edit_of_a_header_indexes_anew_exactly_the_files_whose_index_it_changes() {
     }
 }
 
-/// `node` and every node below it, one a line, each indented one step
-/// past the node that holds it.
-fn subtree<'i>(tree: &CodeTree<'i>, node: Node<'i>, depth: usize) -> Vec<String> {
-    let mut lines = vec![format!(
-        "{}{}",
-        "  ".repeat(depth),
-        tree.spelled_node(&node)
-    )];
-    for child in tree.children(Some(node)) {
-        lines.extend(subtree(tree, *child, depth + 1));
-    }
-    lines
-}
-
 #[test]
 fn the_crates_of_the_fixture_workspace_are_its_manifests_with_their_edges() {
     let (_tmp, store) = fixture_tree();
     let facts = gather(&store, std::iter::empty());
-    let tree = CodeTree::of(&facts);
-    let crates: Vec<String> = tree
-        .children(None)
-        .iter()
-        .map(|node| match node {
-            Node::Crate(Some(dir)) => tree.spelled_crate(dir),
-            other => tree.spelled_node(other),
-        })
+    let tree = CodeTree::of(&facts, []);
+    let crates: Vec<String> = ["", "crates/ledger", "crates/shelf", "crates/tally"]
+        .into_iter()
+        .map(|dir| tree.spelled_crate(dir))
         .collect();
 
     assert_eq!(
         crates,
         [
-            " None: ",
-            "crates/ledger Some(\"ledger\"): ",
-            "crates/shelf Some(\"shelf\"): \
+            " None Workspace: ",
+            "crates/ledger Some(\"ledger\") Member: ",
+            "crates/shelf Some(\"shelf\") Member: \
              Normal Crate(\"crates/ledger\"), Dev Crate(\"crates/tally\")",
-            "crates/tally Some(\"tally\"): \
+            "crates/tally Some(\"tally\") Member: \
              Normal Crate(\"crates/ledger\"), Build Unwalked(\"../../../stamp\")",
         ]
     );
@@ -1653,34 +1635,58 @@ fn the_crates_of_the_fixture_workspace_are_its_manifests_with_their_edges() {
 fn a_python_and_a_c_tree_are_their_directory_trees() {
     let (_tmp, store) = fixture_tree();
     let facts = gather(&store, std::iter::empty());
-    let tree = CodeTree::of(&facts);
-    let directory = |dir| Node::Directory {
-        crate_dir: Some(""),
-        dir,
-    };
+    let tree = CodeTree::of(&facts, []);
 
     assert_eq!(
-        subtree(&tree, directory("python"), 0),
+        tree.spelled_subtree(tree.node("python").unwrap()),
         [
-            "directory python",
-            "  directory python/tests",
-            "    file python/tests/builders.py",
-            "  file python/checks.py",
-            "  file python/conftest.py",
-            "  file python/gui.pyw",
-            "  file python/shelf.py",
-            "  file python/shelf.pyi",
-            "  file python/test_shelf.py",
+            "python/tests directory",
+            "  python/tests/builders.py file",
+            "python/checks.py file",
+            "python/conftest.py file",
+            "python/gui.pyw file",
+            "python/shelf.py file",
+            "python/shelf.pyi file",
+            "python/test_shelf.py file",
         ]
     );
     assert_eq!(
-        subtree(&tree, directory("c"), 0),
+        tree.spelled_subtree(tree.node("c").unwrap()),
         [
-            "directory c",
-            "  directory c/tests",
-            "    file c/tests/shelf_check.c",
-            "  file c/shelf.c",
-            "  file c/shelf.h",
+            "c/tests directory",
+            "  c/tests/shelf_check.c file",
+            "c/shelf.c file",
+            "c/shelf.h file",
+        ]
+    );
+}
+
+/// An anchored path where nothing is: under a directory the walk did not
+/// list, under a directory that is not there either, and under a file.
+#[test]
+fn an_absent_anchored_path_is_missing_below_the_nearest_directory_that_exists() {
+    let tmp = TempDir::new().unwrap();
+    let store = setup_store(tmp.path());
+    for (path, text) in [("src/lib.rs", ""), ("docs/guide.md", "# Guide\n")] {
+        let path = tmp.path().join(path);
+        fs::create_dir_all(path.parent().unwrap()).unwrap();
+        fs::write(path, text).unwrap();
+    }
+    let anchored = ["docs/gone.md", "old/deep/gone.rs", "src/lib.rs/inside"];
+    let facts = gather(&store, anchored.into_iter());
+    let tree = CodeTree::of(&facts, anchored);
+
+    assert_eq!(
+        tree.spelled_subtree(CodeTree::root()),
+        [
+            "docs directory",
+            "  docs/gone.md missing",
+            "src directory",
+            "  src/lib.rs file",
+            "    src/lib.rs/inside missing",
+            "old missing",
+            "  old/deep missing",
+            "    old/deep/gone.rs missing",
         ]
     );
 }
@@ -1701,7 +1707,7 @@ fn is_own_rust(path: &str) -> bool {
 #[test]
 fn each_rust_file_of_this_crate_is_at_its_hand_checked_place() {
     let (facts, walked) = super::testing::this_repository();
-    let tree = CodeTree::of(facts);
+    let tree = CodeTree::of(facts, []);
     let found: BTreeSet<String> = walked
         .iter()
         .filter(|path| is_own_rust(path))
@@ -1729,7 +1735,7 @@ fn every_rust_file_of_the_corpus_tree_is_a_module_of_its_one_crate() {
     let (entries, walked) = read_tree(&store, store.code_root(), Scope::Tree, anchored, &mut reads);
     // clone: the facts own the walked set, and the test iterates it after.
     let facts = CodeFacts::new(entries, walked.clone());
-    let tree = CodeTree::of(&facts);
+    let tree = CodeTree::of(&facts, []);
 
     let elsewhere: Vec<String> = walked
         .iter()
@@ -1739,4 +1745,106 @@ fn every_rust_file_of_the_corpus_tree_is_a_module_of_its_one_crate() {
         .collect();
 
     assert_eq!(elsewhere, Vec::<String>::new());
+}
+
+/// For every node of every level of `tree`, the tree of `store`'s code
+/// root with the anchors of `state`, the door the page takes answers: a
+/// level for a directory or a missing node, a frame for a file, and the
+/// text exactly where the frame says it is given; and a file's frame lists
+/// each decision the level counts on the file. How many nodes.
+fn assert_every_door_answers(tree: &CodeTree<'_>, store: &Store, state: &ProjectState) -> usize {
+    let mut nodes = 0;
+    let mut pending: Vec<Option<String>> = vec![None];
+    while let Some(holder) = pending.pop() {
+        let level = super::level_in(tree, state, holder.as_deref()).unwrap();
+        for child in level.children {
+            nodes += 1;
+            if child.roles.kind != super::NodeKind::File {
+                pending.push(Some(child.address));
+                continue;
+            }
+            let address = child.address.as_str();
+            let given = super::text::is_text_given(store, anchor_paths(state), address);
+            let frame = super::frame_in(tree, state, address, given).unwrap();
+            let at_or_below = |anchor: &Anchor| {
+                let rest = anchor.file().strip_prefix(address);
+                rest.is_some_and(|rest| rest.is_empty() || rest.starts_with('/'))
+            };
+            let listed = frame.decisions.iter().filter(|listed| {
+                let anchors = &state.decisions[&listed.decision].anchors;
+                anchors.iter().any(at_or_below)
+            });
+            assert_eq!(listed.count(), child.decisions.total, "{address}");
+            let bytes = super::served_bytes(store, anchor_paths(state), address);
+            assert_eq!(bytes.is_ok(), frame.text_given, "{address}: {bytes:?}");
+            assert!(super::decisions_in(tree, state, Some(address)).is_err());
+        }
+    }
+    nodes
+}
+
+/// A shared graph's decisions anchored on `anchors`, one each.
+fn anchored_state(anchors: &[&str]) -> ProjectState {
+    let mut state = empty_state();
+    for (at, anchor) in anchors.iter().enumerate() {
+        let mut decision = sample_decision("store");
+        let (file, symbol) = match anchor.split_once("::") {
+            Some((file, symbol)) => (file, Some(symbol.to_owned())),
+            None => (*anchor, None),
+        };
+        decision.anchors = BTreeSet::from([Anchor::new(file.to_owned(), symbol).unwrap()]);
+        state.decisions.insert(format!("d{at}"), decision);
+    }
+    state
+}
+
+/// A project with anchors on a hidden file, on files the walk does not
+/// take, on paths where nothing is, below a file among them, and on a
+/// walked file's symbol.
+#[test]
+fn every_node_s_door_answers_on_a_project_of_files_the_walk_passes_over() {
+    let tmp = TempDir::new().unwrap();
+    let store = setup_store(tmp.path());
+    for (path, text) in [
+        ("Cargo.toml", "[package]\nname = 'app'\n"),
+        ("src/lib.rs", "pub fn f() {}\n"),
+        ("src/main.rs", "fn main() {}\n"),
+        (".gitignore", "target\n"),
+        ("README.md", "# App\n"),
+        ("Makefile", "all:\n"),
+        (".hidden/a.rs", "fn a() {}\n"),
+    ] {
+        let path = tmp.path().join(path);
+        fs::create_dir_all(path.parent().unwrap()).unwrap();
+        fs::write(path, text).unwrap();
+    }
+    let state = anchored_state(&[
+        ".gitignore",
+        "README.md",
+        "Makefile",
+        ".hidden/a.rs",
+        "src/main.rs/below",
+        "docs/gone.md",
+        "src/lib.rs::f",
+    ]);
+
+    let nodes = super::with_code_tree(&store, &state, |tree| {
+        assert_every_door_answers(tree, &store, &state)
+    });
+
+    assert_eq!(nodes, 11);
+}
+
+#[test]
+fn every_node_s_door_answers_on_this_repository() {
+    let (state, facts) = super::testing::this_graph();
+    let tmp = TempDir::new().unwrap();
+    let cache = setup_store(tmp.path());
+    let repository = PathBuf::from(env!("CARGO_MANIFEST_DIR"));
+    let store = Store::reached_from(cache.root().to_path_buf(), repository);
+    let tree = CodeTree::of(facts, anchor_paths(state));
+
+    let nodes = assert_every_door_answers(&tree, &store, state);
+
+    assert!(nodes > 500, "{nodes}");
 }

@@ -232,9 +232,9 @@ trurlic status              # the graph at a glance: counts, issues, history, co
 trurlic status --section anchors  # the anchors that do not plainly resolve in this tree
 trurlic status --section queue    # the proposed decisions in the order you answer them
 trurlic status --section decision --name <decision>  # one decision whole
-trurlic map --json          # the code tree a level at a time: crates, then any node's address
-trurlic map --json --decisions crate:.      # the decisions at and under a node, with their choice
-trurlic map --json --frame file:src/lib.rs  # one file: definitions, decisions by line range
+trurlic map --json          # the code tree a level at a time: the root's children, then any node's path
+trurlic map --json --decisions src          # the decisions at and under a node, with their choice
+trurlic map --json --frame src/lib.rs       # one file: definitions, decisions by line range
 trurlic map --json --search store           # nodes and definitions by name or path
 trurlic apply batch.json    # a batch of ops, the JSON the apply tool takes, all or none
 trurlic check               # every issue and anchor finding; fails on an issue, a stale, malformed or ambiguous anchor
@@ -304,8 +304,8 @@ The page reads and never writes. It has four places, and a key for each move (`?
 
 - **Review** (`1`): how many proposals wait, how many errors of the graph's own and how many anchors `check` fails on, how many proposals ask first and how many are revisions, and how many decisions of all you accepted; then each list of what `check` finds beyond anchors (validation and placement issues, a pattern that does not compile, the graph's history, files not in canonical form, unread worktrees), each item with its severity, then the anchors `check` fails on, with the prompt that has an agent repair them, the proposals that ask you first, the revisions of accepted decisions with their words marked against the accepted choice, and the rest by the change (`origin`) that last wrote their text.
 - **Decision**: one decision whole: its choice over the alternatives it rejected, a revision marked against its accepted text and the alternatives it drops, why, what it leans on and what leans on it, each anchor as this tree and `check` read it with the prompt that repairs its stale ones, and its nearest likely duplicate. `j` and `k` walk the queue.
-- **System** (`2`): the code tree beside a level of it, its children as tiles in rows, users above what they use; focus on a tile draws its edges and names what it uses and what uses it. `d` lists the decisions at and under the node, `m` returns to the map; a level with no edge shows its decisions.
-- **File**: the whole file in one scroll, its code coloured (Rust, Python, TypeScript and JavaScript, C and C++, TOML), a rail beside each run of lines a decision covers and its note in the margin; `n` and `p` step through the notes. A file the index refused is shown unread, with why; a file an anchor names outside the code tree, its text alone.
+- **System** (`2`): the code tree, the project's directories and files, beside a level of it, its children as tiles in rows, users above what they use, each marked as a crate's root, a module or a target's root where it is one; focus on a tile draws its edges and names what it uses and what uses it, and the nodes outside the level it links to. `d` lists the decisions at and under the node, `m` returns to the map; a level with no edge shows its decisions.
+- **File**: the whole file in one scroll, its code coloured (Rust, Python, TypeScript and JavaScript, C and C++, TOML), a rail beside each run of lines a decision covers and its note in the margin; `n` and `p` step through the notes. A file the index refused is shown unread, with why; a file an anchor names that the walk does not take, as its text with its notes where the text route gives it, else as its notes alone.
 
 Its colours start in the system's colour scheme; Shift+T turns them to the other until a reload. An action is a prompt or a command you copy. The page asks the server's change stamp every 2 seconds while its tab is shown and reads its place again when the stamp moves; a reload is the refresh. A route's query is its arguments by name; seven routes give a command's `--json` for the same arguments, and two only the page reads:
 

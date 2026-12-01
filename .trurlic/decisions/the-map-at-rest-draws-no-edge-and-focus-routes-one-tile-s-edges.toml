@@ -1,12 +1,12 @@
 component = "commands"
-choice = "The map shows a level's tiles in rows by its edges, users above what they use, and draws no edge at rest; focus on a tile draws that tile's edges alone, and nothing moves"
-reason = "A level drawn with every edge at rest was a tangle nobody could follow, so at rest a level says what uses what by its rows alone, laid out from every edge the level gives. Focus on a tile draws that tile's edges and names what it uses and what uses it, so the page routes one tile's edges at a time and never a whole level's. Nothing draws in, grows or ticks: no transition, no animation and no timer draws."
+choice = "The map shows a level's tiles in rows by its edges, users above what they use, and draws no edge at rest; focus on a tile draws its edges alone and names the nodes outside the level it links to"
+reason = "A level drawn with every edge at rest was a tangle nobody could follow, so at rest a level says what uses what by its rows alone, laid out from every edge the level gives. Focus on a tile draws that tile's edges and names what it uses and what uses it, so the page routes one tile's edges at a time and never a whole level's. A link whose far end lies outside the level is no edge of it: focus names the node outside the level it reaches, as the level gives it, and draws nothing to it. Nothing draws in, grows or ticks: no transition, no animation and no timer draws."
 alternatives = [
     "Every edge of a level drawn at rest: rejected because a level of fifteen tiles in eight rows became a tangle",
     "Edges drawn in with motion: rejected because motion reads as a change of the facts where none happened",
 ]
 status = "accepted"
-origin = "the owner's page: Review, Decision, System and File"
+origin = "the code tree is the directory tree"
 created = "2026-12-01T00:07:10.452627803Z"
 anchors = [
     { file = "ui/system.js", symbol = "map" },

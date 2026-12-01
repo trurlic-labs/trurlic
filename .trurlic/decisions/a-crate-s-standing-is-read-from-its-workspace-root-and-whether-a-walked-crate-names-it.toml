@@ -1,0 +1,14 @@
+component = "code"
+choice = "A package is member when its workspace root is another crate, else path_dependency when a walked crate names it from outside its directory and not as its workspace's member, else member"
+reason = "The owner sees which crates are the project's own and which it only depends on, as a vendored runtime. The workspace root is the one the dependencies' search finds, Graph::workspace_root. A crate at or below a package, or a member of the workspace it roots, is the project's own code around it, so its naming the package says nothing of vendoring. A manifest with a [workspace] and no [package] reads workspace, one with neither table not_a_manifest, and an unread one has no standing. What stays inexact: [workspace] members is not read, so a crate below a root its members leave out, which cargo refuses to build, reads member, and so does a member of a vendored workspace, though the project is not its workspace; an exclude is read in the upward search alone, so a package.workspace naming a root whose exclude covers the crate finds that root and reads member, and one naming a directory with no manifest finds no root and reads as a crate in no workspace, where cargo refuses both; and two crates whose workspace root is no other crate that name each other both read path_dependency."
+alternatives = [
+    "Read the members globs: rejected because a crate members leaves out is one cargo refuses to build, and globs need a matcher of their own",
+    "A path dependency whenever another crate names it: rejected because the members of a workspace name each other by path, and each would read as vendored",
+]
+status = "accepted"
+origin = "what a crate's standing reads inexactly, named completely"
+created = "2026-12-01T12:24:03.038450987Z"
+anchors = [
+    { file = "src/code/facts/crate_graph.rs", symbol = "Standing" },
+    { file = "src/code/facts/crate_graph.rs", symbol = "Stated::into_crate" },
+]

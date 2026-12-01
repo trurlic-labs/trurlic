@@ -26,6 +26,7 @@ use crate::tools::spec::tool::{Access, Destructive, Outcome, ToolSpec};
 use crate::tools::spec::{Args, Fields, Output, Shown, to_value};
 use crate::tools::truncate::json_len;
 
+use super::child::declare_roles;
 use super::tool::MAX_ADDRESS_BYTES;
 
 pub(crate) static FRAME: ToolSpec<FrameArgs, FramePage> = ToolSpec {
@@ -55,7 +56,8 @@ impl Args for FrameArgs {
         Self {
             file: fields.required(
                 "file",
-                "The address of a file, as a level gives it: `file:<path>`.",
+                "The address of a file node, its path from the code root, as a level gives \
+                 it.",
                 &address,
             ),
             from_position: fields.optional(
@@ -101,17 +103,11 @@ fn frame(store: &Store, state: &ProjectState, arguments: FrameArgs) -> Outcome<F
     page(frame, from_position)
 }
 
-/// The refusal of `file`, which names no file of the code tree. A text
-/// with no `:` is no address of any kind, and the form of one is named
-/// with it.
+/// The refusal of `file`, which names no file node of the code tree.
 fn no_file(file: &str) -> ToolError {
-    let form = match file.contains(':') {
-        true => "`file:` and the file's path".to_owned(),
-        false => format!("`file:{file}`"),
-    };
     let message = format!(
-        "`{file}` is no file of the code tree: a frame takes a file's address, as a level gives \
-         it: {form}"
+        "`{file}` is no file node of the code tree: a frame takes a file node's address, its \
+         path from the code root, as a level gives it"
     );
     ToolError::invalid("file", message)
 }
@@ -215,22 +211,18 @@ fn fitted(mut item: Item, room: usize) -> Option<Item> {
 
 impl Output for FramePage {
     fn declare(fields: &mut Shown<'_, Self>) {
-        let address = "Its address, as a level gives it.";
+        let address = "Its address, its path from the code root, as a level gives it.";
         fields.required("address", address, &Str, |page| &page.frame.address);
-        let chain = "The addresses from the top down to the file, its own last, each holding \
-                     the next.";
-        fields.required("chain", chain, &Texts, |page| &page.frame.chain);
-        let name = "Its file name, the last segment of its path.";
-        fields.required("name", name, &Str, |page| &page.frame.name);
+        declare_roles(fields, |page| &page.frame.roles);
+        let text = "Whether `/api/text` gives its text: a file in a place the walk reaches, of \
+                    a kind it reads or named by an anchor, regular and within its kind's bytes.";
+        fields.required("text_given", text, &Bool, |page| &page.frame.text_given);
         let lines = "Its line count; absent when its bytes were not read, which \
                      `index_state` says why.";
         fields.optional("line_count", lines, &Count, |page| {
             page.frame.line_count.as_ref()
         });
         declare_index(fields);
-        let doc = "The first paragraph of its doc the index holds: a Rust file's.";
-        let kind = Nested::<Doc>::new();
-        fields.optional("doc", doc, &kind, |page| page.frame.doc.as_ref());
         let total = "The items of the frame, on every page: the five lists below, over all \
                      pages.";
         fields.required("total", total, &Count, |page| &page.total);
@@ -257,21 +249,24 @@ fn declare_index(fields: &mut Shown<'_, FramePage>) {
         name: IndexState::as_str,
     };
     let about = "`indexed`, or why the index holds none of it, so it lists no definition: \
-                 `too_large` (past the size a source file may have, or its kind is indexed \
-                 within), `not_a_file`, `unreadable`, `no_thread` (no thread to index it on \
-                 started), `not_utf8`, `syntax` (TOML or JSON that does not parse), \
+                 `not_walked` (a file an anchor names that the walk does not take, its lines \
+                 not read either), `too_large` (past the size a source file may have, or its \
+                 kind is indexed within), `not_a_file`, `unreadable`, `no_thread` (no thread \
+                 to index it on started), `not_utf8`, `syntax` (TOML or JSON that does not parse), \
                  `too_complex` (past its budget of work or size), `too_deep` (a path past the \
                  nesting bound), `grammar` (a grammar the parser does not load), \
                  `too_many_indentations` (a Python file).";
     fields.required("index_state", about, &index, |page| &page.frame.index_state);
-    let cause = "Present when it is not `indexed`: why, as a sentence.";
+    let cause = "Present when it is neither `indexed` nor `not_walked`: why, as a sentence.";
     fields.optional("cause", cause, &Str, |page| page.frame.cause.as_deref());
 }
 
 /// The lists of a [`FramePage`], each holding the page's items.
 fn declare_lists(fields: &mut Shown<'_, FramePage>) {
-    let decisions = "Each decision `on_file`, `unspanned_anchors` and the ranges name, once, with \
-                     its choice and what the page marks it by. By name.";
+    let decisions = "Each decision with an anchor on the file, below it or on a directory above \
+                     it, once, with its choice and what the page marks it by: those `on_file`, \
+                     `unspanned_anchors` and the ranges name, and on a file with no lines one \
+                     whose symbol resolves. By name.";
     let kind = Items {
         item: Nested::<ListedDecision>::new(),
     };
@@ -283,8 +278,9 @@ fn declare_lists(fields: &mut Shown<'_, FramePage>) {
         item: Nested::<AnchoredDecision>::new(),
     };
     fields.required("on_file", on_file, &kind, |page| &page.frame.on_file);
-    let unspanned = "The symbol anchors on the file that resolve to no definition in this tree, \
-                     so they cover no line, with their finding. By decision.";
+    let unspanned = "The anchors that cover no line, with their finding: a symbol on the file \
+                     that resolves to no definition in this tree, and an anchor on a path below \
+                     the file, where nothing can be. By decision.";
     let kind = Items {
         item: Nested::<UnspannedAnchor>::new(),
     };
@@ -455,7 +451,7 @@ mod tests {
 
     use super::*;
     use crate::code::{CodeFacts, CodeTree, Resolution, Target};
-    use crate::sources::ChildKind;
+    use crate::sources::NodeKind;
     use crate::store::Decision;
     use crate::store::corpus::Corpus;
     use crate::store::testing::empty_state;
@@ -528,12 +524,9 @@ mod tests {
         while let Some(node) = pending.pop() {
             let level = crate::sources::level_in(tree, &empty_state(), node.as_deref()).unwrap();
             for child in level.children {
-                match child.kind {
-                    ChildKind::File => files.push(child.address),
-                    ChildKind::Crate
-                    | ChildKind::OutsideCrates
-                    | ChildKind::Module
-                    | ChildKind::Directory => pending.push(Some(child.address)),
+                match child.roles.kind {
+                    NodeKind::File => files.push(child.address),
+                    NodeKind::Directory | NodeKind::Missing => pending.push(Some(child.address)),
                 }
             }
         }
@@ -552,11 +545,11 @@ mod tests {
     /// each line's decisions those [`covering`] finds, and each decision
     /// named listed once with its choice. The most pages one frame took.
     fn walk(facts: &CodeFacts, state: &ProjectState) -> usize {
-        let tree = CodeTree::of(facts);
+        let tree = CodeTree::of(facts, []);
         let mut most = 0;
         for address in files(&tree) {
-            let path = address.strip_prefix("file:").unwrap();
-            let frame = crate::sources::frame_in(&tree, state, &address).unwrap();
+            let path = address.as_str();
+            let frame = crate::sources::frame_in(&tree, state, &address, true).unwrap();
             let pages = pages(&frame);
             let listed = |key: &str| -> Vec<Value> {
                 let lists = pages
@@ -637,13 +630,19 @@ mod tests {
     /// A frame of `definitions` and nothing else.
     fn frame(definitions: Vec<FileDefinition>) -> Frame {
         Frame {
-            address: "file:a.rs".to_owned(),
-            chain: vec!["file:a.rs".to_owned()],
-            name: "a.rs".to_owned(),
+            address: "a.rs".to_owned(),
+            roles: crate::sources::Roles {
+                kind: crate::sources::NodeKind::File,
+                place: None,
+                doc: None,
+                crate_root: None,
+                module: None,
+                target: None,
+            },
+            text_given: true,
             line_count: None,
             index_state: IndexState::Indexed,
             cause: None,
-            doc: None,
             decisions: Vec::new(),
             on_file: Vec::new(),
             unspanned_anchors: Vec::new(),
@@ -655,7 +654,7 @@ mod tests {
     /// A struct named `name` with `impls` impls in other files.
     fn definition(name: &str, impls: usize) -> FileDefinition {
         let block = |n: usize| ImplBlock {
-            file: format!("file:{}/{n}.rs", "far".repeat(20)),
+            file: format!("{}/{n}.rs", "far".repeat(20)),
             path: vec![name.to_owned()],
             first_line: n,
             last_line: n,

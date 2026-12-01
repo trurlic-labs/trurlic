@@ -1,15 +1,16 @@
 //! A search of the code tree as `map` shows it: the query, parsed once,
 //! and the hits from a position on in the one rank `code` gives them, each
-//! with its address, kind, name and match. Read from the walk of the
-//! calling tree alone; no decision is searched.
+//! with its address, kind and match. Read from the one code tree every
+//! unit of `map` reads, so an anchored path is found as a level lists it;
+//! no decision's text is searched.
 
 use std::fmt;
 
 use crate::code::{self, CodeTree, Found};
-use crate::store::Store;
+use crate::store::{ProjectState, Store};
 
-use super::findings::calling_facts;
-use super::level::{ChildKind, stood_for};
+use super::findings::with_code_tree;
+use super::roles::NodeKind;
 
 /// The fewest bytes a query holds.
 pub(crate) const MIN_QUERY_BYTES: usize = 1;
@@ -103,33 +104,23 @@ pub(crate) struct Hit {
     /// A node's alone: its address.
     pub(crate) address: Option<String>,
     pub(crate) kind: HitKind,
-    /// A node's name ([`CodeTree::name`]), a definition's last segment.
-    pub(crate) name: String,
     pub(crate) matched: Match,
-    /// A file's that stands for a module of one file alone: the module's
-    /// segments, which the file is matched by too.
-    pub(crate) module: Option<Vec<String>>,
     /// A definition's alone.
     pub(crate) definition: Option<HitDefinition>,
-    /// The addresses from the top down to the node, or to a definition's
-    /// file ([`CodeTree::chain`]).
-    pub(crate) chain: Vec<String>,
 }
 
 /// What a hit is: a node of a kind, as a level names it, or a definition.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub(crate) enum HitKind {
-    Node(ChildKind),
+    Node(NodeKind),
     Definition,
 }
 
 impl HitKind {
-    pub(crate) const ALL: [Self; 6] = [
-        Self::Node(ChildKind::Crate),
-        Self::Node(ChildKind::OutsideCrates),
-        Self::Node(ChildKind::Module),
-        Self::Node(ChildKind::Directory),
-        Self::Node(ChildKind::File),
+    pub(crate) const ALL: [Self; 4] = [
+        Self::Node(NodeKind::Directory),
+        Self::Node(NodeKind::File),
+        Self::Node(NodeKind::Missing),
         Self::Definition,
     ];
 
@@ -182,12 +173,10 @@ pub(crate) struct HitDefinition {
     pub(crate) last_line: usize,
 }
 
-/// The hits of `query` in `window` of the tree at `store`'s code root.
-/// It reads every source file the walk takes, and fills the index's
-/// cache.
-pub(crate) fn search(store: &Store, query: &Query, window: Window) -> Search {
-    let facts = calling_facts(store, &[]);
-    search_in(&CodeTree::of(&facts), query, window)
+/// The hits of `query` in `window` of the tree at `store`'s code root,
+/// whose anchored paths are those of `state`.
+pub(crate) fn search(store: &Store, state: &ProjectState, query: &Query, window: Window) -> Search {
+    with_code_tree(store, state, |tree| search_in(tree, query, window))
 }
 
 /// [`search`] in `tree`.
@@ -206,28 +195,22 @@ fn owned(tree: &CodeTree<'_>, hit: code::Hit<'_>) -> Hit {
     let matched = Match::of(hit.matched);
     match hit.found {
         Found::Node(node) => Hit {
-            address: Some(tree.address(node)),
-            kind: HitKind::Node(ChildKind::of(node)),
-            name: tree.name(node).to_owned(),
+            address: Some(node.address().to_owned()),
+            kind: HitKind::Node(NodeKind::of(tree.shape(node))),
             matched,
-            module: stood_for(tree, node),
             definition: None,
-            chain: tree.chain(node),
         },
         Found::Definition(definition) => Hit {
             address: None,
             kind: HitKind::Definition,
-            name: definition.name().to_owned(),
             matched,
-            module: None,
             definition: Some(HitDefinition {
-                file: tree.address(definition.file),
+                file: definition.file.address().to_owned(),
                 kind: definition.kind.name(),
                 path: definition.segments(),
                 first_line: definition.first_line,
                 last_line: definition.last_line,
             }),
-            chain: tree.chain(definition.file),
         },
     }
 }

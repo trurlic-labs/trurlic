@@ -8,7 +8,7 @@
 use std::fmt;
 use std::path::Path;
 
-use crate::code::{CodeFacts, Member, Role, Target, file_address};
+use crate::code::{CodeFacts, Member, Role, Target};
 use crate::lint::anchors::{self, AnchorFinding, Unasked};
 use crate::store::{Anchor, Decision, Store};
 
@@ -142,7 +142,7 @@ pub(crate) fn anchor_readings(store: &Store, name: &str, decision: &Decision) ->
     let spread = facts.spread(&decision.anchors);
     let read = |anchor: &Anchor| {
         let walked = is_walked_place(store.code_root(), Path::new(anchor.file()));
-        let file = walked.then(|| file_address(anchor.file()));
+        let file = walked.then(|| anchor.file().to_owned());
         AnchorReading {
             anchor: anchor.to_string(),
             reading: reading(&facts, anchor, decision, spread.get(anchor).copied(), file),
