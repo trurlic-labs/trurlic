@@ -144,7 +144,7 @@ function flagged(items, state) {
 }
 
 /**
- * The rest of the queue by the change that recorded it, each change in
+ * The rest of the queue by the change that last wrote it, each change in
  * the queue's order of its first decision.
  * @param {Item[]} items
  * @returns {HTMLElement | null}
@@ -155,7 +155,7 @@ function byChange(items) {
   const changes = new Map();
   for (const item of items) changes.set(item.origin, [...(changes.get(item.origin) ?? []), item]);
   const groups = [...changes].map(([origin, grouped]) => h('div', { class: 'chg' },
-    h('h3', { class: 'chh' }, origin ?? h('i', {}, 'recorded under no change')),
+    h('h3', { class: 'chh' }, origin ?? h('i', {}, 'written under no change')),
     h('div', { class: 'rows' }, grouped.map((item) => row(item, 'prop')))));
   return section('prop', groups);
 }
