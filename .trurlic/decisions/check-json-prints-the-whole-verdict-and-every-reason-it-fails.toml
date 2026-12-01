@@ -6,7 +6,7 @@ alternatives = [
     "JSON built by hand in commands: rejected because the outputSchema the view's types come from would drift from the JSON a run prints",
     "The anchor findings alone as JSON: rejected because check also fails on issues, patterns and history findings, and a page that shows exit 1 must say why",
 ]
-status = "proposed"
+status = "accepted"
 origin = "check --json: the whole verdict as JSON"
 created = "2026-11-30T19:54:17.126471050Z"
 anchors = [

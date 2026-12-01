@@ -5,7 +5,7 @@ alternatives = [
     "The page composes the prompt: rejected because the page computes no text, and a second composer would drift from the first",
     "A prompt that lists each repair: rejected because the op reads the repairs again when it runs, and a long list would crowd the findings out of the result budget",
 ]
-status = "proposed"
+status = "accepted"
 origin = "check --json: the whole verdict as JSON"
 created = "2026-11-30T19:54:17.126471050Z"
 anchors = [
