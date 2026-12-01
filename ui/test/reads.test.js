@@ -162,9 +162,9 @@ test('a decision is drawn by the first of its marks in the design\'s order, an a
 });
 
 test('a node signals the first state its counts give, or nothing when nothing waits', () => {
-  deepEqual(signalOf({ total: 9, proposed: 4, asks_first: 0, revised: 2, decisions_not_resolving: 0 }), { state: 'rev', count: 2 });
-  deepEqual(signalOf({ total: 9, proposed: 4, asks_first: 1, revised: 2, decisions_not_resolving: 3 }), { state: 'unres', count: 3 });
-  equal(signalOf({ total: 9, proposed: 0, asks_first: 0, revised: 0, decisions_not_resolving: 0 }), null);
+  deepEqual(signalOf({ proposed: 4, asks_first: 0, revised: 2, decisions_not_resolving: 0 }), { state: 'rev', count: 2 });
+  deepEqual(signalOf({ proposed: 4, asks_first: 1, revised: 2, decisions_not_resolving: 3 }), { state: 'unres', count: 3 });
+  equal(signalOf({ proposed: 0, asks_first: 0, revised: 0, decisions_not_resolving: 0 }), null);
 });
 
 test('the stamp moves when it changes, when a graph comes where the server refused one, and when one goes; a failure moves nothing', () => {

@@ -18,7 +18,7 @@ import { decision } from './decision.js';
 import { file } from './file.js';
 import { review } from './review.js';
 import { parse } from './logic/route.js';
-import { setProject, setReviewCount, showFrame, stopped } from './shell.js';
+import { showFrame, stopped } from './shell.js';
 import { system } from './system.js';
 
 /** How often the change stamp is asked, in milliseconds: the page's one timer. */
@@ -39,29 +39,23 @@ async function render() {
   const stage = byId('stage', HTMLElement);
   const kept = hash === shownHash ? [...stage.querySelectorAll('[data-scroll]')].map((node) => node.scrollTop) : [];
   const route = parse(hash);
-  /** @type {View} */
-  const view = await PLACES[route.place](route).catch((error) => ({
+  /** @type {Promise<View>} */
+  const placed = PLACES[route.place](route).catch((error) => ({
     where: { tab: route.place === 'review' || route.place === 'decision' ? 'review' : 'system', crumbs: [] },
     node: stopped({ kind: 'failure', message: `The page failed: ${error instanceof Error ? error.message : String(error)}`, curable: false }),
     keys: [],
   }));
+  const [view, status] = await Promise.all([placed, ask('/api/status', {})]);
   if (turn !== rendering) return;
   shown = view;
   shownHash = hash;
   stage.replaceChildren(view.node);
-  showFrame(view);
+  showFrame(view, status);
   view.mounted?.();
   stage.querySelectorAll('[data-scroll]').forEach((node, at) => {
     const top = kept[at];
     if (top !== undefined) node.scrollTop = top;
   });
-}
-
-/** Read the counts the frame shows: the queue's total and the project's name. */
-async function frame() {
-  const status = await ask('/api/status', {});
-  setReviewCount(status.kind === 'result' ? status.result.counts.proposed : null);
-  if (status.kind === 'result') setProject(status.result.project);
 }
 
 /** @type {Held} */
@@ -78,7 +72,6 @@ async function poll() {
   stamp = after.held;
   if (after.moved) forget();
   if (after.moved || (answer.kind !== 'failure' && byId('stage', HTMLElement).querySelector('[data-curable]'))) {
-    frame();
     render();
   }
   schedule();
@@ -123,6 +116,5 @@ document.addEventListener('keydown', (event) => {
 
 byId('goto-open', HTMLElement).addEventListener('click', openGoto);
 window.addEventListener('hashchange', render);
-frame();
 render();
 poll();

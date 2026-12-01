@@ -12,7 +12,6 @@
 /** @import { Route } from './logic/route.js' */
 /** @import { Box, Edge } from './logic/layout.js' */
 /** @import { Child } from './logic/names.js' */
-/** @import { State } from './logic/state.js' */
 /** @import { Stop } from './api.js' */
 
 import { h, kbd, svg } from './dom.js';
@@ -21,10 +20,10 @@ import { arrowData, pathData, route as routed } from './logic/edges.js';
 import { edgesOf, place, rows } from './logic/layout.js';
 import { enterable, visible, written } from './logic/names.js';
 import { childHref, href } from './logic/route.js';
-import { signalOf, stateOf } from './logic/state.js';
-import { afterPosition, readAll } from './pages.js';
+import { signalOf, stateOf, waiting } from './logic/state.js';
+import { afterPosition, readAll, readLevel, readLevels } from './pages.js';
 import { cuts, stopped } from './shell.js';
-import { readLevel, readLevels, tree } from './tree.js';
+import { standing, tree } from './tree.js';
 
 /** The children a map shows all as tiles. */
 const MAX_TILES = 12;
@@ -35,8 +34,6 @@ const GROUP_ROWS = 5;
 /** The board's geometry, in pixels. */
 const GEOMETRY = { tileWidth: 240, tileHeight: 36, columnGap: 40, rowGap: 34, pitch: 20 };
 
-/** @typedef {MapDecisionsResult['decisions'][number]} Listed */
-
 /**
  * The System place: the map, or with `route.place` `decisions` the
  * Decisions view, of the node `route.target` names, the top for none.
@@ -46,13 +43,12 @@ const GEOMETRY = { tileWidth: 240, tileHeight: 36, columnGap: 40, rowGap: 34, pi
 export async function system(route) {
   const node = route.target;
   const own = await readLevel(node);
-  const chain = own.kind === 'result' ? own.results[0]?.chain ?? [] : [];
+  const chain = own.kind === 'result' ? own.results[0].chain : [];
   const { levels, names } = await readLevels(chain);
-  /** @type {Where} */
-  const where = { tab: 'system', crumbs: [{ label: 'System', href: '#/system' }, ...chain.map((at) => ({ label: names.get(at) ?? at, href: href('system', at) }))] };
-  const up = chain.length > 1 ? href('system', chain[chain.length - 2] ?? null) : chain.length === 1 ? '#/system' : '#/review';
+  const where = standing(chain, names, 'system');
+  const up = chain.length === 0 ? href('review', null) : href('system', chain[chain.length - 2] ?? null);
   if (own.kind !== 'result') return { where, node: frame(chain, levels, stopped(own)), keys: [], up };
-  const children = own.results.flatMap((page) => page.children);
+  const { children } = own;
   const edges = edgesOf(children);
   const drawn = edges.length > 0 && route.place === 'system';
   const name = node === null ? 'System' : names.get(node) ?? visible(node);
@@ -92,18 +88,15 @@ function frame(chain, levels, ...page) {
  * map and its decisions where it has a map, and what the command cut.
  * @param {string | null} node
  * @param {string} name
- * @param {MapResult[]} pages
+ * @param {[MapResult, ...MapResult[]]} pages
  * @param {boolean} mapped
  * @param {boolean} drawn
  * @returns {HTMLElement}
  */
 function head(node, name, pages, mapped, drawn) {
-  const counts = pages[0]?.decisions;
-  /** @type {Array<[State, number]>} */
-  const waiting = counts ? [['unres', counts.decisions_not_resolving], ['ask', counts.asks_first], ['rev', counts.revised]] : [];
-  const chips = waiting.filter(([, count]) => count > 0)
-    .map(([state, count]) => h('span', { class: `spill ${state}` }, h('b', {}, String(count)), ` ${COUNTED[state]}`));
-  const proposed = counts && counts.proposed > 0 ? h('span', { class: 'wpl' }, h('b', {}, String(counts.proposed)), ' proposed') : null;
+  const counts = pages[0].decisions;
+  const chips = waiting(counts).filter(([, count]) => count > 0)
+    .map(([state, count]) => h('span', { class: state === 'prop' ? 'wpl' : `spill ${state}` }, h('b', {}, String(count)), ` ${COUNTED[state]}`));
   /**
    * @param {boolean} on
    * @param {'system' | 'decisions'} place
@@ -117,10 +110,10 @@ function head(node, name, pages, mapped, drawn) {
   return h('div', { class: 'mhead' },
     h('div', { class: 'mh1' },
       h('h1', {}, h('b', {}, name)),
-      h('span', { class: 'mwait' }, chips, proposed),
+      h('span', { class: 'mwait' }, chips),
       mapped ? h('nav', { class: 'mswitch', 'aria-label': 'Map or decisions' },
         choice(drawn, 'system', 'Map', 'm', null),
-        choice(!drawn, 'decisions', 'Decisions', 'd', String(counts?.total ?? 0))) : null),
+        choice(!drawn, 'decisions', 'Decisions', 'd', String(counts.total))) : null),
     cuts(pages),
     h('div', { class: 'mread', id: 'readout', 'aria-live': 'polite' }, h('p'), h('p')));
 }
@@ -274,7 +267,7 @@ async function decisions(node, children) {
 /**
  * A group of the Decisions view under its head.
  * @param {HTMLElement} label
- * @param {Listed[]} listed
+ * @param {MapDecisionsResult['decisions']} listed
  * @param {HTMLElement | null} rest
  * @returns {HTMLElement}
  */

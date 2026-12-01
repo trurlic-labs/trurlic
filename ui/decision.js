@@ -19,11 +19,10 @@ import { diff } from './logic/diff.js';
 import { visible } from './logic/names.js';
 import { href } from './logic/route.js';
 import { exhausted, stateOf } from './logic/state.js';
-import { afterPosition, afterQueue, readAll } from './pages.js';
+import { afterPosition, readAll, readQueue } from './pages.js';
 import { cuts, stopped } from './shell.js';
 
 /** @typedef {NonNullable<StatusResult['decision']>} Whole */
-/** @typedef {Whole['anchors'][number]} AnchorReading */
 
 /** The head of the alternatives: options while the decision waits for the owner, rejected once accepted. @type {Record<Whole['status'], string>} */
 const OPTIONS = { proposed: 'Options', accepted: 'Rejected' };
@@ -40,16 +39,13 @@ export async function decision(route) {
   const name = route.target ?? '';
   /** @type {Where} */
   const where = { tab: 'review', crumbs: [{ label: 'Review', href: '#/review' }, { label: name }] };
-  const [answer, queue] = await Promise.all([
-    ask('/api/status', { section: 'decision', name }),
-    readAll('/api/status', { section: 'queue' }, afterQueue),
-  ]);
+  const [answer, queue] = await Promise.all([ask('/api/status', { section: 'decision', name }), readQueue()]);
   if (answer.kind !== 'result') return { where, node: h('div', { class: 'scroll' }, stopped(answer)), keys: [], up: '#/review' };
   const whole = answer.result.decision;
-  if (!whole) return { where, node: h('div', { class: 'scroll' }), keys: [], up: '#/review' };
-  const order = queue.kind === 'result' ? queue.results.flatMap((page) => page.queue?.items ?? []).map((item) => item.decision) : [];
+  if (!whole) throw new Error('status gave its decision section with no decision');
+  const order = queue.kind === 'result' ? queue.items.map((item) => item.decision) : [];
   const at = order.indexOf(name);
-  const total = queue.kind === 'result' ? queue.results[0]?.queue?.total ?? 0 : 0;
+  const total = queue.kind === 'result' ? queue.results[0].counts.proposed : 0;
   const previous = at > 0 ? order[at - 1] ?? null : null;
   const next = at >= 0 ? order[at + 1] ?? null : null;
   const checked = h('div', { class: 'block' });
@@ -88,7 +84,7 @@ function page(whole, result, checked, rows) {
             h('span', { class: 'mono' }, visible(whole.component)),
             whole.origin ? h('span', {}, h('i', {}, 'by '), whole.origin) : null,
             h('span', {}, h('i', {}, 'recorded '), whole.created.slice(0, 10)))),
-        cuts([result], 'The decision\'s file holds it whole.')),
+        cuts([result])),
       h('div', { class: 'dbody' },
         h('div', { class: 'dmain' }, ledger(whole), dropped(whole),
           h('div', { class: 'block' }, h('h2', { class: 'lab' }, 'Why'),
@@ -180,7 +176,7 @@ function where(whole, rows) {
  * An anchor as the calling tree reads it: a door to its file at its
  * definition, plain for a directory, or struck when it does not resolve,
  * quiet when its finding is no fault of the anchor.
- * @param {AnchorReading} anchor
+ * @param {Whole['anchors'][number]} anchor
  * @returns {HTMLElement}
  */
 function anchorRow(anchor) {
@@ -220,7 +216,7 @@ function fill(whole, check, checked, rows) {
     row.classList.add(TONE[anchor.severity]);
     row.append(h('span', { class: `fq k-${anchor.severity}` }, anchor.repair ? `${anchor.kind}: repair ${anchor.repair}` : anchor.kind));
   }
-  const prompt = check.results[0]?.repair_prompt;
+  const prompt = check.results[0].repair_prompt;
   if (prompt && own.some((anchor) => anchor.repair !== undefined)) {
     checked.replaceChildren(promptBlock('The repair, for an agent', prompt), cuts(check.results) ?? '');
   }

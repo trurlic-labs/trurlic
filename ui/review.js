@@ -1,4 +1,4 @@
-// Review: what waits for the owner. A band with the queue's total, a
+// Review: what waits for the owner. A band with the proposed decisions, a
 // reading of each mark the queue carries and how many decisions of all
 // the owner accepted; then the anchors `check` fails on, then the queue in
 // its order, a decision in the section of the first mark it carries in
@@ -8,16 +8,15 @@
 /** @import { StatusResult, CheckResult } from './types/routes.js' */
 /** @import { View, Where } from './shell.js' */
 /** @import { State } from './logic/state.js' */
+/** @import { QueueItem as Item } from './pages.js' */
 
 import { h, promptBlock } from './dom.js';
 import { COUNTED, bareGlyph, glyph, marked } from './glyph.js';
 import { visible } from './logic/names.js';
 import { href } from './logic/route.js';
-import { afterPosition, afterQueue, readAll } from './pages.js';
+import { afterPosition, readAll, readQueue } from './pages.js';
 import { cuts, stopped } from './shell.js';
 
-/** @typedef {NonNullable<StatusResult['queue']>['items'][number]} Item */
-/** @typedef {NonNullable<StatusResult['counts']['queue']>} QueueCounts */
 
 /** What the band says of the anchors `check` fails on: anchors, not decisions. */
 const FAILING = 'anchors fail check';
@@ -29,19 +28,15 @@ const FAILING = 'anchors fail check';
 export async function review() {
   /** @type {Where} */
   const where = { tab: 'review', crumbs: [{ label: 'Review' }] };
-  const [queue, check] = await Promise.all([
-    readAll('/api/status', { section: 'queue' }, afterQueue),
-    readAll('/api/check', {}, afterPosition),
-  ]);
+  const [queue, check] = await Promise.all([readQueue(), readAll('/api/check', {}, afterPosition)]);
   if (queue.kind !== 'result') return { where, node: h('div', { class: 'scroll' }, stopped(queue)), keys: [] };
-  const [first] = queue.results;
-  const counts = first?.counts;
-  if (!first || !counts?.queue) return { where, node: h('div', { class: 'scroll' }), keys: [] };
-  const items = queue.results.flatMap((page) => page.queue?.items ?? []);
-  const failing = check.kind === 'result' ? check.results[0]?.counts.anchor_errors ?? 0 : 0;
+  const { counts } = queue.results[0];
+  if (!counts.queue) throw new Error('status gave its queue section with no queue counts');
+  const { items } = queue;
+  const failing = check.kind === 'result' ? check.results[0].counts.anchor_errors : 0;
   const node = h('div', { class: 'scroll', 'data-scroll': true },
     h('div', { class: 'home' },
-      band(first.queue?.total ?? 0, counts.decisions, counts.queue, failing),
+      band(counts.proposed, counts.decisions, counts.queue, failing),
       cuts(queue.results),
       check.kind === 'result' ? anchorsFailing(check.results) : section('unres', [stopped(check)]),
       flagged(items.filter((item) => item.asks_first), 'ask'),
@@ -51,15 +46,15 @@ export async function review() {
 }
 
 /**
- * The band: the count to answer, a reading of each mark present, and
+ * The band: the proposed decisions, a reading of each mark present, and
  * how many decisions of all the owner accepted.
- * @param {number} total the queue's
+ * @param {number} proposed
  * @param {number} decisions
- * @param {QueueCounts} counts
+ * @param {NonNullable<StatusResult['counts']['queue']>} counts
  * @param {number} failing the anchors `check` fails on
  * @returns {HTMLElement}
  */
-function band(total, decisions, counts, failing) {
+function band(proposed, decisions, counts, failing) {
   /** @type {Array<[State, number, string]>} */
   const present = [['unres', failing, FAILING], ['ask', counts.asks_first, COUNTED.ask], ['rev', counts.revised, COUNTED.rev]];
   const readings = present.filter(([, count]) => count > 0)
@@ -69,7 +64,7 @@ function band(total, decisions, counts, failing) {
   const meter = h('span', { class: 'mt', 'aria-hidden': 'true' }, fill);
   return h('section', { class: 'hband', 'aria-label': 'What waits' },
     h('div', { class: 'hero' },
-      h('p', { class: 'hh' }, h('span', { class: 'hn' }, String(total)), 'to answer'),
+      h('p', { class: 'hh' }, h('span', { class: 'hn' }, String(proposed)), COUNTED.prop),
       readings.length > 0 ? h('ul', { class: 'hchips' }, readings) : null),
     h('div', { class: 'hread' },
       h('p', { class: 'ri' }, h('b', {}, String(counts.accepted)), h('span', {}, 'accepted by you'),
@@ -98,7 +93,7 @@ function section(state, body) {
 /**
  * The anchors `check` fails on, each with its finding and repair, and
  * the prompt that has an agent apply the repairs; nothing when none.
- * @param {CheckResult[]} pages
+ * @param {[CheckResult, ...CheckResult[]]} pages
  * @returns {HTMLElement | null}
  */
 function anchorsFailing(pages) {
@@ -111,7 +106,7 @@ function anchorsFailing(pages) {
       h('span', { class: 'dl' }, h('b', {}, anchor.kind), anchor.cause,
         anchor.repair ? h('span', { class: 'rp' }, `repair: ${anchor.repair}`) : null)),
     h('span', { class: 'meta' }, h('span', { class: 'cp mono' }, visible(anchor.decision)))));
-  const prompt = pages[0]?.repair_prompt;
+  const prompt = pages[0].repair_prompt;
   return section('unres', [h('div', { class: 'rows' }, rows), cuts(pages), prompt ? promptBlock('The repair, for an agent', prompt) : null]
     .filter((node) => node !== null));
 }

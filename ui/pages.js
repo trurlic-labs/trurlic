@@ -1,20 +1,24 @@
-// Reading a paged result to its end, where a place shows all of it: each
-// page asked after the one before, from where the command says the next
-// starts, so a reader holds one request in flight. A page that names a
-// page this read asked already stops the read as a failure: a command that
-// named itself, or a write between two pages that reordered a cursor into
-// a cycle, would be asked forever.
+// The reads a place shows whole: each page of a paged result asked after
+// the one before, from where the command says the next starts, so a read
+// holds one request in flight. A page that names a page this read asked
+// already stops the read as a failure: a command that named itself, or a
+// write between two pages that reordered a cursor into a cycle, would be
+// asked forever. The queue and the code tree's levels are read so by more
+// than one place.
 
 /** @import { Routes, StatusQuery, StatusResult, MapQuery, MapResult } from './types/routes.js' */
 /** @import { Stop } from './api.js' */
+/** @import { Child } from './logic/names.js' */
 
 import { ask } from './api.js';
+import { written } from './logic/names.js';
 import { target } from './logic/query.js';
 
 /**
- * Every page of `P`, or the first refusal or failure.
+ * Every page of `P`, the first of them always there, or the first refusal
+ * or failure.
  * @template {keyof Routes} P
- * @typedef {{ kind: 'result', results: Array<Routes[P]['result']> } | Stop} Pages
+ * @typedef {{ kind: 'result', results: [Routes[P]['result'], ...Array<Routes[P]['result']>] } | Stop} Pages
  */
 
 /**
@@ -27,22 +31,61 @@ import { target } from './logic/query.js';
  * @returns {Promise<Pages<P>>}
  */
 export async function readAll(path, query, after) {
-  /** @type {Array<Routes[P]['result']>} */
-  const results = [];
+  const first = await ask(path, query);
+  if (first.kind !== 'result') return first;
+  /** @type {[Routes[P]['result'], ...Array<Routes[P]['result']>]} */
+  const results = [first.result];
   const seen = new Set([target(path, query)]);
-  for (let asked = query; ;) {
-    const answer = await ask(path, asked);
-    if (answer.kind !== 'result') return answer;
-    results.push(answer.result);
-    const next = after(asked, answer.result);
-    if (next === null) return { kind: 'result', results };
+  for (let asked = query, next = after(query, first.result); next !== null;) {
     const page = target(path, next);
     if (seen.has(page)) {
       return { kind: 'failure', message: `${target(path, asked)} names ${page}, a page this read asked already`, curable: false };
     }
     seen.add(page);
     asked = next;
+    const answer = await ask(path, asked);
+    if (answer.kind !== 'result') return answer;
+    results.push(answer.result);
+    next = after(asked, answer.result);
   }
+  return { kind: 'result', results };
+}
+
+/** @typedef {NonNullable<StatusResult['queue']>['items'][number]} QueueItem */
+
+/**
+ * The queue, every page, and its items in its order.
+ * @returns {Promise<{ kind: 'result', results: [StatusResult, ...StatusResult[]], items: QueueItem[] } | Stop>}
+ */
+export async function readQueue() {
+  const read = await readAll('/api/status', { section: 'queue' }, afterQueue);
+  if (read.kind !== 'result') return read;
+  return { ...read, items: read.results.flatMap((page) => page.queue?.items ?? []) };
+}
+
+/**
+ * The children of the node at `node`, the top for `null`, every page.
+ * @param {string | null} node
+ * @returns {Promise<{ kind: 'result', results: [MapResult, ...MapResult[]], children: Child[] } | Stop>}
+ */
+export async function readLevel(node) {
+  const read = await readAll('/api/map', node === null ? {} : { node }, afterLevel);
+  if (read.kind !== 'result') return read;
+  return { ...read, children: read.results.flatMap((page) => page.children) };
+}
+
+/**
+ * The levels the tree shows beside a node whose chain's holders are
+ * `holders`: the top's, then each holder's, or the answer that is no
+ * result; and the name of each node they list, by address.
+ * @param {string[]} holders
+ * @returns {Promise<{ levels: Array<Child[] | Stop>, names: Map<string, string> }>}
+ */
+export async function readLevels(holders) {
+  const reads = await Promise.all([null, ...holders].map(readLevel));
+  const levels = reads.map((read) => (read.kind === 'result' ? read.children : read));
+  const names = new Map(levels.flatMap((level) => (Array.isArray(level) ? level : [])).map((child) => [child.address, written(child)]));
+  return { levels, names };
 }
 
 /**

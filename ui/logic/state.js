@@ -34,8 +34,17 @@ export function exhausted(value) {
 
 /**
  * What a command counts of the decisions in a node.
- * @typedef {{ total: number, proposed: number, asks_first: number, revised: number, decisions_not_resolving: number }} Counts
+ * @typedef {{ proposed: number, asks_first: number, revised: number, decisions_not_resolving: number }} Counts
  */
+
+/**
+ * Each state a node's counts count, with its count, in the design's order.
+ * @param {Counts} counts
+ * @returns {Array<[State, number]>}
+ */
+export function waiting(counts) {
+  return [['unres', counts.decisions_not_resolving], ['ask', counts.asks_first], ['rev', counts.revised], ['prop', counts.proposed]];
+}
 
 /**
  * The state a node's counts draw, with its count: the first state whose
@@ -44,8 +53,6 @@ export function exhausted(value) {
  * @returns {{ state: State, count: number } | null}
  */
 export function signalOf(counts) {
-  /** @type {Array<[State, number]>} */
-  const order = [['unres', counts.decisions_not_resolving], ['ask', counts.asks_first], ['rev', counts.revised], ['prop', counts.proposed]];
-  const first = order.find(([, count]) => count > 0);
+  const first = waiting(counts).find(([, count]) => count > 0);
   return first ? { state: first[0], count: first[1] } : null;
 }

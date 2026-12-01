@@ -1,43 +1,33 @@
 // The code tree beside System and a file: the top level's nodes, and
 // under each node of the chain a command gives, from the top down to the
 // node shown, its own; each a row with its kind's mark, its name as the
-// map writes it and the signal of what waits under it. The levels are
-// read to their end, as the tree shows every node of them; a level that
-// is no result shows that answer in place of its rows.
+// map writes it and the signal of what waits under it; a level that is no
+// result shows that answer in place of its rows. Where a node stands in
+// the frame is its chain too, a crumb for each node of it.
 
 /** @import { Child } from './logic/names.js' */
-/** @import { Pages } from './pages.js' */
 /** @import { Stop } from './api.js' */
+/** @import { Where } from './shell.js' */
 
 import { h } from './dom.js';
 import { countChip } from './glyph.js';
 import { written } from './logic/names.js';
-import { childHref } from './logic/route.js';
+import { childHref, href } from './logic/route.js';
 import { signalOf } from './logic/state.js';
-import { afterLevel, readAll } from './pages.js';
 import { stopped } from './shell.js';
 
 /**
- * The level below the node at `node`, the top for `null`, every page.
- * @param {string | null} node
- * @returns {Promise<Pages<'/api/map'>>}
+ * Where a node of the code tree stands in the frame: the System tab and a
+ * crumb for each node of `chain`, by its name in `names` or its address,
+ * the last opening `last`.
+ * @param {string[]} chain
+ * @param {Map<string, string>} names
+ * @param {'system' | 'file'} last
+ * @returns {Where}
  */
-export function readLevel(node) {
-  return readAll('/api/map', node === null ? {} : { node }, afterLevel);
-}
-
-/**
- * The levels the tree shows beside a node whose chain's holders are
- * `holders`: the top's, then each holder's, or the answer that is no
- * result; and the name of each node they list, by address.
- * @param {string[]} holders
- * @returns {Promise<{ levels: Array<Child[] | Stop>, names: Map<string, string> }>}
- */
-export async function readLevels(holders) {
-  const reads = await Promise.all([null, ...holders].map(readLevel));
-  const levels = reads.map((read) => (read.kind === 'result' ? read.results.flatMap((page) => page.children) : read));
-  const names = new Map(levels.flatMap((level) => (Array.isArray(level) ? level : [])).map((child) => [child.address, written(child)]));
-  return { levels, names };
+export function standing(chain, names, last) {
+  const crumbs = chain.map((at, depth) => ({ label: names.get(at) ?? at, href: href(depth === chain.length - 1 ? last : 'system', at) }));
+  return { tab: 'system', crumbs: [{ label: 'System', href: href('system', null) }, ...crumbs] };
 }
 
 /**

@@ -27,9 +27,9 @@ import { LANES, LINE, PAD, definitionAt, lanes, lineOf, pinned, spans, stepTop, 
 import { visible } from './logic/names.js';
 import { href } from './logic/route.js';
 import { stateOf } from './logic/state.js';
-import { afterPosition, readAll } from './pages.js';
+import { afterPosition, readAll, readLevels } from './pages.js';
 import { cuts, stopped } from './shell.js';
-import { readLevels, tree } from './tree.js';
+import { standing, tree } from './tree.js';
 
 /** The lines drawn past the scroll's edges on each side. */
 const OVERSCAN = 40;
@@ -58,12 +58,11 @@ const CLASSES = { k: 'tk', t: 'tt', f: 'tf', d: 'tdn', s: 'ts', n: 'tnum', c: 't
 /**
  * The frame's pages as one: the first page's own fields, each list of
  * every page.
- * @param {MapFrameResult[]} pages
- * @returns {MapFrameResult | null}
+ * @param {[MapFrameResult, ...MapFrameResult[]]} pages
+ * @returns {MapFrameResult}
  */
 function joined(pages) {
   const [first] = pages;
-  if (!first) return null;
   return {
     ...first,
     decisions: pages.flatMap((page) => page.decisions),
@@ -82,23 +81,15 @@ function joined(pages) {
 export async function file(route) {
   const address = route.target ?? '';
   const read = await readAll('/api/map/frame', { file: address }, afterPosition);
-  const frame = read.kind === 'result' ? joined(read.results) : null;
-  const chain = frame?.chain ?? [address];
+  const chain = read.kind === 'result' ? read.results[0].chain : [address];
   const { levels, names } = await readLevels(chain.slice(0, -1));
-  /** @type {Where} */
-  const where = {
-    tab: 'system',
-    crumbs: [{ label: 'System', href: '#/system' }, ...chain.map((at, depth) => ({
-      label: names.get(at) ?? at,
-      href: href(depth === chain.length - 1 ? 'file' : 'system', at),
-    }))],
-  };
-  const up = chain.length > 1 ? href('system', chain[chain.length - 2] ?? null) : '#/system';
+  const where = standing(chain, names, 'file');
+  const up = href('system', chain[chain.length - 2] ?? null);
   /** @param {Node[]} content */
   const page = (...content) => h('div', { class: 'sysw' }, tree(chain, levels),
     h('div', { class: 'scroll fsc' }, h('div', { class: 'mpage fpage' }, content)));
   if (read.kind !== 'result') return outside(address, read, page, { where, up });
-  if (!frame) return { where, node: page(), keys: [], up };
+  const frame = joined(read.results);
   const head = h('div', { class: 'mhead' },
     h('div', { class: 'mh1' }, h('h1', {}, h('b', {}, visible(frame.name))), h('span', { class: 'unread' }, UNREAD[frame.index_state])),
     frame.cause ? h('p', { class: 'mread' }, frame.cause) : null,

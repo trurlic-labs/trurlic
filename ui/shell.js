@@ -3,7 +3,7 @@
 // rendering of an answer that is no result, a command's refusal or the
 // server's failure, and the line that says what a command cut to fit.
 
-/** @import { Stop } from './api.js' */
+/** @import { Answer, Stop } from './api.js' */
 
 import { byId, h, kbd } from './dom.js';
 import { visible } from './logic/names.js';
@@ -28,14 +28,21 @@ import { href } from './logic/route.js';
  */
 
 /**
- * Show in the frame where `view` stands and the keys acting on it.
+ * Show in the frame where `view` stands, the keys acting on it, and what
+ * `status` gives: the proposed decisions on the Review tab and the
+ * project's name, neither when it is no result.
  * @param {View} view
+ * @param {Answer<'/api/status'>} status
  */
-export function showFrame(view) {
+export function showFrame(view, status) {
   setTab(view.where.tab);
   setCrumbs(view.where.crumbs);
   setStep(view.where.step ?? null);
   setKeys(view.keys);
+  const count = byId('review-count', HTMLElement);
+  count.textContent = status.kind === 'result' ? String(status.result.counts.proposed) : '';
+  count.hidden = status.kind !== 'result';
+  byId('project', HTMLElement).textContent = status.kind === 'result' ? visible(status.result.project) : '';
 }
 
 /**
@@ -49,17 +56,6 @@ function setTab(place) {
     if (tab === place) link.setAttribute('aria-current', 'page');
     else link.removeAttribute('aria-current');
   }
-}
-
-/**
- * The count on the Review tab: the proposed decisions, which `status`
- * gives.
- * @param {number | null} count
- */
-export function setReviewCount(count) {
-  const shown = byId('review-count', HTMLElement);
-  shown.textContent = count === null ? '' : String(count);
-  shown.hidden = count === null;
 }
 
 /**
@@ -113,14 +109,6 @@ function setKeys(keys) {
 }
 
 /**
- * The project's name, in the status line.
- * @param {string} name
- */
-export function setProject(name) {
-  byId('project', HTMLElement).textContent = visible(name);
-}
-
-/**
  * What a place shows instead of itself when an answer is no result: a
  * refusal as what it says, a failure as the server's line, marked
  * `data-curable` when a later answer may cure it.
@@ -141,16 +129,13 @@ export function stopped(answer) {
 
 /**
  * The lines that say what a command cut from `results` to fit its
- * budget, one for each cut, each followed by `whole` where the place
- * knows what holds what was cut; nothing when it cut nothing.
+ * budget, one for each cut; nothing when it cut nothing.
  * @param {Array<{ truncated?: Array<{ [key: string]: unknown }> }>} results
- * @param {string} [whole] what holds what was cut, as a sentence
  * @returns {HTMLElement | null}
  */
-export function cuts(results, whole) {
+export function cuts(results) {
   const all = results.flatMap((result) => result.truncated ?? []);
   if (all.length === 0) return null;
   return h('ul', { class: 'cuts' }, all.map((cut) => h('li', {},
-    `Cut to fit: ${Object.entries(cut).map(([key, value]) => `${key} ${String(value)}`).join(', ')}.`,
-    whole === undefined ? null : ` ${whole}`)));
+    `Cut to fit: ${Object.entries(cut).map(([key, value]) => `${key} ${String(value)}`).join(', ')}.`)));
 }
