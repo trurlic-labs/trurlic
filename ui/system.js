@@ -93,7 +93,7 @@ function frame(chain, levels, ...page) {
 function head(node, name, pages, mapped, drawn) {
   const counts = pages[0].decisions;
   const chips = waiting(counts).filter(([, count]) => count > 0)
-    .map(([state, count]) => h('span', { class: state === 'prop' ? 'wpl' : `spill ${state}` }, h('b', {}, String(count)), ` ${COUNTED[state]}`));
+    .map(([state, count]) => h('span', { class: `${state === 'prop' ? 'wpl' : 'spill'} ${state}` }, h('b', {}, String(count)), ` ${COUNTED[state]}`));
   /**
    * @param {boolean} on
    * @param {'system' | 'decisions'} place
@@ -127,7 +127,7 @@ function tile(child, pill, light, dim) {
   const signal = signalOf(child.decisions);
   const bare = child.decisions.total === 0;
   return h('a', {
-    class: `ctile${pill ? ' p' : ''}${bare ? ' none' : ''}${signal ? ` s-${signal.state}` : ''}`,
+    class: `ctile${pill ? ' p' : ''}${bare ? ' none' : ''}${signal ? ` ${signal.state}` : ''}`,
     href: childHref(child),
     on: { focus: light, mouseenter: light, blur: dim, mouseleave: dim },
   },

@@ -13,6 +13,7 @@
 /** @import { Answer } from './api.js' */
 /** @import { Finding } from './glyph.js' */
 /** @import { View, Where } from './shell.js' */
+/** @import { State } from './logic/state.js' */
 
 import { ask } from './api.js';
 import { h, promptBlock } from './dom.js';
@@ -71,7 +72,7 @@ export async function decision(name) {
 function page(whole, result, check) {
   const state = stateOf(whole);
   return h('div', { class: 'scroll', 'data-scroll': true },
-    h('div', { class: `col dpage ds-${state}` },
+    h('div', { class: `col ${state}` },
       h('div', { class: 'dbar' },
         h('div', { class: 'st' },
           h('span', { class: 'dst' }, bareGlyph(state), h('b', {}, WORD[state])),
@@ -185,10 +186,11 @@ function where(whole, check) {
 }
 
 /**
- * How a row reads by its finding: struck when the anchor counts as not
- * resolving, quiet when the finding is no fault of the anchor.
+ * How a row reads by its finding: struck in the state of an anchor that
+ * does not resolve when it counts as not resolving, quiet when the
+ * finding is no fault of the anchor.
  * @param {Finding} finding
- * @returns {string}
+ * @returns {State | 'quiet'}
  */
 function tone(finding) {
   return finding.not_resolving ? 'unres' : 'quiet';

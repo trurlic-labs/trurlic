@@ -67,7 +67,7 @@ function band(proposed, decisions, counts, failing) {
   const readings = [
     ...(graph > 0 ? [h('li', { class: 'bc' }, h('b', {}, String(graph)), GRAPH_FAILING)] : []),
     ...present.filter(([, count]) => count > 0)
-      .map(([state, count, word]) => h('li', { class: `bc s-${state}` }, bareGlyph(state), h('b', {}, String(count)), word)),
+      .map(([state, count, word]) => h('li', { class: `bc ${state}` }, bareGlyph(state), h('b', {}, String(count)), word)),
   ];
   const fill = h('i', {});
   fill.style.width = `${decisions === 0 ? 0 : (100 * counts.accepted) / decisions}%`;
@@ -97,7 +97,7 @@ const HEADS = {
  * @returns {HTMLElement}
  */
 function section(state, body) {
-  return h('section', { class: `sec s-${state}` }, h('h2', { class: 'sh' }, HEADS[state]), body);
+  return h('section', { class: `sec ${state}` }, h('h2', { class: 'sh' }, HEADS[state]), body);
 }
 
 /**

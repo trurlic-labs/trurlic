@@ -4,7 +4,10 @@
 // first of them in the design's fixed order, does not resolve, ask first,
 // revised, proposed, then accepted, and computes none.
 
-/** @typedef {'unres' | 'ask' | 'rev' | 'prop' | 'acc'} State */
+/**
+ * A state, also the one class that sets its colours in page.css.
+ * @typedef {'unres' | 'ask' | 'rev' | 'prop' | 'acc'} State
+ */
 
 /**
  * The state `decision` is drawn in. An anchor that does not resolve is

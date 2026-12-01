@@ -275,7 +275,7 @@ class Text {
 function rails(runs, states) {
   const all = [...runs].flatMap(([decision, own]) => own.map((span) => ({ ...span, decision })));
   const drawn = lanes(all).filter((rail) => rail.lane < LANES).map((rail) => {
-    const element = h('a', { class: `frl t-${states.get(rail.decision) ?? 'acc'}`, href: href({ place: 'decision', name: rail.decision }), title: visible(rail.decision), 'aria-label': visible(rail.decision) });
+    const element = h('a', { class: `frl ${states.get(rail.decision) ?? 'acc'}`, href: href({ place: 'decision', name: rail.decision }), title: visible(rail.decision), 'aria-label': visible(rail.decision) });
     element.style.top = `${topOf(rail.first)}px`;
     element.style.height = `${(rail.last - rail.first + 1) * LINE}px`;
     element.style.setProperty('--lane', String(rail.lane));
@@ -313,7 +313,7 @@ function note(pin, frame, states) {
   const state = states.get(pin.decision) ?? 'acc';
   const loose = frame.unspanned_anchors.filter((anchor) => anchor.decision === pin.decision)
     .map((anchor) => h('span', { class: 'nu' }, h('s', {}, visible(anchor.anchor)), ` ${anchor.finding.kind}`));
-  return h('a', { class: `fnote t-${state}`, href: href({ place: 'decision', name: pin.decision }) },
+  return h('a', { class: `fnote ${state}`, href: href({ place: 'decision', name: pin.decision }) },
     h('span', { class: 'nh' }, glyph(state), h('span', { class: 'cp' }, visible(pin.decision))),
     h('span', { class: 'nc' }, decision?.choice ?? ''), loose);
 }
