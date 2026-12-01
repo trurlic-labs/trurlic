@@ -38,7 +38,7 @@ export async function readAll(path, query, after) {
     if (next === null) return { kind: 'result', results };
     const page = target(path, next);
     if (seen.has(page)) {
-      return { kind: 'failure', message: `${target(path, asked)} names ${page}, a page this read asked already` };
+      return { kind: 'failure', message: `${target(path, asked)} names ${page}, a page this read asked already`, curable: false };
     }
     seen.add(page);
     asked = next;

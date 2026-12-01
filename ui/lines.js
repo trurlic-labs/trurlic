@@ -131,17 +131,3 @@ export class Lines {
     return Math.max(0, Math.min(hole, after - windowLength));
   }
 }
-
-/**
- * The line a step through the notes goes to from the line `top` shows at
- * the top: the first note's line below it, `way` 1, or the last above it,
- * `way` -1; `undefined` when none is.
- * @param {number[]} lines the notes' lines, in order
- * @param {number} top
- * @param {1 | -1} way
- * @returns {number | undefined}
- */
-export function step(lines, top, way) {
-  if (way > 0) return lines.find((line) => line > top);
-  return lines.findLast((line) => line < top);
-}

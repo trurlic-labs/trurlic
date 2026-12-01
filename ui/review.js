@@ -10,7 +10,7 @@
 /** @import { State } from './glyph.js' */
 
 import { marked } from './diff.js';
-import { h, promptBlock } from './dom.js';
+import { h, promptBlock, visible } from './dom.js';
 import { COUNTED, bareGlyph, glyph } from './glyph.js';
 import { afterPosition, afterQueue, readAll } from './pages.js';
 import { href } from './route.js';
@@ -33,7 +33,7 @@ export async function review() {
     readAll('/api/status', { section: 'queue' }, afterQueue),
     readAll('/api/check', {}, afterPosition),
   ]);
-  if (queue.kind !== 'result') return { where, node: h('div', { class: 'scroll' }, stopped(queue)), keys: [], failed: queue.kind === 'failure' };
+  if (queue.kind !== 'result') return { where, node: h('div', { class: 'scroll' }, stopped(queue)), keys: [] };
   const [first] = queue.results;
   const counts = first?.counts;
   if (!first || !counts?.queue) return { where, node: h('div', { class: 'scroll' }), keys: [] };
@@ -107,10 +107,10 @@ function anchorsFailing(pages) {
   const rows = failing.map((anchor) => h('a', { class: 'ql', href: href('decision', anchor.decision) },
     glyph('unres'),
     h('span', { class: 'tx' },
-      h('span', { class: 'ch mono' }, anchor.anchor),
+      h('span', { class: 'ch mono' }, visible(anchor.anchor)),
       h('span', { class: 'dl' }, h('b', {}, anchor.kind), anchor.cause,
         anchor.repair ? h('span', { class: 'rp' }, `repair: ${anchor.repair}`) : null)),
-    h('span', { class: 'meta' }, h('span', { class: 'cp mono' }, anchor.decision))));
+    h('span', { class: 'meta' }, h('span', { class: 'cp mono' }, visible(anchor.decision)))));
   const prompt = pages[0]?.repair_prompt;
   return section('unres', [h('div', { class: 'rows' }, rows), cuts(pages), prompt ? promptBlock('The repair, for an agent', prompt) : null]
     .filter((node) => node !== null));
@@ -134,7 +134,7 @@ function row(item, state) {
       item.dependent_count > 0
         ? h('span', { class: 'deps', title: `${item.dependent_count} decisions depend on it` }, `\u2191${item.dependent_count}`)
         : null,
-      h('span', { class: 'cp mono' }, item.component)));
+      h('span', { class: 'cp mono' }, visible(item.component))));
 }
 
 /**

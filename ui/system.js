@@ -13,6 +13,7 @@
 /** @import { Box, Edge } from './layout.js' */
 /** @import { Child } from './tree.js' */
 /** @import { State } from './glyph.js' */
+/** @import { Stop } from './api.js' */
 
 import { chevron, h, kbd, svg, visible } from './dom.js';
 import { route as routed, pathData } from './edges.js';
@@ -65,11 +66,11 @@ export async function system(route) {
   /** @type {Where} */
   const where = { tab: 'system', crumbs: [{ label: 'System', href: '#/system' }, ...chain.map((at) => ({ label: names.get(at) ?? at, href: href('system', at) }))] };
   const up = chain.length > 1 ? href('system', chain[chain.length - 2] ?? null) : chain.length === 1 ? '#/system' : '#/review';
-  if (own.kind !== 'result') return { where, node: frame(chain, levels, stopped(own)), keys: [], up, failed: own.kind === 'failure' };
+  if (own.kind !== 'result') return { where, node: frame(chain, levels, stopped(own)), keys: [], up };
   const children = own.results.flatMap((page) => page.children);
   const edges = edgesOf(children);
   const drawn = edges.length > 0 && route.place === 'system';
-  const name = chain.length === 0 ? 'System' : names.get(chain[chain.length - 1] ?? '') ?? node ?? 'System';
+  const name = node === null ? 'System' : names.get(node) ?? visible(node);
   /** @type {{ node: HTMLElement, mounted?: () => void }} */
   const body = drawn ? map(children, edges) : await decisions(node, children);
   /** @type {Key[]} */
@@ -92,7 +93,7 @@ export async function system(route) {
 /**
  * The place's element: the tree, and the page beside it.
  * @param {string[]} chain
- * @param {Array<Child[] | null>} levels
+ * @param {Array<Child[] | Stop>} levels
  * @param {...Node} page
  * @returns {HTMLElement}
  */
@@ -288,7 +289,7 @@ async function decisions(node, children) {
     const own = listed.filter((decision) => decision.children.includes(child.address));
     if (own.length === 0) return null;
     const rest = own.length > GROUP_ROWS
-      ? h('a', { class: 'more', href: href('decisions', child.address) }, `the rest in ${written(child)}`)
+      ? h('a', { class: 'more', href: enterable(child) ? href('decisions', child.address) : childHref(child) }, `the rest in ${written(child)}`)
       : null;
     return group(h('a', { class: 'dgo', href: childHref(child) }, written(child)), own.slice(0, GROUP_ROWS), rest);
   });
@@ -308,6 +309,6 @@ function group(label, listed, rest) {
     h('div', { class: 'rows' }, listed.map((decision) => h('a', { class: 'ql', href: href('decision', decision.decision) },
       glyph(stateOf(decision)),
       h('span', { class: 'tx' }, h('span', { class: 'ch' }, decision.choice)),
-      h('span', { class: 'meta' }, h('span', { class: 'cp mono' }, decision.decision))))),
+      h('span', { class: 'meta' }, h('span', { class: 'cp mono' }, visible(decision.decision)))))),
     rest);
 }

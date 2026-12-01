@@ -22,21 +22,15 @@ import { ask } from './api.js';
 import { h, visible } from './dom.js';
 import { glyph, stateOf } from './glyph.js';
 import { languageOf } from './lex.js';
-import { Lines, step } from './lines.js';
-import { LANES, lanes, pinned, spans } from './margin.js';
+import { Lines } from './lines.js';
+import { LANES, LINE, PAD, lanes, lineOf, pinned, spans, stepTop, topOf } from './margin.js';
 import { afterPosition, readAll } from './pages.js';
 import { href } from './route.js';
 import { cuts, stopped } from './shell.js';
 import { readLevels, tree } from './tree.js';
 
-/** A line's height, in pixels, fixed so a line's place is its number. */
-const LINE = 20;
-
 /** The lines drawn past the scroll's edges on each side. */
 const OVERSCAN = 40;
-
-/** The room above the first line and below the last, in pixels. */
-const PAD = 8;
 
 /** The gap between two notes, in pixels. */
 const NOTE_GAP = 6;
@@ -109,7 +103,7 @@ export async function file(route) {
   const where = {
     tab: 'system',
     crumbs: [{ label: 'System', href: '#/system' }, ...chain.map((at, depth) => ({
-      label: names.get(at) ?? frame?.name ?? at,
+      label: names.get(at) ?? at,
       href: href(depth === chain.length - 1 ? 'file' : 'system', at),
     }))],
   };
@@ -142,7 +136,7 @@ export async function file(route) {
  */
 async function outside(address, refused, page, at) {
   const first = await ask('/api/text', { file: address });
-  if (first.kind !== 'result') return { ...at, node: page(stopped(refused)), keys: [], failed: refused.kind === 'failure' };
+  if (first.kind !== 'result') return { ...at, node: page(stopped(refused)), keys: [] };
   const head = h('div', { class: 'mhead' }, h('div', { class: 'mh1' }, h('h1', {}, h('b', {}, visible(address))),
     h('span', { class: 'unread' }, 'outside the code tree: the index does not read it')));
   /** @type {MapFrameResult} */
@@ -175,7 +169,6 @@ function codeView(frame, count, address, line) {
   const strip = h('div', { class: 'fstrip' });
   const box = h('div', { class: 'fmain' }, strip, scroller);
   const text = new Text(address, new Lines(count, languageOf(frame.name)));
-  const lineOf = (/** @type {number} */ top) => Math.max(1, Math.floor((top - PAD) / LINE) + 1);
   const paint = () => {
     if (text.stop) {
       box.replaceChildren(stopped(text.stop));
@@ -188,15 +181,15 @@ function codeView(frame, count, address, line) {
     source.replaceChildren(...shown.map((at) => placed(codeLine(text.lines.shown(at)), at)));
     const top = lineOf(scroller.scrollTop);
     const at = definitionAt(frame.definitions, top);
-    strip.replaceChildren(h('span', { class: 'fsp' }, at ? [h('i', {}, `${at.kind} `), h('b', {}, at.path.join('::'))] : ''),
+    strip.replaceChildren(h('span', { class: 'fsp' }, at ? [h('i', {}, `${at.kind} `), h('b', {}, visible(at.path.join('::')))] : ''),
       h('span', { class: 'fsl' }, count === 0 ? 'empty' : `line ${Math.min(top, count)} of ${count}`));
     text.need(first, last, paint);
   };
   const pins = noteLines(frame, runs);
   const go = (/** @type {1 | -1} */ way) => {
-    const to = step(pins.map((pin) => pin.line), lineOf(scroller.scrollTop), way);
+    const to = stepTop(pins.map((pin) => pin.line), scroller.scrollTop, way);
     if (to === undefined) return false;
-    scroller.scrollTop = (to - 1) * LINE;
+    scroller.scrollTop = to;
     return true;
   };
   return {
@@ -205,13 +198,13 @@ function codeView(frame, count, address, line) {
     mounted: () => {
       notes.replaceChildren(...pins.map((pin) => note(pin, frame, states)));
       const heights = [...notes.children].map((child) => child.getBoundingClientRect().height);
-      const tops = pinned(pins.map((pin, at) => ({ top: (pin.line - 1) * LINE + PAD, height: heights[at] ?? LINE })), NOTE_GAP);
+      const tops = pinned(pins.map((pin, at) => ({ top: topOf(pin.line), height: heights[at] ?? LINE })), NOTE_GAP);
       [...notes.children].forEach((child, at) => {
         if (child instanceof HTMLElement) child.style.top = `${tops[at] ?? 0}px`;
       });
       const bottom = Math.max(count * LINE + 2 * PAD, ...tops.map((top, at) => top + (heights[at] ?? 0)));
       inner.style.height = `${bottom}px`;
-      if (line !== null) scroller.scrollTop = Math.max(0, (line - 4) * LINE);
+      if (line !== null) scroller.scrollTop = topOf(Math.max(1, line - 3));
       scroller.addEventListener('scroll', paint, { passive: true });
       paint();
     },
@@ -235,7 +228,7 @@ function range(first, last) {
  * @returns {HTMLElement}
  */
 function placed(element, at) {
-  element.style.top = `${at * LINE + PAD}px`;
+  element.style.top = `${topOf(at + 1)}px`;
   return element;
 }
 
@@ -308,8 +301,8 @@ class Text {
 function rails(runs, states) {
   const all = [...runs].flatMap(([decision, own]) => own.map((span) => ({ ...span, decision })));
   const drawn = lanes(all).filter((rail) => rail.lane < LANES).map((rail) => {
-    const element = h('a', { class: `frl t-${states.get(rail.decision) ?? 'acc'}`, href: href('decision', rail.decision), title: rail.decision, 'aria-label': rail.decision });
-    element.style.top = `${(rail.first - 1) * LINE + PAD}px`;
+    const element = h('a', { class: `frl t-${states.get(rail.decision) ?? 'acc'}`, href: href('decision', rail.decision), title: visible(rail.decision), 'aria-label': visible(rail.decision) });
+    element.style.top = `${topOf(rail.first)}px`;
     element.style.height = `${(rail.last - rail.first + 1) * LINE}px`;
     element.style.setProperty('--lane', String(rail.lane));
     return element;
@@ -345,8 +338,8 @@ function note(pin, frame, states) {
   const decision = frame.decisions.find((listed) => listed.decision === pin.decision);
   const state = states.get(pin.decision) ?? 'acc';
   const loose = frame.unspanned_anchors.filter((anchor) => anchor.decision === pin.decision)
-    .map((anchor) => h('span', { class: 'nu' }, h('s', {}, anchor.anchor), ` ${anchor.finding.kind}`));
+    .map((anchor) => h('span', { class: 'nu' }, h('s', {}, visible(anchor.anchor)), ` ${anchor.finding.kind}`));
   return h('a', { class: `fnote t-${state}`, href: href('decision', pin.decision) },
-    h('span', { class: 'nh' }, glyph(state), h('span', { class: 'cp' }, pin.decision)),
+    h('span', { class: 'nh' }, glyph(state), h('span', { class: 'cp' }, visible(pin.decision))),
     h('span', { class: 'nc' }, decision?.choice ?? ''), loose);
 }

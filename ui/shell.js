@@ -6,6 +6,7 @@
 /** @import { Stop } from './api.js' */
 
 import { byId, h, kbd, visible } from './dom.js';
+import { href } from './route.js';
 
 /** @typedef {{ label: string, href?: string }} Crumb */
 /** @typedef {[string, string]} Key */
@@ -19,12 +20,10 @@ import { byId, h, kbd, visible } from './dom.js';
 
 /**
  * What a place gives: where it stands, its element, the keys acting on
- * it, what a key does there, where `esc` goes, what to do once it is in
- * the page, and whether it shows a failure of the server in place of
- * itself, which the next poll the server responds to reads again. The
- * frame shows it only once the view is the one shown, so a slow place
- * never writes over a newer one.
- * @typedef {{ where: Where, node: HTMLElement, keys: Key[], onKey?: (key: string) => boolean, up?: string, mounted?: () => void, failed?: boolean }} View
+ * it, what a key does there, where `esc` goes, and what to do once it is
+ * in the page. The frame shows it only once the view is the one shown, so
+ * a slow place never writes over a newer one.
+ * @typedef {{ where: Where, node: HTMLElement, keys: Key[], onKey?: (key: string) => boolean, up?: string, mounted?: () => void }} View
  */
 
 /**
@@ -93,7 +92,7 @@ function setStep(walk) {
   /** @param {string | null} name @param {string} key @param {string} label */
   const go = (name, key, label) => (name === null
     ? h('span', { class: 'stepgo off' }, kbd(key))
-    : h('a', { class: 'stepgo', href: `#/decision/${encodeURIComponent(name)}`, 'aria-label': label }, kbd(key)));
+    : h('a', { class: 'stepgo', href: href('decision', name), 'aria-label': label }, kbd(key)));
   stepper.replaceChildren(
     go(walk.previous, 'k', 'The previous decision of the queue'),
     h('span', { class: 'pos' }, h('b', {}, `${walk.at}/${walk.of}`), h('span', {}, 'in the queue')),
@@ -122,7 +121,8 @@ export function setProject(name) {
 
 /**
  * What a place shows instead of itself when an answer is no result: a
- * refusal as what it says, a failure as the server's line.
+ * refusal as what it says, a failure as the server's line, marked
+ * `data-curable` when a later answer may cure it.
  * @param {Stop} answer
  * @returns {HTMLElement}
  */
@@ -132,7 +132,7 @@ export function stopped(answer) {
       return h('div', { class: 'stopped', role: 'alert' },
         h('p', { class: 'mono' }, answer.refusal.kind), h('p', {}, answer.refusal.message));
     case 'failure':
-      return h('div', { class: 'stopped', role: 'alert' }, h('p', {}, answer.message));
+      return h('div', { class: 'stopped', role: 'alert', 'data-curable': answer.curable }, h('p', {}, answer.message));
     default:
       return answer;
   }

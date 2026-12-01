@@ -2,7 +2,8 @@ import { deepEqual, equal } from 'node:assert/strict';
 import { test } from 'node:test';
 
 import { definitionAt } from '../file.js';
-import { Lines, step } from '../lines.js';
+import { Lines } from '../lines.js';
+import { stepTop, topOf } from '../margin.js';
 
 /** @import { MapFrameResult } from '../types/routes.js' */
 
@@ -76,10 +77,19 @@ test('a hole a scroll up opens is asked a window\'s length above the line that c
   equal(lines.askFrom(590, 700, 100), 600);
 });
 
-test('a step through the notes goes to the next below the top line or the last above it', () => {
+test('a step through the notes goes to the next note below the top line or the last above it', () => {
   const notes = [1, 10, 20];
 
-  deepEqual([step(notes, 10, 1), step(notes, 10, -1), step(notes, 11, -1), step(notes, 20, 1), step(notes, 1, -1)], [20, 1, 10, undefined, undefined]);
+  deepEqual([stepTop(notes, topOf(10), 1), stepTop(notes, topOf(10), -1), stepTop(notes, topOf(11), -1), stepTop(notes, topOf(20), 1), stepTop(notes, topOf(1), -1)],
+    [topOf(20), topOf(1), topOf(10), undefined, undefined]);
+});
+
+test('two steps through the notes in a row go to the second note', () => {
+  const notes = [10, 20, 30];
+
+  const first = stepTop(notes, 0, 1) ?? 0;
+
+  equal(stepTop(notes, first, 1), topOf(20));
 });
 
 test('the strip names the innermost definition holding the line', () => {

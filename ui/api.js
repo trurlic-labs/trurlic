@@ -1,11 +1,13 @@
 // Asking the server. Every answer is one of three: a command's result
 // (200), a command's refusal (422, `{"error": {"kind", "message"}}`), or
-// a failure, the one line of text the server writes for any other status
-// or the network's error. At most `MAX_IN_FLIGHT` requests are in flight
-// at once, under the server's eight connections. A result is kept until
-// the change stamp moves, `forget` dropping them, and one asked before
-// the stamp moved is not kept after; `check`'s, which a place reads
-// again each time it opens, and the stamp's own are never kept.
+// a failure: the one line of text the server writes for any other status,
+// the network's error, or a body cut off or not JSON. At most
+// `MAX_IN_FLIGHT` requests are in flight at once, under the server's eight
+// connections. A result is kept until the change stamp moves, `forget`
+// dropping them, and one asked before the stamp moved is not kept after;
+// `check`'s, which a place reads again each time it opens, and the stamp's
+// own are never kept. A failure says whether a later answer may cure it:
+// no server, or every connection of the server taken (503).
 
 /** @import { Routes } from './types/routes.js' */
 
@@ -20,7 +22,11 @@ const UNKEPT = new Set(['/api/check', '/api/stamp']);
 
 /** A command's refusal, as its JSON names it. @typedef {{ kind: string, message: string }} Refusal */
 
-/** An answer that is no result. @typedef {{ kind: 'refusal', refusal: Refusal } | { kind: 'failure', message: string }} Stop */
+/**
+ * An answer that is no result: a refusal, or a failure, `curable` when a
+ * later answer may cure it.
+ * @typedef {{ kind: 'refusal', refusal: Refusal } | { kind: 'failure', message: string, curable: boolean }} Stop
+ */
 
 /**
  * An answer of `P`.
@@ -84,7 +90,8 @@ export function stampAfter(held, answer) {
 }
 
 /**
- * The answer of `path` for `query`.
+ * The answer of `path` for `query`; never a throw, a body that does not
+ * arrive whole or is not JSON being a failure.
  * @template {keyof Routes} P
  * @param {P} path
  * @param {Routes[P]['query']} query
@@ -99,28 +106,42 @@ export async function ask(path, query) {
   }
   const born = generation;
   await slot();
+  const answer = await fetched(path, at).finally(release);
+  if (answer.kind === 'result' && !UNKEPT.has(path) && born === generation) kept.set(at, answer.result);
+  return answer;
+}
+
+/**
+ * The answer the server gives at `at`, a target of `path`.
+ * @template {keyof Routes} P
+ * @param {P} path
+ * @param {string} at
+ * @returns {Promise<Answer<P>>}
+ */
+async function fetched(path, at) {
+  /** @type {Response} */
+  let response;
   try {
-    /** @type {Response} */
-    let response;
-    try {
-      response = await fetch(at, { headers: { Accept: 'application/json' } });
-    } catch {
-      return { kind: 'failure', message: 'The server does not answer: is `trurlic ui` still running?' };
-    }
-    const text = await response.text();
-    if (response.status === 200) {
-      /** @type {Routes[P]['result']} */
-      const result = JSON.parse(text);
-      if (!UNKEPT.has(path) && born === generation) kept.set(at, result);
-      return { kind: 'result', result };
-    }
-    if (response.status === 422) {
-      /** @type {{ error: Refusal }} */
-      const refused = JSON.parse(text);
-      return { kind: 'refusal', refusal: refused.error };
-    }
-    return { kind: 'failure', message: `${response.status}: ${text}` };
-  } finally {
-    release();
+    response = await fetch(at, { headers: { Accept: 'application/json' } });
+  } catch {
+    return { kind: 'failure', message: 'The server does not answer: is `trurlic ui` still running?', curable: true };
   }
+  /** @type {string} */
+  let text;
+  try {
+    text = await response.text();
+  } catch {
+    return { kind: 'failure', message: `${response.status} for ${path} was cut off`, curable: false };
+  }
+  if (response.status !== 200 && response.status !== 422) return { kind: 'failure', message: `${response.status}: ${text}`, curable: response.status === 503 };
+  /** @type {unknown} */
+  let body;
+  try {
+    body = JSON.parse(text);
+  } catch {
+    return { kind: 'failure', message: `${response.status} for ${path} is not JSON`, curable: false };
+  }
+  // The server answers 200 with the route's result and 422 with a refusal, as the schemas it pins state.
+  if (response.status === 200) return { kind: 'result', result: /** @type {Routes[P]['result']} */ (body) };
+  return { kind: 'refusal', refusal: /** @type {{ error: Refusal }} */ (body).error };
 }

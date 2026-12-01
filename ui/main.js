@@ -3,7 +3,8 @@
 // gives its view. The stamp is asked every `STAMP_PERIOD` while the tab
 // is shown, and never while it is hidden; when it moves, every result
 // kept is dropped and the place is read again, as it is when the place
-// shows a failure of the server and the server responds again. A reload is the
+// shown draws a failure a later answer may cure and the server answers
+// again; any other failure stays until the stamp moves. A reload is the
 // refresh.
 
 /** @import { Held } from './api.js' */
@@ -41,7 +42,7 @@ async function render() {
   /** @type {View} */
   const view = await PLACES[route.place](route).catch((error) => ({
     where: { tab: route.place === 'review' || route.place === 'decision' ? 'review' : 'system', crumbs: [] },
-    node: stopped({ kind: 'failure', message: `The page failed: ${error instanceof Error ? error.message : String(error)}` }),
+    node: stopped({ kind: 'failure', message: `The page failed: ${error instanceof Error ? error.message : String(error)}`, curable: false }),
     keys: [],
   }));
   if (turn !== rendering) return;
@@ -68,7 +69,7 @@ let stamp;
 /** @type {ReturnType<typeof setTimeout> | null} */
 let timer = null;
 
-/** Ask the stamp, and read the page again when it moved, or when the place shows a failure and the server responds again. */
+/** Ask the stamp, and read the page again when it moved, or when the place shown draws a failure a later answer may cure and the server answers. */
 async function poll() {
   timer = null;
   if (document.hidden) return;
@@ -76,7 +77,7 @@ async function poll() {
   const after = stampAfter(stamp, answer);
   stamp = after.held;
   if (after.moved) forget();
-  if (after.moved || (answer.kind !== 'failure' && shown?.failed)) {
+  if (after.moved || (answer.kind !== 'failure' && byId('stage', HTMLElement).querySelector('[data-curable]'))) {
     frame();
     render();
   }

@@ -14,7 +14,7 @@
 
 import { ask } from './api.js';
 import { diff, marked } from './diff.js';
-import { h, promptBlock } from './dom.js';
+import { h, promptBlock, visible } from './dom.js';
 import { WORD, bareGlyph, exhausted, stateOf } from './glyph.js';
 import { afterPosition, afterQueue, readAll } from './pages.js';
 import { href } from './route.js';
@@ -22,6 +22,9 @@ import { cuts, stopped } from './shell.js';
 
 /** @typedef {NonNullable<StatusResult['decision']>} Whole */
 /** @typedef {Whole['anchors'][number]} AnchorReading */
+
+/** The head of the alternatives: options while the decision waits for the owner, rejected once accepted. @type {Record<Whole['status'], string>} */
+const OPTIONS = { proposed: 'Options', accepted: 'Rejected' };
 
 /** How an anchor's row reads by the severity `check` gives it: a note, `pending` among them, is quiet. @type {Record<CheckResult['anchors'][number]['severity'], string>} */
 const TONE = { error: 'unres', warning: 'quiet', note: 'quiet' };
@@ -39,7 +42,7 @@ export async function decision(route) {
     ask('/api/status', { section: 'decision', name }),
     readAll('/api/status', { section: 'queue' }, afterQueue),
   ]);
-  if (answer.kind !== 'result') return { where, node: h('div', { class: 'scroll' }, stopped(answer)), keys: [], up: '#/review', failed: answer.kind === 'failure' };
+  if (answer.kind !== 'result') return { where, node: h('div', { class: 'scroll' }, stopped(answer)), keys: [], up: '#/review' };
   const whole = answer.result.decision;
   if (!whole) return { where, node: h('div', { class: 'scroll' }), keys: [], up: '#/review' };
   const order = queue.kind === 'result' ? queue.results.flatMap((page) => page.queue?.items ?? []).map((item) => item.decision) : [];
@@ -80,7 +83,7 @@ function page(whole, result, checked, rows) {
         h('div', { class: 'st' },
           h('span', { class: 'dst' }, bareGlyph(state), h('b', {}, WORD[state])),
           h('span', { class: 'pv' },
-            h('span', { class: 'mono' }, whole.component),
+            h('span', { class: 'mono' }, visible(whole.component)),
             whole.origin ? h('span', {}, h('i', {}, 'by '), whole.origin) : null,
             h('span', {}, h('i', {}, 'recorded '), whole.created.slice(0, 10)))),
         cuts([result], 'The decision\'s file holds it whole.')),
@@ -110,7 +113,7 @@ function ledger(whole) {
     h('div', { class: 'dvh' }, h('span', { class: 'dvs', 'aria-hidden': 'true' }, '+'),
       h('div', { class: 'dvc' }, h('h1', { class: whole.choice.length > 160 ? 'long' : '' }, choice),
         accepted && changed ? h('p', { class: 'dwas' }, h('b', {}, 'was'), accepted.choice) : null)),
-    h('div', { class: 'dvk' }, h('span'), h('h2', {}, whole.status === 'proposed' ? 'Options' : 'Rejected')),
+    h('div', { class: 'dvk' }, h('span'), h('h2', {}, OPTIONS[whole.status])),
     options.length > 0 ? h('ul', { class: 'dvl' }, options) : h('p', { class: 'dvnone' }, 'No alternative'));
 }
 
@@ -146,7 +149,7 @@ function branch(label, rows, last) {
  * @returns {HTMLElement}
  */
 function named(name) {
-  return h('a', { class: 'srow', href: href('decision', name) }, h('b', {}, name));
+  return h('a', { class: 'srow', href: href('decision', name) }, h('b', {}, visible(name)));
 }
 
 /**
@@ -164,7 +167,7 @@ function where(whole, rows) {
   const duplicate = whole.duplicates[0];
   const anchors = whole.anchors.flatMap((anchor) => rows.get(anchor.anchor) ?? []);
   return h('aside', { class: 'where', 'aria-label': 'Where it sits' },
-    h('p', { class: 'wme on' }, h('span', { class: 'wnm' }, whole.decision)),
+    h('p', { class: 'wme on' }, h('span', { class: 'wnm' }, visible(whole.decision))),
     branch('leans on', whole.depends_on.map(named), false),
     branch('leaned on by', leaned, false),
     branch('anchored to', anchors, !duplicate),
@@ -182,12 +185,12 @@ function anchorRow(anchor) {
   if (anchor.finding) {
     const tone = anchor.finding.not_resolving ? 'unres' : 'quiet';
     return h('p', { class: `srow ${tone}`, title: anchor.finding.cause },
-      h('b', {}, anchor.anchor), h('span', { class: 'fw' }, anchor.finding.kind));
+      h('b', {}, visible(anchor.anchor)), h('span', { class: 'fw' }, anchor.finding.kind));
   }
   if (anchor.resolved) {
     const resolved = anchor.resolved;
     const spans = (resolved.definitions ?? []).map((definition) => `${definition.kind} ${definition.first_line}-${definition.last_line}`);
-    const label = [h('b', {}, anchor.anchor), h('span', {}, spans.join(', ') || resolved.target)];
+    const label = [h('b', {}, visible(anchor.anchor)), h('span', {}, spans.join(', ') || resolved.target)];
     if (resolved.file === undefined) return h('p', { class: 'srow' }, label);
     return h('a', { class: 'srow', href: href('file', resolved.file, resolved.definitions?.[0]?.first_line ?? null) }, label);
   }

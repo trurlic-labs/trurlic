@@ -125,8 +125,8 @@ function copyButton(label, text) {
   return button;
 }
 
-/** The characters a name shows as their code: controls, and those that hide or reorder text. */
-const HIDDEN = /[\u0000-\u001f\u007f-\u009f\u200b-\u200f\u202a-\u202e\u2066-\u2069\ufeff]/g;
+/** The characters a name shows as their code: controls, line and paragraph separators, and those Unicode says reorder or hide text. */
+const HIDDEN = /[\p{Cc}\p{Zl}\p{Zp}\p{Bidi_Control}\p{Default_Ignorable_Code_Point}]/gu;
 
 /**
  * `name`, a name the code tree or a file gives, with each control and

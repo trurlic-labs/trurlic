@@ -1,8 +1,48 @@
-// Where a file's rails and notes go: placing alone. A decision's spans are
-// the runs of the frame's ranges that list it; each span is a rail in the
-// gutter, in the lowest lane free along it, rails taken by their first
+// Where a file's lines, rails and notes go: placing alone. Every line is
+// `LINE` pixels tall, so a line's place is its number. A decision's spans
+// are the runs of the frame's ranges that list it; each span is a rail in
+// the gutter, in the lowest lane free along it, rails taken by their first
 // line and the longest first, so nesting reads as brackets. A note wants
 // the top of its line and slides under the note above where they meet.
+
+/** A line's height, in pixels. */
+export const LINE = 20;
+
+/** The room above the first line and below the last, in pixels. */
+export const PAD = 8;
+
+/**
+ * The top of line `line`, counted from 1, in pixels.
+ * @param {number} line
+ * @returns {number}
+ */
+export function topOf(line) {
+  return (line - 1) * LINE + PAD;
+}
+
+/**
+ * The line at `top` pixels, counted from 1; the first for any top above it.
+ * @param {number} top
+ * @returns {number}
+ */
+export function lineOf(top) {
+  return Math.max(1, Math.floor((top - PAD) / LINE) + 1);
+}
+
+/**
+ * The scroll top a step through the notes goes to from the scroll top
+ * `top`: the first note's line below the line at the top, `way` 1, or the
+ * last above it, `way` -1, put at the top; `undefined` when none is.
+ * @param {number[]} lines the notes' lines, in order
+ * @param {number} top
+ * @param {1 | -1} way
+ * @returns {number | undefined}
+ */
+export function stepTop(lines, top, way) {
+  const shown = lineOf(top);
+  const to = way > 0 ? lines.find((line) => line > shown) : lines.findLast((line) => line < shown);
+  return to === undefined ? undefined : topOf(to);
+}
 
 /** The lanes of rails a gutter draws: a rail past them is not drawn. */
 export const LANES = 3;

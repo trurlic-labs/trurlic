@@ -1,13 +1,14 @@
 import { deepEqual, equal } from 'node:assert/strict';
 import { test } from 'node:test';
 
-import { stampAfter } from '../api.js';
+import { ask, stampAfter } from '../api.js';
 import { signalOf, stateOf } from '../glyph.js';
 import { afterLevel, afterPosition, afterQueue, readAll } from '../pages.js';
 import { target } from '../query.js';
 import { href, parse } from '../route.js';
 
 /** @import { StatusResult, MapResult, MapFrameQuery } from '../types/routes.js' */
+/** @import { Answer } from '../api.js' */
 
 test('a target names its arguments by name, one absent left out, the text form-encoded', () => {
   equal(target('/api/map', {}), '/api/map');
@@ -106,6 +107,41 @@ test('a refused page stops the read with its refusal', async () => {
   deepEqual(read, { kind: 'refusal', refusal: { kind: 'no_project', message: 'run trurlic init' } });
 });
 
+/**
+ * What `answer` is, and for a failure whether a later answer may cure it.
+ * @param {Answer<'/api/check'>} answer
+ * @returns {{ kind: string, curable?: boolean }}
+ */
+const shape = (answer) => (answer.kind === 'failure' ? { kind: answer.kind, curable: answer.curable } : { kind: answer.kind });
+
+test('a body cut off before its end is a failure no later answer cures, not a throw', async () => {
+  globalThis.fetch = async () => new Response(new ReadableStream({ start: (stream) => stream.error(new Error('reset')) }), { status: 200 });
+
+  deepEqual(shape(await ask('/api/check', {})), { kind: 'failure', curable: false });
+});
+
+test('a 200 whose body is not JSON is a failure no later answer cures, not a throw', async () => {
+  globalThis.fetch = async () => new Response('<html>', { status: 200 });
+
+  deepEqual(shape(await ask('/api/check', {})), { kind: 'failure', curable: false });
+});
+
+test('a 400 and a 500 of the server are failures no later answer cures', async () => {
+  for (const status of [400, 500]) {
+    globalThis.fetch = async () => new Response('the server says no', { status });
+
+    deepEqual(shape(await ask('/api/check', {})), { kind: 'failure', curable: false });
+  }
+});
+
+test('no server and a server with every connection taken are failures a later answer may cure', async () => {
+  globalThis.fetch = async () => { throw new TypeError('connection refused'); };
+  deepEqual(shape(await ask('/api/check', {})), { kind: 'failure', curable: true });
+
+  globalThis.fetch = async () => new Response('busy', { status: 503 });
+  deepEqual(shape(await ask('/api/check', {})), { kind: 'failure', curable: true });
+});
+
 test('a hash names its place and its target, a file\'s line; any other, a malformed escape among them, is Review', () => {
   deepEqual(parse(href('file', 'file:src/a b%.rs', 12)), { place: 'file', target: 'file:src/a b%.rs', line: 12 });
   deepEqual(parse('#/system'), { place: 'system', target: null, line: null });
@@ -134,7 +170,7 @@ test('a node signals the first state its counts give, or nothing when nothing wa
 test('the stamp moves when it changes, when a graph comes where the server refused one, and when one goes; a failure moves nothing', () => {
   const result = (/** @type {string} */ stamp) => /** @type {const} */ ({ kind: 'result', result: { stamp } });
   const refusal = /** @type {const} */ ({ kind: 'refusal', refusal: { kind: 'no_project', message: 'run trurlic init' } });
-  const failure = /** @type {const} */ ({ kind: 'failure', message: 'down' });
+  const failure = /** @type {const} */ ({ kind: 'failure', message: 'down', curable: true });
   deepEqual(stampAfter(undefined, result('a')), { held: 'a', moved: false });
   deepEqual(stampAfter('a', result('a')), { held: 'a', moved: false });
   deepEqual(stampAfter('a', result('b')), { held: 'b', moved: true });

@@ -30,13 +30,18 @@ export function openGoto() {
   byId('goto-query', HTMLInputElement).select();
 }
 
+/** How many queries were sent: an answer to one before the last is dropped. */
+let sent = 0;
+
 /**
  * The hits of `query`, each a link; how many more the command left out.
  * @param {string} query
  */
 async function search(query) {
+  const turn = ++sent;
   const results = byId('goto-results', HTMLElement);
   const answer = await ask('/api/map/search', { query });
+  if (turn !== sent) return;
   if (answer.kind !== 'result') {
     results.replaceChildren(stopped(answer));
     return;
