@@ -110,6 +110,7 @@ purity     → code (tests only)           what a module's non-test code may nam
 | A Rust doc's first paragraph / a file's line count, and where a read takes it | `code/parse/rust/docs.rs` / `code/index/span.rs` (`line_count`), `sources/source.rs` |
 | Query contract / general resolver | `code/parse/query/` / `code/parse/general/` |
 | Failpoint sites | `failpoint.rs` |
+| The module map as the graph's rules, a decision an arrow or an order / the test that holds the rules over `src/` equal to the tables `MAP`, `PARTS` and `LAYERS`, which `purity` reads / the test that seeds an import each rule refuses | `.trurlic/decisions/` / `lib.rs` (`the_graph_s_rules_are_the_module_map_and_the_orders_of_its_parts`) / `lib.rs` (`an_import_a_rule_forbids_seeded_into_this_tree_breaks_that_rule_alone_at_its_line`) |
 
 ### Invariants
 
@@ -124,7 +125,7 @@ purity     → code (tests only)           what a module's non-test code may nam
 9. A load fails only on an unreadable file; everything else is a validation issue (`check` fails, reads still answer).
 10. Every tool result fits 24 KiB (`budget::MAX_TOOL_RESULT_BYTES`) as valid JSON; cuts are named in `truncated`. Every refusal is an `isError` result `{"error": {"kind", ...}}`; JSON-RPC errors only for malformed messages, unknown methods/tools, panics.
 11. A panic in a request is answered, `-32603` by the MCP server and 500 by the UI's, and the server keeps serving (`panic = "unwind"`, one `catch_unwind` per request, in `mcp::Server::answer` and in `commands/ui`'s `serve`).
-12. Every module's non-test code names only what its arrow of the module map reaches and re-exports nothing of another module, `code` and `lint` only what their allow lists hold; it defines no `macro_rules!` but those `purity` lists, each with its reason (`purity/`, read by the tests of `lib.rs`, `code`, `lint` and `store`; `purity/mod.rs` states what they cannot see). `code`'s cache (`.state/symbols/`) is never authoritative; a bad entry is a miss.
+12. Every module's non-test code names only what its arrow of the module map reaches and re-exports nothing of another module, `code` and `lint` only what their allow lists hold; it defines no `macro_rules!` but those `purity` lists, each with its reason (`purity/`, read by the tests of `lib.rs`, `code`, `lint` and `store`; `purity/mod.rs` states what they cannot see). Each arrow, and the orders of `store`'s parts and of `code`'s layers, is also a decision whose rule `check` judges, and a test of `lib.rs` holds those rules equal to the tables `MAP` (`lib.rs`), `PARTS` (`store`) and `LAYERS` (`code`), which `purity` reads. `code`'s cache (`.state/symbols/`) is never authoritative; a bad entry is a miss.
 13. A change to what an index holds raises `code::INDEX_FORMAT` (the fingerprint test says when).
 14. The store asks git nothing about the project's repository; `commands` gathers those facts and passes them as data.
 15. Every dependency justified; no runtime proc macros.

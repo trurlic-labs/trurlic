@@ -73,13 +73,13 @@ pub(crate) mod tests {
     use crate::purity::Crate;
 
     /// The parts of the store, each after every part its code may name.
-    const PARTS: [&str; 8] = [
+    pub(crate) const PARTS: [&str; 8] = [
         "model", "graph", "format", "quality", "write", "apply", "cache", "corpus",
     ];
 
     /// What every part may name outside the store: the error, the console,
     /// git and the failpoints.
-    const OUTSIDE: [&str; 5] = ["Error", "Result", "console", "git", "failpoint"];
+    pub(crate) const OUTSIDE: [&str; 5] = ["Error", "Result", "console", "git", "failpoint"];
 
     /// A part names the store's items through the parts it may name, never
     /// through the re-exports of the store's root, which hide the part an

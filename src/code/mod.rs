@@ -71,7 +71,7 @@ pub(crate) mod tests {
     /// What the code index may name: the store's value type an anchor is,
     /// a few items of `std` that hold no path, its parser, its grammars, its
     /// hash and the TOML reader.
-    const CODE: AllowList = AllowList {
+    pub(crate) const CODE: AllowList = AllowList {
         modules: &["code"],
         store_items: &["Anchor"],
         std_items: &[
@@ -109,7 +109,7 @@ pub(crate) mod tests {
     /// type's sub-module, as a method call is among what the check cannot
     /// see (`crate::purity`): what a file of a kind is read as is a free
     /// function of `parse`, not a method of `FileKind`.
-    const LAYERS: [(&str, &[&str], &[&str]); 4] = [
+    pub(crate) const LAYERS: [(&str, &[&str], &[&str]); 4] = [
         ("code::index", &["code::index"], &["blake3"]),
         (
             "code::lexical",

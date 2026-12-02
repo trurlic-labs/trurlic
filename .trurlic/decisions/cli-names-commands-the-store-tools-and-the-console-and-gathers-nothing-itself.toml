@@ -1,0 +1,24 @@
+component = "commands"
+choice = "cli names commands, the store, tools, the console and the root's Error and Result, and gathers no facts itself"
+reason = "cli holds the clap definitions and their dispatch. It parses arguments into what a command or a tool's CLI twin takes, Placement for init among them, calls it and prints a refusal. Nothing is gathered here, so git, sources and mcp are out of reach: a new path from the command line goes through a command. Through src/lib.rs it may also reach main and FORMAT_VERSION."
+alternatives = [
+    "Let cli read git or the tree for a flag's default: rejected because the command line would then gather facts beside the commands, and a command a test runs would differ from one the shell runs",
+]
+status = "accepted"
+origin = "this repository's module map held by rules"
+created = "2026-12-02T19:17:39.313320890Z"
+anchors = [
+    { file = "src/cli.rs" },
+]
+
+[proof.rule]
+nodes = [
+    "src/cli.rs",
+]
+names_only = [
+    "src/commands",
+    "src/console.rs",
+    "src/lib.rs",
+    "src/store",
+    "src/tools",
+]

@@ -1,0 +1,20 @@
+component = "project"
+choice = "console names nothing of the crate but the root's Error and Result"
+reason = "console is the only code that touches stdout and stderr, and a print returns the crate's Result. Whatever prints imports it, failpoint among them, so it imports none of those. src/lib.rs, through which it names Result, binds main and FORMAT_VERSION as well."
+alternatives = [
+    "Let console name the failpoints to test a failed write: rejected because failpoint names console to report a hit, a cycle",
+]
+status = "accepted"
+origin = "this repository's module map held by rules"
+created = "2026-12-02T19:17:39.313320890Z"
+anchors = [
+    { file = "src/console.rs" },
+]
+
+[proof.rule]
+nodes = [
+    "src/console.rs",
+]
+names_only = [
+    "src/lib.rs",
+]

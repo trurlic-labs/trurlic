@@ -1,0 +1,24 @@
+component = "store"
+choice = "The store names only git, the console, the failpoints and the crate root's Error and Result: it is the bottom of the module map"
+reason = "Every other module reaches the graph through the store, and the one write runs in it, so a name of tools, sources or commands would close a cycle through every write. Its history commits for a shared graph go through git::graph; recovery and migrate report on stderr; its lock-holding paths stop at failpoints in crash tests. The root file it reaches Error through also binds main and FORMAT_VERSION."
+alternatives = [
+    "Let the store read anchored code through sources: rejected because sources fills the index's cache through the store, a cycle, and a load would then read the project's tree",
+    "Report through a callback its callers pass in: rejected because recovery runs inside the lock before any caller's code, so stderr is where it says what it rolled forward",
+]
+status = "accepted"
+origin = "this repository's module map held by rules"
+created = "2026-12-02T19:17:39.313320890Z"
+anchors = [
+    { file = "src/store" },
+]
+
+[proof.rule]
+nodes = [
+    "src/store",
+]
+names_only = [
+    "src/console.rs",
+    "src/failpoint.rs",
+    "src/git",
+    "src/lib.rs",
+]
