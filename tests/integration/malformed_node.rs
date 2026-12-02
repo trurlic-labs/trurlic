@@ -214,11 +214,11 @@ fn a_node_file_over_one_mib() {
 fn a_tool_call_names_the_malformed_file() {
     let (project, path) = project_with("decisions/sign.toml", sign("").as_bytes());
     let (mut client, _) = McpClient::connect(&project);
-    client.call_tool("get_context", json!({ "component": "auth" }));
+    client.call_tool("brief", json!({ "component": "auth" }));
 
     project.write("decisions/sign.toml", &sign("unclosed = [\n"));
 
-    let message = client.call_tool_error("get_context", json!({ "component": "auth" }));
+    let message = client.call_tool_error("brief", json!({ "component": "auth" }));
     assert!(
         message.starts_with(&format!("{}: invalid TOML", path.display())),
         "{message}"

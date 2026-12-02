@@ -121,8 +121,6 @@ impl Store {
             components,
             decisions,
             non_canonical,
-            // clone: each load's state owns the root it was read for.
-            code_root: self.code_root.clone(),
         })
     }
 

@@ -361,9 +361,9 @@ fn a_server_read_applies_a_commit_another_process_left_unfinished() {
     assert_eq!(output.status.code(), Some(1), "{}", output.status);
     assert!(journal_exists(&project));
 
-    let context = client.call_tool("get_context", json!({ "component": "auth" }));
+    let brief = client.call_tool("brief", json!({ "component": "auth" }));
 
-    assert_eq!(context["component"]["description"], "Auth", "{context}");
+    assert_eq!(brief["decisions"][0]["choice"], "Use JWT", "{brief}");
     assert!(!journal_exists(&project));
     assert_eq!(
         project.read("components/store.toml"),

@@ -1,14 +1,75 @@
-//! The reads the MCP tools and `trurlic query` make of a loaded graph:
-//! a component's decisions, a decision's dependencies and dependents, and
-//! the decisions anchored in a path. Each answer is in a fixed order.
+//! The reads the tools make of a loaded graph: a component's decisions,
+//! the dependents of each decision, and the decisions that reach a set of
+//! paths in the order a brief lists them. Each answer is in a fixed
+//! order.
 
-use std::collections::{BTreeMap, BTreeSet, VecDeque};
+use std::collections::BTreeMap;
 
 use super::state::ProjectState;
-use crate::store::model::{Anchor, AnchorFault, Decision, PROJECT_COMPONENT};
+use crate::store::model::{Anchor, AnchorFault, Decision, Reach, Status, StatusName};
 
 /// A decision as a query answers it: its name and its file.
 pub(crate) type Named<'a> = (&'a str, &'a Decision);
+
+/// A decision with an anchor that reaches a path, and the anchor of it
+/// that reaches one of the paths asked nearest.
+#[derive(Debug, Clone, Copy)]
+pub(crate) struct Reached<'s> {
+    pub(crate) name: &'s str,
+    pub(crate) decision: &'s Decision,
+    /// [`ProjectState::asks_first`] of the decision.
+    pub(crate) asks_first: bool,
+    pub(crate) anchor: &'s Anchor,
+    /// The path the anchor reaches, one of those asked.
+    pub(crate) path: &'s str,
+    pub(crate) reach: Reach,
+}
+
+impl<'s> Reached<'s> {
+    /// What the decisions on a set of paths are listed by, the least
+    /// first: those that ask the owner first first, then by reach, then by
+    /// name.
+    pub(crate) fn rank(&self) -> (bool, Reach, &'s str) {
+        (!self.asks_first, self.reach, self.name)
+    }
+}
+
+/// What a read of the decisions says of one besides its text: its status,
+/// whether it asks the owner first, whether it is a proposed revision of
+/// accepted text, the `origin` of a proposed one, and, for every proposed
+/// revision, the accepted choice, which binds until the owner answers
+/// where the decision asks first: the marks a brief and a review show.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub(crate) struct Label<'s> {
+    pub(crate) status: StatusName,
+    pub(crate) asks_first: bool,
+    pub(crate) revised: bool,
+    /// On a proposed decision alone.
+    pub(crate) origin: Option<&'s str>,
+    /// On a proposed revision alone: the choice the owner accepted, which
+    /// binds until the owner answers where the decision asks first.
+    pub(crate) accepted_choice: Option<&'s str>,
+}
+
+impl<'s> Label<'s> {
+    /// The marks of `decision`, which asks the owner first when
+    /// `asks_first` ([`ProjectState::asks_first`]).
+    pub(crate) fn of(decision: &'s Decision, asks_first: bool) -> Self {
+        let accepted_text = match &decision.status {
+            Status::Proposed { accepted_text } => Some(accepted_text),
+            Status::Accepted { .. } => None,
+        };
+        let accepted = accepted_text.and_then(Option::as_ref);
+        let accepted_choice = accepted.map(|accepted| accepted.choice.as_str());
+        Self {
+            status: decision.status.kind(),
+            asks_first,
+            revised: decision.status.is_revision(),
+            origin: accepted_text.and(decision.origin.as_deref()),
+            accepted_choice,
+        }
+    }
+}
 
 impl ProjectState {
     /// The decisions of `component`, by name.
@@ -19,49 +80,6 @@ impl ProjectState {
             .filter(|(_, decision)| decision.component == component)
             .map(|(name, decision)| (name.as_str(), decision))
             .collect()
-    }
-
-    /// The project-wide decisions, by name.
-    #[must_use]
-    pub(crate) fn project_decisions(&self) -> Vec<Named<'_>> {
-        self.decisions_of(PROJECT_COMPONENT)
-    }
-
-    /// The decisions `seeds` depend on, directly or through at most
-    /// `max_depth` links, nearest first; the seeds themselves are left out,
-    /// and a cycle is walked once.
-    #[must_use]
-    pub(crate) fn dependencies(&self, seeds: &[&str], max_depth: usize) -> Vec<Named<'_>> {
-        let mut visited: BTreeSet<&str> = seeds.iter().copied().collect();
-        let mut queue: VecDeque<(&str, usize)> = VecDeque::new();
-        let targets = |name: &str| {
-            self.decisions
-                .get(name)
-                .into_iter()
-                .flat_map(|decision| decision.depends_on.iter().map(String::as_str))
-        };
-        for &seed in seeds {
-            for target in targets(seed) {
-                if visited.insert(target) {
-                    queue.push_back((target, 1));
-                }
-            }
-        }
-        let mut found = Vec::new();
-        while let Some((name, depth)) = queue.pop_front() {
-            let Some((key, decision)) = self.decisions.get_key_value(name) else {
-                continue;
-            };
-            found.push((key.as_str(), decision));
-            if depth < max_depth {
-                for target in targets(name) {
-                    if visited.insert(target) {
-                        queue.push_back((target, depth + 1));
-                    }
-                }
-            }
-        }
-        found
     }
 
     /// The decisions that depend on each decision directly, by name: each
@@ -79,29 +97,40 @@ impl ProjectState {
         dependents
     }
 
-    /// The decisions with an anchor that overlaps `path`, a file or a
-    /// directory as [`normalize_path`] returns it (see [`Anchor::overlaps`]),
-    /// by component, then by name.
+    /// The decisions with an anchor that reaches one of `paths`, each in
+    /// an anchor's spelling ([`normalize_path`]) and none read from disk,
+    /// in the order a brief lists them. Those that ask the owner
+    /// first come first, then by their nearest [`Reach`] (a symbol in a
+    /// path, the path, a directory above, the nearer first), then by name.
+    /// A decision's nearest reach breaks its ties by path, then by anchor,
+    /// so the order is a function of the set of paths.
     #[must_use]
-    pub(crate) fn decisions_in(&self, path: &str) -> Vec<Named<'_>> {
-        let mut found: Vec<Named<'_>> = self
+    pub(crate) fn decisions_on<'s>(&'s self, paths: &'s [String]) -> Vec<Reached<'s>> {
+        let mut reached: Vec<Reached<'s>> = self
             .decisions
             .iter()
-            .filter(|(_, decision)| decision.anchors.iter().any(|anchor| anchor.overlaps(path)))
-            .map(|(name, decision)| (name.as_str(), decision))
+            .filter_map(|(name, decision)| {
+                let nearest = paths
+                    .iter()
+                    .flat_map(|path| {
+                        let anchors = decision.anchors.iter();
+                        anchors.filter_map(move |anchor| Some((anchor.reach(path)?, path, anchor)))
+                    })
+                    .min()?;
+                let (reach, path, anchor) = nearest;
+                Some(Reached {
+                    name,
+                    decision,
+                    asks_first: self.asks_first(decision),
+                    anchor,
+                    path,
+                    reach,
+                })
+            })
             .collect();
-        found.sort_by(|a, b| (&a.1.component, a.0).cmp(&(&b.1.component, b.0)));
-        found
+        reached.sort_by_key(Reached::rank);
+        reached
     }
-}
-
-/// The anchors of `decision` that overlap `path`.
-pub(crate) fn anchors_in<'a>(decision: &'a Decision, path: &str) -> Vec<&'a Anchor> {
-    decision
-        .anchors
-        .iter()
-        .filter(|anchor| anchor.overlaps(path))
-        .collect()
 }
 
 /// `path` in the one spelling an anchor holds: a leading `./`, runs of `/`
@@ -125,9 +154,8 @@ pub(crate) fn normalize_path(path: &str) -> Result<String, AnchorFault> {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::store::testing::{
-        anchored, depends_on_state, empty_state, sample_component, sample_decision,
-    };
+    use crate::store::model::PROJECT_COMPONENT;
+    use crate::store::testing::{depends_on_state, empty_state, sample_component, sample_decision};
 
     fn names(found: &[Named<'_>]) -> Vec<String> {
         found.iter().map(|(name, _)| (*name).to_owned()).collect()
@@ -149,16 +177,8 @@ mod tests {
             .insert("rule".into(), sample_decision(PROJECT_COMPONENT));
 
         assert_eq!(names(&state.decisions_of("auth")), ["auth-1", "auth-2"]);
-        assert_eq!(names(&state.project_decisions()), ["rule"]);
+        assert_eq!(names(&state.decisions_of(PROJECT_COMPONENT)), ["rule"]);
         assert!(state.decisions_of("nothing").is_empty());
-    }
-
-    #[test]
-    fn dependencies_are_walked_nearest_first_within_the_depth() {
-        let state = depends_on_state(&[("a", "b"), ("b", "c"), ("c", "d"), ("a", "e")]);
-        assert_eq!(names(&state.dependencies(&["a"], 1)), ["b", "e"]);
-        assert_eq!(names(&state.dependencies(&["a"], 3)), ["b", "e", "c", "d"]);
-        assert_eq!(names(&state.dependencies(&["a", "b"], 1)), ["e", "c"]);
     }
 
     #[test]
@@ -171,41 +191,74 @@ mod tests {
         assert_eq!(dependents, BTreeMap::from(expected));
     }
 
-    #[test]
-    fn a_dependency_cycle_is_walked_once() {
-        let state = depends_on_state(&[("a", "b"), ("b", "c"), ("c", "a")]);
-        assert_eq!(names(&state.dependencies(&["a"], 10)), ["b", "c"]);
+    /// `name` of `component`, anchored at each of `anchors`, `file` or
+    /// `file::symbol`.
+    fn anchored_at(state: &mut ProjectState, name: &str, component: &str, anchors: &[&str]) {
+        let mut decision = sample_decision(component);
+        decision.anchors = anchors
+            .iter()
+            .map(|anchor| match anchor.split_once("::") {
+                Some((file, symbol)) => Anchor::new(file.into(), Some(symbol.into())),
+                None => Anchor::new((*anchor).into(), None),
+            })
+            .map(Result::unwrap)
+            .collect();
+        state.decisions.insert(name.into(), decision);
     }
 
+    /// Each rule of the order ranks one decision before the next, the
+    /// rules after it pointing the other way: `a` asks first; `b` reaches
+    /// a symbol, `c` a file, `d` the directory of a path, `e` one two
+    /// levels up; `f` and `g` differ by name alone.
     #[test]
-    fn decisions_in_a_path_match_its_files_and_directories() {
+    fn the_decisions_on_paths_rank_by_asking_first_then_reach_then_name() {
         let mut state = empty_state();
-        state
-            .decisions
-            .insert("z-load".into(), anchored("store", &["src/store/load.rs"]));
-        state
-            .decisions
-            .insert("a-mcp".into(), anchored("mcp", &["src/mcp/mod.rs"]));
-        state
-            .decisions
-            .insert("b-dir".into(), anchored("store", &["src/store"]));
-        state
-            .decisions
-            .insert("none".into(), sample_decision("store"));
+        anchored_at(&mut state, "g", "store", &["src/store/load.rs"]);
+        anchored_at(&mut state, "f", "store", &["src/store/load.rs"]);
+        anchored_at(&mut state, "e", "store", &["src"]);
+        anchored_at(&mut state, "d", "store", &["src/store", "src"]);
+        anchored_at(&mut state, "c", "store", &["src/mcp/mod.rs"]);
+        anchored_at(&mut state, "b", "store", &["src/store/load.rs::load"]);
+        anchored_at(&mut state, "a", PROJECT_COMPONENT, &["src"]);
+        anchored_at(&mut state, "other", "store", &["src/storage", "lib"]);
+        let paths = ["src/store/load.rs".to_owned(), "src/mcp/mod.rs".to_owned()];
 
+        let reached = state.decisions_on(&paths);
+
+        let order: Vec<(&str, Reach, &str)> = reached
+            .iter()
+            .map(|reached| (reached.name, reached.reach, reached.anchor.file()))
+            .collect();
+        let directory = |levels| Reach::Directory { levels };
         assert_eq!(
-            names(&state.decisions_in("src/store/load.rs")),
-            ["b-dir", "z-load"]
+            order,
+            [
+                ("a", directory(2), "src"),
+                ("b", Reach::Symbol, "src/store/load.rs"),
+                ("c", Reach::File, "src/mcp/mod.rs"),
+                ("f", Reach::File, "src/store/load.rs"),
+                ("g", Reach::File, "src/store/load.rs"),
+                ("d", directory(1), "src/store"),
+                ("e", directory(2), "src"),
+            ]
         );
-        assert_eq!(
-            names(&state.decisions_in("src")),
-            ["a-mcp", "b-dir", "z-load"]
-        );
-        assert_eq!(names(&state.decisions_in("src/store/other.rs")), ["b-dir"]);
-        assert!(state.decisions_in("src/sto").is_empty());
-        let load = &state.decisions["z-load"];
-        assert_eq!(anchors_in(load, "src/store").len(), 1);
-        assert!(anchors_in(load, "src/mcp").is_empty());
+    }
+
+    /// A decision two paths reach alike is listed once, under the first
+    /// path by name, whatever order the paths are given in.
+    #[test]
+    fn a_decision_reached_alike_from_two_paths_is_listed_once_under_the_first() {
+        let mut state = empty_state();
+        anchored_at(&mut state, "dir", "store", &["src"]);
+        let forward = ["src/b.rs".to_owned(), "src/a.rs".to_owned()];
+        let backward = ["src/a.rs".to_owned(), "src/b.rs".to_owned()];
+
+        for paths in [forward, backward] {
+            let reached = state.decisions_on(&paths);
+
+            let listed: Vec<(&str, &str)> = reached.iter().map(|r| (r.name, r.path)).collect();
+            assert_eq!(listed, [("dir", "src/a.rs")]);
+        }
     }
 
     #[test]

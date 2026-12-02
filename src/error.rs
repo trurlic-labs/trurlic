@@ -257,10 +257,6 @@ pub enum Error {
     )]
     SharedGraphServes { graph: PathBuf },
 
-    /// A path given to a query that could name a place outside the code root.
-    #[error("invalid path `{path}`: {fault}")]
-    InvalidPath { path: String, fault: AnchorFault },
-
     #[error(
         "not a trurlic project (no .trurlic/ in {0} or any parent directory, and no \
          shared graph in the main worktree of its repository); run \
@@ -334,6 +330,18 @@ pub enum Error {
 
     #[error("{0} consistency error(s) found")]
     CheckFailed(usize),
+
+    /// `trurlic review` where no git work tree holds the code root `dir`.
+    #[error(
+        "trurlic review reads the change from git, and no git work tree holds {}; \
+         run it in the project's work tree",
+        dir.display()
+    )]
+    ReviewOutsideGit { dir: PathBuf },
+
+    /// A path `trurlic review` was given that an anchor could not name.
+    #[error("`{path}`: a path to review is spelled as an anchor's: {fault}")]
+    ReviewPath { path: String, fault: AnchorFault },
 
     /// Another server holds the port `trurlic ui` was to bind.
     #[error("port {port} of 127.0.0.1 is in use; give another with `trurlic ui --port <n>`")]

@@ -30,7 +30,7 @@ pub(crate) use facts::Weight;
 pub(crate) use facts::{
     Code, CodeFacts, CodeTree, Coverage, Crate, Edge, Endpoint, Entry, FileDefinition, FileFault,
     Found, Hit, Impls, Level, MANIFEST, Match, Member, Module, Node, ReadFault, Resolution, Shape,
-    Standing, SymbolAnchor, Target, TargetRoot, Unresolved, Weights, address_of,
+    Sides, Standing, SymbolAnchor, Target, TargetRoot, Unresolved, Weights, address_of,
 };
 #[cfg(test)]
 pub(crate) use index::SpanHash;

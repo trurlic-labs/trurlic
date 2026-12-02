@@ -2,10 +2,16 @@
 //! takes of the items from its first on ([`fill`]), where a page that a
 //! position names starts ([`position`]), and how an item's text is cut so
 //! a page holds it ([`cut`]). A level of the code tree, a file's frame, a
-//! search, `check`'s verdict and `status`'s queue page through them.
+//! search, `check`'s verdict and `status`'s queue page through them. A
+//! list of decisions by position, `brief`'s and a node's, is one page of
+//! them all ([`decisions_page`]).
 
+use crate::budget::MAX_TOOL_RESULT_BYTES;
 use crate::tools::result::ToolError;
+use crate::tools::spec::output::{Count, Items, Nested};
 use crate::tools::spec::tool::Outcome;
+use crate::tools::spec::{Output, Shown, to_value};
+use crate::tools::truncate::json_len;
 
 /// How a cut text ends: `... [N bytes cut]`, `N` the bytes left out.
 const CUT_MARKER: &str = "... [";
@@ -85,9 +91,159 @@ pub(super) fn position(from: Option<usize>, total: usize) -> Outcome<usize> {
     }
 }
 
+/// A decision of a list paged by position: what the page says of the
+/// list, and how one is made to fit a page.
+pub(crate) trait PagedDecision: Output + Sized {
+    /// What the page's `total` counts.
+    const TOTAL: &'static str;
+    /// The page's `decisions`, by their order.
+    const ORDER: &'static str;
+
+    /// The decision within `room` bytes; `None` when it passes them even
+    /// so, and the page counts it in `too_large`.
+    fn fitted(self, room: usize) -> Option<Self>;
+}
+
+/// A page of a list of decisions in a stated order, from a position.
+pub(crate) struct DecisionsPage<T> {
+    /// Every decision of the list, on every page.
+    pub(super) total: usize,
+    /// The page's, in the list's order.
+    pub(super) decisions: Vec<T>,
+    /// The decisions after the page.
+    pub(super) omitted: usize,
+    /// The decisions before `next` that no page lists.
+    pub(super) too_large: usize,
+    /// The position of the first decision after the page.
+    pub(super) next: Option<usize>,
+}
+
+/// The page of `listed` from the position `from`, the argument
+/// `from_position`: the decisions from there while they fit beside what
+/// the page leaves out, each made to fit the page alone, so a walk from
+/// `next` to `next` lists each once. A first decision that passes the
+/// page all the same, its `fitted` broken, is counted in `too_large`, so
+/// every page that leaves decisions after it moves past its first.
+pub(super) fn decisions_page<T: PagedDecision>(
+    listed: Vec<T>,
+    from: Option<usize>,
+) -> Outcome<DecisionsPage<T>> {
+    let total = listed.len();
+    let start = position(from, total)?;
+    let empty = DecisionsPage::<T> {
+        total,
+        decisions: Vec::new(),
+        // The widest values, so the room measured holds every page's notes.
+        omitted: usize::MAX,
+        too_large: usize::MAX,
+        next: Some(usize::MAX),
+    };
+    let room = MAX_TOOL_RESULT_BYTES.saturating_sub(json_len(&to_value(&empty)));
+    let pending = listed.into_iter().skip(start).rev();
+    let mut pending: Vec<(T, usize)> = pending.map(|item| (item, room)).collect();
+    let mut filled = fill(&mut pending, T::fitted, |item, previous| {
+        json_len(&to_value(item)) + usize::from(previous.is_some())
+    });
+    if filled.listed.is_empty() && filled.too_large == 0 && pending.pop().is_some() {
+        filled.too_large = 1;
+    }
+    let after = start + filled.listed.len() + filled.too_large;
+    Ok(DecisionsPage {
+        total,
+        decisions: filled.listed,
+        omitted: pending.len(),
+        too_large: filled.too_large,
+        next: (after < total).then_some(after),
+    })
+}
+
+impl<T: PagedDecision> Output for DecisionsPage<T> {
+    fn declare(fields: &mut Shown<'_, Self>) {
+        fields.required("total", T::TOTAL, &Count, |page| &page.total);
+        let kind = Items {
+            item: Nested::<T>::new(),
+        };
+        fields.required("decisions", T::ORDER, &kind, |page| &page.decisions);
+        let omitted = "The decisions after the page, when it leaves any out.";
+        fields.optional("omitted", omitted, &Count, |page| {
+            (page.omitted > 0).then_some(&page.omitted)
+        });
+        let too_large = "The decisions between the page's first and `next` that no page lists, \
+                         as one passes a page alone.";
+        fields.optional("too_large", too_large, &Count, |page| {
+            (page.too_large > 0).then_some(&page.too_large)
+        });
+        let next = "The position of the first decision after the page: `from_position` lists \
+                    from it.";
+        fields.optional("next", next, &Count, |page| page.next.as_ref());
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::tools::result::ToolResult;
+    use crate::tools::spec::output::Str;
+
+    /// A decision whose `fitted` is honest or lies: an honest one is given
+    /// back when it fits the room and refused when not, a lying one is
+    /// given back whatever its size.
+    #[derive(Debug)]
+    struct Hostile {
+        pad: String,
+        honest: bool,
+    }
+
+    impl Output for Hostile {
+        fn declare(fields: &mut Shown<'_, Self>) {
+            fields.required("pad", "Its bytes.", &Str, |item| &item.pad);
+        }
+    }
+
+    impl PagedDecision for Hostile {
+        const TOTAL: &'static str = "All.";
+        const ORDER: &'static str = "In order.";
+
+        fn fitted(self, room: usize) -> Option<Self> {
+            let fits = json_len(&to_value(&self)) <= room;
+            (fits || !self.honest).then_some(self)
+        }
+    }
+
+    /// Over lists of honest and lying decisions of every size, from none
+    /// to past a page, each page fits the budget, every page that leaves
+    /// decisions after it names a `next` past its first, and the walk lists
+    /// or counts each decision once.
+    #[test]
+    fn a_walk_of_any_decisions_moves_on_every_page_and_meets_each_once() {
+        let mut seed: u64 = 7;
+        let mut draw = |below: u64| {
+            seed = seed.wrapping_mul(6_364_136_223_846_793_005).wrapping_add(1);
+            usize::try_from((seed >> 33) % below).unwrap()
+        };
+        for _ in 0..200 {
+            let total = draw(30);
+            let sizes: Vec<(usize, bool)> =
+                (0..total).map(|_| (draw(40_000), draw(2) == 0)).collect();
+            let list = || {
+                sizes.iter().map(|&(bytes, honest)| Hostile {
+                    pad: "p".repeat(bytes),
+                    honest,
+                })
+            };
+            let (mut met, mut from) = (0, None);
+            loop {
+                let page = decisions_page(list().collect(), from).unwrap();
+                let text = ToolResult::structured(to_value(&page)).text().to_owned();
+                assert!(text.len() <= MAX_TOOL_RESULT_BYTES, "{sizes:?}");
+                met += page.decisions.len() + page.too_large;
+                let Some(next) = page.next else { break };
+                assert!(next > from.unwrap_or(0), "{sizes:?}: stalled at {next}");
+                from = Some(next);
+            }
+            assert_eq!(met, total, "{sizes:?}");
+        }
+    }
 
     #[test]
     fn a_position_past_the_last_item_is_refused_naming_from_position_but_0_of_none() {

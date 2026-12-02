@@ -11,20 +11,19 @@
 //! listed by no page and counted in `too_large`. A file's address is
 //! refused: its frame lists the decisions on it.
 
-use crate::budget::MAX_TOOL_RESULT_BYTES;
 use crate::sources::{self, ListedDecision, NodeDecision, Unlisted};
 use crate::store::{ProjectState, StatusName, Store};
-use crate::tools::paging::{cut, fill, position};
+use crate::tools::paging::{DecisionsPage, PagedDecision, cut, decisions_page};
 use crate::tools::result::ToolError;
 use crate::tools::spec::kinds::{Position, Text};
-use crate::tools::spec::output::{Bool, Count, Items, Nested, Str, Tag, Texts};
+use crate::tools::spec::output::{Bool, Count, Str, Tag, Texts};
 use crate::tools::spec::tool::{Access, Destructive, Outcome, ToolSpec};
 use crate::tools::spec::{Args, Fields, Output, Shown, to_value};
 use crate::tools::truncate::json_len;
 
 use super::tool::{MAX_ADDRESS_BYTES, no_node};
 
-pub(crate) static DECISIONS: ToolSpec<DecisionsArgs, DecisionsPage> = ToolSpec {
+pub(crate) static DECISIONS: ToolSpec<DecisionsArgs, DecisionsPage<NodeDecision>> = ToolSpec {
     name: "map_decisions",
     title: "Map: the decisions at and under a node",
     description: "The decisions anchored at or under one node of the code tree, each with its \
@@ -60,28 +59,13 @@ impl Args for DecisionsArgs {
     }
 }
 
-/// What `map_decisions` answers: a page of the decisions at and under a
-/// node.
-pub(crate) struct DecisionsPage {
-    /// Every decision of the list, on every page.
-    total: usize,
-    /// The page's, by name.
-    decisions: Vec<NodeDecision>,
-    /// The decisions after the page.
-    omitted: usize,
-    /// The decisions before `next` that no page lists.
-    too_large: usize,
-    /// The position of the first decision after the page.
-    next: Option<usize>,
-}
-
 /// The page of the decisions at and under `arguments.node` that starts at
 /// `arguments.from_position`.
 fn decisions(
     store: &Store,
     state: &ProjectState,
     arguments: DecisionsArgs,
-) -> Outcome<DecisionsPage> {
+) -> Outcome<DecisionsPage<NodeDecision>> {
     let DecisionsArgs {
         node,
         from_position,
@@ -99,69 +83,22 @@ fn decisions(
                 }
             },
         )?;
-    page(listed, from_position)
+    decisions_page(listed, from_position)
 }
 
-/// `item` within `room` bytes: whole, or its choice cut; `None` when it
-/// passes `room` even so.
-fn fitted(mut item: NodeDecision, room: usize) -> Option<NodeDecision> {
-    let over = json_len(&to_value(&item)).saturating_sub(room);
-    if over > 0 {
-        cut(&mut item.decision.choice, over);
-    }
-    (json_len(&to_value(&item)) <= room).then_some(item)
-}
+impl PagedDecision for NodeDecision {
+    const TOTAL: &'static str = "The decisions of the list, on every page: those anchored in the \
+                                 node, each once; without `node`, every decision of the graph.";
+    const ORDER: &'static str = "The page's, by name.";
 
-/// The page of `listed` from the position `from`, the argument
-/// `from_position`.
-fn page(listed: Vec<NodeDecision>, from: Option<usize>) -> Outcome<DecisionsPage> {
-    let total = listed.len();
-    let start = position(from, total)?;
-    let empty = DecisionsPage {
-        total,
-        decisions: Vec::new(),
-        omitted: usize::MAX,
-        too_large: usize::MAX,
-        next: Some(usize::MAX),
-    };
-    let room = MAX_TOOL_RESULT_BYTES.saturating_sub(json_len(&to_value(&empty)));
-    let pending = listed.into_iter().skip(start).rev();
-    let mut pending: Vec<(NodeDecision, usize)> = pending.map(|item| (item, room)).collect();
-    let filled = fill(&mut pending, fitted, |item, previous| {
-        json_len(&to_value(item)) + usize::from(previous.is_some())
-    });
-    let after = start + filled.listed.len() + filled.too_large;
-    Ok(DecisionsPage {
-        total,
-        decisions: filled.listed,
-        omitted: pending.len(),
-        too_large: filled.too_large,
-        next: (after < total).then_some(after),
-    })
-}
-
-impl Output for DecisionsPage {
-    fn declare(fields: &mut Shown<'_, Self>) {
-        let total = "The decisions of the list, on every page: those anchored in the node, each \
-                     once; without `node`, every decision of the graph.";
-        fields.required("total", total, &Count, |page| &page.total);
-        let decisions = "The page's, by name.";
-        let kind = Items {
-            item: Nested::<NodeDecision>::new(),
-        };
-        fields.required("decisions", decisions, &kind, |page| &page.decisions);
-        let omitted = "The decisions after the page, when it leaves any out.";
-        fields.optional("omitted", omitted, &Count, |page| {
-            (page.omitted > 0).then_some(&page.omitted)
-        });
-        let too_large = "The decisions between the page's first and `next` that no page lists, \
-                         as one passes a page alone.";
-        fields.optional("too_large", too_large, &Count, |page| {
-            (page.too_large > 0).then_some(&page.too_large)
-        });
-        let next = "The position of the first decision after the page: `from_position` lists \
-                    from it.";
-        fields.optional("next", next, &Count, |page| page.next.as_ref());
+    /// The decision whole, or its choice cut; `None` when it passes `room`
+    /// even so, by the children it names.
+    fn fitted(mut self, room: usize) -> Option<Self> {
+        let over = json_len(&to_value(&self)).saturating_sub(room);
+        if over > 0 {
+            cut(&mut self.decision.choice, over);
+        }
+        (json_len(&to_value(&self)) <= room).then_some(self)
     }
 }
 
@@ -219,6 +156,7 @@ mod tests {
     use serde_json::Value;
 
     use super::*;
+    use crate::budget::MAX_TOOL_RESULT_BYTES;
     use crate::sources::Marks;
     use crate::tools::result::ToolResult;
 
@@ -244,7 +182,7 @@ mod tests {
     fn pages(list: &[NodeDecision]) -> Vec<Value> {
         let (mut pages, mut from) = (Vec::new(), None);
         loop {
-            let page = page(list.to_vec(), from).unwrap();
+            let page = decisions_page(list.to_vec(), from).unwrap();
             let text = ToolResult::structured(to_value(&page)).text().to_owned();
             assert!(text.len() <= MAX_TOOL_RESULT_BYTES, "{}", text.len());
             from = page.next;

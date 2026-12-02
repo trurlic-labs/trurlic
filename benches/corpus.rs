@@ -207,11 +207,19 @@ fn read_tools(server: &mut Server) -> Vec<String> {
         .collect()
 }
 
-fn read_tool_arguments(tool: &str, targets: &Targets) -> Value {
+/// The requests `tool` is timed with, each with its bench's name: `brief`
+/// of the largest component at full depth and of one of its files.
+fn read_tool_requests(tool: &str, targets: &Targets) -> Vec<(String, Value)> {
+    let named = |suffix: &str| format!("{tool}{suffix}");
     match tool {
-        "get_context" => json!({ "component": targets.component }),
-        "get_decisions_for_file" => json!({ "file": targets.file }),
-        "status" => json!({}),
+        "brief" => vec![
+            (
+                named("_component"),
+                json!({ "component": targets.component, "depth": "full" }),
+            ),
+            (named("_file"), json!({ "files": [targets.file] })),
+        ],
+        "status" => vec![(named(""), json!({}))],
         other => panic!("no bench request for the read tool `{other}`"),
     }
 }
@@ -280,9 +288,11 @@ fn bench_read_tools(c: &mut Criterion) {
         let project = fixture.store.root().parent().unwrap().to_path_buf();
         let mut server = server_at(project);
         for tool in read_tools(&mut server) {
-            let line = tool_call(&tool, read_tool_arguments(&tool, &fixture.targets));
-            let id = BenchmarkId::new(tool, fixture.size);
-            bench_request(&mut group, id, &mut server, &line);
+            for (name, arguments) in read_tool_requests(&tool, &fixture.targets) {
+                let line = tool_call(&tool, arguments);
+                let id = BenchmarkId::new(name, fixture.size);
+                bench_request(&mut group, id, &mut server, &line);
+            }
         }
     }
     group.finish();

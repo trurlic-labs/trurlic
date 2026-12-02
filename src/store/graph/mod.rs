@@ -15,7 +15,7 @@ mod validate;
 pub(in crate::store) use cycles::cycles;
 pub(crate) use placement::{LinkedGraph, MainWorktree, PlacementFacts, WorkTreeFacts};
 pub(in crate::store) use placement::{listed, partition};
-pub(crate) use query::{Named, anchors_in, normalize_path};
+pub(crate) use query::{Label, Reached, normalize_path};
 pub(crate) use state::NodeFile;
 pub use state::ProjectState;
 pub(crate) use validate::{Issue, IssueKind};

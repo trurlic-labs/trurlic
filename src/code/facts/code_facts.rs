@@ -95,6 +95,14 @@ impl Resolution {
     }
 }
 
+/// The code facts of the two sides of a change, each of the paths read of
+/// it: the side before and the side after.
+#[derive(Debug)]
+pub(crate) struct Sides {
+    pub(crate) before: CodeFacts,
+    pub(crate) after: CodeFacts,
+}
+
 /// The entries of one tree by path, `/`-separated from its root, and the
 /// files that are test code whole.
 ///

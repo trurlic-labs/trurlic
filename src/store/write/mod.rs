@@ -19,7 +19,7 @@ mod recovery;
 
 pub(crate) use access::Writer;
 pub(in crate::store) use commit::PendingWrite;
-pub(crate) use durable::sync_dir;
+pub(crate) use durable::{replace_file, sync_dir};
 #[cfg(any(test, feature = "bench"))]
 pub(in crate::store) use history::History;
 pub(crate) use history::HistoryFinding;

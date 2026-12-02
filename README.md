@@ -42,26 +42,27 @@ The `trurlic` CLI exists for the human: initialize the graph, inspect it, write 
 
 ## What the agent sees
 
-When an AI coding agent calls `get_context("rate-limiter")`, Trurlic returns:
+When an AI coding agent calls `brief` with the files it will edit, `{"files": ["src/limiter/window.rs"]}`, Trurlic returns the decisions that bind them, those you answer first at the top, then by how near each anchor is to the file:
 
-```
-RULES (inviolable: every generated line must respect these):
-- ALL error handling MUST use Result<T, AppError>
-- ALL persistent state MUST use Redis
-
-COMPONENT: rate-limiter
-- Per API key, consistent with auth boundary (...)
-- Redis sliding window, 60s buckets (...)
-- 429 + retry-after header, RFC 6585 compliant (...) (proposed)
-  Code: src/limiter/window.rs::SlidingWindow
-
-DEPENDENCIES:
-- auth: JWT with DPoP, rate limiter runs AFTER auth (...)
-
-OVERRIDE POLICY:
-RULES are inviolable. Component decisions are strong defaults:
-follow them unless the user explicitly revises them.
-Never silently deviate from either.
+```json
+{
+  "total": 3,
+  "decisions": [
+    { "decision": "errors-are-app-error", "component": "project", "status": "accepted",
+      "asks_first": true, "revised": false,
+      "choice": "ALL error handling MUST use Result<T, AppError>",
+      "anchors": ["src"], "matched": { "path": "src/limiter/window.rs", "anchor": "src" } },
+    { "decision": "sliding-window", "component": "rate-limiter", "status": "accepted",
+      "asks_first": false, "revised": false,
+      "choice": "Redis sliding window, 60s buckets",
+      "anchors": ["src/limiter/window.rs::SlidingWindow"],
+      "matched": { "path": "src/limiter/window.rs", "anchor": "src/limiter/window.rs::SlidingWindow" } },
+    { "decision": "retry-after", "component": "rate-limiter", "status": "proposed",
+      "asks_first": false, "revised": false, "origin": "rate limiting",
+      "choice": "429 + retry-after header, RFC 6585 compliant",
+      "anchors": ["src/limiter"], "matched": { "path": "src/limiter/window.rs", "anchor": "src/limiter" } }
+  ]
+}
 ```
 
 Every decision came from a human decision or an agent proposal marked for review. The agent generates code; the graph constrains it.
@@ -73,7 +74,7 @@ Every decision states whether you accepted it.
 |  | **`accepted`** | **`proposed`** |
 |--|------------|-------------|
 | **Recorded when** | You accepted it: set `status = "accepted"` in its file | `apply` records every decision so, the agent's and yours alike |
-| **In the brief** | A plain constraint | Marked `(proposed)` until you accept it |
+| **In the brief** | A plain constraint | `"status": "proposed"` until you accept it, with the `origin` that proposed it |
 
 Some decisions are yours to answer before an agent builds on them: those of the components `[ownership] ask_first` in `.trurlic/project.toml` lists, `project` (the project-wide rules) alone when the key is absent, and none when it is `[]`. Edit the list by hand, in the form trurlic writes:
 
@@ -168,13 +169,14 @@ Pre-built binaries for Linux, macOS, and Windows are on the [Releases](https://g
 
 ## Connect your agent
 
-`trurlic install` registers the MCP server with Claude Code for your user, through `claude mcp add` (`--dry-run` prints that command instead of running it):
+`trurlic install claude-code` registers the MCP server with Claude Code for your user, through `claude mcp add`, and writes the skill `trurlic-protocol`: the protocol your agent follows, what to read before a design, what to record, how to ask you, and how to close a task with `trurlic review` and `trurlic check`. One install serves every project; in a directory with no graph each tool call names `trurlic init`.
 
 ```bash
-trurlic install --ide claude-code
+trurlic install claude-code            # the MCP entry and the skill, for your user
+trurlic install claude-code --project  # the protocol as a marked block of the project's CLAUDE.md
 ```
 
-Any other MCP client: add this to its MCP config:
+Any other MCP client: add this entry to its MCP config, and write the protocol into the project's `AGENTS.md`, which most coding agents read:
 
 ```json
 {
@@ -187,24 +189,11 @@ Any other MCP client: add this to its MCP config:
 }
 ```
 
-Then tell your agent how to use it — add to `CLAUDE.md` or your agent's equivalent:
-
-```markdown
-## Trurlic
-
-This project uses Trurlic for architectural decisions.
-
-Before implementing any task:
-1. Call `get_context` for the component, or `get_decisions_for_file` for
-   the files you will edit, and read every decision: they constrain the
-   code you write.
-2. Implement within them. For a choice no decision covers, search
-   `.trurlic/decisions/`; if none covers it, record it with the `apply`
-   tool: it is `proposed` until the user accepts it.
-3. Before committing, run `trurlic check`.
+```bash
+trurlic install --project   # the protocol as a marked block of AGENTS.md at the project's root
 ```
 
-See [CLAUDE.md](CLAUDE.md) for the full recommended instructions.
+A second run replaces the block in place and rewrites nothing that is current. `--remove` with the same arguments takes away what they added, the MCP entry and the skill or the block, and nothing else: an instruction file stays, even one install created. A file or an MCP entry of yours where install would write is refused, never replaced.
 
 ## Quick start
 
@@ -212,7 +201,7 @@ Two commands set it up; everything else is a conversation with your agent.
 
 ```bash
 trurlic init --placement tracked   # create the graph in your project root, versioned by its git
-trurlic install --ide claude-code  # wire up your coding agent over MCP
+trurlic install claude-code        # the MCP server and the protocol skill for Claude Code
 ```
 
 **Designing something new?** Talk it through:
@@ -225,9 +214,11 @@ The agent reasons it out with you and records each decision you agree on through
 
 > Add per-key rate limiting to the auth service.
 
-Before writing a line, the agent pulls the component's brief and generates code that respects every decision.
+Before writing a line, the agent pulls the brief of the files it will edit and generates code that respects every decision.
 
 ```bash
+trurlic brief --json src/lib.rs   # the decisions that bind a file, the same JSON the brief tool returns
+trurlic brief --json --component project --depth full  # a component's decisions with reasons and alternatives
 trurlic status              # the graph at a glance: counts, issues, history, components, lint
 trurlic status --section anchors  # the anchors that do not plainly resolve in this tree
 trurlic status --section queue    # the proposed decisions in the order you answer them
@@ -241,6 +232,20 @@ trurlic check               # every issue and anchor finding; fails on an issue,
 trurlic check --json        # the same verdict as JSON: each item by part, the counts, the exit code, the repair prompt
 trurlic check --json --decision <decision>  # one decision's anchor findings and the prompt that repairs them, nothing else
 trurlic fmt                 # rewrite the files that are not in canonical form
+trurlic review              # the decisions the working tree's change touched, against HEAD
+trurlic review --staged     # the decisions what the index stages touched
+```
+
+`trurlic review` reads the change from git, writing neither its index nor the code index's cache: the working tree against `HEAD`, files git does not track and does not ignore included, or with `--staged` the index alone; on a branch with no commit, against nothing. A symbol anchor is touched when its definition's code differs between the two sides (comments and layout aside), a file anchor by any change of its file, a directory anchor by each changed path under it but the graph's own files; a symbol that cannot be judged (a link, a submodule, an unmerged file, one neither side defines) is reported with the cause. Each decision touched is printed in the brief's order with its label, how each anchor was touched, its choice and the alternatives it rejected; past 24 KiB the rest are counted, and `trurlic review -- <path>...` narrows the review. It exits 0 whatever it finds.
+
+```console
+$ trurlic review
+Review of the working tree against HEAD: 2 changed paths, 1 decision touched.
+
+sign-tokens (accepted)
+  touched: `src/auth.rs::sign`, its code changed
+  choice: Sign tokens with HMAC-SHA256 under one server key
+  rejected: Asymmetric keys: rejected because one service signs and verifies
 ```
 
 A frame lists, for a Rust struct, enum or union, the impls of its name in other files: every inherent impl, and a trait impl whose self type has no path before the name (`T`, `&T`, `T<U>`, `dyn T`, never `std::io::Error` or `crate::x::T`), and none when a type, trait or type alias elsewhere shares the name. A search takes 1 to 256 bytes and matches names and paths with ASCII case aside: an exact name first, then a name's prefix, then a path's substring, the shorter path first, then by path.
@@ -257,11 +262,11 @@ Full documentation lives at **[trurlic-docs.pages.dev](https://trurlic-docs.page
 
 ## How the agent works with the graph
 
-Every task starts from the component's brief. The agent reads it, implements within it, and writes down any choice the graph does not cover yet.
+Every task starts from the brief of the files it will touch. The agent reads it, implements within it, and writes down any choice the graph does not cover yet.
 
 ```
-get_context(component)                →  decisions + rules + related constraints
-get_decisions_for_file(path)          →  the decisions anchored on a file or directory
+brief({files: [path, ...]})           →  the decisions anchored at those files and the directories above them
+brief({component, depth: "full"})     →  a component's decisions, with reasons and alternatives
   … agent implements within the brief …
 apply({ops: [{op: "record", ...}]})   →  a choice the graph did not cover yet
 trurlic check                         →  no issue
@@ -287,12 +292,11 @@ A worktree whose work tree matches the fork at the anchor's file, such as one of
 
 | Tool | Purpose |
 |------|---------|
+| `brief` | The decisions that bind a set of files, or those of one component: each decision's name, choice, status and anchors, those you answer first at the top, then by how near the anchor is to a file, then by name; with `depth: "full"` its reason and alternatives; paged by `from_position`. A path need not exist: a file not yet written gets the decisions of its directories |
 | `apply` | The one write: a batch of ops applied in order, all or none, in one commit; a refusal names the op, the argument and the rule; held to the [quality rules](#quality-rules) |
 | `status` | The graph at a glance: counts, the quality rules `[quality]` sets, validation issues, what a shared graph's history lacks, each component's decisions, and under `lint` each rule of the bar a decision breaks and the decisions with only file anchors; asked for, the likely duplicate pairs, the [anchor findings](#anchor-findings), the queue of proposed decisions in the order the owner answers them, paged by `from`, and one decision whole by `name` |
-| `get_context` | Architectural brief for a component: decisions, rules, related constraints, health |
-| `get_decisions_for_file` | Every decision anchored on a file, on a file under a directory, or on a directory that holds the file |
 
-`apply` and `status` declare an `outputSchema` and return `structuredContent` with the same JSON as text; each has a CLI twin on the same code (`trurlic apply <file>`, `trurlic status`, `--json` for the tool's JSON). Every result fits 24 KiB, which Claude Code shows inline. A `status` section that does not fit says how many items it left out and where they are; any other larger answer keeps its shape: its longest lists and strings lose their tails, and a `truncated` array names each cut with what it omitted.
+Every tool declares an `outputSchema` and returns `structuredContent` with the same JSON as text; each has a CLI twin on the same code (`trurlic brief --json`, `trurlic apply <file>`, `trurlic status`, `--json` for the tool's JSON). Every result fits 24 KiB, which Claude Code shows inline. A brief past it is paged: each page states `total` and names in `next` the `from_position` of the next. A `status` section that does not fit says how many items it left out and where they are; any other larger answer keeps its shape: its longest lists and strings lose their tails, and a `truncated` array names each cut with what it omitted.
 
 All tools carry [annotations](https://modelcontextprotocol.io/specification/2025-11-25/server/tools#annotations) (`readOnlyHint`, `destructiveHint`, `openWorldHint`) so MCP clients can reason about each invocation.
 

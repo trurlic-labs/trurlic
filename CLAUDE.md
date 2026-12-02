@@ -12,24 +12,29 @@ Single crate (`src/lib.rs`). `pub` only on `main` (the CLI entry), `FORMAT_VERSI
 store      → git                         graph files: schema, canonical form, validation, text and
                                          quality rules, apply, commit/journal/recovery, lock,
                                          migrations, a shared graph's history, the read of a file
-                                         by a name another process could replace
+                                         by a name another process could replace, a file outside
+                                         the graph replaced by stage and rename
 tools      → store, lint, sources,       the tools, known to no surface: specs (schema = parser),
-             budget, discovery           `apply`, `status`, `map` (listed by no MCP client), the
-                                         hand-written tools, registry, result cap; `check`'s
-                                         verdict, a result no tool returns
+             budget, discovery           `brief`, `apply`, `status`, `map` (listed by no MCP
+                                         client), registry, result cap; `check`'s verdict, a
+                                         result no tool returns
 mcp        → tools, budget               JSON-RPC stdio server: protocol, client, envelope, `tools/list`
-commands   → store, tools, mcp (serve),  init, apply, status, map, query, check, fmt, migrate,
-             git, discovery, budget      install, serve, ui
+commands   → store, tools, mcp (serve),  init, apply, status, map, brief, check, fmt, migrate,
+             git, discovery, budget,     install, serve, ui, review
+             review, sources
 cli        → commands, store, tools      clap definitions and dispatch
 discovery  → store, git                  graph and code root from the calling directory
 lint       → store, code                 pure findings over the graph that refuse nothing: likely
                                          duplicate decisions, the bar a stored decision breaks,
                                          decisions with file anchors only, anchor findings and
                                          their repairs
+review     → store, code                 pure: the decisions a change touched and how, from its
+                                         changed paths and the code of both sides
 sources    → code, lint, store, git      code-root walk, bounded reads, index cache, other worktrees,
                                          the anchor findings of `check` and `status`, one decision's
                                          anchors as the calling tree reads them, a level of the
-                                         code tree, a file's frame and a search for `map`
+                                         code tree, a file's frame and a search for `map`, the
+                                         code of both sides of a change
 code       → store (types)               pure code index: its values (`index/`), resolvers (`parse/`,
                                          `lexical/`) and the one reader of Rust paths, facts over a
                                          whole tree (`facts/`): places, crates, imports, a level
@@ -48,7 +53,7 @@ purity     → code (tests only)           what a module's non-test code may nam
                                          one reader of Rust paths; the macros non-test code may define
 ```
 
-`error` is used by every module but `code`, `lint`, `budget`, `failpoint` and `bench`; `console` by `store`, `tools`, `mcp`, `commands`, `cli`, `sources` and `failpoint`.
+`error` is used by every module but `code`, `lint`, `review`, `budget`, `failpoint` and `bench`; `console` by `store`, `tools`, `mcp`, `commands`, `cli`, `sources` and `failpoint`.
 
 ### Where things are
 
@@ -67,12 +72,14 @@ purity     → code (tests only)           what a module's non-test code may nam
 | Tool specs (schema = parser) | `tools/spec/` |
 | Refusal JSON, result fitting | `tools/result.rs`, `tools/truncate.rs` |
 | Tool registry / its MCP listing and result envelope | `tools/registry.rs` / `mcp/listing.rs`, `mcp/envelope.rs` |
-| Tools written by hand (`get_context`, `get_decisions_for_file`) | `tools/handwritten/` |
+| The decisions on a set of paths, in the order a brief lists them / `brief`'s arguments, labels and pages | `store/graph/query.rs` (`decisions_on`), `Anchor::reach` in `store/model/schema.rs` / `tools/brief/` |
 | The code tree a level at a time: its nodes and a node's address / a level's files, sums, edges and anchors / its values with the decisions, what a node is / `map`'s pages and `trurlic map --json` | `code/facts/tree.rs` / `code/facts/level.rs` / `sources/level.rs`, `roles.rs` / `tools/map/`, `commands/map.rs` |
 | A decision as a list of a node or a file shows it / the decisions at and under a node | `sources/listed.rs` / `tools/map/decisions.rs` |
 | A file's frame: its definitions and impls by name / where anchors lie in its lines / its values with the decisions / its pages | `code/facts/frame.rs` / `code/facts/coverage.rs` / `sources/frame.rs` / `tools/map/frame.rs` |
 | A search of the tree's paths: the one rank / the query / its pages | `code/facts/search.rs` / `sources/search.rs` / `tools/map/search.rs` |
 | Placement vs git (`check`) | `commands/placement.rs` |
+| A review of a change: what git says changed / the code of both sides / which decisions it touched / the report | `git/diff.rs` / `sources/sides.rs` / `review/` / `commands/review.rs` |
+| The protocol `install` writes: its one text / the skill and the marker / the instruction file's block / the MCP entry / the profile, the skill file and the user scope's order | `commands/install/protocol.md` / `commands/install/protocol.rs` / `commands/install/block.rs` / `commands/install/claude.rs` / `commands/install/user.rs` |
 | The UI's server (`trurlic ui`): HTTP, routes / the change stamp, a file's text / the page's files | `commands/ui/` / `tools/stamp.rs`, `tools/text.rs`, `sources/text.rs` / `ui/` |
 | The page: a module per place and per shared piece, its stylesheet / its pure logic, checked without the DOM / its routes' JSON types and their generator / its unit tests | `ui/*.js`, `ui/page.css` / `ui/logic/` / `ui/types/routes.d.ts`, `ui/tools/types.js` / `ui/test/` |
 | `check`'s verdict, gathered once / its JSON pages / one decision's anchor findings (`--decision`) / one order of items paged from a position | `tools/check/verdict.rs` / `tools/check/page.rs` / `tools/check/decision.rs` / `tools/paging.rs` |
@@ -119,19 +126,9 @@ purity     → code (tests only)           what a module's non-test code may nam
 
 ### Working with the graph
 
-```
-1. read the decisions of the files you will edit: grep anchors in .trurlic/decisions/*.toml,
-   or get_decisions_for_file(path) / get_context(component)
-2. implement within them; touching a second module → read its decisions too
-3. a choice no decision covers, or one made stale: one batch file per change, with an origin,
-   then `trurlic apply <file>` (or the apply tool)
-4. `trurlic check` clean before committing
-```
-
-- Bar (`[quality]` in `.trurlic/project.toml`): reason 20–300 words, ≤ 5 alternatives of ≤ 50 words, 1–10 anchors, ASCII, `origin` required.
-- `apply` records `proposed`. A choice the user made in this conversation: edit its file to `status = "accepted"` (no `accepted_via`). A revision of accepted text is proposed again.
-- Design tasks: discuss the choices with the user first; record each one agreed.
-- After implementing: re-read the decisions, confirm none is violated.
+- The protocol is the block at the end of this file, written by `trurlic install claude-code --project` and held to the binary's by a test.
+- Design tasks: every choice, not only one that asks first, is put to the owner first as a question with options and a recommendation; record each one agreed.
+- The owner accepts a choice made in this conversation by saying so; its file is then edited to `status = "accepted"` (no `accepted_via`).
 
 ### Testing
 
@@ -159,3 +156,38 @@ purity     → code (tests only)           what a module's non-test code may nam
 - `rust`: before any implementation.
 - `ui`: before any change of the page (`ui/`) or of a JSON shape it reads.
 - `review`: after any implementation.
+<!-- trurlic-protocol begin: generated by trurlic install, which replaces this block; edit outside it -->
+
+## Architecture decisions (Trurlic)
+
+This project records its architecture decisions in `.trurlic/`, one TOML file per decision under `.trurlic/decisions/`. Each states a choice, its reason, the alternatives it rejected and the code it is anchored to, and binds every change to that code.
+
+### Read
+
+- Before a design, or before you edit files whose decisions you have not read, run `brief` with those files, as the MCP tool or as `trurlic brief --json <file>...`. It lists the decisions anchored on each file and on the directories above it.
+- Otherwise read the decision files under `.trurlic/decisions/` themselves.
+- A decision binds whether it is proposed or accepted. Where a decision and the code disagree, the code is wrong until the decision is revised.
+
+### Record
+
+- Record a choice that shapes a contract, such as an interface, a file or wire format, a boundary between modules or a rule other code relies on, with the alternatives it rejected and why. Never record a small implementation choice.
+- A ruling that something stays as it is, with its reason, is a decision too; its rejected alternative is the change that was refused.
+- Every change of a decision's text is one batch through `apply`, the MCP tool or `trurlic apply <file>`, with an origin that names the change in words. A decision your change makes wrong or stale is revised, renamed or removed in the same batch.
+- A decision that `brief` marks as asking first is an architecture choice. Put it to the owner as a question with its options and your recommendation before you build on it, and record the answer.
+- Only the owner accepts a decision. Set `status = "accepted"` in a decision's file only for a choice the owner made in the conversation.
+
+### Before your last message
+
+Every agent that changed a file does this before it reports, a delegated agent too:
+
+1. Run `trurlic review`, or `trurlic review --staged` for the staged change; it lists the decisions your change touched.
+2. Make the change follow each decision listed, or revise that decision through `apply`.
+3. Run `trurlic check` until it passes. It checks the decisions, and no build, lint or test command of the project stands in for it.
+
+When you delegate a change to another agent, write these three steps into its task, and run them yourself once its change is back.
+
+### Where the details are
+
+A tool's arguments and result are in its description and schema (MCP `tools/list`), a command's in its `--help`. The quality bar a decision must meet is `[quality]` in `.trurlic/project.toml`; a node file's keys are in the files under `.trurlic/`.
+
+<!-- trurlic-protocol end -->

@@ -4,6 +4,7 @@
 use std::fmt;
 
 use crate::sources::QueryFault;
+use crate::store::AnchorFault;
 use crate::tools::result::ToolError;
 
 /// Where a value sits in a call's arguments, rendered as `ops[2].name`.
@@ -68,9 +69,16 @@ pub(in crate::tools) enum Fault {
         items: usize,
         max_items: usize,
     },
+    TooFew {
+        items: usize,
+        min_items: usize,
+    },
     NotOneOf(Vec<&'static str>),
     /// A text that is no search's query.
     Query(QueryFault),
+    /// A path an anchor's `file` could not be, whose rules a path is held
+    /// to.
+    Path(AnchorFault),
 }
 
 impl fmt::Display for Fault {
@@ -85,8 +93,12 @@ impl fmt::Display for Fault {
             Self::TooMany { items, max_items } => {
                 write!(f, "has {items} items, over the limit of {max_items}")
             }
+            Self::TooFew { items, min_items } => {
+                write!(f, "has {items} items, under the least of {min_items}")
+            }
             Self::NotOneOf(names) => write!(f, "must be one of: {}", names.join(", ")),
             Self::Query(fault) => fault.fmt(f),
+            Self::Path(fault) => write!(f, "is a path held to an anchor's rules: {fault}"),
         }
     }
 }

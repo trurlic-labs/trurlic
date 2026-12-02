@@ -11,7 +11,7 @@ use serde_json::{Map, Value, json};
 use crate::failpoint::{self, Site};
 #[cfg(feature = "failpoints")]
 use crate::tools::ToolError;
-use crate::tools::{Tool, ToolResult};
+use crate::tools::{self, ToolResult};
 
 use super::peer::Peer;
 use super::reply::{Body, Reply, invalid_params};
@@ -37,7 +37,7 @@ pub(super) fn call_tool(
     let Some(arguments) = arguments.as_object() else {
         return invalid_params("`arguments` must be an object");
     };
-    let Some(tool) = Tool::named(name) else {
+    let Some(tool) = tools::listed(name) else {
         return invalid_params(format!("unknown tool: {name}"));
     };
     #[cfg(feature = "failpoints")]
@@ -72,7 +72,7 @@ fn ask_the_client(peer: &mut Peer<'_>) -> ToolResult {
         },
     });
     match peer.request(super::peer::ServerMethod::CreateElicitation, &form) {
-        Ok(answer) => ToolResult::unstructured(&answer),
+        Ok(answer) => ToolResult::structured(answer),
         Err(e) => ToolResult::refusal(&ToolError::refused(e.to_string())),
     }
 }

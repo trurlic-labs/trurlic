@@ -1,0 +1,20 @@
+component = "review"
+choice = "A change touches a symbol anchor when its span hashes differ or it is on one side alone, else with the cause it cannot be judged; a file anchor when it changed; a directory by each path under it"
+reason = "A review answers which decisions an agent must reread before the change is handed over, so a touch must follow the code a decision constrains and not the lines around it. A symbol anchor is judged on the code index of both sides: its resolution's span hashes, which leave comments, layout and position out, so an edit of a comment or a function inserted beside it touches nothing, and a moved definition that kept its tokens is untouched. A definition only one side holds is added or removed. A symbol that cannot be judged is reported touched with the cause, since a silent miss is the one failure a review must not have: its path a link, a submodule or unmerged on a side, its file unread, too large or of no kind, or no definition of it on either side, as one a macro expands to. A file anchor names the whole file, so any change of it touches it, a file of the graph's own included; a directory anchor is touched by the count of changed paths at or under it, a new untracked file and a path that is not UTF-8 included, the graph's own files left out. A decision is touched when any of its anchors is, and ranks by its nearest touched anchor."
+alternatives = [
+    "Overlap of diff hunks with a definition's lines: rejected because a reformat or a comment touches it, and an insertion above shifts every line below",
+    "Any change of an anchored file touches every symbol in it: rejected because one edit would report every decision on the file, and the staged review could not tell two functions apart",
+    "Drop a symbol whose side cannot be read: rejected because a decision on a file grown past the read bound would go silent",
+]
+status = "proposed"
+origin = "review of a change"
+created = "2026-12-02T10:13:36.271761279Z"
+anchors = [
+    { file = "src/review/touched.rs", symbol = "Unjudged" },
+    { file = "src/review/touched.rs", symbol = "code_touch" },
+    { file = "src/review/touched.rs", symbol = "touch" },
+    { file = "src/review/touched.rs", symbol = "touched" },
+]
+depends_on = [
+    "an-anchor-reaches-its-own-path-and-the-paths-below-it",
+]

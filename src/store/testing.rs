@@ -3,7 +3,7 @@
 
 use std::collections::BTreeMap;
 use std::fs;
-use std::path::{Path, PathBuf};
+use std::path::Path;
 
 use crate::store::Store;
 use crate::store::apply::{
@@ -44,9 +44,7 @@ pub(super) fn shared_store(dir: &Path) -> Store {
 /// `git <args>` in the graph directory of `store`, as a person with no
 /// user or system configuration; it must succeed.
 pub(super) fn graph_git(store: &Store, args: &[&str]) -> String {
-    let output = std::process::Command::new("git")
-        .arg("-C")
-        .arg(store.root())
+    let output = crate::git::testing::isolated(store.root())
         .args([
             "-c",
             "user.name=someone",
@@ -54,8 +52,6 @@ pub(super) fn graph_git(store: &Store, args: &[&str]) -> String {
             "user.email=someone@example.invalid",
         ])
         .args(args)
-        .env("GIT_CONFIG_NOSYSTEM", "1")
-        .env("GIT_CONFIG_GLOBAL", "/dev/null")
         .output()
         .unwrap();
     assert!(output.status.success(), "git {args:?}: {output:?}");
@@ -141,6 +137,17 @@ pub(crate) fn anchored(component: &str, files: &[&str]) -> Decision {
     decision
 }
 
+/// A decision of `store` anchored at `src/lib.rs` and at 100 files of
+/// about 450 bytes each, more than a tool result holds.
+pub(crate) fn wide() -> Decision {
+    let wide = (0..100).map(|n| format!("src/{}/{n}.rs", "d".repeat(440)));
+    let files: Vec<String> = ["src/lib.rs".to_owned()].into_iter().chain(wide).collect();
+    anchored(
+        "store",
+        &files.iter().map(String::as_str).collect::<Vec<_>>(),
+    )
+}
+
 /// A state with no node.
 pub(crate) fn empty_state() -> ProjectState {
     ProjectState {
@@ -154,7 +161,6 @@ pub(crate) fn empty_state() -> ProjectState {
         components: BTreeMap::new(),
         decisions: BTreeMap::new(),
         non_canonical: Vec::new(),
-        code_root: PathBuf::new(),
     }
 }
 

@@ -1,5 +1,7 @@
 //! Files that survive a crash: staged bytes are flushed before a rename
 //! puts them in place, and a directory is flushed after its entries change.
+//! The graph's files are staged in `.state/tmp/`; a file outside any graph
+//! that `install` writes is staged beside it ([`replace_file`]).
 //!
 //! A rename is atomic but not durable. Without the flushes, a power loss
 //! can keep the rename and lose the data it pointed at, which leaves an
@@ -19,27 +21,63 @@ impl Store {
     /// counter. A name is never used twice, so no write stages onto a file
     /// that a crashed write of another process left behind.
     pub(super) fn temp_path(&self) -> PathBuf {
-        static NEXT: AtomicU64 = AtomicU64::new(0);
-        let n = NEXT.fetch_add(1, Ordering::Relaxed);
-        self.tmp_dir().join(format!("{}-{n}", std::process::id()))
+        self.tmp_dir().join(temp_name())
     }
 
     /// Write `bytes` to a fresh temp file and flush them to disk. The
     /// caller creates `.state/tmp/` and renames or removes the file.
     pub(super) fn stage(&self, bytes: &[u8]) -> Result<PathBuf> {
         let path = self.temp_path();
-        let written = File::create_new(&path).and_then(|mut file| {
-            file.write_all(bytes)?;
-            file.sync_data()
-        });
-        match written {
+        match stage_at(&path, bytes) {
             Ok(()) => Ok(path),
-            Err(source) => {
-                let _ = fs::remove_file(&path);
-                Err(Error::Io { path, source })
-            }
+            Err(source) => Err(Error::Io { path, source }),
         }
     }
+}
+
+/// A name no other staged file of any process has: this process's id and
+/// a counter.
+fn temp_name() -> String {
+    static NEXT: AtomicU64 = AtomicU64::new(0);
+    let n = NEXT.fetch_add(1, Ordering::Relaxed);
+    format!("{}-{n}", std::process::id())
+}
+
+/// Write `bytes` to a new file at `path` and flush them to disk, removing
+/// the file when either fails.
+fn stage_at(path: &Path, bytes: &[u8]) -> io::Result<()> {
+    let written = File::create_new(path).and_then(|mut file| {
+        file.write_all(bytes)?;
+        file.sync_data()
+    });
+    if written.is_err() {
+        let _ = fs::remove_file(path);
+    }
+    written
+}
+
+/// Put `bytes` at the file `name` of `dir`, a file outside any graph:
+/// staged as a dot file beside it, flushed, renamed over it, and `dir`
+/// flushed, so a reader finds the old file or the new one whole. The new
+/// file keeps the permissions of a regular file it replaces; a symlink
+/// there is replaced, never followed. A failure names the file.
+pub(crate) fn replace_file(dir: &Path, name: &str, bytes: &[u8]) -> Result<()> {
+    let target = dir.join(name);
+    let staged = dir.join(format!(".{name}.{}", temp_name()));
+    let staging = stage_at(&staged, bytes).and_then(|()| match fs::symlink_metadata(&target) {
+        Ok(found) if found.is_file() => fs::set_permissions(&staged, found.permissions()),
+        // No regular file to replace: the new one has the process's mode.
+        Ok(_) | Err(_) => Ok(()),
+    });
+    if let Err(source) = staging {
+        let _ = fs::remove_file(&staged);
+        return Err(Error::Io {
+            path: target,
+            source,
+        });
+    }
+    place(&staged, &target)?;
+    sync_dir(dir).map_err(Error::io(dir))
 }
 
 /// Rename the file [`Store::stage`] wrote to `target`, removing it when the
@@ -104,5 +142,26 @@ mod tests {
 
         assert_eq!(staged.parent(), Some(store.tmp_dir().as_path()));
         assert_eq!(fs::read(&staged).unwrap(), b"generation = 1\n");
+    }
+
+    #[cfg(unix)]
+    #[test]
+    fn a_replaced_file_keeps_its_permissions_and_leaves_no_staged_file() {
+        use std::os::unix::fs::PermissionsExt;
+        let tmp = TempDir::new().unwrap();
+        let target = tmp.path().join("AGENTS.md");
+        fs::write(&target, "old\n").unwrap();
+        fs::set_permissions(&target, fs::Permissions::from_mode(0o600)).unwrap();
+
+        replace_file(tmp.path(), "AGENTS.md", b"new\n").unwrap();
+
+        assert_eq!(fs::read(&target).unwrap(), b"new\n");
+        let mode = fs::metadata(&target).unwrap().permissions().mode() & 0o777;
+        assert_eq!(mode, 0o600);
+        let names: Vec<_> = fs::read_dir(tmp.path())
+            .unwrap()
+            .map(|e| e.unwrap().file_name())
+            .collect();
+        assert_eq!(names, ["AGENTS.md"]);
     }
 }

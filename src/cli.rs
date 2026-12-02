@@ -35,27 +35,54 @@ enum Command {
     #[command(flatten)]
     Tool(ToolCommand),
 
-    /// Register the trurlic MCP server with Claude Code, for the current user.
-    Install {
-        /// The agent to register with.
-        #[arg(long, value_enum)]
-        ide: InstallIde,
-
-        /// Path to the trurlic binary to embed in the config.
-        /// Defaults to the currently running executable.
-        #[arg(long)]
-        binary_path: Option<PathBuf>,
-
-        /// Print the `claude mcp add` command without running it.
-        #[arg(long)]
-        dry_run: bool,
-    },
+    /// Deliver the protocol and the MCP server to an agent: for Claude
+    /// Code, the MCP entry and the skill `trurlic-protocol` of your user;
+    /// with `--project`, the protocol as a marked block of the project's
+    /// instruction file.
+    Install(InstallCommand),
 }
 
-/// The agents `install` registers with.
+/// The scope `trurlic install` writes, named by a client, `--project` or
+/// both, and whether it removes instead.
+#[derive(clap::Args, Debug)]
+#[command(group(clap::ArgGroup::new("scope").args(["client", "project"]).required(true).multiple(true)))]
+struct InstallCommand {
+    /// The agent: without `--project`, its user profile gets the MCP entry
+    /// `trurlic serve` and the skill; with it, its instruction file gets
+    /// the block.
+    #[arg(value_enum)]
+    client: Option<Client>,
+
+    /// Write the protocol as a marked block of the instruction file at the
+    /// project's code root, `CLAUDE.md` with `claude-code` and `AGENTS.md`
+    /// with no client, replacing the block it holds.
+    #[arg(long)]
+    project: bool,
+
+    /// Delete what `install` writes in the same scope, and nothing of
+    /// yours.
+    #[arg(long)]
+    remove: bool,
+}
+
+impl InstallCommand {
+    fn scope(&self) -> commands::Scope {
+        match (self.client, self.project) {
+            (Some(Client::ClaudeCode), false) => commands::Scope::User,
+            (Some(Client::ClaudeCode), true) => {
+                commands::Scope::Project(commands::InstructionFile::Claude)
+            }
+            // The required group `scope` leaves `--project` alone here.
+            (None, _) => commands::Scope::Project(commands::InstructionFile::Agents),
+        }
+    }
+}
+
+/// The agents `install` delivers to.
 #[derive(Debug, Clone, Copy, clap::ValueEnum)]
-enum InstallIde {
-    /// Claude Code, through `claude mcp add`
+enum Client {
+    /// Claude Code: the MCP entry through `claude mcp add`, a skill and
+    /// `CLAUDE.md`
     ClaudeCode,
 }
 
@@ -82,12 +109,23 @@ enum ProjectCommand {
         port: u16,
     },
 
-    /// Query the decision graph.
-    #[command(subcommand)]
-    Query(QueryCommand),
-
     /// Rewrite every file of `.trurlic/` that is not in canonical form.
     Fmt,
+
+    /// Print the decisions a change touched, each with how, its choice and
+    /// what it rejected: the working tree against `HEAD`, files git does
+    /// not track and does not ignore included, or with `--staged` the
+    /// index. It reports and fails for nothing it finds: the exit status is
+    /// 0 unless the review could not run.
+    Review {
+        /// Review what the index stages, not the working tree.
+        #[arg(long)]
+        staged: bool,
+
+        /// Review only the changes at or under these paths, relative to
+        /// the code root.
+        paths: Vec<String>,
+    },
 
     /// Migrate `.trurlic/` to the current format version.
     Migrate {
@@ -110,6 +148,11 @@ enum ProjectCommand {
 /// no tool returns.
 #[derive(Subcommand, Debug)]
 enum ToolCommand {
+    /// Print, as JSON, the decisions that bind files, or those of one
+    /// component, those that ask the owner first first, paged within the
+    /// result budget.
+    Brief(BriefCommand),
+
     /// Apply a batch of ops to the graph, all or none, in one commit.
     ///
     /// The file holds the JSON object the `apply` tool takes: `ops`, and an
@@ -184,6 +227,45 @@ enum ToolCommand {
     /// a node; with `--frame`, one file; with `--search`, the nodes and
     /// definitions a text finds.
     Map(MapCommand),
+}
+
+/// The paths or component of `trurlic brief`, its depth and where its
+/// page starts.
+#[derive(clap::Args, Debug)]
+struct BriefCommand {
+    /// Paths relative to the code root, which need not exist: the
+    /// decisions anchored at a symbol in each, at it, and at each
+    /// directory above it.
+    files: Vec<String>,
+
+    /// The component whose decisions to print, `project` for the
+    /// project-wide rules, in place of files.
+    #[arg(long)]
+    component: Option<String>,
+
+    /// How much of each decision to print: its choice, or its reason
+    /// and alternatives too.
+    #[arg(long, value_parser = PossibleValuesParser::new(tools::depth_names()))]
+    depth: Option<String>,
+
+    /// The position of the first decision to list: a page's `next`.
+    #[arg(long, value_name = "N")]
+    from_position: Option<usize>,
+
+    /// Print the tool's JSON result, the one form `brief` prints.
+    #[arg(long, required = true)]
+    json: bool,
+}
+
+impl BriefCommand {
+    fn flags(&self) -> commands::BriefFlags<'_> {
+        commands::BriefFlags {
+            files: &self.files,
+            component: self.component.as_deref(),
+            depth: self.depth.as_deref(),
+            from_position: self.from_position,
+        }
+    }
 }
 
 /// The argument and flags of `trurlic map`: one unit, a level, a node's
@@ -265,36 +347,21 @@ impl From<PlacementArg> for Placement {
     }
 }
 
-#[derive(Subcommand, Debug)]
-enum QueryCommand {
-    /// Find decisions that constrain a file or directory.
-    ///
-    /// Matches decisions anchored on the given path, on any file under it as
-    /// a directory, or on a directory that holds it. Use when editing a file
-    /// to discover which architectural decisions apply.
-    File {
-        /// Relative path from project root (e.g. `src/store/commit.rs` or `src/store`).
-        path: String,
-    },
-}
-
 /// Parse the arguments and run the command, reporting a failure on stderr.
 pub fn main() -> ExitCode {
     match Cli::parse().command {
         Command::Project(command) => report(run(command)),
         Command::Tool(command) => report(run_tool(command)),
-        Command::Install {
-            ide: InstallIde::ClaudeCode,
-            binary_path,
-            dry_run,
-        } => {
-            let mode = if dry_run {
-                commands::DryRun::Yes
-            } else {
-                commands::DryRun::No
-            };
-            report(commands::install(binary_path.as_deref(), mode))
-        }
+        Command::Install(install) => report(run_install(&install)),
+    }
+}
+
+fn run_install(install: &InstallCommand) -> std::result::Result<(), commands::InstallError> {
+    let cwd = std::env::current_dir().map_err(Error::system("read the working directory"))?;
+    if install.remove {
+        commands::uninstall(&cwd, install.scope())
+    } else {
+        commands::install(&cwd, install.scope())
     }
 }
 
@@ -308,6 +375,8 @@ fn run_tool(command: ToolCommand) -> std::result::Result<(), ToolError> {
         }
     };
     match command {
+        // `--json` is required: the JSON is the one form `brief` prints.
+        ToolCommand::Brief(brief) => commands::brief(&cwd, brief.flags()),
         ToolCommand::Apply { file, json } => commands::apply(&cwd, &file, format(json)),
         ToolCommand::Status {
             section,
@@ -356,12 +425,17 @@ fn run(command: ProjectCommand) -> Result<()> {
     let cwd = std::env::current_dir().map_err(Error::system("read the working directory"))?;
     match command {
         ProjectCommand::Init { placement } => commands::init(&cwd, placement.into()),
-        ProjectCommand::Query(sub) => match sub {
-            QueryCommand::File { path } => commands::query_file(&cwd, &path),
-        },
         ProjectCommand::Serve => commands::serve(&cwd),
         ProjectCommand::Ui { port } => commands::ui(&cwd, port),
         ProjectCommand::Fmt => commands::fmt(&cwd),
+        ProjectCommand::Review {
+            staged: true,
+            paths,
+        } => commands::review_staged(&cwd, &paths),
+        ProjectCommand::Review {
+            staged: false,
+            paths,
+        } => commands::review(&cwd, &paths),
         ProjectCommand::Migrate { dry_run, placement } => {
             let mode = if dry_run {
                 commands::DryRun::Yes
@@ -369,6 +443,32 @@ fn run(command: ProjectCommand) -> Result<()> {
                 commands::DryRun::No
             };
             commands::migrate(&cwd, mode, placement.map(Placement::from))
+        }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use clap::Parser;
+
+    use super::Cli;
+    use crate::commands::code_spans;
+
+    /// Every command the protocol tells an agent to run parses, each
+    /// placeholder such as `<file>` filled, so a command renamed or a flag
+    /// dropped fails here until the protocol follows.
+    #[test]
+    fn every_command_the_protocol_names_parses() {
+        let commands = code_spans()
+            .into_iter()
+            .filter(|span| span.starts_with("trurlic "));
+        for command in commands {
+            let words = command.split_whitespace();
+            let filled = words.map(|word| if word.starts_with('<') { "x" } else { word });
+
+            let parsed = Cli::try_parse_from(filled);
+
+            assert!(parsed.is_ok(), "{command}: {}", parsed.unwrap_err());
         }
     }
 }

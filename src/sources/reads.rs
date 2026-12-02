@@ -13,7 +13,7 @@ use crate::store::{Store, SymbolsKey, read_regular};
 use super::cache::Content;
 use super::indexer::Indexer;
 use super::lexical::Cached;
-use super::source::{Sourced, read_and_index};
+use super::source::{Sourced, index_bytes, read_and_index};
 use super::walk::{self, Probe};
 
 /// What is at each of `paths` in the tree at `root`, `None` where nothing
@@ -183,10 +183,32 @@ impl Reads {
         reads
     }
 
+    /// The reads of a call that reads a few files of the tree at `store`'s
+    /// code root, of `kinds`, and walks it only where one of them is a C or
+    /// C++ file, whose index the tree's headers change: then as
+    /// [`Reads::of_tree`].
+    pub(super) fn of_files(store: &Store, mut kinds: impl Iterator<Item = FileKind>) -> Self {
+        if kinds.any(FileKind::blanks_macros) {
+            return Self::of_tree(store);
+        }
+        Self {
+            walked: BTreeMap::new(),
+            indexer: Indexer::new(),
+            misses: BTreeMap::new(),
+            live: BTreeSet::new(),
+        }
+    }
+
     /// The entry of a file of `kind` that `read` gave, the cache entries
     /// it used noted; `None` for a file gone.
     pub(super) fn take(&mut self, kind: FileKind, read: Option<Sourced>) -> Option<Entry> {
-        let (lines, index) = match read? {
+        read.map(|read| self.entry(kind, read))
+    }
+
+    /// The entry of a file of `kind` that `read` gave, the cache entries it
+    /// used noted.
+    pub(super) fn entry(&mut self, kind: FileKind, read: Sourced) -> Entry {
+        let (lines, index) = match read {
             Sourced::Fault(fault) => (None, Err(FileFault::Read(fault))),
             Sourced::Unindexed { lines, fault } => (Some(lines), Err(FileFault::Read(fault))),
             Sourced::Indexed {
@@ -201,7 +223,7 @@ impl Reads {
                 (Some(lines), (*indexed).map_err(FileFault::Index))
             }
         };
-        Some(Entry::File { kind, lines, index })
+        Entry::File { kind, lines, index }
     }
 
     fn note(&mut self, key: SymbolsKey, miss: Option<Vec<u8>>) {
@@ -209,6 +231,29 @@ impl Reads {
         if let Some(bytes) = miss {
             self.misses.insert(key, bytes);
         }
+    }
+
+    /// The entry of each of `files`, its kind, its path and its bytes,
+    /// indexed in parallel through the cache, the entries used noted; a
+    /// system that starts no thread leaves each unindexed with its lines.
+    pub(super) fn index(&mut self, store: &Store, files: &[(FileKind, &str, &[u8])]) -> Vec<Entry> {
+        let cached = Cached {
+            store,
+            misses: &self.misses,
+        };
+        let indexed = self.indexer.map(files, |worker, (kind, path, bytes)| {
+            index_bytes(&cached, worker, (path, *kind), bytes)
+        });
+        let indexed = indexed.unwrap_or_else(|fault| {
+            let unindexed = files
+                .iter()
+                .map(|(.., bytes)| Sourced::unindexed(bytes, fault));
+            unindexed.collect()
+        });
+        let entries = files.iter().zip(indexed);
+        entries
+            .map(|((kind, ..), sourced)| self.entry(*kind, sourced))
+            .collect()
     }
 
     /// Write the misses when the exclusive lock is free. A failure costs

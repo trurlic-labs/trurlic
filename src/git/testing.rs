@@ -4,16 +4,23 @@ use std::fs;
 use std::path::{Path, PathBuf};
 use std::process::Command;
 
-/// `git <args>` in `dir`, isolated from the user's and the system's
-/// configuration.
-pub(super) fn git(dir: &Path, args: &[&str]) {
-    let status = Command::new("git")
-        .current_dir(dir)
+use super::process::command;
+
+/// `git -C <dir>`, isolated from the user's and the system's configuration
+/// and, as every git trurlic runs, from a repository the test process's
+/// environment names, as a hook that runs the tests sets it: what every
+/// test of the crate builds its repositories with.
+pub(crate) fn isolated(dir: &Path) -> Command {
+    let mut command = command(dir);
+    command
         .env("GIT_CONFIG_NOSYSTEM", "1")
-        .env("GIT_CONFIG_GLOBAL", "/dev/null")
-        .args(args)
-        .status()
-        .unwrap();
+        .env("GIT_CONFIG_GLOBAL", "/dev/null");
+    command
+}
+
+/// `git <args>` in `dir`, [`isolated`]; it must succeed.
+pub(super) fn git(dir: &Path, args: &[&str]) {
+    let status = isolated(dir).args(args).status().unwrap();
     assert!(status.success(), "git {args:?}");
 }
 

@@ -4,7 +4,7 @@
 
 use std::sync::LazyLock;
 
-use serde_json::{Map, Value, json};
+use serde_json::{Value, json};
 
 use crate::tools::{Destructive, TOOLS, Tool};
 
@@ -17,26 +17,21 @@ pub(super) fn tool_list() -> &'static Value {
     &TOOL_LIST
 }
 
-/// `tool`'s entry in `tools/list`. A tool with an output schema names its
-/// title beside its name as well; one without names it among its hints
-/// alone.
-fn entry(tool: Tool) -> Value {
-    let mut entry = Map::from_iter([
-        ("name".to_owned(), json!(tool.name())),
-        ("description".to_owned(), json!(tool.description())),
-        ("annotations".to_owned(), annotations(tool)),
-        ("inputSchema".to_owned(), tool.input_schema()),
-    ]);
-    if let Some(output) = tool.output_schema() {
-        entry.insert("title".to_owned(), json!(tool.title()));
-        entry.insert("outputSchema".to_owned(), output);
-    }
-    Value::Object(entry)
+/// `tool`'s entry in `tools/list`.
+fn entry(tool: &dyn Tool) -> Value {
+    json!({
+        "name": tool.name(),
+        "title": tool.title(),
+        "description": tool.description(),
+        "annotations": annotations(tool),
+        "inputSchema": tool.input_schema(),
+        "outputSchema": tool.output_schema(),
+    })
 }
 
 /// MCP's hints of a tool: a read is idempotent, and no tool reaches past
 /// the project.
-fn annotations(tool: Tool) -> Value {
+fn annotations(tool: &dyn Tool) -> Value {
     json!({
         "title": tool.title(),
         "readOnlyHint": tool.is_read_only(),

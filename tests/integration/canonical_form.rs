@@ -32,9 +32,11 @@ fn a_hand_edited_non_canonical_file_loads_check_flags_it_and_fmt_fixes_it() {
     let project = project_with_hand_edits();
 
     let (mut client, _) = McpClient::connect(&project);
-    let context = client.call_tool("get_context", json!({ "component": "auth" }));
-    assert_eq!(context["component"]["description"], "Sign-in\nand keys");
-    assert_eq!(context["decisions"][0]["anchors"][1]["symbol"], "sign");
+    let brief = client.call_tool("brief", json!({ "component": "auth" }));
+    assert_eq!(
+        brief["decisions"][0]["anchors"],
+        json!(["src", "src/auth.rs::sign"])
+    );
 
     let check = project.command().arg("check").output().unwrap();
     assert!(check.status.success(), "a non-canonical file is no error");
@@ -70,8 +72,8 @@ fn a_hand_edited_non_canonical_file_loads_check_flags_it_and_fmt_fixes_it() {
 
     let check = String::from_utf8(project.run_ok(&["check"]).stdout).unwrap();
     assert_eq!(check, ".trurlic/ is consistent\n");
-    let after = client.call_tool("get_context", json!({ "component": "auth" }));
-    assert_eq!(after, context, "formatting changes no value");
+    let after = client.call_tool("brief", json!({ "component": "auth" }));
+    assert_eq!(after, brief, "formatting changes no value");
 }
 
 /// `fmt` is a fixpoint: a second run finds every file canonical and writes

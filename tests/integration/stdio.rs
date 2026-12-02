@@ -127,15 +127,14 @@ fn an_unknown_tool_is_a_protocol_error() {
 }
 
 /// One call of each listed tool.
-fn every_tool() -> [(&'static str, Value); 4] {
+fn every_tool() -> [(&'static str, Value); 3] {
     [
+        ("brief", json!({ "component": "project" })),
         (
             "apply",
             json!({ "ops": [{ "op": "remove", "name": "gone" }] }),
         ),
         ("status", json!({})),
-        ("get_context", json!({ "component": "project" })),
-        ("get_decisions_for_file", json!({ "file": "src" })),
     ]
 }
 
@@ -148,7 +147,7 @@ fn a_server_without_a_store_lists_its_tools_and_names_init() {
     let (mut client, _) = McpClient::connect(&project);
 
     let listed = client.request("tools/list", json!({}));
-    assert_eq!(listed["tools"].as_array().unwrap().len(), 4, "{listed}");
+    assert_eq!(listed["tools"].as_array().unwrap().len(), 3, "{listed}");
     for (tool, arguments) in every_tool() {
         let refusal = client.call_tool_refusal(tool, arguments);
         assert_eq!(refusal["kind"], "no_project", "{tool}: {refusal}");
@@ -157,8 +156,8 @@ fn a_server_without_a_store_lists_its_tools_and_names_init() {
     }
 
     project.run_ok(&["init", "--placement", "shared"]);
-    let context = client.call_tool("get_context", json!({ "component": "project" }));
-    assert_eq!(context["status"], "not_covered", "{context}");
+    let brief = client.call_tool("brief", json!({ "component": "project" }));
+    assert_eq!(brief["total"], 0, "{brief}");
 }
 
 /// A server over a store whose `project.toml` begins with `version_line`
@@ -173,7 +172,7 @@ fn assert_format_refused(version_line: &str, named: &str) {
 
     let (mut client, _) = McpClient::connect(&project);
     let listed = client.request("tools/list", json!({}));
-    assert_eq!(listed["tools"].as_array().unwrap().len(), 4, "{listed}");
+    assert_eq!(listed["tools"].as_array().unwrap().len(), 3, "{listed}");
     for (tool, arguments) in every_tool() {
         let refusal = client.call_tool_refusal(tool, arguments);
         assert_eq!(refusal["kind"], "unsupported_format", "{tool}: {refusal}");
@@ -217,7 +216,7 @@ fn tools_are_refused_before_initialize() {
     let listed = client.exchange("tools/list", json!({}));
     let called = client.exchange(
         "tools/call",
-        json!({ "name": "get_context", "arguments": { "component": "project" } }),
+        json!({ "name": "brief", "arguments": { "component": "project" } }),
     );
     for response in [listed, called] {
         assert!(response.get("result").is_none(), "{response}");
@@ -237,21 +236,25 @@ fn the_next_call_sees_a_hand_edit() {
         &decision("auth", "Sign tokens", ""),
     );
     let (mut client, _) = McpClient::connect(&project);
-    let before = client.call_tool("get_context", json!({ "component": "auth" }));
+    let before = client.call_tool("brief", json!({ "component": "auth" }));
     assert_eq!(before["decisions"][0]["choice"], "Sign tokens", "{before}");
 
     let edited = project
         .read("decisions/sign-tokens.toml")
         .replace("Sign tokens", "Sign tokens with Ed25519");
     project.write("decisions/sign-tokens.toml", &edited);
-    project.write("components/auth.toml", "description = \"Sign-in\"\n");
+    project.write(
+        "decisions/charge-once.toml",
+        &decision("billing", "Charge once", ""),
+    );
 
-    let after = client.call_tool("get_context", json!({ "component": "auth" }));
+    let after = client.call_tool("brief", json!({ "component": "auth" }));
     assert_eq!(
         after["decisions"][0]["choice"], "Sign tokens with Ed25519",
         "{after}"
     );
-    assert_eq!(after["component"]["description"], "Sign-in", "{after}");
+    let added = client.call_tool("brief", json!({ "component": "billing" }));
+    assert_eq!(added["total"], 1, "{added}");
 }
 
 /// Every tool in `tools/list` is called once and succeeds. A tool added to
@@ -277,13 +280,8 @@ fn every_listed_tool_round_trips() {
         .map(|tool| tool["name"].as_str().unwrap().to_owned())
         .collect();
 
-    let context = client.call_tool("get_context", json!({ "component": "auth" }));
-    assert!(
-        context["brief"].as_str().unwrap().contains("Use JWT"),
-        "{context}"
-    );
-    let for_file = client.call_tool("get_decisions_for_file", json!({ "file": "src/auth.rs" }));
-    assert_eq!(for_file["decisions"][0]["name"], "use-jwt", "{for_file}");
+    let brief = client.call_tool("brief", json!({ "files": ["src/auth.rs"] }));
+    assert_eq!(brief["decisions"][0]["decision"], "use-jwt", "{brief}");
     let applied = client.call_tool(
         "apply",
         json!({ "ops": [{ "op": "revise", "name": "use-jwt", "add_alternatives": ["Opaque"] }] }),
@@ -296,8 +294,6 @@ fn every_listed_tool_round_trips() {
     let status = client.call_tool("status", json!({}));
     assert_eq!(status["counts"]["decisions"], 1, "{status}");
 
-    let called: BTreeSet<String> = ["apply", "status", "get_context", "get_decisions_for_file"]
-        .map(String::from)
-        .into();
+    let called: BTreeSet<String> = ["apply", "status", "brief"].map(String::from).into();
     assert_eq!(called, listed, "tools called vs tools listed");
 }

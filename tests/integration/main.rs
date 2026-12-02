@@ -5,6 +5,7 @@
 
 mod anchors;
 mod apply;
+mod brief;
 mod budget;
 mod canonical_form;
 #[cfg(unix)]
@@ -29,6 +30,8 @@ mod output;
 mod placement;
 #[cfg(unix)]
 mod repair;
+#[cfg(unix)]
+mod review;
 #[cfg(feature = "failpoints")]
 mod server_failpoints;
 mod status;

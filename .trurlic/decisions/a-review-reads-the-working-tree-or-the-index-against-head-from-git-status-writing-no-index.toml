@@ -1,0 +1,23 @@
+component = "git"
+choice = "A review's change is one git status --porcelain=v2 under --no-optional-locks: the work tree with untracked files git does not ignore, or with --staged the index, against HEAD, no rename paired"
+reason = "An agent hands over either everything it changed or what it staged for a commit, and the two must not mix: a staged review reads the index's blobs, never the disk, so an unstaged edit of another function reports nothing. One status process gives each changed path's mode and blob in HEAD, its mode and blob in the index, its mode on disk, unmerged stages and untracked files. It writes no index and takes no index.lock, where git diff against the work tree rewrites a stale index, so a review or a repair never fails the owner's own git add or commit on the lock. Status compares the disk with the index alone, so a file staged and changed again to HEAD's mode, or taken out of the index and kept, is marked with HEAD's blob, which joins the cat-file batch the review reads its sides in, and is no change where its disk, read with no symlink followed and no FIFO waited on, holds those bytes. They are compared raw, no filter run: a disk git would clean to HEAD's blob is a change, while HEAD's very bytes that git would renormalize, or a kept file whose executable bit alone differs, are none, as no code read on either side differs. A side not read is a change. Renames are not paired. Before the status, one rev-parse prints the code root's place below the top of the work tree, which git's paths are cut to, and HEAD's commit: git's own answer, as core.worktree can move the top away from the first .git upward. A path that is not UTF-8 is kept as its longest directory that is. The repair's read of what is not committed is this one, without the comparison, which no repair tells."
+alternatives = [
+    "git diff --raw and ls-files --others: rejected because diff rewrites a stale index under index.lock, and without the refresh it lists unchanged files whose time moved",
+    "Pair renames: rejected because a decision anchored on the old path would then be reported only through a similarity guess git tunes by configuration",
+    "Refuse an unborn branch: rejected because the first commit of a project is the change that most needs its decisions read",
+    "Hash the marked files with hash-object --stdin-paths: rejected because it runs the clean filters the repository configures, waits on a FIFO put at a path, and its unquoted lines carry no name a line break, a carriage return or a quote changes",
+]
+status = "proposed"
+origin = "review of a change"
+created = "2026-12-02T10:13:36.271761279Z"
+anchors = [
+    { file = "src/git/diff.rs", symbol = "Diff::restorable" },
+    { file = "src/git/diff.rs", symbol = "diff" },
+    { file = "src/git/diff.rs", symbol = "located" },
+    { file = "src/git/diff.rs", symbol = "ordinary" },
+    { file = "src/git/diff.rs", symbol = "tests::no_review_writes_the_index" },
+    { file = "src/sources/sides.rs", symbol = "sides" },
+]
+depends_on = [
+    "every-git-invocation-clears-the-variables-that-redirect-git",
+]

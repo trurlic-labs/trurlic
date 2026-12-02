@@ -18,8 +18,9 @@ const LINT_MORE: &str = "each kind lists what fits and `counts.lint` counts it: 
      which decisions the pairs' pass and the `[quality]` patterns did not read and how to read \
      them";
 
-/// Decisions with reasons long enough that `auth`'s context and file queries
-/// each exceed the budget several times over.
+/// Decisions with reasons long enough that `auth`'s brief at full depth,
+/// of the component and of its file, exceeds the budget several times
+/// over.
 const DECISIONS: usize = 60;
 
 fn build_graph(project: &Project) {
@@ -46,27 +47,28 @@ fn fitted(client: &mut McpClient, tool: &str, arguments: Value) -> Value {
     serde_json::from_str(&text).unwrap_or_else(|e| panic!("{tool} {arguments}: {e}"))
 }
 
+/// A brief past the budget is paged, never cut: each page fits, states
+/// `total` and names in `next` where the next starts.
 #[test]
-fn every_tool_result_fits_the_budget() {
+fn a_brief_past_the_budget_fits_each_page_and_names_the_next() {
     let project = Project::init();
     build_graph(&project);
     let (mut client, _) = McpClient::connect(&project);
 
-    for (tool, arguments) in [
-        ("get_context", json!({ "component": "auth" })),
-        ("get_decisions_for_file", json!({ "file": "src/auth.rs" })),
+    for arguments in [
+        json!({ "component": "auth", "depth": "full" }),
+        json!({ "files": ["src/auth.rs"], "depth": "full" }),
     ] {
-        let payload = fitted(&mut client, tool, arguments);
-        assert!(
-            payload["truncated"].is_array(),
-            "{tool} must exceed the budget"
-        );
+        let page = fitted(&mut client, "brief", arguments.clone());
+        assert!(page.get("truncated").is_none(), "{arguments}");
+        assert_eq!(page["total"], DECISIONS, "{arguments}");
+        assert!(page["next"].is_u64(), "{arguments} must exceed the budget");
     }
     for arguments in [
-        json!({ "component": "auth", "depth": "constraints" }),
+        json!({ "component": "auth" }),
         json!({ "component": "project" }),
     ] {
-        fitted(&mut client, "get_context", arguments);
+        fitted(&mut client, "brief", arguments);
     }
 }
 

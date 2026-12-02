@@ -39,19 +39,19 @@ pub(crate) use format::{PlacementDoubt, StorePathFault};
 pub(crate) use format::{ReadFailure, read_regular, read_regular_nofollow};
 pub use graph::ProjectState;
 pub(crate) use graph::{
-    Issue, IssueKind, LinkedGraph, MainWorktree, Named, PlacementFacts, WorkTreeFacts, anchors_in,
+    Issue, IssueKind, Label, LinkedGraph, MainWorktree, PlacementFacts, Reached, WorkTreeFacts,
     normalize_path,
 };
 pub(crate) use model::limits;
 pub(crate) use model::{
-    Anchor, AnchorFault, Component, Decision, FormatVersion, Level, PROJECT_COMPONENT,
-    PROJECT_FILE, Quality, STORE_DIR, Status, StatusName, Timestamp, TimestampError,
+    Anchor, AnchorFault, Decision, FormatVersion, Level, PROJECT_COMPONENT, PROJECT_FILE, Quality,
+    Reach, STORE_DIR, Status, StatusName, Timestamp, TimestampError,
 };
 pub use model::{FORMAT_VERSION, Placement};
 pub(crate) use quality::Bar;
 pub(crate) use quality::{PreparedBar, QualityFault, Shortfall};
-pub(crate) use write::sync_dir;
 pub(crate) use write::{HistoryFinding, Writer};
+pub(crate) use write::{replace_file, sync_dir};
 
 #[cfg(test)]
 pub(crate) use apply::{NodeKind, OpAt, Rule};

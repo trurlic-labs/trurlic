@@ -310,18 +310,35 @@ impl Anchor {
         self.symbol.as_deref()
     }
 
-    /// Whether this anchor and `path` name one place, or one is under the
-    /// other as a directory: a directory holds the anchors in it, and a
-    /// directory anchor applies to every file under it.
+    /// How this anchor reaches `path`, a file or a directory in an
+    /// anchor's spelling, compared by whole segments: `None` when it names
+    /// another place or one under `path`. An anchor on a directory above
+    /// reaches it whatever its symbol, which `check` finds malformed.
     #[must_use]
-    pub(in crate::store) fn overlaps(&self, path: &str) -> bool {
-        let under = |inner: &str, outer: &str| {
-            inner
-                .strip_prefix(outer)
-                .is_some_and(|rest| rest.is_empty() || rest.starts_with('/'))
-        };
-        under(&self.file, path) || under(path, &self.file)
+    pub(crate) fn reach(&self, path: &str) -> Option<Reach> {
+        let rest = path.strip_prefix(self.file.as_str())?;
+        if rest.is_empty() {
+            return Some(match self.symbol {
+                Some(_) => Reach::Symbol,
+                None => Reach::File,
+            });
+        }
+        rest.starts_with('/').then(|| Reach::Directory {
+            levels: rest.matches('/').count(),
+        })
     }
+}
+
+/// How an anchor reaches a path, the nearest first: at a symbol in it, as
+/// the path itself, or as a directory above it.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord)]
+pub(crate) enum Reach {
+    Symbol,
+    File,
+    /// `levels` segments above the path: 1 for the directory that holds it.
+    Directory {
+        levels: usize,
+    },
 }
 
 impl fmt::Display for Anchor {
@@ -607,17 +624,30 @@ created = "2025-06-01T10:30:00Z"
     }
 
     #[test]
-    fn an_anchor_overlaps_its_file_the_directories_above_and_the_files_below() {
-        let anchor = Anchor::new("src/store/load.rs".into(), None).unwrap();
-        for path in ["src/store/load.rs", "src/store", "src"] {
-            assert!(anchor.overlaps(path), "{path}");
+    fn an_anchor_reaches_its_own_path_and_the_paths_below_by_whole_segments() {
+        let anchor = |file: &str, symbol: Option<&str>| {
+            Anchor::new(file.into(), symbol.map(str::to_owned)).unwrap()
+        };
+        let path = "src/store/load.rs";
+        let cases = [
+            (anchor(path, Some("load")), Some(Reach::Symbol)),
+            (anchor(path, None), Some(Reach::File)),
+            (
+                anchor("src/store", None),
+                Some(Reach::Directory { levels: 1 }),
+            ),
+            (
+                anchor("src", Some("x")),
+                Some(Reach::Directory { levels: 2 }),
+            ),
+            (anchor("src/store/load.rs/x", None), None),
+            (anchor("src/sto", None), None),
+            (anchor("src/store/load", None), None),
+            (anchor("lib", None), None),
+        ];
+        for (anchor, reach) in cases {
+            assert_eq!(anchor.reach(path), reach, "{anchor}");
         }
-        for path in ["src/store/load", "src/sto", "src/store/loader.rs", "lib"] {
-            assert!(!anchor.overlaps(path), "{path}");
-        }
-        let directory = Anchor::new("src/store".into(), None).unwrap();
-        assert!(directory.overlaps("src/store/load.rs"));
-        assert!(!directory.overlaps("src/storage/load.rs"));
     }
 
     #[test]
