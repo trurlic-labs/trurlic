@@ -6,7 +6,7 @@
 use std::collections::BTreeMap;
 
 use super::state::ProjectState;
-use crate::store::model::{Anchor, AnchorFault, Decision, Reach};
+use crate::store::model::{Anchor, AnchorFault, Decision, Reach, Status, StatusName};
 
 /// A decision as a query answers it: its name and its file.
 pub(crate) type Named<'a> = (&'a str, &'a Decision);
@@ -23,6 +23,52 @@ pub(crate) struct Reached<'s> {
     /// The path the anchor reaches, one of those asked.
     pub(crate) path: &'s str,
     pub(crate) reach: Reach,
+}
+
+impl<'s> Reached<'s> {
+    /// What the decisions on a set of paths are listed by, the least
+    /// first: those that ask the owner first first, then by reach, then by
+    /// name.
+    pub(crate) fn rank(&self) -> (bool, Reach, &'s str) {
+        (!self.asks_first, self.reach, self.name)
+    }
+}
+
+/// What a read of the decisions says of one besides its text: its status,
+/// whether it asks the owner first, whether it is a proposed revision of
+/// accepted text, the `origin` of a proposed one, and, for every proposed
+/// revision, the accepted choice, which binds until the owner answers
+/// where the decision asks first: the marks a brief and a review show.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub(crate) struct Label<'s> {
+    pub(crate) status: StatusName,
+    pub(crate) asks_first: bool,
+    pub(crate) revised: bool,
+    /// On a proposed decision alone.
+    pub(crate) origin: Option<&'s str>,
+    /// On a proposed revision alone: the choice the owner accepted, which
+    /// binds until the owner answers where the decision asks first.
+    pub(crate) accepted_choice: Option<&'s str>,
+}
+
+impl<'s> Label<'s> {
+    /// The marks of `decision`, which asks the owner first when
+    /// `asks_first` ([`ProjectState::asks_first`]).
+    pub(crate) fn of(decision: &'s Decision, asks_first: bool) -> Self {
+        let accepted_text = match &decision.status {
+            Status::Proposed { accepted_text } => Some(accepted_text),
+            Status::Accepted { .. } => None,
+        };
+        let accepted = accepted_text.and_then(Option::as_ref);
+        let accepted_choice = accepted.map(|accepted| accepted.choice.as_str());
+        Self {
+            status: decision.status.kind(),
+            asks_first,
+            revised: decision.status.is_revision(),
+            origin: accepted_text.and(decision.origin.as_deref()),
+            accepted_choice,
+        }
+    }
 }
 
 impl ProjectState {
@@ -82,7 +128,7 @@ impl ProjectState {
                 })
             })
             .collect();
-        reached.sort_by_key(|reached| (!reached.asks_first, reached.reach, reached.name));
+        reached.sort_by_key(Reached::rank);
         reached
     }
 }

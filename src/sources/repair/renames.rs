@@ -268,20 +268,18 @@ fn step(changes: &[Change], change: &Change, blob: &str) -> Step {
 #[cfg(test)]
 mod tests {
     use std::fs;
-    use std::process::Command;
 
     use tempfile::TempDir;
 
     use super::*;
-    use crate::git::renames::{newest_changes, uncommitted};
+    use crate::git::renames::newest_changes;
+    use crate::git::testing::isolated;
+    use crate::git::uncommitted;
 
-    /// `git <args>` in `dir`, isolated from the user's and the system's
-    /// configuration, with a fixed identity; it must succeed.
+    /// `git <args>` in `dir`, isolated, with a fixed identity; it must
+    /// succeed.
     fn git(dir: &Path, args: &[&str]) {
-        let status = Command::new("git")
-            .current_dir(dir)
-            .env("GIT_CONFIG_NOSYSTEM", "1")
-            .env("GIT_CONFIG_GLOBAL", "/dev/null")
+        let status = isolated(dir)
             .args(["-c", "user.name=t", "-c", "user.email=t@t.invalid"])
             .args(args)
             .status()
@@ -315,7 +313,7 @@ mod tests {
     /// reads it: the newest change of each the work tree did not change,
     /// listed by the log limited to them, and `commits` asked of the walk.
     fn read(dir: &Path, gone: &[&str], commits: &[&str]) -> History {
-        let uncommitted = uncommitted(dir).unwrap_or_default();
+        let (_, uncommitted) = uncommitted(dir).unwrap_or_default();
         let committed = |path: &&&str| !uncommitted.iter().any(|c| c.path == **path);
         let asked = gone
             .iter()
@@ -331,8 +329,7 @@ mod tests {
 
     /// The history of the repository at `dir`, read to its root commit.
     fn whole(dir: &Path) -> History {
-        let output = Command::new("git")
-            .current_dir(dir)
+        let output = isolated(dir)
             .args(["rev-list", "--max-parents=0", "HEAD"])
             .output()
             .unwrap();
@@ -456,8 +453,7 @@ mod tests {
             commit(dir, "edit");
         }
         let blob = |revision: &str| {
-            let output = Command::new("git")
-                .current_dir(dir)
+            let output = isolated(dir)
                 .args(["rev-parse", &format!("{revision}:b.rs")])
                 .output()
                 .unwrap();

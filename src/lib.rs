@@ -18,6 +18,7 @@ pub(crate) mod lint;
 pub(crate) mod mcp;
 #[cfg(test)]
 mod purity;
+pub(crate) mod review;
 pub(crate) mod sources;
 pub(crate) mod store;
 pub(crate) mod tools;
@@ -38,7 +39,7 @@ mod tests {
     /// rule of its own, by the module's name: `code` and `lint` to their
     /// allow lists, the parts of `code` and of `store` to one order. A
     /// test is named by its path, so one deleted fails to compile here.
-    const HELD: [(&str, fn()); 4] = [
+    const HELD: [(&str, fn()); 5] = [
         (
             "code",
             crate::code::tests::the_index_names_nothing_but_what_its_allow_list_holds,
@@ -52,6 +53,10 @@ mod tests {
             crate::lint::tests::the_lint_module_names_nothing_but_what_its_allow_list_holds,
         ),
         (
+            "review",
+            crate::review::tests::the_review_module_names_nothing_but_what_its_allow_list_holds,
+        ),
+        (
             "store",
             crate::store::tests::each_part_of_the_store_names_only_the_parts_before_it,
         ),
@@ -61,10 +66,11 @@ mod tests {
     /// code may name in the crate besides itself: the modules its arrow
     /// reaches, of `mcp` only `run_server` for `commands`, and `Error`,
     /// `Result`, `console` and `failpoint` where the map says it uses them.
-    const MAP: [(&str, &[&str]); 15] = [
+    const MAP: [(&str, &[&str]); 16] = [
         ("store", &["git", "Error", "Result", "console", "failpoint"]),
         ("code", &["store"]),
         ("lint", &["store", "code"]),
+        ("review", &["store", "code"]),
         (
             "tools",
             &[
@@ -88,6 +94,8 @@ mod tests {
                 "store",
                 "tools",
                 "mcp::run_server",
+                "review",
+                "sources",
                 "git",
                 "discovery",
                 "budget",

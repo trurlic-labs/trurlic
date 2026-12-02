@@ -17,7 +17,7 @@ use std::cmp::Reverse;
 
 use serde_json::Value;
 
-use crate::store::{Decision, Status, StatusName};
+use crate::store::{Decision, Label, StatusName};
 use crate::tools::paging::{PagedDecision, cut};
 use crate::tools::spec::output::{Bool, Count, Nested, Str, Tag, Texts};
 use crate::tools::spec::{Output, Shown, to_value};
@@ -68,22 +68,18 @@ pub(super) struct Matched {
 impl BriefItem {
     /// `decision`, named `name`, as a brief of `depth` shows it.
     pub(super) fn new(name: &str, decision: &Decision, asks_first: bool, depth: Depth) -> Self {
-        let proposed = match &decision.status {
-            Status::Proposed { accepted_text } => Some(accepted_text),
-            Status::Accepted { .. } => None,
-        };
+        let label = Label::of(decision, asks_first);
         let full = depth == Depth::Full;
-        let accepted = proposed.and_then(Option::as_ref);
         // clone: the page outlives the state it reads.
         Self {
             decision: name.to_owned(),
             component: decision.component.clone(),
-            status: decision.status.kind(),
+            status: label.status,
             asks_first,
-            revised: decision.status.is_revision(),
-            origin: proposed.and(decision.origin.as_ref()).cloned(),
+            revised: label.revised,
+            origin: label.origin.map(str::to_owned),
             choice: decision.choice.clone(),
-            accepted_choice: accepted.map(|accepted| accepted.choice.clone()),
+            accepted_choice: label.accepted_choice.map(str::to_owned),
             reason: full.then(|| decision.reason.clone()),
             alternatives: full.then(|| decision.alternatives.clone()),
             alternatives_omitted: 0,
@@ -273,7 +269,7 @@ mod tests {
     use super::*;
     use crate::budget::MAX_TOOL_RESULT_BYTES;
     use crate::store::testing::{sample_decision, wide};
-    use crate::store::{AcceptedText, Anchor};
+    use crate::store::{AcceptedText, Anchor, Status};
     use crate::tools::paging::decisions_page;
     use crate::tools::result::ToolResult;
 

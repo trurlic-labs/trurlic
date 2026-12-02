@@ -44,9 +44,7 @@ pub(super) fn shared_store(dir: &Path) -> Store {
 /// `git <args>` in the graph directory of `store`, as a person with no
 /// user or system configuration; it must succeed.
 pub(super) fn graph_git(store: &Store, args: &[&str]) -> String {
-    let output = std::process::Command::new("git")
-        .arg("-C")
-        .arg(store.root())
+    let output = crate::git::testing::isolated(store.root())
         .args([
             "-c",
             "user.name=someone",
@@ -54,8 +52,6 @@ pub(super) fn graph_git(store: &Store, args: &[&str]) -> String {
             "user.email=someone@example.invalid",
         ])
         .args(args)
-        .env("GIT_CONFIG_NOSYSTEM", "1")
-        .env("GIT_CONFIG_GLOBAL", "/dev/null")
         .output()
         .unwrap();
     assert!(output.status.success(), "git {args:?}: {output:?}");

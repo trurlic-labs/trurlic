@@ -19,17 +19,21 @@ tools      → store, lint, sources,       the tools, known to no surface: specs
                                          result no tool returns
 mcp        → tools, budget               JSON-RPC stdio server: protocol, client, envelope, `tools/list`
 commands   → store, tools, mcp (serve),  init, apply, status, map, brief, check, fmt, migrate,
-             git, discovery, budget      install, serve, ui
+             git, discovery, budget,     install, serve, ui, review
+             review, sources
 cli        → commands, store, tools      clap definitions and dispatch
 discovery  → store, git                  graph and code root from the calling directory
 lint       → store, code                 pure findings over the graph that refuse nothing: likely
                                          duplicate decisions, the bar a stored decision breaks,
                                          decisions with file anchors only, anchor findings and
                                          their repairs
+review     → store, code                 pure: the decisions a change touched and how, from its
+                                         changed paths and the code of both sides
 sources    → code, lint, store, git      code-root walk, bounded reads, index cache, other worktrees,
                                          the anchor findings of `check` and `status`, one decision's
                                          anchors as the calling tree reads them, a level of the
-                                         code tree, a file's frame and a search for `map`
+                                         code tree, a file's frame and a search for `map`, the
+                                         code of both sides of a change
 code       → store (types)               pure code index: its values (`index/`), resolvers (`parse/`,
                                          `lexical/`) and the one reader of Rust paths, facts over a
                                          whole tree (`facts/`): places, crates, imports, a level
@@ -48,7 +52,7 @@ purity     → code (tests only)           what a module's non-test code may nam
                                          one reader of Rust paths; the macros non-test code may define
 ```
 
-`error` is used by every module but `code`, `lint`, `budget`, `failpoint` and `bench`; `console` by `store`, `tools`, `mcp`, `commands`, `cli`, `sources` and `failpoint`.
+`error` is used by every module but `code`, `lint`, `review`, `budget`, `failpoint` and `bench`; `console` by `store`, `tools`, `mcp`, `commands`, `cli`, `sources` and `failpoint`.
 
 ### Where things are
 
@@ -73,6 +77,7 @@ purity     → code (tests only)           what a module's non-test code may nam
 | A file's frame: its definitions and impls by name / where anchors lie in its lines / its values with the decisions / its pages | `code/facts/frame.rs` / `code/facts/coverage.rs` / `sources/frame.rs` / `tools/map/frame.rs` |
 | A search of the tree's paths: the one rank / the query / its pages | `code/facts/search.rs` / `sources/search.rs` / `tools/map/search.rs` |
 | Placement vs git (`check`) | `commands/placement.rs` |
+| A review of a change: what git says changed / the code of both sides / which decisions it touched / the report | `git/diff.rs` / `sources/sides.rs` / `review/` / `commands/review.rs` |
 | The UI's server (`trurlic ui`): HTTP, routes / the change stamp, a file's text / the page's files | `commands/ui/` / `tools/stamp.rs`, `tools/text.rs`, `sources/text.rs` / `ui/` |
 | The page: a module per place and per shared piece, its stylesheet / its pure logic, checked without the DOM / its routes' JSON types and their generator / its unit tests | `ui/*.js`, `ui/page.css` / `ui/logic/` / `ui/types/routes.d.ts`, `ui/tools/types.js` / `ui/test/` |
 | `check`'s verdict, gathered once / its JSON pages / one decision's anchor findings (`--decision`) / one order of items paged from a position | `tools/check/verdict.rs` / `tools/check/page.rs` / `tools/check/decision.rs` / `tools/paging.rs` |

@@ -39,12 +39,13 @@ pub(crate) use format::{PlacementDoubt, StorePathFault};
 pub(crate) use format::{ReadFailure, read_regular, read_regular_nofollow};
 pub use graph::ProjectState;
 pub(crate) use graph::{
-    Issue, IssueKind, LinkedGraph, MainWorktree, PlacementFacts, WorkTreeFacts, normalize_path,
+    Issue, IssueKind, Label, LinkedGraph, MainWorktree, PlacementFacts, Reached, WorkTreeFacts,
+    normalize_path,
 };
 pub(crate) use model::limits;
 pub(crate) use model::{
     Anchor, AnchorFault, Decision, FormatVersion, Level, PROJECT_COMPONENT, PROJECT_FILE, Quality,
-    STORE_DIR, Status, StatusName, Timestamp, TimestampError,
+    Reach, STORE_DIR, Status, StatusName, Timestamp, TimestampError,
 };
 pub use model::{FORMAT_VERSION, Placement};
 pub(crate) use quality::Bar;

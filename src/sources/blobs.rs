@@ -10,9 +10,7 @@ use crate::code::{Entry, FileKind, MAX_SOURCE_BYTES};
 use crate::git;
 use crate::store::Store;
 
-use super::lexical::Cached;
 use super::reads::Reads;
-use super::source::{Sourced, index_bytes};
 
 /// Files of the repository's history, read from git.
 pub(super) struct Blobs<'r> {
@@ -44,31 +42,19 @@ impl Blobs<'_> {
         let Ok(blobs) = git::renames::blobs(self.root, &names, max) else {
             return Vec::new();
         };
-        let found: Vec<(FileKind, &String, &String, &[u8])> = files
-            .iter()
-            .filter_map(|(name, path)| Some((FileKind::of(path)?, name, path, blobs.get(name)?)))
-            .collect();
-        let cached = Cached {
-            store: self.store,
-            misses: &reads.misses,
-        };
-        let indexed = reads.indexer.map(&found, |worker, (kind, _, path, bytes)| {
-            index_bytes(&cached, worker, (path, *kind), bytes)
-        });
-        let indexed = indexed.unwrap_or_else(|fault| {
-            found
-                .iter()
-                .map(|(.., bytes)| Sourced::unindexed(bytes, fault))
-                .collect()
-        });
-        found
+        let (mut asked, mut found) = (Vec::new(), Vec::new());
+        for (name, path) in files {
+            if let (Some(kind), Some(bytes)) = (FileKind::of(path), blobs.get(name)) {
+                asked.push((name, path));
+                found.push((kind, path.as_str(), bytes));
+            }
+        }
+        let entries = reads.index(self.store, &found);
+        asked
             .into_iter()
-            .zip(indexed)
-            .filter_map(|((kind, name, path, _), sourced)| {
-                let entry = reads.take(kind, Some(sourced))?;
-                // clone: the entry is keyed by the name and path it was asked by.
-                Some((name.clone(), path.clone(), entry))
-            })
+            .zip(entries)
+            // clone: the entry is keyed by the name and path it was asked by.
+            .map(|((name, path), entry)| (name.clone(), path.clone(), entry))
             .collect()
     }
 }

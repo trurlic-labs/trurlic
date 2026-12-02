@@ -27,7 +27,7 @@ mod tree;
 mod walk;
 
 pub(crate) use code_facts::Target;
-pub(crate) use code_facts::{Code, CodeFacts, Resolution};
+pub(crate) use code_facts::{Code, CodeFacts, Resolution, Sides};
 pub(crate) use coverage::{Coverage, SymbolAnchor};
 pub(crate) use crate_graph::{Crate, Edge, Endpoint, Standing};
 pub(crate) use crates::MANIFEST;

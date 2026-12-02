@@ -14,23 +14,26 @@
 //! top of a directory's work tree and of the one a git directory serves,
 //! the common dir and the worktree list (`layout.rs`); which files the
 //! index tracks and which an ignore rule matches (`files.rs`); the merge
-//! base, `HEAD` and what changed since a commit (`revisions.rs`); and its
+//! base, `HEAD` and what changed since a commit (`revisions.rs`); what
+//! the work tree or the index changed against `HEAD` (`diff.rs`); and its
 //! history ([`renames`]). "No work tree" is an answer, `None`, never a parsed
 //! message; a missing binary is [`Error::GitMissing`](crate::Error). None
 //! of them runs inside a graph directory: the graph's own repository is
 //! [`graph`]'s alone.
 
+mod diff;
 mod encoding;
 mod files;
 mod layout;
 mod process;
 mod revisions;
 #[cfg(test)]
-mod testing;
+pub(crate) mod testing;
 
 pub(crate) mod graph;
 pub(crate) mod renames;
 
+pub(crate) use diff::{Changed, Compared, Diff, Mode, Side, diff, uncommitted};
 pub(crate) use files::{ignored, is_ignored, tracked};
 pub(crate) use layout::{
     DotGit, Head, Worktree, common_dir, dot_git, dot_git_in, git_dir, toplevel, work_tree_of,

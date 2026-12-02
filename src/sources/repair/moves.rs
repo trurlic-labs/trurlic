@@ -6,11 +6,10 @@
 //! limited to that file, before any walk.
 
 use std::collections::{BTreeMap, BTreeSet};
-use std::path::Path;
 
 use crate::code::CodeFacts;
-use crate::git::renames::{Change, PathChanges, newest_changes, uncommitted};
-use crate::git::{self, DotGit};
+use crate::git::renames::{Change, PathChanges, newest_changes};
+use crate::git::{self, DotGit, uncommitted};
 use crate::lint::anchors::repair::{self, Search, Shown};
 use crate::lint::anchors::{Asked, Here, Prior, Renames, Repair};
 use crate::store::{Anchor, Store};
@@ -58,7 +57,7 @@ pub(in crate::sources) fn with_history<'s>(
     if (gone.is_empty() && missing.is_empty()) || absent() {
         return (asked, None);
     }
-    let uncommitted = uncommitted(root).unwrap_or_default();
+    let (head_now, uncommitted) = uncommitted(root).unwrap_or_default();
     let committed = |path: &&str| !uncommitted.iter().any(|change| change.path == *path);
     let gone_committed: BTreeSet<&str> = gone.iter().copied().filter(committed).collect();
     let mut paths: BTreeMap<&str, usize> = gone_committed.iter().map(|&path| (path, 1)).collect();
@@ -84,17 +83,22 @@ pub(in crate::sources) fn with_history<'s>(
         repairs = repair::followed(&asked, here, &Renames { to, facts: read });
     }
     repairs.extend(moves(store, &history, facts, (lost, prior), reads));
-    let head = head(&history, root, &repairs);
+    let head = head(&history, head_now, &repairs);
     (asked.with_repairs(repairs), head)
 }
 
 /// The commit `HEAD` names: the walk's newest, else, when there are
-/// `repairs`, which the write holds to the same `HEAD`, read alone.
-fn head(history: &History, root: &Path, repairs: &BTreeMap<&Anchor, Repair>) -> Option<String> {
+/// `repairs`, which the write holds to the same `HEAD`, the one the read
+/// of what is not committed named, `now`.
+fn head(
+    history: &History,
+    now: Option<String>,
+    repairs: &BTreeMap<&Anchor, Repair>,
+) -> Option<String> {
     match history.head() {
         Some(head) => Some(head.to_owned()),
         None if repairs.is_empty() => None,
-        None => git::head(root).ok(),
+        None => now,
     }
 }
 

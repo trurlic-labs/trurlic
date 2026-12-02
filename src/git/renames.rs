@@ -1,8 +1,7 @@
 //! What the history of the calling branch says of the code root: its
 //! newest commits with the changes each made, or the newest changes of
 //! given paths, each log parsed as git prints it and ended once its reader
-//! has what it needs; what the work tree and the index changed against
-//! `HEAD`; and the bytes of blobs. A change names the
+//! has what it needs; and the bytes of blobs. A change names the
 //! blob its path held before and after it, so a file that moved unchanged
 //! is the same blob leaving one path and reaching another, which trurlic
 //! reads without git's similarity scoring. Every path is relative to the
@@ -71,7 +70,8 @@ fn history(dir: &Path) -> Command {
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub(crate) struct Change {
     pub(crate) path: String,
-    /// The letter of its status: `A`, `D`, `M` or `T`.
+    /// The letter of its status: `A`, `D`, `M`, `T`, or `U` for a path
+    /// the index holds unmerged.
     pub(crate) status: u8,
     /// The blob at the path before the change and after it; `None` where
     /// git names none: nothing was there, or, for the work tree, git did
@@ -218,41 +218,6 @@ fn commits(
     }
 }
 
-/// What the work tree and the index changed under `dir` against `HEAD`,
-/// each path once: staged or not, untracked files left out.
-pub(crate) fn uncommitted(dir: &Path) -> Result<Vec<Change>> {
-    // A read: git writes no refreshed index of the project's repository.
-    let args: Vec<&OsStr> = [
-        "--no-optional-locks",
-        "diff",
-        "--raw",
-        "--no-renames",
-        "--no-abbrev",
-        "--relative",
-        "-z",
-        "HEAD",
-        "--",
-    ]
-    .iter()
-    .map(OsStr::new)
-    .collect();
-    let changes = streamed(history(dir), dir, &args, None, |stdout| {
-        let mut changes = Vec::new();
-        loop {
-            match record(&mut || stdout.token())? {
-                Record::Change(change) => changes.push(change),
-                Record::Unread => {}
-                Record::End => return Some(changes),
-                Record::Commit(_) => return None,
-            }
-        }
-    })?;
-    changes.ok_or_else(|| Error::GitOutput {
-        args: shown(&args),
-        detail: "a change record cut short",
-    })
-}
-
 /// One record of `--raw -z` output under `--format='commit %H'`.
 #[derive(Debug, PartialEq, Eq)]
 enum Record {
@@ -307,12 +272,13 @@ pub(crate) fn at_revision(revision: &str, path: &str) -> String {
     format!("{revision}:./{path}")
 }
 
-/// The blobs one read gave: git's output, and where each name's bytes are
-/// in it.
+/// The blobs one read gave: git's output, where each name's bytes are in
+/// it, and the size of every blob git named, read or not.
 #[derive(Debug, Default)]
 pub(crate) struct Blobs {
     stdout: Vec<u8>,
     at: BTreeMap<String, Range<usize>>,
+    sizes: BTreeMap<String, u64>,
 }
 
 impl Blobs {
@@ -320,6 +286,12 @@ impl Blobs {
     pub(crate) fn get(&self, name: &str) -> Option<&[u8]> {
         let at = self.at.get(name)?;
         self.stdout.get(at.start..at.end)
+    }
+
+    /// The size of the blob git named for `name`, whether or not its bytes
+    /// were read: what tells a blob past the read's bound from none.
+    pub(crate) fn size(&self, name: &str) -> Option<u64> {
+        self.sizes.get(name).copied()
     }
 }
 
@@ -344,10 +316,21 @@ pub(crate) fn blobs(dir: &Path, names: &[String], max: u64) -> Result<Blobs> {
         return Ok(Blobs::default());
     }
     let check = [OsStr::new("cat-file"), OsStr::new("--batch-check")];
-    let sizes = run(history(dir), dir, &check, Some(&lines(&asked)))?;
-    let fitting = fitting(asked, &sizes, max);
+    let checked = run(history(dir), dir, &check, Some(&lines(&asked)))?;
+    let named: Vec<(&String, u64)> = asked
+        .into_iter()
+        .zip(checked.split(|&byte| byte == b'\n'))
+        .filter_map(|(name, line)| Some((name, blob_size(line)?)))
+        .collect();
+    // clone: each size is keyed by the name it was asked by.
+    let sizes = named.iter().map(|&(name, size)| (name.clone(), size));
+    let sizes: BTreeMap<String, u64> = sizes.collect();
+    let fitting = fitting(named, max);
     if fitting.is_empty() {
-        return Ok(Blobs::default());
+        return Ok(Blobs {
+            sizes,
+            ..Blobs::default()
+        });
     }
     let batch = [OsStr::new("cat-file"), OsStr::new("--batch")];
     let stdout = run(history(dir), dir, &batch, Some(&lines(&fitting)))?;
@@ -357,18 +340,16 @@ pub(crate) fn blobs(dir: &Path, names: &[String], max: u64) -> Result<Blobs> {
     })?;
     // clone: each blob is keyed by the name it was asked by.
     let at = fitting.into_iter().cloned().zip(ranges).collect();
-    Ok(Blobs { stdout, at })
+    Ok(Blobs { stdout, at, sizes })
 }
 
-/// Of `asked`, in order, those `sizes`, the lines `cat-file --batch-check`
-/// printed of them, name a blob of at most `max` bytes, while the batch's
-/// output of them fits [`MAX_OUTPUT_BYTES`].
-fn fitting<'a>(asked: Vec<&'a String>, sizes: &[u8], max: u64) -> Vec<&'a String> {
+/// Of `named`, in order, the names of blobs of at most `max` bytes, with
+/// their sizes, while the batch's output of them fits [`MAX_OUTPUT_BYTES`].
+fn fitting(named: Vec<(&String, u64)>, max: u64) -> Vec<&String> {
     let mut room = MAX_OUTPUT_BYTES;
-    asked
+    named
         .into_iter()
-        .zip(sizes.split(|&byte| byte == b'\n'))
-        .filter_map(|(name, line)| Some((name, blob_size(line).filter(|&size| size <= max)?)))
+        .filter(|&(_, size)| size <= max)
         .take_while(
             |&(_, size)| match room.checked_sub(size.saturating_add(RECORD_BYTES)) {
                 Some(left) => {

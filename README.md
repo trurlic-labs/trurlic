@@ -243,6 +243,20 @@ trurlic check               # every issue and anchor finding; fails on an issue,
 trurlic check --json        # the same verdict as JSON: each item by part, the counts, the exit code, the repair prompt
 trurlic check --json --decision <decision>  # one decision's anchor findings and the prompt that repairs them, nothing else
 trurlic fmt                 # rewrite the files that are not in canonical form
+trurlic review              # the decisions the working tree's change touched, against HEAD
+trurlic review --staged     # the decisions what the index stages touched
+```
+
+`trurlic review` reads the change from git, writing neither its index nor the code index's cache: the working tree against `HEAD`, files git does not track and does not ignore included, or with `--staged` the index alone; on a branch with no commit, against nothing. A symbol anchor is touched when its definition's code differs between the two sides (comments and layout aside), a file anchor by any change of its file, a directory anchor by each changed path under it but the graph's own files; a symbol that cannot be judged (a link, a submodule, an unmerged file, one neither side defines) is reported with the cause. Each decision touched is printed in the brief's order with its label, how each anchor was touched, its choice and the alternatives it rejected; past 24 KiB the rest are counted, and `trurlic review -- <path>...` narrows the review. It exits 0 whatever it finds.
+
+```console
+$ trurlic review
+Review of the working tree against HEAD: 2 changed paths, 1 decision touched.
+
+sign-tokens (accepted)
+  touched: `src/auth.rs::sign`, its code changed
+  choice: Sign tokens with HMAC-SHA256 under one server key
+  rejected: Asymmetric keys: rejected because one service signs and verifies
 ```
 
 A frame lists, for a Rust struct, enum or union, the impls of its name in other files: every inherent impl, and a trait impl whose self type has no path before the name (`T`, `&T`, `T<U>`, `dyn T`, never `std::io::Error` or `crate::x::T`), and none when a type, trait or type alias elsewhere shares the name. A search takes 1 to 256 bytes and matches names and paths with ASCII case aside: an exact name first, then a name's prefix, then a path's substring, the shorter path first, then by path.

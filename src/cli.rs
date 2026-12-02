@@ -85,6 +85,21 @@ enum ProjectCommand {
     /// Rewrite every file of `.trurlic/` that is not in canonical form.
     Fmt,
 
+    /// Print the decisions a change touched, each with how, its choice and
+    /// what it rejected: the working tree against `HEAD`, files git does
+    /// not track and does not ignore included, or with `--staged` the
+    /// index. It reports and fails for nothing it finds: the exit status is
+    /// 0 unless the review could not run.
+    Review {
+        /// Review what the index stages, not the working tree.
+        #[arg(long)]
+        staged: bool,
+
+        /// Review only the changes at or under these paths, relative to
+        /// the code root.
+        paths: Vec<String>,
+    },
+
     /// Migrate `.trurlic/` to the current format version.
     Migrate {
         /// Show what would change without writing.
@@ -388,6 +403,14 @@ fn run(command: ProjectCommand) -> Result<()> {
         ProjectCommand::Serve => commands::serve(&cwd),
         ProjectCommand::Ui { port } => commands::ui(&cwd, port),
         ProjectCommand::Fmt => commands::fmt(&cwd),
+        ProjectCommand::Review {
+            staged: true,
+            paths,
+        } => commands::review_staged(&cwd, &paths),
+        ProjectCommand::Review {
+            staged: false,
+            paths,
+        } => commands::review(&cwd, &paths),
         ProjectCommand::Migrate { dry_run, placement } => {
             let mode = if dry_run {
                 commands::DryRun::Yes

@@ -98,6 +98,7 @@ src/commands/map.rs: . src > commands::map
 src/commands/migrate.rs: . src > commands::migrate
 src/commands/mod.rs: . src > commands
 src/commands/placement.rs: . src > commands::placement
+src/commands/review.rs: . src > commands::review
 src/commands/serve.rs: . src > commands::serve
 src/commands/status.rs: . src > commands::status
 src/commands/ui/mod.rs: . src > commands::ui
@@ -108,6 +109,7 @@ src/console.rs: . src > console
 src/discovery.rs: . src > discovery
 src/error.rs: . src > error
 src/failpoint.rs: . src > failpoint
+src/git/diff.rs: . src > git::diff
 src/git/encoding.rs: . src > git::encoding
 src/git/files.rs: . src > git::files
 src/git/graph/index.rs: . src > git::graph::index
@@ -154,6 +156,8 @@ src/purity/pure.rs: . src > purity::pure
 src/purity/read.rs: . src > purity::read
 src/purity/test_code.rs: . src > purity::test_code
 src/purity/tests.rs: . src > purity::tests
+src/review/mod.rs: . src > review
+src/review/touched.rs: . src > review::touched
 src/sources/anchored.rs: . src > sources::anchored
 src/sources/blobs.rs: . src > sources::blobs
 src/sources/cache.rs: . src > sources::cache
@@ -171,6 +175,7 @@ src/sources/repair/recheck.rs: . src > sources::repair::recheck
 src/sources/repair/renames.rs: . src > sources::repair::renames
 src/sources/roles.rs: . src > sources::roles
 src/sources/search.rs: . src > sources::search
+src/sources/sides.rs: . src > sources::sides
 src/sources/source.rs: . src > sources::source
 src/sources/testing.rs: . src > sources::testing
 src/sources/tests.rs: . src > sources::tests
@@ -325,6 +330,7 @@ tests/integration/migrate.rs: . tests/integration > migrate
 tests/integration/output.rs: . tests/integration > output
 tests/integration/placement.rs: . tests/integration > placement
 tests/integration/repair.rs: . tests/integration > repair
+tests/integration/review.rs: . tests/integration > review
 tests/integration/server_failpoints.rs: . tests/integration > server_failpoints
 tests/integration/status.rs: . tests/integration > status
 tests/integration/stdio.rs: . tests/integration > stdio

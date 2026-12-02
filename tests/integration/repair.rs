@@ -954,8 +954,9 @@ fn what_every_repair_leaves_is_stated_against_the_written_graph() {
 
 /// A `git` that records each call, and the history reads among those it
 /// recorded since the last count: the log limited to paths, the walk, the
-/// diff of what is not committed, the reads of blobs and the read of
-/// `HEAD`, each counted.
+/// read of what is not committed (where the code root is with `HEAD`'s
+/// commit, then the status), the reads of blobs and a read of `HEAD`
+/// alone, each counted.
 #[cfg(unix)]
 struct Recorder {
     _tools: tempfile::TempDir,
@@ -1004,7 +1005,9 @@ impl Recorder {
         [
             count(&|call| call.contains(" log ") && call.contains("--full-history")),
             count(&|call| call.contains(" log ") && !call.contains("--full-history")),
-            count(&|call| call.contains(" diff --raw ")),
+            count(&|call| {
+                call.contains(" status --porcelain=v2 ") || call.contains("rev-parse --show-prefix")
+            }),
             count(&|call| call.contains(" cat-file ")),
             count(&|call| call.contains("rev-parse --verify HEAD")),
         ]
@@ -1014,12 +1017,12 @@ impl Recorder {
 /// The git processes `check` runs for repairs are bounded whatever the
 /// history: with no stale anchor it runs none of them; with thirty
 /// functions moved out of one file in thirty commits and two files renamed
-/// unchanged it runs seven: the log limited to the anchors' paths, the
-/// walk, the diff of what is not committed and two reads of blobs, of two
-/// processes each. Each move is found from the eight newest changes of the
-/// anchor's file, so the eight newest moves are repaired, and both renames.
-/// A walk git fails, beside a repair of what is not committed, adds the
-/// eighth, the read of `HEAD` alone.
+/// unchanged it runs eight: the log limited to the anchors' paths, the
+/// walk, the read of what is not committed, of two processes, and two
+/// reads of blobs, of two processes each. Each move is found from the
+/// eight newest changes of the anchor's file, so the eight newest moves are
+/// repaired, and both renames. A walk git fails, beside a repair of what is
+/// not committed, adds none: the first read named `HEAD`'s commit.
 #[cfg(unix)]
 #[test]
 fn the_history_is_read_by_at_most_eight_git_processes() {
@@ -1061,14 +1064,14 @@ fn the_history_is_read_by_at_most_eight_git_processes() {
     assert!(clean.status.success(), "{clean:?}");
     assert_eq!(none, [0, 0, 0, 0, 0]);
     assert_eq!(stale.status.code(), Some(1));
-    assert_eq!(read, [1, 1, 1, 4, 0]);
+    assert_eq!(read, [1, 1, 2, 4, 0]);
     let stderr = String::from_utf8(stale.stderr).unwrap();
     assert_eq!(stderr.matches("; repair: ").count(), 10, "{stderr}");
     for repair in ["src/f29.rs::moved_29", "src/new_a.rs", "src/new_b.rs::held"] {
         assert!(stderr.contains(&format!("repair: `{repair}`")), "{stderr}");
     }
     let (failed, read) = walk_fails_beside_a_move_not_committed();
-    assert_eq!(read, [1, 1, 1, 4, 1]);
+    assert_eq!(read, [1, 1, 2, 4, 0]);
     assert!(failed.contains("repair: `src/b.rs::foo`"), "{failed}");
 }
 
@@ -1105,8 +1108,9 @@ fn walk_fails_beside_a_move_not_committed() -> (String, [usize; 5]) {
 
 /// No walk runs when no commit holds what a repair needs: a stale symbol
 /// whose file never wrote it, which another file writes, runs the log
-/// limited to its file, the diff of what is not committed and one read of
-/// blobs; a gone path no commit ever changed runs the log and the diff.
+/// limited to its file, the read of what is not committed and one read
+/// of blobs; a gone path no commit ever changed runs the log and the read
+/// of what is not committed.
 #[cfg(unix)]
 #[test]
 fn a_stale_anchor_no_commit_can_repair_runs_no_walk() {
@@ -1128,8 +1132,8 @@ fn a_stale_anchor_no_commit_can_repair_runs_no_walk() {
     let never_written = stale_with("{ file = \"src/lib.rs\", symbol = \"named\" }");
     let never_there = stale_with("{ file = \"src/never.rs\" }");
 
-    assert_eq!(never_written, [1, 0, 1, 2, 0]);
-    assert_eq!(never_there, [1, 0, 1, 0, 0]);
+    assert_eq!(never_written, [1, 0, 2, 2, 0]);
+    assert_eq!(never_there, [1, 0, 2, 0, 0]);
 }
 
 /// A function whose file moved into another crate and was edited on the
@@ -1420,4 +1424,19 @@ fn a_gone_directory_lists_no_file_under_it() {
     let stderr = project.run_refused(&["check"]);
     let followed = "anchor `src/x` of `x` is stale: nothing is at its path; repair: `src/y.rs`";
     assert!(stderr.contains(followed), "{stderr}");
+}
+
+/// A code root below the top of a work tree that `core.worktree` moved
+/// above its `.git` reads what is not committed as git places its paths:
+/// a staged move is repaired.
+#[cfg(unix)]
+#[test]
+fn a_move_below_a_moved_work_tree_s_top_is_repaired() {
+    let (_project, sub) = crate::review::work_tree_above();
+    git(&sub, &["mv", "src/store.rs", "src/kept.rs"]);
+
+    let output = crate::harness::trurlic(&sub).arg("check").output().unwrap();
+
+    let stderr = String::from_utf8(output.stderr).unwrap();
+    assert!(stderr.contains("repair: `src/kept.rs::load`"), "{stderr}");
 }

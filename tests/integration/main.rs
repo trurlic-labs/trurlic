@@ -30,6 +30,8 @@ mod output;
 mod placement;
 #[cfg(unix)]
 mod repair;
+#[cfg(unix)]
+mod review;
 #[cfg(feature = "failpoints")]
 mod server_failpoints;
 mod status;
