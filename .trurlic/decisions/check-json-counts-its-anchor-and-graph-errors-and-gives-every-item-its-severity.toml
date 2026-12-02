@@ -1,13 +1,13 @@
 component = "tools"
-choice = "check --json counts the anchor_errors, rule_errors and graph_errors among its errors and gives every item its severity, so Review computes no number or severity it shows"
-reason = "Review's band reads how many anchors and rule findings check fails on and how many errors are the graph's own: a validation or placement issue, a [quality] pattern that does not compile, a lock on its history. Its section beyond anchors draws each item of the other lists, the rules' among them, with its severity. The counts by severity hold every error, so without these counts the page would subtract or count rows itself, and a graph check fails for a validation issue alone would read clean. Verdict::counts counts them in the pass that counts by severity, one function, and every page carries them. The items of a part other than the anchors and the rules hold no severity of their own: Judged keeps the one each part of Item gives, error or warning, a history finding an error exactly when it refuses every write. An anchor's and a rule's finding keep the severity in the finding, the one shape each has in every result."
+choice = "check --json counts anchor_errors, broken_errors, unknown_node_errors and graph_errors among its errors and gives every item its severity, so Review computes no number or severity"
+reason = "Review's band reads how many anchors check fails on, how many names break a rule, how many rule entries name no node, and how many errors are the graph's own. A graph's own error is a validation or placement issue, a [quality] pattern that does not compile, or a lock on its history. A broken rule and an entry that names no node are counted apart, as Review draws them in two states, Broken and Does not resolve. Its section beyond anchors draws each item of the other lists, the rules' findings that are no error among them, with its severity. The counts by severity hold every error, so without these counts the page would subtract or count rows itself, and a graph check fails for a validation issue alone would read clean. Verdict::counts counts them in the pass that counts by severity, one function, and every page carries them. The items of a part other than the anchors and the rules hold no severity of their own: Judged keeps the one each part of Item gives. An anchor's and a rule's finding keep the severity in the finding."
 alternatives = [
     "A chip with no count: rejected because how much repair waits is the one reading the owner needs of it",
     "Counts per finding kind: rejected because the page would sum three kinds to the number it shows",
     "Each list's severity stated once in its schema: rejected because a history finding is an error or a warning by its kind, so the page would derive it",
 ]
 status = "proposed"
-origin = "a rule over the edges of the code tree as a decision's proof"
+origin = "the rule on the page"
 created = "2026-12-01T00:07:10.452627803Z"
 anchors = [
     { file = "src/tools/check/verdict.rs", symbol = "Judged" },

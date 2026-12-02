@@ -1,28 +1,32 @@
 //! The `rules` section of `status`: each decision under the call's origin
-//! that holds a rule, by name, with what the rule that governs it finds
-//! in the calling tree and, on a revision that proposes another rule,
-//! what that one finds, apart, each with the severity `check` gives what
-//! it comes to; and the decisions counted by the governing rule's result.
-//! The project's git is asked nothing.
+//! that holds a rule, by name with its choice. It gives what the rule that
+//! governs it finds in the calling tree and, on a revision that proposes
+//! another rule, what that one finds, apart. Each judgment carries the
+//! severity `check` gives what it comes to, and a decision broken carries
+//! the prompt that has an agent fix the code (`fix.rs`). The decisions are
+//! counted by the governing rule's result. The project's git is asked nothing. The `decision`
+//! section gives one decision's item in the same shape.
 //!
 //! A page lists the decisions from `from` on, those named it or after,
 //! while they fit the budget, and names in `next` the first it leaves
 //! out. An item lists at most [`MAX_LISTED`] offences and as many unknown
 //! entries of each rule, and counts the rest; one past the room of a page
-//! has its longest paths cut until it fits.
+//! has its longest paths cut until it fits, its fix prompt, bounded by
+//! construction (`fix.rs`), never cut.
 
 use crate::lint::Severity;
 use crate::lint::rules::{
-    Breach, CauseCount, DecisionRules, RuleFinding, RuleJudgment, RuleResult,
+    Breach, CauseCount, DecisionRules, RuleFinding, RuleJudgment, RuleResult, holds_rule,
 };
 use crate::sources;
-use crate::store::{ProjectState, Store};
+use crate::store::{Decision, ProjectState, Store};
 use crate::tools::paging::cut_to_fit;
 use crate::tools::spec::output::{Count, Items, Nested, Str, Tag, Texts};
 use crate::tools::spec::{Output, Shown, to_value};
 use crate::tools::truncate::json_len;
 
 use super::SEVERITY;
+use super::fix::fix_prompt;
 use super::lint::is_under;
 use super::part::{Listed, Part};
 use super::section::Section;
@@ -33,12 +37,16 @@ const MAX_LISTED: usize = 10;
 /// A decision that holds a rule, as the section lists it.
 pub(crate) struct RulesItem {
     pub(crate) decision: String,
+    pub(crate) choice: String,
     /// What the rule that governs it finds; absent where only a revision's
     /// rule is.
     pub(crate) governing: Option<JudgmentItem>,
     /// What the rule its revision proposes finds, where that is not the
     /// governing one.
     pub(crate) revised: Option<JudgmentItem>,
+    /// The text that has an agent fix the code, where the decision is
+    /// broken ([`RuleJudgment::breaks`]).
+    pub(crate) fix_prompt: Option<String>,
 }
 
 /// What a rule finds, as an item lists it.
@@ -76,8 +84,13 @@ pub(super) fn rules(
     origin: Option<&str>,
     from: Option<&str>,
 ) -> (Listed<RulesItem>, RuleCounts) {
-    let decisions = state.decisions.iter().filter(|(_, d)| is_under(origin, d));
-    let judged = sources::tree_rules(store, decisions);
+    let decisions: Vec<_> = state
+        .decisions
+        .iter()
+        .filter(|(_, d)| is_under(origin, d) && holds_rule(d))
+        .collect();
+    // One judgment each, in the order given, as each holds a rule.
+    let judged = sources::tree_rules(store, decisions.iter().copied());
     let mut counts = RuleCounts::default();
     for governing in judged.iter().filter_map(|rules| rules.governing.as_ref()) {
         let count = match governing.result() {
@@ -92,7 +105,10 @@ pub(super) fn rules(
     let start = from.map_or(0, |from| {
         judged.partition_point(|rules| rules.decision < from)
     });
-    let items = judged.into_iter().skip(start).map(RulesItem::of);
+    let items = judged.into_iter().skip(start).filter_map(|rules| {
+        let decision = state.decisions.get(rules.decision)?;
+        Some(RulesItem::of(rules, decision))
+    });
     (Listed::of(total, items), counts)
 }
 
@@ -115,11 +131,29 @@ pub(super) fn page(
 }
 
 impl RulesItem {
-    fn of(rules: DecisionRules<'_>) -> Self {
+    /// The item of `rules`, of `decision`.
+    pub(super) fn of(rules: DecisionRules<'_>, decision: &Decision) -> Self {
+        let broken = rules.governing.as_ref().filter(|judged| judged.breaks());
+        let offences = broken.map(|judged| {
+            let found = judged.findings.iter();
+            let offences = found.filter(|finding| match finding {
+                RuleFinding::Broken(_) => true,
+                RuleFinding::UnknownNode(_) | RuleFinding::Undecided(_) => false,
+            });
+            offences.count()
+        });
+        let governing = rules.governing.map(JudgmentItem::of);
+        let fix_prompt = governing.as_ref().zip(offences).map(|(judged, all)| {
+            let listed = &judged.offences;
+            fix_prompt(rules.decision, decision, listed, all - listed.len())
+        });
         Self {
             decision: rules.decision.to_owned(),
-            governing: rules.governing.map(JudgmentItem::of),
+            // clone: the item outlives the state it reads.
+            choice: decision.choice.clone(),
+            governing,
             revised: rules.revision.map(JudgmentItem::of),
+            fix_prompt,
         }
     }
 
@@ -128,18 +162,18 @@ impl RulesItem {
         json_len(&to_value(self))
     }
 
-    /// The paths it lists, which a page may cut: each of an offence and
-    /// each unknown entry, of both rules.
+    /// The texts it lists, which a page may cut: its choice, and each
+    /// path of an offence and each unknown entry, of both rules; never its
+    /// fix prompt, which its own bound holds.
     fn paths(&mut self) -> Vec<&mut String> {
         let judged = [self.governing.as_mut(), self.revised.as_mut()];
         let judged = judged.into_iter().flatten();
-        judged
-            .flat_map(|judged| {
-                let offences = judged.offences.iter_mut();
-                let offences = offences.flat_map(|o| [&mut o.node, &mut o.file, &mut o.named]);
-                offences.chain(judged.unknown_nodes.iter_mut())
-            })
-            .collect()
+        let paths = judged.flat_map(|judged| {
+            let offences = judged.offences.iter_mut();
+            let offences = offences.flat_map(|o| [&mut o.node, &mut o.file, &mut o.named]);
+            offences.chain(judged.unknown_nodes.iter_mut())
+        });
+        std::iter::once(&mut self.choice).chain(paths).collect()
     }
 }
 
@@ -178,6 +212,7 @@ const RESULT: Tag<RuleResult> = Tag {
 impl Output for RulesItem {
     fn declare(fields: &mut Shown<'_, Self>) {
         fields.required("decision", "The decision.", &Str, |item| &item.decision);
+        fields.required("choice", "Its choice.", &Str, |item| &item.choice);
         let kind = Nested::<JudgmentItem>::new();
         let governing = "What the rule that governs the decision finds: its own, or on a \
                          revision of an accepted decision the accepted one. Absent where only \
@@ -188,6 +223,15 @@ impl Output for RulesItem {
         let revised = "On a revision of an accepted decision that proposes another rule: what \
                        that rule finds, which binds once the owner accepts it.";
         fields.optional("revised", revised, &kind, |item| item.revised.as_ref());
+        let fix_prompt = "Present exactly when the decision is broken: ever accepted, and a name \
+                          breaks the rule that governs it, which `trurlic check` fails on. The \
+                          text to give an agent so it changes the code, never the decision: \
+                          the choice the owner accepted, the first offending names with their \
+                          files, lines and nodes, each path and name a JSON string, the rest \
+                          counted, then `trurlic check` to run. Never cut: at most 6144 bytes.";
+        fields.optional("fix_prompt", fix_prompt, &Str, |item| {
+            item.fix_prompt.as_deref()
+        });
     }
 }
 
@@ -284,6 +328,7 @@ mod tests {
         };
         let item = RulesItem {
             decision: "d".to_owned(),
+            choice: "c".to_owned(),
             governing: Some(JudgmentItem {
                 result: RuleResult::Broken,
                 severity: Some(Severity::Error),
@@ -293,6 +338,7 @@ mod tests {
                 omitted: 0,
             }),
             revised: None,
+            fix_prompt: None,
         };
         let room = 20 * 1024;
         assert!(item.bytes() > room);

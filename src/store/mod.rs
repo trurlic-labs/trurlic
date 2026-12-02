@@ -39,8 +39,8 @@ pub(crate) use format::{PlacementDoubt, StorePathFault};
 pub(crate) use format::{ReadFailure, read_regular, read_regular_nofollow};
 pub use graph::ProjectState;
 pub(crate) use graph::{
-    ASKS_FIRST, Issue, IssueKind, Label, LinkedGraph, MainWorktree, PlacementFacts, Reached,
-    WorkTreeFacts, normalize_path,
+    ASKS_FIRST, HELD_BY, Issue, IssueKind, Label, LinkedGraph, MainWorktree, PlacementFacts,
+    Reached, WorkTreeFacts, normalize_path,
 };
 pub(crate) use model::limits;
 pub(crate) use model::{

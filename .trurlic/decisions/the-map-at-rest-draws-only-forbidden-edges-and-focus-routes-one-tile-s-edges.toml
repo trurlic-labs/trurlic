@@ -1,0 +1,23 @@
+component = "commands"
+choice = "The map shows a level's tiles in rows by its edges, users above what they use, draws at rest only the edges a rule forbids, and on focus a tile's edges too, naming what lies outside"
+reason = "A level drawn with every edge at rest was a tangle nobody could follow, so at rest a level says what uses what by its rows alone, laid out from every edge the level gives. The one exception is an edge that sums names a rule forbids: it is drawn at rest, in the broken state's colour, its forbidden_names written beside it when more than one, since a broken contract must show without a search. Focus on a tile draws that tile's edges beside the forbidden ones and names what it uses and what uses it; where the child carries forbidden, the readout's first line gives its names and named and the decisions they break, as the field gives them, in place of its doc. A link whose far end lies outside the level is no edge of it: focus names the node outside the level it reaches and draws nothing to it. Nothing draws in, grows or ticks: no transition, no animation and no timer draws."
+alternatives = [
+    "Every edge of a level drawn at rest: rejected because a level of fifteen tiles in eight rows became a tangle",
+    "Edges drawn in with motion: rejected because motion reads as a change of the facts where none happened",
+    "A forbidden edge drawn only on focus: rejected because a broken rule would hide until the owner focused the right tile",
+]
+status = "proposed"
+origin = "the rule on the page"
+created = "2026-12-01T00:07:10.452627803Z"
+anchors = [
+    { file = "ui/system.js", symbol = "breaking" },
+    { file = "ui/system.js", symbol = "map" },
+]
+
+[accepted_text]
+choice = "The map shows a level's tiles in rows by its edges, users above what they use, and draws no edge at rest; focus on a tile draws its edges alone and names the nodes outside the level it links to"
+reason = "A level drawn with every edge at rest was a tangle nobody could follow, so at rest a level says what uses what by its rows alone, laid out from every edge the level gives. Focus on a tile draws that tile's edges and names what it uses and what uses it, so the page routes one tile's edges at a time and never a whole level's. A link whose far end lies outside the level is no edge of it: focus names the node outside the level it reaches, as the level gives it, and draws nothing to it. Nothing draws in, grows or ticks: no transition, no animation and no timer draws."
+alternatives = [
+    "Every edge of a level drawn at rest: rejected because a level of fifteen tiles in eight rows became a tangle",
+    "Edges drawn in with motion: rejected because motion reads as a change of the facts where none happened",
+]

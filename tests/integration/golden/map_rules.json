@@ -1,0 +1,275 @@
+[
+  {
+    "children": [
+      {
+        "address": "scripts",
+        "decisions": {
+          "asks_first": 0,
+          "broken": 0,
+          "decisions_not_resolving": 0,
+          "proposed": 0,
+          "revised": 0,
+          "total": 1
+        },
+        "definitions": {
+          "all": 0,
+          "non_test": 0,
+          "unindexed_files": 0
+        },
+        "edges": {
+          "outside": [],
+          "siblings": []
+        },
+        "kind": "directory",
+        "lines": {
+          "counted": 1,
+          "unread_files": 0
+        },
+        "undecided": true,
+        "unresolved_imports": 0
+      },
+      {
+        "address": "src",
+        "decisions": {
+          "asks_first": 0,
+          "broken": 1,
+          "decisions_not_resolving": 0,
+          "proposed": 0,
+          "revised": 0,
+          "total": 1
+        },
+        "definitions": {
+          "all": 6,
+          "non_test": 6,
+          "unindexed_files": 0
+        },
+        "edges": {
+          "outside": [],
+          "siblings": []
+        },
+        "forbidden": {
+          "decisions": [
+            "ui-names-the-store"
+          ],
+          "named": 0,
+          "names": 1
+        },
+        "kind": "directory",
+        "lines": {
+          "counted": 7,
+          "unread_files": 0
+        },
+        "unresolved_imports": 0
+      },
+      {
+        "address": "Cargo.toml",
+        "decisions": {
+          "asks_first": 0,
+          "broken": 0,
+          "decisions_not_resolving": 0,
+          "proposed": 0,
+          "revised": 0,
+          "total": 0
+        },
+        "definitions": {
+          "all": 2,
+          "non_test": 2,
+          "unindexed_files": 0
+        },
+        "edges": {
+          "outside": [],
+          "siblings": []
+        },
+        "kind": "file",
+        "lines": {
+          "counted": 2,
+          "unread_files": 0
+        },
+        "place": "no_module",
+        "unresolved_imports": 0
+      }
+    ],
+    "decisions": {
+      "asks_first": 0,
+      "broken": 1,
+      "decisions_not_resolving": 0,
+      "proposed": 0,
+      "revised": 0,
+      "total": 2
+    },
+    "holder": {
+      "crate": {
+        "dependencies": {
+          "build": [],
+          "dev": [],
+          "normal": []
+        },
+        "name": "app",
+        "standing": "member"
+      },
+      "kind": "directory"
+    },
+    "total": 3
+  },
+  {
+    "children": [
+      {
+        "address": "src/api.rs",
+        "decisions": {
+          "asks_first": 0,
+          "broken": 0,
+          "decisions_not_resolving": 0,
+          "proposed": 0,
+          "revised": 0,
+          "total": 0
+        },
+        "definitions": {
+          "all": 1,
+          "non_test": 1,
+          "unindexed_files": 0
+        },
+        "edges": {
+          "outside": [],
+          "siblings": [
+            {
+              "imports": {
+                "count": 0,
+                "reexports": 1,
+                "test_only": false
+              },
+              "to": "src/store.rs"
+            }
+          ]
+        },
+        "forbidden": {
+          "decisions": [
+            "ui-names-the-store"
+          ],
+          "named": 1,
+          "names": 0
+        },
+        "kind": "file",
+        "lines": {
+          "counted": 1,
+          "unread_files": 0
+        },
+        "module": {},
+        "unresolved_imports": 0
+      },
+      {
+        "address": "src/lib.rs",
+        "decisions": {
+          "asks_first": 0,
+          "broken": 0,
+          "decisions_not_resolving": 0,
+          "proposed": 0,
+          "revised": 0,
+          "total": 0
+        },
+        "definitions": {
+          "all": 3,
+          "non_test": 3,
+          "unindexed_files": 0
+        },
+        "edges": {
+          "outside": [],
+          "siblings": []
+        },
+        "kind": "file",
+        "lines": {
+          "counted": 3,
+          "unread_files": 0
+        },
+        "module": {},
+        "target": "lib",
+        "unresolved_imports": 0
+      },
+      {
+        "address": "src/store.rs",
+        "decisions": {
+          "asks_first": 0,
+          "broken": 0,
+          "decisions_not_resolving": 0,
+          "proposed": 0,
+          "revised": 0,
+          "total": 0
+        },
+        "definitions": {
+          "all": 1,
+          "non_test": 1,
+          "unindexed_files": 0
+        },
+        "edges": {
+          "outside": [],
+          "siblings": []
+        },
+        "kind": "file",
+        "lines": {
+          "counted": 1,
+          "unread_files": 0
+        },
+        "module": {},
+        "unresolved_imports": 0
+      },
+      {
+        "address": "src/ui.rs",
+        "decisions": {
+          "asks_first": 0,
+          "broken": 1,
+          "decisions_not_resolving": 0,
+          "proposed": 0,
+          "revised": 0,
+          "total": 1
+        },
+        "definitions": {
+          "all": 1,
+          "non_test": 1,
+          "unindexed_files": 0
+        },
+        "edges": {
+          "outside": [],
+          "siblings": [
+            {
+              "forbidden_names": 1,
+              "to": "src/api.rs"
+            },
+            {
+              "imports": {
+                "count": 1,
+                "reexports": 0,
+                "test_only": false
+              },
+              "to": "src/store.rs"
+            }
+          ]
+        },
+        "forbidden": {
+          "decisions": [
+            "ui-names-the-store"
+          ],
+          "named": 0,
+          "names": 1
+        },
+        "kind": "file",
+        "lines": {
+          "counted": 2,
+          "unread_files": 0
+        },
+        "module": {},
+        "unresolved_imports": 0
+      }
+    ],
+    "decisions": {
+      "asks_first": 0,
+      "broken": 1,
+      "decisions_not_resolving": 0,
+      "proposed": 0,
+      "revised": 0,
+      "total": 1
+    },
+    "holder": {
+      "kind": "directory"
+    },
+    "total": 4
+  }
+]

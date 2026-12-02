@@ -5,16 +5,20 @@
       {
         "anchors_not_resolving": 0,
         "asks_first": true,
+        "broken": false,
         "choice": "Rule i-src",
         "decision": "i-src",
+        "entries_not_resolving": 0,
         "revised": false,
         "status": "proposed"
       },
       {
         "anchors_not_resolving": 0,
         "asks_first": true,
+        "broken": false,
         "choice": "Rule j-other",
         "decision": "j-other",
+        "entries_not_resolving": 0,
         "revised": false,
         "status": "accepted"
       }

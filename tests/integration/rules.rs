@@ -58,7 +58,7 @@ fn every_finding() -> Project {
     ] {
         ruled(&project, name, status, rule, "");
     }
-    let accepted = "\n[accepted_text]\nchoice = \"Rule revised\"\n\
+    let accepted = "\n[accepted_text]\nchoice = \"Rule revised, as the owner accepted it\"\n\
                     reason = \"Recorded so the test has a decision to read\"\n\
                     proof = { rule = { nodes = [\"src/a.rs\", \"src/c.rs\"] } }\n";
     let own = r#"nodes = ["src/a.rs", "src/c.rs"], names_only = ["src/b.rs", "src/nowhere"]"#;
@@ -156,9 +156,10 @@ fn check_reports_every_finding_of_the_rules_by_severity() {
     let failing = [
         &json["exit_code"],
         &counts["errors"],
-        &counts["rule_errors"],
+        &counts["broken_errors"],
+        &counts["unknown_node_errors"],
     ];
-    assert_eq!(failing, [1, 5, 5]);
+    assert_eq!(failing, [1, 5, 4, 1]);
     let rendered = serde_json::to_string_pretty(&json).unwrap() + "\n";
     assert_golden("check_rules.json", &rendered);
 }

@@ -27,10 +27,12 @@ use std::cell::RefCell;
 use std::cmp::Reverse;
 use std::collections::{BTreeMap, BTreeSet};
 
-use crate::store::{ASKS_FIRST, Decision, ProjectState, Status, Timestamp};
+use crate::store::{
+    ASKS_FIRST, Decision, HELD_BY, Label, ProjectState, ProofKind, Status, Timestamp,
+};
 use crate::tools::paging::cut;
 use crate::tools::result::ToolError;
-use crate::tools::spec::output::{Bool, Count, Items, Nested, Str};
+use crate::tools::spec::output::{Bool, Count, Items, Nested, Str, Tag};
 use crate::tools::spec::tool::Outcome;
 use crate::tools::spec::{Output, Shown, to_value};
 use crate::tools::truncate::json_len;
@@ -50,6 +52,8 @@ pub(crate) struct QueueItem {
     pub(crate) origin: Option<String>,
     pub(crate) asks_first: bool,
     pub(crate) revised: bool,
+    /// What holds it beyond its text, its label's.
+    pub(crate) held_by: Option<ProofKind>,
     pub(crate) dependent_count: usize,
     pub(crate) created: String,
 }
@@ -151,6 +155,7 @@ fn item(
     accepted_choice: Option<&String>,
     dependent_count: usize,
 ) -> QueueItem {
+    let label = Label::of(decision, state.asks_first(decision));
     // clone: the report outlives the state it reads.
     QueueItem {
         decision: name.to_owned(),
@@ -158,8 +163,9 @@ fn item(
         choice: decision.choice.clone(),
         accepted_choice: accepted_choice.cloned(),
         origin: decision.origin.clone(),
-        asks_first: state.asks_first(decision),
-        revised: decision.status.is_revision(),
+        asks_first: label.asks_first,
+        revised: label.revised,
+        held_by: label.held_by,
         dependent_count,
         created: decision.created.to_string(),
     }
@@ -343,6 +349,11 @@ impl Output for QueueItem {
         fields.required("asks_first", ASKS_FIRST, &Bool, |item| &item.asks_first);
         let revised = "Whether it is a revision of an accepted decision.";
         fields.required("revised", revised, &Bool, |item| &item.revised);
+        let held_by = Tag {
+            all: &ProofKind::ALL,
+            name: ProofKind::as_str,
+        };
+        fields.optional("held_by", HELD_BY, &held_by, |item| item.held_by.as_ref());
         let dependents = "How many decisions name it in `depends_on`, directly.";
         fields.required("dependent_count", dependents, &Count, |item| {
             &item.dependent_count

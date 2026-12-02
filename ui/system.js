@@ -1,22 +1,27 @@
 // System: a level of the code tree, the code tree beside it. The map
 // shows the level's children as tiles in rows, users above what they use,
-// each marked by what it is beside its path, and draws no edge at rest;
-// focus on a tile draws its edges and reads out its doc, what it uses and
-// what uses it, in the level and outside it. Past `MAX_TILES` children,
-// only a child where a decision does not resolve, a proposal asks first or
-// a revision waits is a tile, the rest are pills. A level with no edge,
-// and the Decisions view, list the decisions at and under the node,
-// grouped by the child they lie in.
+// each marked by what it is beside its path and by `undecided` where a
+// rule leaves it so. At rest it draws only the edges that sum names a
+// rule forbids, each with its count. Focus on a tile draws its edges too
+// and reads out the forbidden names the command gives it and the
+// decisions they break, or its doc, then what it uses and what uses it,
+// in the level and outside it. Past `MAX_TILES` children, only a child at
+// an end of a forbidden name, or where a decision is broken or does not
+// resolve, a proposal asks first or a revision waits, is a tile; the rest
+// are pills. A level with no edge, and the Decisions view, list the decisions
+// at and under the node, grouped by the child they lie in, each with what
+// holds it.
 
 /** @import { MapResult, MapDecisionsResult } from './types/routes.js' */
 /** @import { View, Key, Where } from './shell.js' */
 /** @import { Box, Edge } from './logic/layout.js' */
+/** @import { Routed } from './logic/edges.js' */
 /** @import { Child } from './logic/names.js' */
 /** @import { Stop } from './logic/query.js' */
 
 import { h, kbd, svg } from './dom.js';
-import { COUNTED, countChip, glyph } from './glyph.js';
-import { arrowData, pathData, route as routed } from './logic/edges.js';
+import { COUNTED, countChip, glyph, heldBy } from './glyph.js';
+import { arrowData, labels, pathData, route as routed } from './logic/edges.js';
 import { carries, columns, edgesOf, place, rows } from './logic/layout.js';
 import { chainOf, nameOf } from './logic/address.js';
 import { enterable, marks, visible, written } from './logic/names.js';
@@ -122,8 +127,9 @@ function head(node, name, pages, mapped, drawn) {
 }
 
 /**
- * A tile or a pill of `child`, a door into it, `light` on its focus and
- * hover and `dim` when they leave.
+ * A tile or a pill of `child`, a door into it, marked `undecided` where a
+ * rule leaves it so, `light` on its focus and hover and `dim` when they
+ * leave.
  * @param {Child} child
  * @param {boolean} pill
  * @param {() => void} light
@@ -143,6 +149,7 @@ function tile(child, pill, light, dim) {
   h('span', { class: 'mw' },
     signal && signal.state !== 'prop' ? countChip(signal.state, signal.count) : null,
     bare ? null : h('span', { class: 'wt', title: `${child.decisions.total} decisions` }, String(child.decisions.total))),
+  child.undecided ? h('span', { class: 'und' }, 'undecided') : null,
   enterable(child)
     ? h('span', { class: 'go' }, svg('svg', { class: 'tw', 'aria-hidden': 'true', width: 12, height: 12, viewBox: '0 0 16 16' },
       svg('path', { d: 'M6 3l5 5-5 5', fill: 'none', stroke: 'currentColor', 'stroke-width': 2 })))
@@ -161,7 +168,8 @@ function tile(child, pill, light, dim) {
 function map(children, edges, readout) {
   const loud = children.length <= MAX_TILES
     ? children
-    : children.filter((child) => child.decisions.decisions_not_resolving > 0 || child.decisions.asks_first > 0 || child.decisions.revised > 0);
+    : children.filter((child) => child.forbidden !== undefined || child.decisions.broken > 0 || child.decisions.decisions_not_resolving > 0
+      || child.decisions.asks_first > 0 || child.decisions.revised > 0);
   const tiled = new Set(loud.map((child) => child.address));
   const drawing = svg('svg', { 'aria-hidden': 'true' });
   const surface = h('div', { class: 'map' }, drawing);
@@ -172,7 +180,7 @@ function map(children, edges, readout) {
   let board = { boxes: new Map(), width: 0, height: 0 };
   /** @param {Child} child */
   const light = (child) => () => focus({ surface, drawing, tiles, readout }, board, edges, byAddress, child);
-  const dim = () => rest({ surface, drawing, tiles, readout });
+  const dim = () => rest({ surface, drawing, tiles, readout }, board, edges);
   for (const child of children) tiles.set(child.address, tile(child, !tiled.has(child.address), light(child), dim));
   const pills = children.filter((child) => !tiled.has(child.address)).map((child) => tiles.get(child.address));
   const box = h('div', { class: 'mbox' }, surface, pills.length > 0 ? h('div', { class: 'pills' }, pills) : null);
@@ -194,6 +202,7 @@ function map(children, edges, readout) {
     }
     surface.style.width = `${board.width}px`;
     surface.style.height = `${board.height}px`;
+    dim();
   };
   return { node: box, mounted };
 }
@@ -205,10 +214,36 @@ function map(children, edges, readout) {
  */
 
 /**
- * Draw the edges of the tile of `child` and read it out: what it uses
- * and what uses it, by every edge of the level, those to a pill among
- * them, which no edge is drawn to, and the nodes outside the level its
- * links run to and from, which no edge is drawn to either.
+ * Draw `routes`, an edge of `focused` as leaving or entering it, an edge
+ * that sums names a rule forbids as forbidden, with its count where
+ * `labels` writes it when it is more than one.
+ * @param {SVGSVGElement} drawing
+ * @param {Routed[]} routes
+ * @param {string | null} focused
+ */
+function draw(drawing, routes, focused) {
+  const counted = routes.filter((edge) => (edge.forbidden_names ?? 0) > 1);
+  const written = labels(counted);
+  const lines = routes.map((edge) => {
+    const tone = edge.forbidden_names !== undefined ? 'bad' : edge.from === focused ? 'out' : 'in';
+    return svg('g', { class: `me ${tone}` },
+      svg('path', { class: 'ln', d: pathData(edge.points) }),
+      svg('path', { class: 'ah', d: arrowData(edge.points) }));
+  });
+  const counts = counted.flatMap((edge, at) => {
+    const point = written[at];
+    return point ? [svg('g', { class: 'me bad' }, svg('text', { class: 'mc', x: point[0], y: point[1] }, String(edge.forbidden_names)))] : [];
+  });
+  drawing.replaceChildren(...lines, ...counts);
+}
+
+/**
+ * Draw the edges of the tile of `child`, beside every forbidden one, and
+ * read it out: its forbidden names and the decisions they break, in place
+ * of its doc. Then what it uses and what uses it, by every edge of the
+ * level, those to a pill among them, to which no edge is drawn; and the
+ * nodes outside the level its links run to and from, to which no edge is
+ * drawn either.
  * @param {Board} drawn
  * @param {{ boxes: Map<string, Box>, width: number, height: number }} board
  * @param {Edge[]} edges
@@ -218,10 +253,8 @@ function map(children, edges, readout) {
 function focus(drawn, board, edges, byAddress, child) {
   const { address } = child;
   const own = edges.filter((edge) => edge.from === address || edge.to === address);
-  const routes = routed(board.boxes, own, address, board);
-  drawn.drawing.replaceChildren(...routes.map((edge) => svg('g', { class: `me ${edge.from === address ? 'out' : 'in'}` },
-    svg('path', { class: 'ln', d: pathData(edge.points) }),
-    svg('path', { class: 'ah', d: arrowData(edge.points) }))));
+  const drawnEdges = edges.filter((edge) => edge.forbidden_names !== undefined || own.includes(edge));
+  draw(drawn.drawing, routed(board.boxes, drawnEdges, address, board), address);
   drawn.surface.classList.add('focus');
   const near = new Set(own.flatMap((edge) => [edge.from, edge.to]));
   for (const [at, element] of drawn.tiles) {
@@ -238,9 +271,10 @@ function focus(drawn, board, edges, byAddress, child) {
   const { outside } = child.edges;
   const usesOutside = outside.filter((edge) => edge.uses !== undefined && carries(edge.uses)).map((edge) => visible(edge.node));
   const usedOutside = outside.filter((edge) => edge.used_by !== undefined && carries(edge.used_by)).map((edge) => visible(edge.node));
-  const { doc } = child;
+  const { doc, forbidden } = child;
   drawn.readout.replaceChildren(
-    h('p', {}, h('span', { class: 'nm' }, written(child)), doc ? h('span', { class: 'dc' }, doc.text) : null),
+    h('p', {}, h('span', { class: 'nm' }, written(child)),
+      forbidden ? breaking(forbidden) : doc ? h('span', { class: 'dc' }, doc.text) : null),
     h('p', { class: 'us' },
       uses.length > 0 ? ['uses ', h('b', {}, uses.join(', '))] : 'uses nothing here',
       h('i', {}, '\u00b7'),
@@ -250,11 +284,34 @@ function focus(drawn, board, edges, byAddress, child) {
 }
 
 /**
- * The map at rest: no edge drawn, nothing lit, nothing read out.
- * @param {Board} drawn
+ * What a tile at an end of a forbidden name reads out, as the command
+ * gives it: the names that break a rule its files write, those that point
+ * to it, each where there is one, then the decisions broken and how many
+ * more the command left out.
+ * @param {NonNullable<Child['forbidden']>} forbidden
+ * @returns {HTMLElement}
  */
-function rest(drawn) {
-  drawn.drawing.replaceChildren();
+function breaking(forbidden) {
+  const { names, named, decisions, omitted } = forbidden;
+  /** @param {number} count */
+  const breakers = (count) => (count === 1 ? '1 name that breaks a rule' : `${count} names that break a rule`);
+  const counts = [
+    names > 0 ? `writes ${breakers(names)}` : null,
+    named > 0 ? `${breakers(named)} ${named === 1 ? 'points' : 'point'} to it` : null,
+  ].filter((part) => part !== null);
+  return h('span', { class: 'dc bad' }, h('b', {}, counts.join(' \u00b7 ')),
+    ` \u00b7 broken: ${decisions.map(visible).join(', ')}${omitted ? ` and ${omitted} more` : ''}`);
+}
+
+/**
+ * The map at rest: no edge drawn but those that sum names a rule
+ * forbids, nothing lit, nothing read out.
+ * @param {Board} drawn
+ * @param {{ boxes: Map<string, Box>, width: number, height: number }} board
+ * @param {Edge[]} edges
+ */
+function rest(drawn, board, edges) {
+  draw(drawn.drawing, routed(board.boxes, edges.filter((edge) => edge.forbidden_names !== undefined), null, board), null);
   drawn.surface.classList.remove('focus');
   for (const element of drawn.tiles.values()) element.classList.remove('lit', 'near');
   drawn.readout.replaceChildren(h('p'), h('p'));
@@ -298,6 +355,6 @@ function group(label, listed, rest) {
     h('div', { class: 'rows' }, listed.map((decision) => h('a', { class: 'ql', href: href({ place: 'decision', name: decision.decision }) },
       glyph(stateOf(decision)),
       h('span', { class: 'tx' }, h('span', { class: 'ch' }, decision.choice)),
-      h('span', { class: 'meta' }, h('span', { class: 'cp mono' }, visible(decision.decision)))))),
+      h('span', { class: 'meta' }, heldBy(decision.held_by), h('span', { class: 'cp mono' }, visible(decision.decision)))))),
     rest);
 }

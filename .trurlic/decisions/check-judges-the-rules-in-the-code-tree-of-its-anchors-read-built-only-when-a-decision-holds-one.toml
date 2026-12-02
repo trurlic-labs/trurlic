@@ -1,15 +1,16 @@
 component = "sources"
-choice = "check judges each rule once in the code tree of the walk, built from the read its anchor findings take, and builds none when no decision holds a rule"
-reason = "The rules need every walked file's index, which the anchor findings read already, so sources::checked_tree reads the calling tree once, judges the anchors and, when a decision holds a rule, builds the code tree of the walked files alone and hands it to lint. No anchored path is a node of it, so what a rule finds follows from the code and the rule alone: an entry naming a directory with no walked file is unknown whatever a decision anchors there. A graph with no rule pays a scan of its decisions and nothing more, and one with no anchor and no rule reads no file. checked_findings, which the repairs and check --decision read, judges no rule. The rules section of status reads the walk alone, git asked nothing, and reads no file when the decisions it judges hold no rule."
+choice = "check judges each rule once in the code tree of the walk, built from the read its anchor findings take, and builds none when no decision holds a rule; the judge knows only walked nodes"
+reason = "The rules need every walked file's index, which the anchor findings read already. So sources::checked_tree reads the calling tree once, judges the anchors and, when a decision holds a rule, builds the code tree of the walked files and hands it to lint. That tree reads no edge and no link, which no rule reads, so a rule costs no level's work. The judge knows a node only where the walk took a file at or under it, so an entry naming a directory with no walked file is unknown whatever a decision anchors there. map, which judges in a tree that holds the anchored paths too, finds the same. A graph with no rule pays a scan of its decisions and nothing more, and one with no anchor and no rule reads no file. checked_findings, which the repairs and check --decision read, judges no rule. The rules section of status reads the walk alone, git asked nothing, and reads no file when the decisions it judges hold no rule."
 alternatives = [
     "A second read of the tree for the rules: rejected because check would walk the code root and index every file twice",
     "Build the code tree on every check: rejected because a graph with no rule would pay for the places, links and names of every file",
-    "Judge in the tree map reads, every anchored path a node: rejected because another decision's anchor on an empty directory would make it a node and silence an accepted rule's unknown_node error",
+    "A node of every anchored path: rejected because another decision's anchor on an empty directory would make it a node and silence an accepted rule's unknown_node error",
 ]
 status = "proposed"
 origin = "a rule over the edges of the code tree as a decision's proof"
 created = "2026-12-02T16:51:39.511894250Z"
 anchors = [
+    { file = "src/code/facts/rule.rs", symbol = "a_path_only_an_anchor_names_is_no_node_a_rule_judges_or_allows" },
     { file = "src/code/facts/tree.rs", symbol = "CodeTree::of_rules" },
     { file = "src/sources/findings.rs", symbol = "anchor_findings" },
     { file = "src/sources/findings.rs", symbol = "checked_tree" },

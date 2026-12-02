@@ -357,7 +357,7 @@ mod tests {
             );
             let counts = json!({
                 "errors": 500, "warnings": 100, "notes": 0, "anchor_errors": 500,
-                "rule_errors": 0, "graph_errors": 0
+                "broken_errors": 0, "unknown_node_errors": 0, "graph_errors": 0
             });
             assert_eq!(page["counts"], counts);
             let prompt = page["repair_prompt"].as_str().unwrap();

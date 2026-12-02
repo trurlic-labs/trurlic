@@ -13,6 +13,17 @@
 //! decision counts once in a node however many of its anchors lie there.
 //! The decisions at and under a node (`listed.rs`) are read from the tally
 //! its counts are.
+//!
+//! What the rules that bind find (`ruled.rs`), judged in the level's own
+//! tree, is laid on the level. A name that breaks one is judged on the
+//! node it names, before any re-export is followed, while the edges sum
+//! each import by the file it resolves to. So the name counts on the edge
+//! from the child that holds its file to the child that holds the node it
+//! names, an edge given with no link summed where no resolved import runs
+//! that way. A child counts the forbidden names its files write and those
+//! that name a node in it, with the decisions they break, so both ends of
+//! a forbidden edge say so; and it holds whether a judged node at or below
+//! it is left undecided.
 
 use std::collections::{BTreeMap, BTreeSet};
 
@@ -22,6 +33,10 @@ use crate::store::{Decision, ProjectState, Store};
 use super::findings::with_code_tree;
 use super::listed::Marks;
 use super::roles::{Roles, roles};
+use super::ruled::Ruled;
+
+/// The decisions a child's forbidden names list, the rest counted.
+pub(crate) const MAX_FORBIDDEN_DECISIONS: usize = 10;
 
 /// One level: what its holder is, the decisions anchored at or below it,
 /// and the nodes it holds.
@@ -48,7 +63,28 @@ pub(crate) struct Child {
     /// The imports of the files below it that resolve to no file,
     /// re-exports included.
     pub(crate) unresolved_imports: Option<usize>,
+    /// Whether a rule that binds leaves a judged node at or below it
+    /// undecided.
+    pub(crate) undecided: bool,
+    /// The names a rule that binds forbids at either end of which it is;
+    /// `None` where none is.
+    pub(crate) forbidden: Option<ForbiddenNames>,
     pub(crate) edges: Edges,
+}
+
+/// The names that break a rule that binds, each once however many rules
+/// it breaks, that a child's files write or that name a node in it.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub(crate) struct ForbiddenNames {
+    /// Those its files write.
+    pub(crate) names: usize,
+    /// Those files outside it write of a node in it.
+    pub(crate) named: usize,
+    /// The first [`MAX_FORBIDDEN_DECISIONS`] decisions whose rules they
+    /// break, by name.
+    pub(crate) decisions: Vec<String>,
+    /// The decisions `decisions` leaves out.
+    pub(crate) omitted: usize,
 }
 
 /// The links of the files below a child: the edges to the other children
@@ -61,8 +97,11 @@ pub(crate) struct Edges {
     /// To and from each node outside the level, by its address.
     pub(crate) outside: Vec<OutsideEdge>,
     /// The items of both lists a page left out, every one, when the child
-    /// passes a page with them.
+    /// passes a page with them: the ordinary edges first, those that carry
+    /// forbidden names only when the child passes a page even so.
     pub(crate) omitted: usize,
+    /// Of `omitted`, the edges to siblings that carry forbidden names.
+    pub(crate) omitted_forbidden: usize,
 }
 
 /// The links from the files below a child into the files below another
@@ -71,7 +110,12 @@ pub(crate) struct Edges {
 pub(crate) struct SiblingEdge {
     /// The other child's address.
     pub(crate) to: String,
+    /// No link where only forbidden names run this way.
     pub(crate) weights: Weights,
+    /// The names from the files below the child that break a rule that
+    /// binds, each once, judged on a node below the other child; `0`
+    /// where none does.
+    pub(crate) forbidden_names: usize,
 }
 
 /// The links between the files below a child and the files below a node
@@ -173,18 +217,22 @@ pub(crate) struct DecisionCounts {
     pub(crate) asks_first: usize,
     /// Of the proposed, the revisions of accepted decisions.
     pub(crate) revised: usize,
-    /// Those with an anchor that does not resolve in the calling tree.
+    /// Those with an anchor that does not resolve in the calling tree, or
+    /// whose rule that binds has an entry that names no node, each once.
     pub(crate) decisions_not_resolving: usize,
+    /// Those broken: ever accepted, a name breaks the rule that governs.
+    pub(crate) broken: usize,
 }
 
 impl DecisionCounts {
     fn add(&mut self, decision: &Marks) {
         let proposed = decision.is_proposed();
         self.total += 1;
+        self.broken += usize::from(decision.broken);
         self.proposed += usize::from(proposed);
         self.asks_first += usize::from(proposed && decision.asks_first);
         self.revised += usize::from(decision.revised);
-        self.decisions_not_resolving += usize::from(decision.anchors_not_resolving > 0);
+        self.decisions_not_resolving += usize::from(decision.is_not_resolving());
     }
 }
 
@@ -224,8 +272,10 @@ pub(crate) fn level_in<'a>(
 ) -> Result<Level, NoNode<'a>> {
     let holder = holder(tree, node)?;
     let level = tree.level(holder);
-    let mut tallied = Tallied::of(&level, tree, state);
-    let mut edges = edges(&level);
+    let ruled = Ruled::of(tree, state);
+    let mut tallied = Tallied::of(&level, tree, state, &ruled);
+    let mut laid = Laid::of(&level, tree, &ruled);
+    let mut edges = edges(&level, &laid.edges);
     let rows = level.children.iter().zip(level.sums()).enumerate();
     let children = rows.map(|(at, (&node, sums))| {
         let (edges, unresolved_imports) = edges.remove(&at).unwrap_or_default();
@@ -243,6 +293,8 @@ pub(crate) fn level_in<'a>(
             }),
             decisions: tallied.by_child.remove(&at).unwrap_or_default(),
             unresolved_imports: sums.map(|_| unresolved_imports),
+            undecided: laid.undecided.contains(&at),
+            forbidden: laid.children.remove(&at).map(ForbiddenNames::of),
             edges,
         }
     });
@@ -267,12 +319,14 @@ pub(super) struct Tallied<'s> {
 }
 
 impl<'s> Tallied<'s> {
-    /// The decisions of `state` in `level` of `tree`. At the code root
-    /// every decision is anchored in the holder.
+    /// The decisions of `state` in `level` of `tree`, what the rules
+    /// that bind find in `ruled`. At the code root every decision is
+    /// anchored in the holder.
     pub(super) fn of(
         level: &code::Level<'_, '_>,
         tree: &CodeTree<'_>,
         state: &'s ProjectState,
+        ruled: &Ruled<'_>,
     ) -> Self {
         let mut tallied = Self {
             by_child: BTreeMap::new(),
@@ -296,7 +350,7 @@ impl<'s> Tallied<'s> {
             if !in_holder {
                 continue;
             }
-            let marks = Marks::of(tree.facts(), state, decision);
+            let marks = Marks::of(tree.facts(), state, ruled, (name, decision));
             tallied.holder.add(&marks);
             for &at in &children {
                 tallied.by_child.entry(at).or_default().add(&marks);
@@ -307,23 +361,85 @@ impl<'s> Tallied<'s> {
     }
 }
 
-/// The edges of each child of `level` and the imports below it that do
-/// not resolve, by its place; a child with neither is not held.
-fn edges(level: &code::Level<'_, '_>) -> BTreeMap<usize, (Edges, usize)> {
-    let found = level.edges();
-    let address = |at: usize| {
-        level
-            .children
-            .get(at)
-            .map(|child| child.address().to_owned())
-    };
-    let mut edges: BTreeMap<usize, (Edges, usize)> = BTreeMap::new();
-    for ((from, to), weights) in found.siblings {
-        let Some(to) = address(to) else { continue };
-        let edge = SiblingEdge {
-            to,
-            weights: Weights::of(weights),
+/// What the rules that bind find laid on a level. The names that break
+/// one are counted by the pair of children that hold the file writing
+/// each and the node it names, where those are two, and by each child at
+/// either end. The children a judged node
+/// left undecided lies in are named by place.
+#[derive(Default)]
+struct Laid<'s> {
+    edges: BTreeMap<(usize, usize), usize>,
+    children: BTreeMap<usize, Ends<'s>>,
+    /// The places of the children a judged node left undecided lies in.
+    undecided: BTreeSet<usize>,
+}
+
+/// The forbidden names a child's files write, those that name a node in
+/// it from outside it, and the decisions both break.
+#[derive(Default)]
+struct Ends<'s> {
+    names: usize,
+    named: usize,
+    decisions: BTreeSet<&'s str>,
+}
+
+impl<'s> Laid<'s> {
+    /// What `ruled` finds laid on `level` of `tree`, which reads a named
+    /// node's address.
+    fn of(level: &code::Level<'_, '_>, tree: &CodeTree<'_>, ruled: &Ruled<'s>) -> Self {
+        let mut laid = Self {
+            undecided: ruled
+                .undecided()
+                .filter_map(|address| level.lies_in(tree.node(address)?.path()))
+                .collect(),
+            ..Self::default()
         };
+        for (name, decisions) in ruled.forbidden() {
+            let from = level.lies_in(&name.file);
+            let named = tree.node(&name.named);
+            let to = named.and_then(|node| level.lies_in(node.path()));
+            let to = to.filter(|&to| Some(to) != from);
+            if let Some(from) = from {
+                let ends = laid.children.entry(from).or_default();
+                ends.names += 1;
+                ends.decisions.extend(decisions);
+            }
+            if let Some(to) = to {
+                let ends = laid.children.entry(to).or_default();
+                ends.named += 1;
+                ends.decisions.extend(decisions);
+            }
+            if let (Some(from), Some(to)) = (from, to) {
+                *laid.edges.entry((from, to)).or_default() += 1;
+            }
+        }
+        laid
+    }
+}
+
+impl ForbiddenNames {
+    /// `ends`, its decisions past [`MAX_FORBIDDEN_DECISIONS`] counted.
+    fn of(ends: Ends<'_>) -> Self {
+        let listed = ends.decisions.iter().take(MAX_FORBIDDEN_DECISIONS);
+        Self {
+            names: ends.names,
+            named: ends.named,
+            decisions: listed.map(|&name| name.to_owned()).collect(),
+            omitted: ends.decisions.len().saturating_sub(MAX_FORBIDDEN_DECISIONS),
+        }
+    }
+}
+
+/// The edges of each child of `level`, with the counts of forbidden names
+/// `forbidden` gives laid on them, and the imports below it that do not
+/// resolve, by its place; a child with neither is not held.
+fn edges(
+    level: &code::Level<'_, '_>,
+    forbidden: &BTreeMap<(usize, usize), usize>,
+) -> BTreeMap<usize, (Edges, usize)> {
+    let found = level.edges();
+    let mut edges: BTreeMap<usize, (Edges, usize)> = BTreeMap::new();
+    for (from, edge) in sibling_edges(level, found.siblings, forbidden) {
         edges.entry(from).or_default().0.siblings.push(edge);
     }
     for ((at, node), named) in found.outside {
@@ -339,6 +455,36 @@ fn edges(level: &code::Level<'_, '_>) -> BTreeMap<usize, (Edges, usize)> {
         edges.entry(at).or_default().1 = count;
     }
     edges
+}
+
+/// Each edge between two children of `level`: the links `linked` sums by
+/// their places, and each pair `forbidden` counts names on, no link summed
+/// where none runs; by the place of the child it leaves, in the order of
+/// the places.
+fn sibling_edges(
+    level: &code::Level<'_, '_>,
+    linked: BTreeMap<(usize, usize), code::Weights>,
+    forbidden: &BTreeMap<(usize, usize), usize>,
+) -> Vec<(usize, SiblingEdge)> {
+    let mut ends: BTreeMap<(usize, usize), code::Weights> = linked;
+    for &pair in forbidden.keys() {
+        ends.entry(pair).or_insert(code::Weights::NONE);
+    }
+    let address = |at: usize| {
+        level
+            .children
+            .get(at)
+            .map(|child| child.address().to_owned())
+    };
+    let edges = ends.into_iter().filter_map(|((from, to), weights)| {
+        let edge = SiblingEdge {
+            to: address(to)?,
+            weights: Weights::of(weights),
+            forbidden_names: forbidden.get(&(from, to)).copied().unwrap_or_default(),
+        };
+        Some((from, edge))
+    });
+    edges.collect()
 }
 
 #[cfg(test)]
@@ -491,6 +637,7 @@ mod tests {
                 asks_first,
                 revised,
                 decisions_not_resolving,
+                ..
             } = counts;
             [
                 total,

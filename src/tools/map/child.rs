@@ -4,9 +4,9 @@
 //! present on the nodes that are it.
 
 use crate::sources::{
-    CargoTarget, Child, CrateRole, CrateStanding, DecisionCounts, Definitions, Dependencies,
-    Dependency, DependencyCounts, Doc, Edges, EndpointKind, FilePlace, ImportCounts, Lines,
-    ModuleRole, NodeKind, OutsideEdge, Roles, SiblingEdge, Weights,
+    self, CargoTarget, Child, CrateRole, CrateStanding, DecisionCounts, Definitions, Dependencies,
+    Dependency, DependencyCounts, Doc, Edges, EndpointKind, FilePlace, ForbiddenNames,
+    ImportCounts, Lines, ModuleRole, NodeKind, OutsideEdge, Roles, SiblingEdge, Weights,
 };
 use crate::tools::spec::output::{Bool, Count, Items, Nested, Str, Tag, Texts};
 use crate::tools::spec::{Output, Shown};
@@ -18,6 +18,22 @@ impl Output for Child {
         fields.required("address", address, &Str, |child| &child.address);
         declare_roles(fields, |child| &child.roles);
         declare_sums(fields);
+        let undecided = "Present when the rule that governs a decision ever accepted judges a \
+                         node at or below it whose own code names a node the index cannot \
+                         tell: an unread or refused file, a language whose imports are not \
+                         read, a name that does not resolve.";
+        fields.optional("undecided", undecided, &Bool, |child| {
+            child.undecided.then_some(&child.undecided)
+        });
+        let forbidden = "Present when the files at or below it write a name that breaks the \
+                         rule that governs a decision ever accepted, or files outside it write \
+                         one of a node at or below it, each name judged on the node it names \
+                         before any re-export is followed. Both children of a forbidden edge \
+                         carry it.";
+        let kind = Nested::<ForbiddenNames>::new();
+        fields.optional("forbidden", forbidden, &kind, |child| {
+            child.forbidden.as_ref()
+        });
         let edges = "The links of the files at or below it to the other children of the level \
                      and to nodes outside it.";
         let kind = Nested::<Edges>::new();
@@ -199,9 +215,15 @@ impl Output for Edges {
         };
         fields.required("outside", outside, &kind, |edges| &edges.outside);
         let omitted = "The items the page left out of `siblings` and `outside`, every one, when \
-                       the child passes a page with them.";
+                       the child passes a page with them: the siblings that carry \
+                       `forbidden_names` are kept unless the child passes a page with them \
+                       alone.";
         fields.optional("omitted", omitted, &Count, |edges| {
             (edges.omitted > 0).then_some(&edges.omitted)
+        });
+        let forbidden = "Of `omitted`, the siblings that carry `forbidden_names`.";
+        fields.optional("omitted_forbidden", forbidden, &Count, |edges| {
+            (edges.omitted_forbidden > 0).then_some(&edges.omitted_forbidden)
         });
     }
 }
@@ -211,6 +233,39 @@ impl Output for SiblingEdge {
         let to = "The address of the child they go to.";
         fields.required("to", to, &Str, |edge| &edge.to);
         declare_weights(fields, |edge| &edge.weights);
+        let forbidden = "Present when names the files at or below this child write break the \
+                         rule that governs a decision ever accepted, each judged on the node \
+                         it names, before any re-export is followed, that node at or below \
+                         the other child: how many, each once however many rules it breaks. \
+                         The edge then runs where the offending line points, with no link \
+                         summed where no import resolves this way.";
+        fields.optional("forbidden_names", forbidden, &Count, |edge| {
+            (edge.forbidden_names > 0).then_some(&edge.forbidden_names)
+        });
+    }
+}
+
+// The schema states the bound in words.
+const _: () = assert!(
+    sources::MAX_FORBIDDEN_DECISIONS == 10,
+    "the `decisions` description names ten"
+);
+
+impl Output for ForbiddenNames {
+    fn declare(fields: &mut Shown<'_, Self>) {
+        let names = "The forbidden names the files at or below it write, each once however \
+                     many rules it breaks; `trurlic check` lists each with its file and line.";
+        fields.required("names", names, &Count, |forbidden| &forbidden.names);
+        let named = "The forbidden names files outside it write of a node at or below it.";
+        fields.required("named", named, &Count, |forbidden| &forbidden.named);
+        let decisions = "The first ten decisions whose rules those names break, by name.";
+        fields.required("decisions", decisions, &Texts, |forbidden| {
+            &forbidden.decisions
+        });
+        let omitted = "The decisions `decisions` leaves out.";
+        fields.optional("omitted", omitted, &Count, |forbidden| {
+            (forbidden.omitted > 0).then_some(&forbidden.omitted)
+        });
     }
 }
 
@@ -330,10 +385,15 @@ impl Output for DecisionCounts {
         fields.required("revised", revised, &Count, |counts| &counts.revised);
         let not_resolving = "Of them, the decisions with an anchor that does not resolve in this \
                              tree, whatever their status: missing on a decision ever accepted, \
-                             malformed or ambiguous. A count of decisions, as the counts beside \
-                             it are, not of anchors.";
+                             malformed or ambiguous; or with an entry of the rule that governs \
+                             one ever accepted that names no node. A count of decisions, each \
+                             once, as the counts beside it are.";
         fields.required("decisions_not_resolving", not_resolving, &Count, |counts| {
             &counts.decisions_not_resolving
         });
+        let broken = "Of them, the decisions broken, whatever their status: ever accepted, \
+                      and a name breaks the rule that governs them, which `trurlic check` \
+                      fails on.";
+        fields.required("broken", broken, &Count, |counts| &counts.broken);
     }
 }

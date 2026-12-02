@@ -2,10 +2,11 @@
   "anchors": [],
   "counts": {
     "anchor_errors": 0,
+    "broken_errors": 4,
     "errors": 5,
     "graph_errors": 0,
     "notes": 4,
-    "rule_errors": 5,
+    "unknown_node_errors": 1,
     "warnings": 2
   },
   "exit_code": 1,

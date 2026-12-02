@@ -5,9 +5,11 @@ use crate::console::out;
 use crate::tools::{AcceptedText, StatedProof, WholeDecision};
 
 use super::omitted;
+use super::rules::ruled;
 
 /// One decision whole: a line of its facts, its text, the accepted text
-/// beside a revision, its edges, its anchors, its likely duplicates.
+/// beside a revision, its edges, its anchors, what its rules find, its
+/// likely duplicates.
 pub(super) fn whole(decision: &WholeDecision) -> Result<()> {
     let origin = decision
         .origin
@@ -19,8 +21,9 @@ pub(super) fn whole(decision: &WholeDecision) -> Result<()> {
     } else {
         ""
     };
+    let broken = if decision.broken { ", broken" } else { "" };
     out!(
-        "decision `{}` ({}, {}{revised}, {}{origin}{asks})",
+        "decision `{}` ({}, {}{revised}, {}{origin}{asks}{broken})",
         decision.decision,
         decision.component,
         decision.status.as_str(),
@@ -32,6 +35,9 @@ pub(super) fn whole(decision: &WholeDecision) -> Result<()> {
     omitted(&decision.dependents)?;
     for anchor in &decision.anchors {
         out!("  anchor {anchor}")?;
+    }
+    if let Some(rules) = &decision.rules {
+        ruled(rules)?;
     }
     for nearest in &decision.duplicates {
         out!(

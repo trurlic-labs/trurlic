@@ -19,6 +19,7 @@ mod components;
 mod counts;
 mod decision;
 mod fit;
+mod fix;
 mod history;
 mod issues;
 mod lint;

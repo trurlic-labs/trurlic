@@ -193,6 +193,7 @@ src/sources/repair/moves.rs: . src > sources::repair::moves
 src/sources/repair/recheck.rs: . src > sources::repair::recheck
 src/sources/repair/renames.rs: . src > sources::repair::renames
 src/sources/roles.rs: . src > sources::roles
+src/sources/ruled.rs: . src > sources::ruled
 src/sources/search.rs: . src > sources::search
 src/sources/sides.rs: . src > sources::sides
 src/sources/source.rs: . src > sources::source
@@ -313,6 +314,7 @@ src/tools/status/components.rs: . src > tools::status::components
 src/tools/status/counts.rs: . src > tools::status::counts
 src/tools/status/decision.rs: . src > tools::status::decision
 src/tools/status/fit.rs: . src > tools::status::fit
+src/tools/status/fix.rs: . src > tools::status::fix
 src/tools/status/history.rs: . src > tools::status::history
 src/tools/status/issues.rs: . src > tools::status::issues
 src/tools/status/lint/finding.rs: . src > tools::status::lint::finding

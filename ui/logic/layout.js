@@ -15,7 +15,7 @@
 
 /** @typedef {Omit<Child['edges']['siblings'][number], 'to'>} Weights */
 
-/** @typedef {{ from: string, to: string }} Edge */
+/** An edge between two tiles, with the names a rule forbids that it sums where the command gives them. @typedef {{ from: string, to: string, forbidden_names?: number }} Edge */
 /** @typedef {{ x: number, y: number, w: number, h: number }} Box */
 
 /** The sweeps that order the rows. */
@@ -191,19 +191,23 @@ export function place(layered, geometry) {
 export function edgesOf(children) {
   return children.flatMap((child) => child.edges.siblings
     .filter(carries)
-    .map((edge) => ({ from: child.address, to: edge.to })));
+    .map((edge) => (edge.forbidden_names === undefined
+      ? { from: child.address, to: edge.to }
+      : { from: child.address, to: edge.to, forbidden_names: edge.forbidden_names })));
 }
 
 /**
  * Whether the links `weights` sums carry a dependency, so the map draws
- * them between two tiles or names them outside a level: an import that
- * is one, a crate's dependency or a target's use of its library; links
- * of re-exports alone carry none.
+ * them between two tiles or names them outside a level. One does: an
+ * import that is one, a crate's dependency, a target's use of its
+ * library, or a name a rule forbids, whatever it resolves to; links of
+ * re-exports alone carry none.
  * @param {Weights} weights
  * @returns {boolean}
  */
 export function carries(weights) {
-  return (weights.imports !== undefined && weights.imports.count > 0) || weights.dependencies !== undefined || weights.targets !== undefined;
+  return (weights.imports !== undefined && weights.imports.count > 0) || weights.dependencies !== undefined
+    || weights.targets !== undefined || weights.forbidden_names !== undefined;
 }
 
 /**

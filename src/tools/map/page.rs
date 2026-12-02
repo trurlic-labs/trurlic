@@ -200,8 +200,9 @@ fn leave_out_dependencies(roles: &mut Roles) {
 }
 
 /// `child` as a page lists it within `room` bytes: whole, or with its lists
-/// left out and counted, its crate's dependencies and its edges. `None`
-/// when it passes `room` even so, or when its address takes more than
+/// left out and counted, its crate's dependencies and its edges, the edges
+/// that carry forbidden names kept while it fits with them. `None` when it
+/// passes `room` even so, or when its address takes more than
 /// [`MAX_NEXT_BYTES`].
 fn fitted(mut child: Child, room: usize) -> Option<Child> {
     if json_len(&Value::from(child.address.as_str())) > MAX_NEXT_BYTES {
@@ -212,9 +213,18 @@ fn fitted(mut child: Child, room: usize) -> Option<Child> {
         return Some(child);
     }
     let edges = &mut child.edges;
-    edges.omitted =
-        std::mem::take(&mut edges.siblings).len() + std::mem::take(&mut edges.outside).len();
+    let siblings = std::mem::take(&mut edges.siblings).into_iter();
+    let (forbidden, ordinary): (Vec<_>, Vec<_>) =
+        siblings.partition(|edge| edge.forbidden_names > 0);
+    edges.omitted = ordinary.len() + std::mem::take(&mut edges.outside).len();
+    edges.siblings = forbidden;
     leave_out_dependencies(&mut child.roles);
+    if fits(&child) {
+        return Some(child);
+    }
+    let edges = &mut child.edges;
+    edges.omitted_forbidden = std::mem::take(&mut edges.siblings).len();
+    edges.omitted += edges.omitted_forbidden;
     fits(&child).then_some(child)
 }
 
@@ -303,9 +313,14 @@ mod tests {
         match edges.get("omitted") {
             None => assert_eq!(edges, &whole["edges"], "{}", child.address),
             Some(omitted) => {
+                let kept = edges["siblings"].as_array().unwrap().len();
                 let all = child.edges.siblings.len() + child.edges.outside.len();
-                assert_eq!(omitted, all, "{}", child.address);
-                assert_eq!(edges["siblings"], Value::Array(Vec::new()));
+                assert_eq!(
+                    omitted.as_u64().unwrap() as usize + kept,
+                    all,
+                    "{}",
+                    child.address
+                );
                 assert_eq!(edges["outside"], Value::Array(Vec::new()));
             }
         }
@@ -375,6 +390,7 @@ mod tests {
         let siblings = (0..edges).map(|n| SiblingEdge {
             to: far(n),
             weights: imports(1),
+            forbidden_names: 0,
         });
         let outside = (0..edges).map(|n| OutsideEdge {
             node: far(n),
@@ -388,12 +404,57 @@ mod tests {
             definitions: Some(Definitions::default()),
             decisions: DecisionCounts::default(),
             unresolved_imports: Some(0),
+            undecided: false,
+            forbidden: None,
             edges: crate::sources::Edges {
                 siblings: siblings.collect(),
                 outside: outside.collect(),
                 omitted: 0,
+                omitted_forbidden: 0,
             },
         }
+    }
+
+    #[test]
+    fn a_child_past_a_page_keeps_its_forbidden_edges_and_leaves_out_the_rest_first() {
+        let mut child = file("b", 1000);
+        for edge in child.edges.siblings.iter_mut().step_by(100) {
+            edge.forbidden_names = 1;
+        }
+        let pages = pages(&level(vec![file("a", 3), child]));
+
+        let edges: Vec<&Value> = pages
+            .iter()
+            .flat_map(|(_, page)| page["children"].as_array().unwrap())
+            .filter(|child| child["address"] == "b")
+            .map(|child| &child["edges"])
+            .collect();
+        let [edges] = edges.as_slice() else {
+            panic!("b listed once: {}", edges.len());
+        };
+        let kept = edges["siblings"].as_array().unwrap();
+        assert_eq!(kept.len(), 10);
+        assert!(kept.iter().all(|edge| edge["forbidden_names"] == 1));
+        assert_eq!(
+            (&edges["omitted"], edges.get("omitted_forbidden")),
+            (&Value::from(1990), None)
+        );
+    }
+
+    #[test]
+    fn a_child_past_a_page_with_its_forbidden_edges_alone_counts_them_apart() {
+        let mut child = file("b", 1000);
+        for edge in &mut child.edges.siblings {
+            edge.forbidden_names = 1;
+        }
+        let pages = pages(&level(vec![child]));
+
+        let edges = &pages[0].1["children"][0]["edges"];
+        assert_eq!(edges["siblings"], Value::Array(Vec::new()));
+        assert_eq!(
+            (&edges["omitted"], &edges["omitted_forbidden"]),
+            (&Value::from(2000), &Value::from(1000))
+        );
     }
 
     #[test]

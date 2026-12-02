@@ -35,6 +35,12 @@ impl<'s> Reached<'s> {
     }
 }
 
+/// What `held_by` means wherever a result carries it, the field
+/// [`Label::held_by`] holds.
+pub(crate) const HELD_BY: &str = "What holds it beyond its text: the form of the proof that \
+                                  governs it, on a revision the one the owner accepted; absent \
+                                  when nothing does.";
+
 /// What a read of the decisions says of one besides its text: its status,
 /// whether it asks the owner first, whether it is a proposed revision of
 /// accepted text, what holds it, the `origin` of a proposed one, and, for

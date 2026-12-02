@@ -4,8 +4,9 @@
 //! each alternative marked when one text holds it and the other does not;
 //! whether it asks first ([`ProjectState::asks_first`]); its edges both
 //! ways; each anchor with what the calling tree says of it, git not asked;
-//! and its likely duplicates, the ones `apply` lists, through the same
-//! lookup.
+//! what its rules find there, as the `rules` section lists it, with
+//! whether it is broken; and its likely duplicates, the ones `apply`
+//! lists, through the same lookup.
 //!
 //! Its dependents, which no file bounds, are fitted to the room the rest
 //! of the result leaves, and a twelfth of the result at the least, and
@@ -19,10 +20,13 @@ use serde_json::Value;
 
 use crate::budget::MAX_TOOL_RESULT_BYTES;
 use crate::lint::anchors::{AnchorFinding, Unasked};
+use crate::lint::rules::{self, RuleJudgment};
 use crate::sources::{
     self, AnchorDefinition, AnchorReading, DEFINITION_KINDS, Reading, Resolved, TargetKind,
 };
-use crate::store::{ASKS_FIRST, Decision, ProjectState, Proof, Status, StatusName, Store};
+use crate::store::{
+    ASKS_FIRST, Decision, HELD_BY, Label, ProjectState, Proof, ProofKind, Status, StatusName, Store,
+};
 use crate::tools::apply::{Nearest, nearest};
 use crate::tools::result::ToolError;
 use crate::tools::spec::output::{Bool, Count, Items, Nested, Str, Tag, Texts};
@@ -31,6 +35,7 @@ use crate::tools::spec::{Output, Shown, to_value};
 use crate::tools::truncate::json_len;
 
 use super::part::{Listed, Part};
+use super::rules::RulesItem;
 use super::section::Section;
 
 /// The least room the dependents keep, whatever the rest of the result
@@ -49,10 +54,20 @@ pub(crate) struct WholeDecision {
     pub(crate) origin: Option<String>,
     pub(crate) created: String,
     pub(crate) asks_first: bool,
+    /// [`RuleJudgment::breaks`] of the rule that governs it.
+    pub(crate) broken: bool,
     pub(crate) choice: String,
     pub(crate) reason: String,
     pub(crate) alternatives: Vec<Alternative>,
     pub(crate) proof: Option<StatedProof>,
+    /// The form of the proof that governs it, as its [`Label`] gives it.
+    pub(crate) held_by: Option<ProofKind>,
+    /// The proof that governs it ([`Decision::proofs`]): `proof`, or on a
+    /// revision the accepted text's.
+    pub(crate) governing_proof: Option<StatedProof>,
+    /// Whether it is a revision whose own proof is not the one that
+    /// governs: another rule, or none.
+    pub(crate) proposes_other_proof: bool,
     /// Beside a proposed revision of an accepted decision alone.
     pub(crate) accepted_text: Option<AcceptedText>,
     pub(crate) depends_on: Vec<String>,
@@ -61,6 +76,11 @@ pub(crate) struct WholeDecision {
     pub(crate) anchors: Vec<AnchorReading>,
     /// Of `anchors`, those that do not resolve in this tree.
     pub(crate) anchors_not_resolving: usize,
+    /// The entries of the rule that binds it that name no node of this
+    /// tree.
+    pub(crate) entries_not_resolving: usize,
+    /// What its rules find, where it holds one.
+    pub(crate) rules: Option<RulesItem>,
     pub(crate) duplicates: Vec<Nearest>,
 }
 
@@ -119,6 +139,9 @@ pub(super) fn whole(store: &Store, state: &ProjectState, name: &str) -> Outcome<
         .unwrap_or_default();
     let (alternatives, accepted_text) = texts(decision);
     let readings = sources::anchor_readings(store, name, decision);
+    let (broken, entries_not_resolving, rules) = ruled(store, (name, decision));
+    let proofs = decision.proofs();
+    let label = Label::of(decision, state.asks_first(decision));
     // clone: the report outlives the state it reads.
     Ok(WholeDecision {
         decision: name.clone(),
@@ -127,18 +150,44 @@ pub(super) fn whole(store: &Store, state: &ProjectState, name: &str) -> Outcome<
         revised: decision.status.is_revision(),
         origin: decision.origin.clone(),
         created: decision.created.to_string(),
-        asks_first: state.asks_first(decision),
+        asks_first: label.asks_first,
+        broken,
         choice: decision.choice.clone(),
         reason: decision.reason.clone(),
         alternatives,
         proof: decision.proof.as_ref().map(StatedProof::of),
+        held_by: label.held_by,
+        governing_proof: proofs.governing.map(StatedProof::of),
+        proposes_other_proof: decision.status.is_revision()
+            && proofs.governing != decision.proof.as_ref(),
         accepted_text,
         depends_on: decision.depends_on.iter().cloned().collect(),
         dependents: dependents(state, name),
         anchors: readings.anchors,
         anchors_not_resolving: readings.not_resolving,
+        entries_not_resolving,
+        rules,
         duplicates,
     })
+}
+
+/// What the rules of `decision`, named `name`, find in the tree at
+/// `store`'s code root: whether it is broken, how many entries of the
+/// rule that binds it name no node, and its item, where it holds a rule.
+fn ruled(
+    store: &Store,
+    (name, decision): (&String, &Decision),
+) -> (bool, usize, Option<RulesItem>) {
+    let judged = sources::tree_rules(store, [(name, decision)])
+        .into_iter()
+        .next();
+    let governing = judged.as_ref().and_then(|rules| rules.governing.as_ref());
+    let broken = governing.is_some_and(RuleJudgment::breaks);
+    let entries_not_resolving = governing
+        .filter(|_| rules::binds(decision))
+        .map_or(0, RuleJudgment::unknown_entries);
+    let item = judged.map(|rules| RulesItem::of(rules, decision));
+    (broken, entries_not_resolving, item)
 }
 
 /// The decision of `state` named `name`, by its name as the graph holds
@@ -289,6 +338,9 @@ impl Output for WholeDecision {
         let created = "When it was first recorded, RFC 3339 in UTC; a revision keeps it.";
         fields.required("created", created, &Str, |d| &d.created);
         fields.required("asks_first", ASKS_FIRST, &Bool, |d| &d.asks_first);
+        let broken = "Whether it is broken: ever accepted, and a name breaks the rule that \
+                      governs it, which `trurlic check` fails on; `rules` says where.";
+        fields.required("broken", broken, &Bool, |d| &d.broken);
         fields.required("choice", "Its choice.", &Str, |d| &d.choice);
         fields.required("reason", "Its reason.", &Str, |d| &d.reason);
         let alternatives = "Its alternatives, in its file's order.";
@@ -296,16 +348,39 @@ impl Output for WholeDecision {
             item: Nested::<Alternative>::new(),
         };
         fields.required("alternatives", alternatives, &kind, |d| &d.alternatives);
-        let proof = "What holds it beyond its text, as its file states it.";
-        let kind = Nested::<StatedProof>::new();
-        fields.optional("proof", proof, &kind, |d| d.proof.as_ref());
-        let accepted = "With `revised`: the text the owner accepted.";
-        let kind = Nested::<AcceptedText>::new();
-        fields.optional("accepted_text", accepted, &kind, |d| {
-            d.accepted_text.as_ref()
-        });
+        declare_proofs(fields);
         declare_edges(fields);
     }
+}
+
+/// The fields of a [`WholeDecision`]'s proofs: its own, the one that
+/// governs, whether it proposes another, and the text the owner accepted.
+fn declare_proofs(fields: &mut Shown<'_, WholeDecision>) {
+    let proof = "What holds it beyond its text, as its file states it.";
+    let kind = Nested::<StatedProof>::new();
+    fields.optional("proof", proof, &kind, |d| d.proof.as_ref());
+    let held_by = Tag {
+        all: &ProofKind::ALL,
+        name: ProofKind::as_str,
+    };
+    fields.optional("held_by", HELD_BY, &held_by, |d| d.held_by.as_ref());
+    let governing = "The proof that governs it, whose form `held_by` names: `proof`, or on a \
+                     revision of an accepted decision the accepted text's, which governs until \
+                     the owner answers. Absent when nothing but its text holds it.";
+    fields.optional("governing_proof", governing, &kind, |d| {
+        d.governing_proof.as_ref()
+    });
+    let proposes = "Whether it is a revision whose own `proof`, another rule or none, is \
+                        not the one that governs: `rules.revised` says what a rule it proposes \
+                        finds.";
+    fields.required("proposes_other_proof", proposes, &Bool, |d| {
+        &d.proposes_other_proof
+    });
+    let accepted = "With `revised`: the text the owner accepted.";
+    let kind = Nested::<AcceptedText>::new();
+    fields.optional("accepted_text", accepted, &kind, |d| {
+        d.accepted_text.as_ref()
+    });
 }
 
 /// The fields of a [`WholeDecision`] that reach past its text: its edges,
@@ -329,6 +404,16 @@ fn declare_edges(fields: &mut Shown<'_, WholeDecision>) {
     fields.required("anchors_not_resolving", not_resolving, &Count, |d| {
         &d.anchors_not_resolving
     });
+    let entries = "The entries of the rule that governs it, where it was ever accepted, that \
+                   name no node of this tree, counted as a `map` list counts them.";
+    fields.required("entries_not_resolving", entries, &Count, |d| {
+        &d.entries_not_resolving
+    });
+    let rules = "Present when it holds a rule, governing or proposed: what each finds in this \
+                 tree, as `section: \"rules\"` lists it, the rule a revision proposes apart \
+                 from the one the owner accepted, and the fix prompt when it is broken.";
+    let kind = Nested::<RulesItem>::new();
+    fields.optional("rules", rules, &kind, |d| d.rules.as_ref());
     let duplicates = "Its likely duplicates, the ones `apply` lists, best first, at most three: \
                       its own nearest, whichever decisions name it among theirs.";
     let kind = Items {

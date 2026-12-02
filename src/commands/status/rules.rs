@@ -36,7 +36,7 @@ pub(super) fn rules(report: &Report, origin: Option<&str>) -> Result<()> {
 
 /// One decision that holds a rule: what its governing rule finds, then
 /// what a revision's rule finds.
-fn ruled(item: &RulesItem) -> Result<()> {
+pub(super) fn ruled(item: &RulesItem) -> Result<()> {
     let decision = &item.decision;
     if let Some(governing) = &item.governing {
         judged(&format!("`{decision}`"), governing)?;

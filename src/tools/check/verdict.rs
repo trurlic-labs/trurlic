@@ -14,6 +14,7 @@ use std::fmt;
 use crate::Error;
 use crate::lint::Severity;
 use crate::lint::anchors::{Checked, Finding, FindingLine};
+use crate::lint::rules::RuleFinding;
 use crate::sources::{self, UnreadLine, UnreadWorktree};
 use crate::store::{Placement, PlacementFacts, ProjectState, Store};
 use crate::tools::spec::output::{Count, Str, Tag};
@@ -78,14 +79,15 @@ pub(super) struct UnreadItem {
 }
 
 /// The items of a verdict by severity, and the errors by whether they are
-/// anchors', rules' or the graph's.
+/// anchors', a rule's broken names or unknown entries, or the graph's.
 #[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]
 pub(crate) struct Counts {
     pub(crate) errors: usize,
     warnings: usize,
     notes: usize,
     anchor_errors: usize,
-    rule_errors: usize,
+    broken_errors: usize,
+    unknown_node_errors: usize,
     graph_errors: usize,
 }
 
@@ -171,16 +173,24 @@ impl Verdict {
             *count += 1;
             if severity == Severity::Error {
                 let errors = match item {
-                    Item::Anchor(_) => &mut counts.anchor_errors,
-                    Item::Rule(_) => &mut counts.rule_errors,
+                    Item::Anchor(_) => Some(&mut counts.anchor_errors),
+                    Item::Rule(rule) => match rule.finding.found {
+                        RuleFinding::Broken(_) => Some(&mut counts.broken_errors),
+                        RuleFinding::UnknownNode(_) => Some(&mut counts.unknown_node_errors),
+                        // Never an error: `lint`'s severity table makes an
+                        // undecided rule a warning at most.
+                        RuleFinding::Undecided(_) => None,
+                    },
                     Item::Issue(_)
                     | Item::Placement(_)
                     | Item::Pattern(_)
                     | Item::History(_)
                     | Item::NonCanonical(_)
-                    | Item::Unread(_) => &mut counts.graph_errors,
+                    | Item::Unread(_) => Some(&mut counts.graph_errors),
                 };
-                *errors += 1;
+                if let Some(errors) = errors {
+                    *errors += 1;
+                }
             }
         }
         counts
@@ -367,9 +377,16 @@ impl Output for Counts {
         fields.required("anchor_errors", anchors, &Count, |counts| {
             &counts.anchor_errors
         });
-        let rules = "Of `errors`, the rules' findings: a name that breaks the rule governing a \
-                     decision ever accepted, or an entry of it that names no node.";
-        fields.required("rule_errors", rules, &Count, |counts| &counts.rule_errors);
+        let broken = "Of `errors`, the names that break the rule governing a decision ever \
+                      accepted, one a rule's finding.";
+        fields.required("broken_errors", broken, &Count, |counts| {
+            &counts.broken_errors
+        });
+        let unknown = "Of `errors`, the entries of the rule governing a decision ever accepted \
+                       that name no node of the code tree.";
+        fields.required("unknown_node_errors", unknown, &Count, |counts| {
+            &counts.unknown_node_errors
+        });
         let graph = "Of `errors`, the rest, the graph's own: a validation or placement issue, \
                      a `[quality]` pattern that does not compile, a lock on its history.";
         fields.required("graph_errors", graph, &Count, |counts| &counts.graph_errors);

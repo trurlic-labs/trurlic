@@ -17,7 +17,7 @@ use std::cmp::Reverse;
 
 use serde_json::Value;
 
-use crate::store::{ASKS_FIRST, Decision, Label, ProofKind, StatusName};
+use crate::store::{ASKS_FIRST, Decision, HELD_BY, Label, ProofKind, StatusName};
 use crate::tools::paging::{PagedDecision, cut};
 use crate::tools::spec::output::{Bool, Count, Nested, Str, Tag, Texts};
 use crate::tools::spec::{Output, Shown, to_value};
@@ -211,9 +211,7 @@ impl Output for BriefItem {
             all: &ProofKind::ALL,
             name: ProofKind::as_str,
         };
-        let about = "What holds it beyond its text: the form of the proof that governs it, on a \
-                     revision the one the owner accepted; absent when nothing does.";
-        fields.optional("held_by", about, &held_by, |item| item.held_by.as_ref());
+        fields.optional("held_by", HELD_BY, &held_by, |item| item.held_by.as_ref());
         let origin = "On a proposed decision: the change that proposed it, as `apply` was given \
                       it.";
         fields.optional("origin", origin, &Str, |item| item.origin.as_deref());

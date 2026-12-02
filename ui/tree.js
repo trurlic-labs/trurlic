@@ -1,9 +1,10 @@
 // The code tree beside System and a file: the top level's nodes, and
 // under each node of the shown node's chain, from the top down to it, its
 // own; each a row with its mark, a crate's root, a module or its kind,
-// its name as the map writes it and the signal of what waits under it; a
-// level that is no result shows that answer in place of its rows. Where a
-// node stands in the frame is its chain too, a crumb for each node of it.
+// its name as the map writes it, `undecided` where a rule leaves it so,
+// and the signal of what waits under it; a level that is no result shows
+// that answer in place of its rows. Where a node stands in the frame is
+// its chain too, a crumb for each node of it.
 
 /** @import { Child } from './logic/names.js' */
 /** @import { Stop } from './logic/query.js' */
@@ -67,6 +68,7 @@ export function tree(chain, levels) {
     },
     h('span', { class: `kd k-${child.crate ? 'crate' : child.module ? 'module' : child.kind}`, 'aria-hidden': 'true' }),
     h('span', { class: 'tname' }, written(child)),
+    child.undecided ? h('span', { class: 'und' }, 'undecided') : null,
     signal ? countChip(signal.state, signal.count) : child.decisions.total === 0 ? h('span', { class: 'tnone', title: 'nothing decided' }) : null);
     link.style.setProperty('--d', String(depth));
     return open && levels[depth + 1] ? [link, ...rows(depth + 1)] : [link];

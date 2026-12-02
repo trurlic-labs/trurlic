@@ -4,78 +4,92 @@
       {
         "anchors_not_resolving": 0,
         "asks_first": true,
+        "broken": false,
         "children": [
           "src"
         ],
         "choice": "Rule all-of-src",
         "decision": "all-of-src",
+        "entries_not_resolving": 0,
         "revised": false,
         "status": "proposed"
       },
       {
         "anchors_not_resolving": 0,
         "asks_first": true,
+        "broken": false,
         "children": [
           "tools"
         ],
         "choice": "Rule check-tools",
         "decision": "check-tools",
+        "entries_not_resolving": 0,
         "revised": false,
         "status": "proposed"
       },
       {
         "anchors_not_resolving": 0,
         "asks_first": true,
+        "broken": false,
         "children": [
           "src"
         ],
         "choice": "Rule help-util",
         "decision": "help-util",
+        "entries_not_resolving": 0,
         "revised": false,
         "status": "proposed"
       },
       {
         "anchors_not_resolving": 0,
         "asks_first": true,
+        "broken": false,
         "children": [
           "src"
         ],
         "choice": "Rule keep-store",
         "decision": "keep-store",
+        "entries_not_resolving": 0,
         "revised": false,
         "status": "accepted"
       },
       {
         "anchors_not_resolving": 1,
         "asks_first": true,
+        "broken": false,
         "children": [
           "README.md"
         ],
         "choice": "Rule outside",
         "decision": "outside",
+        "entries_not_resolving": 0,
         "revised": false,
         "status": "accepted"
       },
       {
         "anchors_not_resolving": 0,
         "asks_first": true,
+        "broken": false,
         "children": [
           "crates",
           "src"
         ],
         "choice": "Rule share-core",
         "decision": "share-core",
+        "entries_not_resolving": 0,
         "revised": false,
         "status": "accepted"
       },
       {
         "anchors_not_resolving": 1,
         "asks_first": true,
+        "broken": false,
         "children": [
           "src"
         ],
         "choice": "Rule write-disk",
         "decision": "write-disk",
+        "entries_not_resolving": 0,
         "revised": false,
         "status": "accepted"
       }
@@ -87,53 +101,63 @@
       {
         "anchors_not_resolving": 0,
         "asks_first": true,
+        "broken": false,
         "children": [],
         "choice": "Rule all-of-src",
         "decision": "all-of-src",
+        "entries_not_resolving": 0,
         "revised": false,
         "status": "proposed"
       },
       {
         "anchors_not_resolving": 0,
         "asks_first": true,
+        "broken": false,
         "children": [
           "src/util.rs"
         ],
         "choice": "Rule help-util",
         "decision": "help-util",
+        "entries_not_resolving": 0,
         "revised": false,
         "status": "proposed"
       },
       {
         "anchors_not_resolving": 0,
         "asks_first": true,
+        "broken": false,
         "children": [
           "src/store"
         ],
         "choice": "Rule keep-store",
         "decision": "keep-store",
+        "entries_not_resolving": 0,
         "revised": false,
         "status": "accepted"
       },
       {
         "anchors_not_resolving": 0,
         "asks_first": true,
+        "broken": false,
         "children": [
           "src/util.rs"
         ],
         "choice": "Rule share-core",
         "decision": "share-core",
+        "entries_not_resolving": 0,
         "revised": false,
         "status": "accepted"
       },
       {
         "anchors_not_resolving": 1,
         "asks_first": true,
+        "broken": false,
         "children": [
           "src/store"
         ],
         "choice": "Rule write-disk",
         "decision": "write-disk",
+        "entries_not_resolving": 0,
         "revised": false,
         "status": "accepted"
       }

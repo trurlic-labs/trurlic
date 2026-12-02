@@ -3,8 +3,9 @@
 //! other worktrees and git's history; the rules the decisions hold, judged
 //! in the code tree of the calling tree's walk, for `check` from the read
 //! the anchors take; and the code tree of the walk and the anchored paths,
-//! which `map` reads. What each tree holds is read
-//! through one [`Reads`] (`reads.rs`).
+//! which `map` reads and judges its rules in. The judge knows only the
+//! nodes the walk took a file at or under, so each tree judges a rule
+//! alike. What each tree holds is read through one [`Reads`] (`reads.rs`).
 
 use std::collections::{BTreeMap, BTreeSet};
 

@@ -37,6 +37,9 @@ pub(crate) struct RuleJudgment {
     /// node named; each entry that names no node of the tree, sorted;
     /// then its undecided names, every cause in one finding.
     pub(crate) findings: Vec<RuleFinding>,
+    /// The address of each judged node an undecided name lies under,
+    /// sorted.
+    pub(crate) undecided_nodes: Vec<String>,
 }
 
 /// One finding of a rule.
@@ -120,6 +123,23 @@ impl RuleJudgment {
         first.map(|finding| severity(self.binds, finding))
     }
 
+    /// Whether it makes its decision broken: a name breaks it, and the
+    /// severity table makes that an error, which `check` fails on, as it
+    /// does where the rule binds. The one test of broken every result
+    /// reads.
+    pub(crate) fn breaks(&self) -> bool {
+        self.result() == RuleResult::Broken && self.result_severity() == Some(Severity::Error)
+    }
+
+    /// How many of its entries name no node.
+    pub(crate) fn unknown_entries(&self) -> usize {
+        let unknown = self.findings.iter().filter(|finding| match finding {
+            RuleFinding::UnknownNode(_) => true,
+            RuleFinding::Broken(_) | RuleFinding::Undecided(_) => false,
+        });
+        unknown.count()
+    }
+
     /// Each finding, in order, with the severity `check` gives it.
     pub(crate) fn into_reported(self) -> impl Iterator<Item = (RuleFinding, Severity)> {
         let binds = self.binds;
@@ -152,7 +172,7 @@ pub(crate) fn judged<'s>(
         .filter(|(_, decision)| holds_rule(decision));
     let judged = ruled.map(|&(name, decision)| {
         let proofs = decision.proofs();
-        let binds = decision.status.ever_accepted();
+        let binds = binds(decision);
         DecisionRules {
             decision: name,
             governing: proofs.governing.map(|proof| judgment(judge, proof, binds)),
@@ -160,6 +180,27 @@ pub(crate) fn judged<'s>(
         }
     });
     judged.collect()
+}
+
+/// The governing rule of each of `decisions` that binds, judged by
+/// `judge`, by decision in the order given: what `check` fails or warns
+/// on, no other rule judged.
+pub(crate) fn binding<'s>(
+    decisions: &Decisions<'s>,
+    judge: &mut Judge<'_, '_>,
+) -> Vec<(&'s str, RuleJudgment)> {
+    let governing = decisions.iter().filter(|(_, decision)| binds(decision));
+    let governing = governing.filter_map(|&(name, decision)| {
+        let proof = decision.proofs().governing?;
+        Some((name, judgment(judge, proof, true)))
+    });
+    governing.collect()
+}
+
+/// Whether what the rule that governs `decision` finds binds: the owner
+/// ever accepted it.
+pub(crate) fn binds(decision: &Decision) -> bool {
+    decision.status.ever_accepted()
 }
 
 /// Whether `decision` holds a rule to judge, governing or proposed.
@@ -200,6 +241,11 @@ fn judgment(judge: &mut Judge<'_, '_>, proof: &Proof, binds: bool) -> RuleJudgme
     RuleJudgment {
         binds,
         findings: broken.chain(unknown).chain(undecided).collect(),
+        undecided_nodes: judged
+            .undecided_nodes
+            .iter()
+            .map(|&node| node.to_owned())
+            .collect(),
     }
 }
 

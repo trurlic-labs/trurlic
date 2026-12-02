@@ -1,34 +1,41 @@
-// Review: what waits for the owner. A band with the proposed decisions, a
-// reading of the graph's errors and the anchors and rule findings `check`
-// fails on, of each mark the queue carries, and of how many decisions of
-// all the owner accepted; then what `check` finds beyond anchors, each of its lists in
-// its order, then the anchors it fails on, then the queue in its order, a
-// decision in the section of the first mark it carries in that order, the
-// rest by change. `check` is asked each time the place opens, as other
-// worktrees are no part of the change stamp.
+// Review: what waits for the owner. First a band: the proposed decisions,
+// and a reading of the graph's errors, of the names that break a rule and
+// of the anchors and rule entries `check` fails on. It reads each mark the
+// queue carries, and how many decisions the owner accepted and a rule
+// holds.
+// Then each decision broken with the fix for an agent; what `check` finds
+// beyond anchors and the errors of rules, each list in its order; and the
+// anchors and rule entries that do not resolve. Last the queue in its
+// order, a decision in the section of the first mark it carries, the rest
+// by change, each row with what holds its decision. `check` is asked each
+// time the place opens, as other worktrees are no part of the change
+// stamp.
 
 /** @import { StatusResult, CheckResult } from './types/routes.js' */
 /** @import { View, Where } from './shell.js' */
 /** @import { State } from './logic/state.js' */
-/** @import { QueueItem as Item } from './pages.js' */
+/** @import { QueueItem as Item, RulesItem } from './pages.js' */
+/** @import { Pages } from './pages.js' */
 
 import { h, promptBlock } from './dom.js';
-import { COUNTED, bareGlyph, findingOf, glyph, marked } from './glyph.js';
+import { COUNTED, bareGlyph, findingOf, glyph, heldBy, marked, offence } from './glyph.js';
 import { visible } from './logic/names.js';
 import { href } from './logic/route.js';
 import { about } from './logic/rules.js';
-import { afterPosition, readAll, readQueue } from './pages.js';
+import { afterPosition, afterRules, readAll, readQueue } from './pages.js';
 import { cuts, stopped } from './shell.js';
-
 
 /** What the band says of the anchors `check` fails on: anchors, not decisions. */
 const FAILING = 'anchors fail check';
 
+/** What the band says of the rule entries `check` fails on: entries, not decisions. */
+const ENTRIES_FAILING = 'rule entries name no node';
+
+/** What the band says of the names `check` fails on as breaking a rule: names, not decisions. */
+const BREAKING = 'names break a rule';
+
 /** What the band says of the errors `check` fails on that are the graph's own. */
 const GRAPH_FAILING = 'graph errors fail check';
-
-/** What the band says of the rule findings `check` fails on: findings, not decisions. */
-const RULES_FAILING = 'rule findings fail check';
 
 /**
  * The Review place.
@@ -37,7 +44,8 @@ const RULES_FAILING = 'rule findings fail check';
 export async function review() {
   /** @type {Where} */
   const where = { tab: 'review', crumbs: [{ label: 'Review' }] };
-  const [queue, check] = await Promise.all([readQueue(), readAll('/api/check', {}, afterPosition)]);
+  const [queue, check, rules] = await Promise.all([
+    readQueue(), readAll('/api/check', {}, afterPosition), readAll('/api/status', { section: 'rules' }, afterRules)]);
   if (queue.kind !== 'result') return { where, node: h('div', { class: 'scroll' }, stopped(queue)), keys: [] };
   const { counts } = queue.results[0];
   if (!counts.queue) throw new Error('status gave its queue section with no queue counts');
@@ -45,9 +53,10 @@ export async function review() {
   const failing = check.kind === 'result' ? check.results[0].counts : null;
   const node = h('div', { class: 'scroll', 'data-scroll': true },
     h('div', { class: 'home' },
-      band(counts.proposed, counts.decisions, counts.queue, failing),
+      band(counts, counts.queue, failing),
       cuts(queue.results),
-      check.kind === 'result' ? [cuts(check.results), beyondAnchors(check.results), anchorsFailing(check.results)] : section('unres', [stopped(check)]),
+      broken(rules),
+      check.kind === 'result' ? [cuts(check.results), beyondAnchors(check.results), notResolving(check.results)] : section('unres', [stopped(check)]),
       flagged(items.filter((item) => item.asks_first), 'ask'),
       flagged(items.filter((item) => item.revised && !item.asks_first), 'rev'),
       byChange(items.filter((item) => !item.asks_first && !item.revised))));
@@ -56,39 +65,54 @@ export async function review() {
 
 /**
  * The band: the proposed decisions, a reading of the errors `check` fails
- * on and of each mark present, and how many decisions of all the owner
- * accepted.
- * @param {number} proposed
- * @param {number} decisions
+ * on and of each mark present; how many decisions of all the owner
+ * accepted, and how many a rule holds against those nothing holds.
+ * @param {StatusResult['counts']} graph what `status` counts of the graph
  * @param {NonNullable<StatusResult['counts']['queue']>} counts
  * @param {CheckResult['counts'] | null} failing what `check` counts, `null` when it gave no result
  * @returns {HTMLElement}
  */
-function band(proposed, decisions, counts, failing) {
+function band(graph, counts, failing) {
   /** @type {Array<[State, number, string]>} */
-  const present = [['unres', failing?.anchor_errors ?? 0, FAILING], ['ask', counts.asks_first, COUNTED.ask], ['rev', counts.revised, COUNTED.rev]];
-  /** @type {Array<[number, string]>} */
-  const errors = [[failing?.graph_errors ?? 0, GRAPH_FAILING], [failing?.rule_errors ?? 0, RULES_FAILING]];
+  const present = [
+    ['broken', failing?.broken_errors ?? 0, BREAKING],
+    ['unres', failing?.anchor_errors ?? 0, FAILING], ['unres', failing?.unknown_node_errors ?? 0, ENTRIES_FAILING],
+    ['ask', counts.asks_first, COUNTED.ask], ['rev', counts.revised, COUNTED.rev]];
+  const graphErrors = failing?.graph_errors ?? 0;
   const readings = [
-    ...errors.filter(([count]) => count > 0).map(([count, word]) => h('li', { class: 'bc' }, h('b', {}, String(count)), word)),
+    graphErrors > 0 ? h('li', { class: 'bc' }, h('b', {}, String(graphErrors)), GRAPH_FAILING) : null,
     ...present.filter(([, count]) => count > 0)
       .map(([state, count, word]) => h('li', { class: `bc ${state}` }, bareGlyph(state), h('b', {}, String(count)), word)),
-  ];
-  const fill = h('i', {});
-  fill.style.width = `${decisions === 0 ? 0 : (100 * counts.accepted) / decisions}%`;
-  const meter = h('span', { class: 'mt', 'aria-hidden': 'true' }, fill);
+  ].filter((reading) => reading !== null);
   return h('section', { class: 'hband', 'aria-label': 'What waits' },
     h('div', { class: 'hero' },
-      h('p', { class: 'hh' }, h('span', { class: 'hn' }, String(proposed)), COUNTED.prop),
+      h('p', { class: 'hh' }, h('span', { class: 'hn' }, String(graph.proposed)), COUNTED.prop),
       readings.length > 0 ? h('ul', { class: 'hchips' }, readings) : null),
     h('div', { class: 'hread' },
-      h('p', { class: 'ri' }, h('b', {}, String(counts.accepted)), h('span', {}, 'accepted by you'),
-        h('em', {}, `of ${decisions}`), meter)));
+      reading(counts.accepted, 'accepted by you', `of ${graph.decisions}`, graph.decisions),
+      reading(graph.by_rule, 'held by a rule', `${graph.on_trust} on trust`, graph.decisions)));
+}
+
+/**
+ * A reading of the band: `count` under its word, beside what it is read
+ * against, over a meter filled by `count` of `of`.
+ * @param {number} count
+ * @param {string} word
+ * @param {string} against
+ * @param {number} of
+ * @returns {HTMLElement}
+ */
+function reading(count, word, against, of) {
+  const fill = h('i', {});
+  fill.style.width = `${of === 0 ? 0 : (100 * count) / of}%`;
+  return h('p', { class: 'ri' }, h('b', {}, String(count)), h('span', {}, word), h('em', {}, against),
+    h('span', { class: 'mt', 'aria-hidden': 'true' }, fill));
 }
 
 /** Each section's head, which states no count. @type {Record<State, string>} */
 const HEADS = {
-  unres: 'Anchors that fail check',
+  broken: 'Broken',
+  unres: 'Does not resolve',
   ask: 'Ask first',
   rev: 'Revisions',
   prop: 'Proposed, by change',
@@ -106,11 +130,12 @@ function section(state, body) {
 }
 
 /**
- * What `check` finds beyond anchors: each of its lists that holds an
- * item, under its key in the order of its schema, each item in the
- * command's order; nothing when every list is empty. No item is a link:
- * a file of the graph is no place of the page, and a rule's finding shows
- * its decision by name.
+ * What `check` finds beyond what the sections of a state show, its
+ * anchors and the errors of its rules, which Broken and Does not resolve
+ * draw. Each of its other lists that holds an item is shown under its
+ * key in the order of its schema, each item in the command's order;
+ * nothing when every list is empty. No item is a link: a file of the graph is no place
+ * of the page, and a rule's finding shows its decision by name.
  * @param {[CheckResult, ...CheckResult[]]} pages
  * @returns {HTMLElement | null}
  */
@@ -125,11 +150,11 @@ function beyondAnchors(pages) {
     ['history', pages.flatMap((page) => page.history).map((found) => finding(found.severity, said(found.message), [found.kind]))],
     ['non_canonical', pages.flatMap((page) => page.non_canonical)
       .map((file) => finding(file.severity, h('span', { class: 'ch mono' }, visible(file.file)), []))],
-    ['rules', pages.flatMap((page) => page.rules)
-      .map((rule) => finding(rule.finding.severity, h('span', { class: 'ch mono' }, visible(rule.decision)),
-        [rule.finding.kind, rule.rule, ...about(rule.finding).map(visible)]))],
     ['unread_worktrees', pages.flatMap((page) => page.unread_worktrees)
       .map((unread) => finding(unread.severity, said(unread.cause), unread.worktree === undefined ? [] : [visible(unread.worktree)]))],
+    ['rules', pages.flatMap((page) => page.rules).filter((rule) => rule.finding.severity !== 'error')
+      .map((rule) => finding(rule.finding.severity, h('span', { class: 'ch mono' }, visible(rule.decision)),
+        [rule.finding.kind, rule.rule, ...about(rule.finding).map(visible)]))],
   ];
   const groups = parts.filter(([, rows]) => rows.length > 0)
     .map(([key, rows]) => h('div', { class: 'chg' }, h('h3', { class: 'chh' }, key), h('div', { class: 'rows' }, rows)));
@@ -162,18 +187,60 @@ function finding(severity, main, beneath) {
 }
 
 /**
- * The anchors `check` fails on, each with its finding and repair, and
- * the prompt that has an agent apply the repairs; nothing when none.
+ * Each decision broken, in the order of the rules section, as a card:
+ * its choice, a door to it, each offending name its rule lists, and the
+ * fix for an agent; why the section is not read, when it is not; nothing
+ * when none is broken.
+ * @param {Pages<'/api/status'>} rules
+ * @returns {HTMLElement | null}
+ */
+function broken(rules) {
+  if (rules.kind !== 'result') return section('broken', [stopped(rules)]);
+  const cards = rules.results.flatMap((page) => page.rules?.items ?? [])
+    .flatMap((item) => (item.fix_prompt === undefined ? [] : [card(item, item.fix_prompt)]));
+  if (cards.length === 0) return null;
+  return section('broken', [cuts(rules.results), ...cards].filter((node) => node !== null));
+}
+
+/**
+ * The card of the decision `item` names, broken, whose fix is `prompt`.
+ * @param {RulesItem} item
+ * @param {string} prompt
+ * @returns {HTMLElement}
+ */
+function card(item, prompt) {
+  const governing = item.governing;
+  const omitted = governing?.omitted;
+  return h('div', { class: 'bcard' },
+    h('a', { class: 'bch', href: href({ place: 'decision', name: item.decision }) },
+      glyph('broken'), h('span', { class: 'ch' }, item.choice), heldBy('rule')),
+    h('ul', { class: 'bofs' }, (governing?.offences ?? []).map((breach) => h('li', {}, offence(breach))),
+      omitted ? h('li', { class: 'quiet' }, `${omitted} more: \`trurlic check\` lists every one`) : null),
+    promptBlock('The fix, for an agent', prompt));
+}
+
+/**
+ * What `check` fails on that does not resolve: each anchor with its
+ * finding and repair, and each entry of a rule that names no node, which
+ * no repair fixes; the prompt that has an agent apply the repairs;
+ * nothing when none.
  * @param {[CheckResult, ...CheckResult[]]} pages
  * @returns {HTMLElement | null}
  */
-function anchorsFailing(pages) {
-  const failing = pages.flatMap((page) => page.anchors).filter((anchor) => anchor.finding.severity === 'error');
-  if (failing.length === 0) return null;
-  const rows = failing.map((anchor) => h('a', { class: 'ql', href: href({ place: 'decision', name: anchor.decision }) },
-    glyph('unres'),
-    h('span', { class: 'tx' }, h('span', { class: 'ch mono' }, visible(anchor.anchor)), findingOf(anchor.finding)),
-    h('span', { class: 'meta' }, h('span', { class: 'cp mono' }, visible(anchor.decision)))));
+function notResolving(pages) {
+  const anchors = pages.flatMap((page) => page.anchors).filter((anchor) => anchor.finding.severity === 'error')
+    .map((anchor) => h('a', { class: 'ql', href: href({ place: 'decision', name: anchor.decision }) },
+      glyph('unres'),
+      h('span', { class: 'tx' }, h('span', { class: 'ch mono' }, visible(anchor.anchor)), findingOf(anchor.finding)),
+      h('span', { class: 'meta' }, h('span', { class: 'cp mono' }, visible(anchor.decision)))));
+  const entries = pages.flatMap((page) => page.rules)
+    .flatMap((rule) => (rule.finding.entry !== undefined && rule.finding.severity === 'error' ? [{ decision: rule.decision, entry: rule.finding.entry }] : []))
+    .map(({ decision, entry }) => h('a', { class: 'ql', href: href({ place: 'decision', name: decision }) },
+      glyph('unres'),
+      h('span', { class: 'tx' }, h('span', { class: 'ch mono' }, h('s', {}, visible(entry))), h('span', { class: 'fd' }, h('b', {}, 'unknown node'))),
+      h('span', { class: 'meta' }, h('span', { class: 'cp mono' }, visible(decision)))));
+  const rows = [...anchors, ...entries];
+  if (rows.length === 0) return null;
   const prompt = pages[0].repair_prompt;
   return section('unres', [h('div', { class: 'rows' }, rows), prompt ? promptBlock('The repair, for an agent', prompt) : null]
     .filter((node) => node !== null));
@@ -182,7 +249,7 @@ function anchorsFailing(pages) {
 /**
  * A row of the queue: its state, its choice, a revision's choice marked
  * against the accepted one, the revision mark where the row's state is
- * another, and what depends on it.
+ * another, what holds it and what depends on it.
  * @param {Item} item
  * @param {State} state
  * @returns {HTMLElement}
@@ -194,6 +261,7 @@ function row(item, state) {
     h('span', { class: 'tx' }, h('span', { class: 'ch' }, choice)),
     h('span', { class: 'meta' },
       item.revised && state !== 'rev' ? glyph('rev') : null,
+      heldBy(item.held_by),
       item.dependent_count > 0
         ? h('span', { class: 'deps', title: `${item.dependent_count} decisions depend on it` }, `\u2191${item.dependent_count}`)
         : null,

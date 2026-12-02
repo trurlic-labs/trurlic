@@ -10,9 +10,11 @@
 //! judged node it lies under or holds. What its files name is the tree's
 //! (`names.rs`), each name once at its line. A name its node holds is no
 //! offence; one no allowed node holds is, at its file and line; one whose
-//! node is unknown leaves the rule undecided, counted by cause. An entry
-//! that names no node of the tree, or one where nothing is on disk, is
-//! judged nowhere and allows nothing.
+//! node is unknown leaves the rule undecided, counted by cause, and the
+//! judged node it lies under is named. An entry that names no node at or
+//! under which the walk took a file, such as an anchored path alone, is
+//! judged nowhere and allows nothing, so a tree with anchored paths judges
+//! as the walk's alone does.
 
 use std::collections::{BTreeMap, BTreeSet};
 
@@ -42,6 +44,8 @@ pub(crate) struct Judgment<'e, 'i> {
     pub(crate) broken: Vec<Offence<'i>>,
     /// How many names under the judged nodes are unknown, by cause.
     pub(crate) undecided: BTreeMap<Cause, usize>,
+    /// The address of each judged node one of those names lies under.
+    pub(crate) undecided_nodes: BTreeSet<&'i str>,
     /// The entries that name no node of the tree, sorted, each once.
     pub(crate) unknown_nodes: Vec<&'e str>,
 }
@@ -92,7 +96,7 @@ impl<'i> CodeTree<'i> {
     ) -> Judgment<'e, 'i> {
         let mut judgment = Judgment::default();
         let mut found = |entry: &'e str| match self.node(entry) {
-            Some(node) if self.shape(node) != Shape::Missing => Some(node),
+            Some(node) if self.walked_at_or_under(node) => Some(node),
             Some(_) | None => {
                 judgment.unknown_nodes.push(entry);
                 None
@@ -126,12 +130,16 @@ impl<'i> CodeTree<'i> {
         judgment: &mut Judgment<'_, 'i>,
     ) {
         for file in self.held_files(node) {
+            let mut undecided = |cause: Cause| {
+                *judgment.undecided.entry(cause).or_default() += 1;
+                judgment.undecided_nodes.insert(node.address());
+            };
             if let Some(cause) = names.unknown.get(file) {
-                *judgment.undecided.entry(*cause).or_default() += 1;
+                undecided(*cause);
             }
             for name in names.written.get(file).into_iter().flatten() {
                 match name.node {
-                    Err(cause) => *judgment.undecided.entry(cause).or_default() += 1,
+                    Err(cause) => undecided(cause),
                     Ok(path) if self.holds(node, path) || allowed.holds(path) => {}
                     Ok(path) => judgment.broken.push(Offence {
                         node: node.address(),
@@ -159,6 +167,15 @@ impl<'i> CodeTree<'i> {
         own.into_iter().chain(claim).chain(under)
     }
 
+    /// Whether the walk took a file at or under `node`: one probe of the
+    /// nodes under it, stopped at the first walked file.
+    fn walked_at_or_under(&self, node: Node<'_>) -> bool {
+        self.files.contains_key(node.path())
+            || self
+                .subtree(node)
+                .any(|(path, _)| self.files.contains_key(path))
+    }
+
     /// Whether `node` holds the node at `path`.
     fn holds(&self, node: Node<'_>, path: &str) -> bool {
         path == node.path()
@@ -169,7 +186,7 @@ impl<'i> CodeTree<'i> {
 
 #[cfg(test)]
 mod tests {
-    use std::collections::BTreeMap;
+    use std::collections::{BTreeMap, BTreeSet};
 
     use super::super::entry::{Entry, FileFault};
     use super::super::judge::Judge;
@@ -409,6 +426,49 @@ mod tests {
                 "unknown crates/base/src/nowhere",
             ]
         );
+    }
+
+    #[test]
+    fn a_path_only_an_anchor_names_is_no_node_a_rule_judges_or_allows() {
+        let files = [
+            ("Cargo.toml", "[package]\nname = \"a\"\n"),
+            ("src/lib.rs", "mod x;\n"),
+            ("src/x.rs", "pub fn f() {}\n"),
+        ];
+        let unwalked = [("docs", Entry::Directory), ("docs/a.md", Entry::Unindexed)];
+        let facts = facts(&files, &unwalked);
+        let anchored = CodeTree::of(&facts, ["docs/a.md", "src/gone"]);
+        let rule = RuleEntries {
+            nodes: &["docs", "src/x.rs"],
+            names_only: &["src/gone"],
+            ordered: false,
+        };
+
+        let judgment = Judge::of(&anchored).judge(&rule);
+
+        assert_eq!(judgment.unknown_nodes, ["docs", "src/gone"]);
+        assert_eq!(judgment, Judge::of(&CodeTree::of(&facts, [])).judge(&rule));
+    }
+
+    #[test]
+    fn an_undecided_name_names_the_judged_node_it_lies_under() {
+        let files = [
+            ("Cargo.toml", "[package]\nname = \"a\"\n"),
+            ("src/lib.rs", "mod x;\n"),
+            ("src/x.rs", "pub fn f() {}\n"),
+            ("scripts/tool.py", "import os\n"),
+        ];
+        let facts = facts(&files, &[]);
+        let tree = CodeTree::of(&facts, []);
+        let rule = RuleEntries {
+            nodes: &["scripts", "src/x.rs"],
+            names_only: &[],
+            ordered: false,
+        };
+
+        let judgment = Judge::of(&tree).judge(&rule);
+
+        assert_eq!(judgment.undecided_nodes, BTreeSet::from(["scripts"]));
     }
 
     #[test]

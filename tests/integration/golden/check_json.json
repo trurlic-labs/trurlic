@@ -77,10 +77,11 @@
       ],
       "counts": {
         "anchor_errors": 3,
+        "broken_errors": 0,
         "errors": 6,
         "graph_errors": 3,
         "notes": 2,
-        "rule_errors": 0,
+        "unknown_node_errors": 0,
         "warnings": 5
       },
       "exit_code": 1,
@@ -137,10 +138,11 @@
       "anchors": [],
       "counts": {
         "anchor_errors": 0,
+        "broken_errors": 0,
         "errors": 0,
         "graph_errors": 0,
         "notes": 0,
-        "rule_errors": 0,
+        "unknown_node_errors": 0,
         "warnings": 0
       },
       "exit_code": 0,
@@ -170,10 +172,11 @@
       "anchors": [],
       "counts": {
         "anchor_errors": 0,
+        "broken_errors": 0,
         "errors": 1,
         "graph_errors": 1,
         "notes": 0,
-        "rule_errors": 0,
+        "unknown_node_errors": 0,
         "warnings": 0
       },
       "exit_code": 1,
@@ -221,10 +224,11 @@
       ],
       "counts": {
         "anchor_errors": 1,
+        "broken_errors": 0,
         "errors": 1,
         "graph_errors": 0,
         "notes": 0,
-        "rule_errors": 0,
+        "unknown_node_errors": 0,
         "warnings": 0
       },
       "exit_code": 1,
@@ -257,10 +261,11 @@
       ],
       "counts": {
         "anchor_errors": 0,
+        "broken_errors": 0,
         "errors": 0,
         "graph_errors": 0,
         "notes": 1,
-        "rule_errors": 0,
+        "unknown_node_errors": 0,
         "warnings": 1
       },
       "exit_code": 0,

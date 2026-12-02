@@ -93,6 +93,11 @@
               "minimum": 0,
               "type": "integer"
             },
+            "broken_errors": {
+              "description": "Of `errors`, the names that break the rule governing a decision ever accepted, one a rule's finding.",
+              "minimum": 0,
+              "type": "integer"
+            },
             "errors": {
               "description": "The items that fail `check`.",
               "minimum": 0,
@@ -108,8 +113,8 @@
               "minimum": 0,
               "type": "integer"
             },
-            "rule_errors": {
-              "description": "Of `errors`, the rules' findings: a name that breaks the rule governing a decision ever accepted, or an entry of it that names no node.",
+            "unknown_node_errors": {
+              "description": "Of `errors`, the entries of the rule governing a decision ever accepted that name no node of the code tree.",
               "minimum": 0,
               "type": "integer"
             },
@@ -124,7 +129,8 @@
             "warnings",
             "notes",
             "anchor_errors",
-            "rule_errors",
+            "broken_errors",
+            "unknown_node_errors",
             "graph_errors"
           ],
           "type": "object"
@@ -843,8 +849,13 @@
                     "minimum": 0,
                     "type": "integer"
                   },
+                  "broken": {
+                    "description": "Of them, the decisions broken, whatever their status: ever accepted, and a name breaks the rule that governs them, which `trurlic check` fails on.",
+                    "minimum": 0,
+                    "type": "integer"
+                  },
                   "decisions_not_resolving": {
-                    "description": "Of them, the decisions with an anchor that does not resolve in this tree, whatever their status: missing on a decision ever accepted, malformed or ambiguous. A count of decisions, as the counts beside it are, not of anchors.",
+                    "description": "Of them, the decisions with an anchor that does not resolve in this tree, whatever their status: missing on a decision ever accepted, malformed or ambiguous; or with an entry of the rule that governs one ever accepted that names no node. A count of decisions, each once, as the counts beside it are.",
                     "minimum": 0,
                     "type": "integer"
                   },
@@ -869,7 +880,8 @@
                   "proposed",
                   "asks_first",
                   "revised",
-                  "decisions_not_resolving"
+                  "decisions_not_resolving",
+                  "broken"
                 ],
                 "type": "object"
               },
@@ -924,7 +936,12 @@
                 "description": "The links of the files at or below it to the other children of the level and to nodes outside it.",
                 "properties": {
                   "omitted": {
-                    "description": "The items the page left out of `siblings` and `outside`, every one, when the child passes a page with them.",
+                    "description": "The items the page left out of `siblings` and `outside`, every one, when the child passes a page with them: the siblings that carry `forbidden_names` are kept unless the child passes a page with them alone.",
+                    "minimum": 0,
+                    "type": "integer"
+                  },
+                  "omitted_forbidden": {
+                    "description": "Of `omitted`, the siblings that carry `forbidden_names`.",
                     "minimum": 0,
                     "type": "integer"
                   },
@@ -1107,6 +1124,11 @@
                           ],
                           "type": "object"
                         },
+                        "forbidden_names": {
+                          "description": "Present when names the files at or below this child write break the rule that governs a decision ever accepted, each judged on the node it names, before any re-export is followed, that node at or below the other child: how many, each once however many rules it breaks. The edge then runs where the offending line points, with no link summed where no import resolves this way.",
+                          "minimum": 0,
+                          "type": "integer"
+                        },
                         "imports": {
                           "additionalProperties": false,
                           "description": "The Rust imports behind them that resolve into a file, when there is one.",
@@ -1154,6 +1176,40 @@
                 "required": [
                   "siblings",
                   "outside"
+                ],
+                "type": "object"
+              },
+              "forbidden": {
+                "additionalProperties": false,
+                "description": "Present when the files at or below it write a name that breaks the rule that governs a decision ever accepted, or files outside it write one of a node at or below it, each name judged on the node it names before any re-export is followed. Both children of a forbidden edge carry it.",
+                "properties": {
+                  "decisions": {
+                    "description": "The first ten decisions whose rules those names break, by name.",
+                    "items": {
+                      "type": "string"
+                    },
+                    "type": "array"
+                  },
+                  "named": {
+                    "description": "The forbidden names files outside it write of a node at or below it.",
+                    "minimum": 0,
+                    "type": "integer"
+                  },
+                  "names": {
+                    "description": "The forbidden names the files at or below it write, each once however many rules it breaks; `trurlic check` lists each with its file and line.",
+                    "minimum": 0,
+                    "type": "integer"
+                  },
+                  "omitted": {
+                    "description": "The decisions `decisions` leaves out.",
+                    "minimum": 0,
+                    "type": "integer"
+                  }
+                },
+                "required": [
+                  "names",
+                  "named",
+                  "decisions"
                 ],
                 "type": "object"
               },
@@ -1224,6 +1280,10 @@
                 ],
                 "type": "string"
               },
+              "undecided": {
+                "description": "Present when the rule that governs a decision ever accepted judges a node at or below it whose own code names a node the index cannot tell: an unread or refused file, a language whose imports are not read, a name that does not resolve.",
+                "type": "boolean"
+              },
               "unresolved_imports": {
                 "description": "The Rust imports of the files at or below it that resolve to no file, re-exports included.",
                 "minimum": 0,
@@ -1249,8 +1309,13 @@
               "minimum": 0,
               "type": "integer"
             },
+            "broken": {
+              "description": "Of them, the decisions broken, whatever their status: ever accepted, and a name breaks the rule that governs them, which `trurlic check` fails on.",
+              "minimum": 0,
+              "type": "integer"
+            },
             "decisions_not_resolving": {
-              "description": "Of them, the decisions with an anchor that does not resolve in this tree, whatever their status: missing on a decision ever accepted, malformed or ambiguous. A count of decisions, as the counts beside it are, not of anchors.",
+              "description": "Of them, the decisions with an anchor that does not resolve in this tree, whatever their status: missing on a decision ever accepted, malformed or ambiguous; or with an entry of the rule that governs one ever accepted that names no node. A count of decisions, each once, as the counts beside it are.",
               "minimum": 0,
               "type": "integer"
             },
@@ -1275,7 +1340,8 @@
             "proposed",
             "asks_first",
             "revised",
-            "decisions_not_resolving"
+            "decisions_not_resolving",
+            "broken"
           ],
           "type": "object"
         },
@@ -1554,6 +1620,10 @@
                 "description": "Whether it asks the owner first: its component is one `[ownership] ask_first` lists, or a rule is its proof or the proof the owner accepted.",
                 "type": "boolean"
               },
+              "broken": {
+                "description": "Whether it is broken: ever accepted, and a name breaks the rule that governs it, which `trurlic check` fails on.",
+                "type": "boolean"
+              },
               "children": {
                 "description": "The addresses of the node's children it is anchored in, in the level's order, as `map` with `node` lists them; none when its anchors name the node itself alone, or at the code root when it has no anchor.",
                 "items": {
@@ -1567,6 +1637,18 @@
               },
               "decision": {
                 "description": "The decision's name.",
+                "type": "string"
+              },
+              "entries_not_resolving": {
+                "description": "The entries of the rule that governs it, where it was ever accepted, that name no node of this tree.",
+                "minimum": 0,
+                "type": "integer"
+              },
+              "held_by": {
+                "description": "What holds it beyond its text: the form of the proof that governs it, on a revision the one the owner accepted; absent when nothing does.",
+                "enum": [
+                  "rule"
+                ],
                 "type": "string"
               },
               "revised": {
@@ -1588,7 +1670,9 @@
               "status",
               "asks_first",
               "revised",
+              "broken",
               "anchors_not_resolving",
+              "entries_not_resolving",
               "children"
             ],
             "type": "object"
@@ -1801,12 +1885,28 @@
                 "description": "Whether it asks the owner first: its component is one `[ownership] ask_first` lists, or a rule is its proof or the proof the owner accepted.",
                 "type": "boolean"
               },
+              "broken": {
+                "description": "Whether it is broken: ever accepted, and a name breaks the rule that governs it, which `trurlic check` fails on.",
+                "type": "boolean"
+              },
               "choice": {
                 "description": "Its choice, cut with the marker `... [N bytes cut]` on a page it passes alone.",
                 "type": "string"
               },
               "decision": {
                 "description": "The decision's name.",
+                "type": "string"
+              },
+              "entries_not_resolving": {
+                "description": "The entries of the rule that governs it, where it was ever accepted, that name no node of this tree.",
+                "minimum": 0,
+                "type": "integer"
+              },
+              "held_by": {
+                "description": "What holds it beyond its text: the form of the proof that governs it, on a revision the one the owner accepted; absent when nothing does.",
+                "enum": [
+                  "rule"
+                ],
                 "type": "string"
               },
               "revised": {
@@ -1828,7 +1928,9 @@
               "status",
               "asks_first",
               "revised",
-              "anchors_not_resolving"
+              "broken",
+              "anchors_not_resolving",
+              "entries_not_resolving"
             ],
             "type": "object"
           },
@@ -3301,6 +3403,10 @@
               "description": "Whether it asks the owner first: its component is one `[ownership] ask_first` lists, or a rule is its proof or the proof the owner accepted.",
               "type": "boolean"
             },
+            "broken": {
+              "description": "Whether it is broken: ever accepted, and a name breaks the rule that governs it, which `trurlic check` fails on; `rules` says where.",
+              "type": "boolean"
+            },
             "choice": {
               "description": "Its choice.",
               "type": "string"
@@ -3378,6 +3484,58 @@
               },
               "type": "array"
             },
+            "entries_not_resolving": {
+              "description": "The entries of the rule that governs it, where it was ever accepted, that name no node of this tree, counted as a `map` list counts them.",
+              "minimum": 0,
+              "type": "integer"
+            },
+            "governing_proof": {
+              "additionalProperties": false,
+              "description": "The proof that governs it, whose form `held_by` names: `proof`, or on a revision of an accepted decision the accepted text's, which governs until the owner answers. Absent when nothing but its text holds it.",
+              "properties": {
+                "rule": {
+                  "additionalProperties": false,
+                  "description": "A rule over the code tree's edges.",
+                  "properties": {
+                    "names_only": {
+                      "description": "The nodes they may name besides themselves, sorted.",
+                      "items": {
+                        "type": "string"
+                      },
+                      "type": "array"
+                    },
+                    "nodes": {
+                      "description": "The nodes judged, sorted, or in the stated order when `ordered`.",
+                      "items": {
+                        "type": "string"
+                      },
+                      "type": "array"
+                    },
+                    "ordered": {
+                      "description": "Whether each node may also name the nodes before it.",
+                      "type": "boolean"
+                    }
+                  },
+                  "required": [
+                    "nodes",
+                    "names_only",
+                    "ordered"
+                  ],
+                  "type": "object"
+                }
+              },
+              "required": [
+                "rule"
+              ],
+              "type": "object"
+            },
+            "held_by": {
+              "description": "What holds it beyond its text: the form of the proof that governs it, on a revision the one the owner accepted; absent when nothing does.",
+              "enum": [
+                "rule"
+              ],
+              "type": "string"
+            },
             "origin": {
               "description": "The change that last wrote its text, as `apply` was given it.",
               "type": "string"
@@ -3422,6 +3580,10 @@
               ],
               "type": "object"
             },
+            "proposes_other_proof": {
+              "description": "Whether it is a revision whose own `proof`, another rule or none, is not the one that governs: `rules.revised` says what a rule it proposes finds.",
+              "type": "boolean"
+            },
             "reason": {
               "description": "Its reason.",
               "type": "string"
@@ -3429,6 +3591,229 @@
             "revised": {
               "description": "Whether it is a proposed revision of an accepted decision.",
               "type": "boolean"
+            },
+            "rules": {
+              "additionalProperties": false,
+              "description": "Present when it holds a rule, governing or proposed: what each finds in this tree, as `section: \"rules\"` lists it, the rule a revision proposes apart from the one the owner accepted, and the fix prompt when it is broken.",
+              "properties": {
+                "choice": {
+                  "description": "Its choice.",
+                  "type": "string"
+                },
+                "decision": {
+                  "description": "The decision.",
+                  "type": "string"
+                },
+                "fix_prompt": {
+                  "description": "Present exactly when the decision is broken: ever accepted, and a name breaks the rule that governs it, which `trurlic check` fails on. The text to give an agent so it changes the code, never the decision: the choice the owner accepted, the first offending names with their files, lines and nodes, each path and name a JSON string, the rest counted, then `trurlic check` to run. Never cut: at most 6144 bytes.",
+                  "type": "string"
+                },
+                "governing": {
+                  "additionalProperties": false,
+                  "description": "What the rule that governs the decision finds: its own, or on a revision of an accepted decision the accepted one. Absent where only a revision holds a rule.",
+                  "properties": {
+                    "offences": {
+                      "description": "The first offending names, by judged node, file, line and node named.",
+                      "items": {
+                        "additionalProperties": false,
+                        "properties": {
+                          "file": {
+                            "description": "The file that writes it, by its path from the code root.",
+                            "type": "string"
+                          },
+                          "line": {
+                            "description": "The line that writes it: an import's last segment, a dependency's key.",
+                            "minimum": 0,
+                            "type": "integer"
+                          },
+                          "named": {
+                            "description": "The node it names, by its address: the module file its steps reach before a re-export, or a crate's directory.",
+                            "type": "string"
+                          },
+                          "node": {
+                            "description": "The judged node whose code writes the name, by its address.",
+                            "type": "string"
+                          }
+                        },
+                        "required": [
+                          "node",
+                          "file",
+                          "line",
+                          "named"
+                        ],
+                        "type": "object"
+                      },
+                      "type": "array"
+                    },
+                    "omitted": {
+                      "description": "The offences and unknown entries left out: `trurlic check` lists every one.",
+                      "minimum": 0,
+                      "type": "integer"
+                    },
+                    "result": {
+                      "description": "The first of `broken`, a name its code writes outside what the rule allows; `unknown_node`, an entry that names no node of the code tree; `undecided`, a name whose node the index cannot tell; else `held`.",
+                      "enum": [
+                        "broken",
+                        "unknown_node",
+                        "undecided",
+                        "held"
+                      ],
+                      "type": "string"
+                    },
+                    "severity": {
+                      "description": "How `trurlic check` reports `result`: `error`, which fails it, `warning` or `note`. Absent where the rule holds.",
+                      "enum": [
+                        "error",
+                        "warning",
+                        "note"
+                      ],
+                      "type": "string"
+                    },
+                    "undecided": {
+                      "description": "How many names under the judged nodes have no node the index can tell, by cause.",
+                      "items": {
+                        "additionalProperties": false,
+                        "properties": {
+                          "cause": {
+                            "description": "`unknown_name`, a path whose named node the resolver cannot tell; `refused_file`, a source file the index refused; `unread_language`, a source file of a language whose imports the index does not read; `unknown_crate`, a crate whose manifest is unread or a dependency's crate the walk does not hold.",
+                            "type": "string"
+                          },
+                          "count": {
+                            "description": "The names of that cause, a file whose names are all unknown counted once.",
+                            "minimum": 0,
+                            "type": "integer"
+                          }
+                        },
+                        "required": [
+                          "cause",
+                          "count"
+                        ],
+                        "type": "object"
+                      },
+                      "type": "array"
+                    },
+                    "unknown_nodes": {
+                      "description": "The first entries of the rule that name no node of the code tree, sorted.",
+                      "items": {
+                        "type": "string"
+                      },
+                      "type": "array"
+                    }
+                  },
+                  "required": [
+                    "result",
+                    "offences",
+                    "unknown_nodes",
+                    "undecided"
+                  ],
+                  "type": "object"
+                },
+                "revised": {
+                  "additionalProperties": false,
+                  "description": "On a revision of an accepted decision that proposes another rule: what that rule finds, which binds once the owner accepts it.",
+                  "properties": {
+                    "offences": {
+                      "description": "The first offending names, by judged node, file, line and node named.",
+                      "items": {
+                        "additionalProperties": false,
+                        "properties": {
+                          "file": {
+                            "description": "The file that writes it, by its path from the code root.",
+                            "type": "string"
+                          },
+                          "line": {
+                            "description": "The line that writes it: an import's last segment, a dependency's key.",
+                            "minimum": 0,
+                            "type": "integer"
+                          },
+                          "named": {
+                            "description": "The node it names, by its address: the module file its steps reach before a re-export, or a crate's directory.",
+                            "type": "string"
+                          },
+                          "node": {
+                            "description": "The judged node whose code writes the name, by its address.",
+                            "type": "string"
+                          }
+                        },
+                        "required": [
+                          "node",
+                          "file",
+                          "line",
+                          "named"
+                        ],
+                        "type": "object"
+                      },
+                      "type": "array"
+                    },
+                    "omitted": {
+                      "description": "The offences and unknown entries left out: `trurlic check` lists every one.",
+                      "minimum": 0,
+                      "type": "integer"
+                    },
+                    "result": {
+                      "description": "The first of `broken`, a name its code writes outside what the rule allows; `unknown_node`, an entry that names no node of the code tree; `undecided`, a name whose node the index cannot tell; else `held`.",
+                      "enum": [
+                        "broken",
+                        "unknown_node",
+                        "undecided",
+                        "held"
+                      ],
+                      "type": "string"
+                    },
+                    "severity": {
+                      "description": "How `trurlic check` reports `result`: `error`, which fails it, `warning` or `note`. Absent where the rule holds.",
+                      "enum": [
+                        "error",
+                        "warning",
+                        "note"
+                      ],
+                      "type": "string"
+                    },
+                    "undecided": {
+                      "description": "How many names under the judged nodes have no node the index can tell, by cause.",
+                      "items": {
+                        "additionalProperties": false,
+                        "properties": {
+                          "cause": {
+                            "description": "`unknown_name`, a path whose named node the resolver cannot tell; `refused_file`, a source file the index refused; `unread_language`, a source file of a language whose imports the index does not read; `unknown_crate`, a crate whose manifest is unread or a dependency's crate the walk does not hold.",
+                            "type": "string"
+                          },
+                          "count": {
+                            "description": "The names of that cause, a file whose names are all unknown counted once.",
+                            "minimum": 0,
+                            "type": "integer"
+                          }
+                        },
+                        "required": [
+                          "cause",
+                          "count"
+                        ],
+                        "type": "object"
+                      },
+                      "type": "array"
+                    },
+                    "unknown_nodes": {
+                      "description": "The first entries of the rule that name no node of the code tree, sorted.",
+                      "items": {
+                        "type": "string"
+                      },
+                      "type": "array"
+                    }
+                  },
+                  "required": [
+                    "result",
+                    "offences",
+                    "unknown_nodes",
+                    "undecided"
+                  ],
+                  "type": "object"
+                }
+              },
+              "required": [
+                "decision",
+                "choice"
+              ],
+              "type": "object"
             },
             "status": {
               "description": "Its status.",
@@ -3446,13 +3831,16 @@
             "revised",
             "created",
             "asks_first",
+            "broken",
             "choice",
             "reason",
             "alternatives",
+            "proposes_other_proof",
             "depends_on",
             "dependents",
             "anchors",
             "anchors_not_resolving",
+            "entries_not_resolving",
             "duplicates"
           ],
           "type": "object"
@@ -3774,6 +4162,13 @@
                     "minimum": 0,
                     "type": "integer"
                   },
+                  "held_by": {
+                    "description": "What holds it beyond its text: the form of the proof that governs it, on a revision the one the owner accepted; absent when nothing does.",
+                    "enum": [
+                      "rule"
+                    ],
+                    "type": "string"
+                  },
                   "origin": {
                     "description": "The change that last wrote its text, as `apply` was given it.",
                     "type": "string"
@@ -3826,8 +4221,16 @@
               "items": {
                 "additionalProperties": false,
                 "properties": {
+                  "choice": {
+                    "description": "Its choice.",
+                    "type": "string"
+                  },
                   "decision": {
                     "description": "The decision.",
+                    "type": "string"
+                  },
+                  "fix_prompt": {
+                    "description": "Present exactly when the decision is broken: ever accepted, and a name breaks the rule that governs it, which `trurlic check` fails on. The text to give an agent so it changes the code, never the decision: the choice the owner accepted, the first offending names with their files, lines and nodes, each path and name a JSON string, the rest counted, then `trurlic check` to run. Never cut: at most 6144 bytes.",
                     "type": "string"
                   },
                   "governing": {
@@ -4032,7 +4435,8 @@
                   }
                 },
                 "required": [
-                  "decision"
+                  "decision",
+                  "choice"
                 ],
                 "type": "object"
               },

@@ -31,6 +31,7 @@ use crate::store::{Decision, ProjectState, StatusName, Store};
 use super::findings::{anchor_paths, with_code_tree};
 use super::listed::{ListedDecision, Marks};
 use super::roles::{Doc, Roles, roles};
+use super::ruled::Ruled;
 use super::text::is_text_given;
 
 /// A file's frame.
@@ -294,12 +295,13 @@ pub(crate) fn frame_in(
 }
 
 /// Each decision of `state` that `coverage` names, on the file, on a range
-/// or by a symbol anchor, once, by name.
+/// or by a symbol anchor, once, by name, its rule judged when one binds.
 fn listed(
     tree: &CodeTree<'_>,
     state: &ProjectState,
     coverage: &Coverage<'_, Key<'_>>,
 ) -> Vec<ListedDecision> {
+    let ruled = Ruled::of(tree, state);
     let ranged = coverage.ranges.iter().flat_map(|range| &range.keys);
     let symbols = coverage.symbols.iter().map(|symbol| &symbol.key);
     let named: BTreeSet<Key<'_>> = coverage
@@ -315,7 +317,7 @@ fn listed(
             ListedDecision::of(
                 key.name,
                 key.decision,
-                Marks::of(tree.facts(), state, key.decision),
+                Marks::of(tree.facts(), state, &ruled, (key.name, key.decision)),
             )
         })
         .collect()
