@@ -111,25 +111,23 @@ fn symlink(target: &Path, link: &Path) {
     std::os::unix::fs::symlink(target, link).unwrap();
 }
 
-/// `get_context("auth")` from a server started in `dir`: the component's
-/// description and how many of its decisions anchor only files the tree
-/// lacks.
-fn context_from(dir: &Path) -> (String, u64) {
+/// From a server started in `dir`: the choice of `auth`'s one decision as
+/// `brief` gives it, and how many anchors `status` finds unresolved in the
+/// tree.
+fn served_from(dir: &Path) -> (String, u64) {
     let (mut client, _) = McpClient::connect_in(dir, &[], json!({}));
-    let context = client.call_tool("get_context", json!({ "component": "auth" }));
+    let brief = client.call_tool("brief", json!({ "component": "auth" }));
+    let anchors = client.call_tool("status", json!({ "section": "anchors" }));
     (
-        context["component"]["description"]
-            .as_str()
-            .unwrap()
-            .to_owned(),
-        context["health"]["orphaned_anchors"].as_u64().unwrap(),
+        brief["decisions"][0]["choice"].as_str().unwrap().to_owned(),
+        anchors["counts"]["anchors"]["unresolved"].as_u64().unwrap(),
     )
 }
 
 /// The main worktree's shared graph is found from the main worktree, the
 /// linked worktree and the symlinked clone, and from a directory inside
 /// each, and each reads it for its own tree: the decision's anchored file
-/// exists only in the linked worktree, so only there is it not orphaned,
+/// exists only in the linked worktree, so only there does it resolve,
 /// `check` finds it pending on the linked worktree's branch from the main
 /// worktree, and stale in the clone, whose repository has no other
 /// worktree.
@@ -149,7 +147,7 @@ fn every_tree_finds_the_shared_graph_and_reads_it_for_itself() {
         (&trees.linked, 0, (Some(0), consistent, String::new())),
         (&trees.clone, 1, (Some(1), String::new(), stale.to_owned())),
     ];
-    for (tree, orphaned, check) in cases {
+    for (tree, unresolved, check) in cases {
         for start in [tree.clone(), tree.join("src")] {
             let status = trurlic_ok(&start, &["status"]);
             assert!(status.contains("components: 1\n"), "{status}");
@@ -162,7 +160,8 @@ fn every_tree_finds_the_shared_graph_and_reads_it_for_itself() {
             assert_eq!(status.contains(&shown), *tree != trees.main, "{status}");
 
             assert_eq!(checked(&start), check, "{}", start.display());
-            assert_eq!(context_from(&start), ("Auth".to_owned(), orphaned));
+            let choice = "Sign tokens".to_owned();
+            assert_eq!(served_from(&start), (choice, unresolved));
         }
     }
 }
@@ -193,16 +192,16 @@ fn pending_on_feature(trees: &Trees) -> String {
 #[test]
 fn a_linked_worktree_of_a_tracked_graph_reads_its_own() {
     let trees = Trees::tracked();
-    fs::write(
-        trees.graph().join("components/auth.toml"),
-        "description = \"Edited in main\"\n",
-    )
-    .unwrap();
+    let decision = trees.graph().join("decisions/sign-tokens.toml");
+    let edited = fs::read_to_string(&decision)
+        .unwrap()
+        .replace("Sign tokens", "Edited in main");
+    fs::write(&decision, edited).unwrap();
 
     let status = trurlic_ok(&trees.linked, &["status"]);
     assert!(!status.contains("graph: "), "{status}");
-    assert_eq!(context_from(&trees.linked), ("Auth".to_owned(), 0));
-    assert_eq!(context_from(&trees.main), ("Edited in main".to_owned(), 1));
+    assert_eq!(served_from(&trees.linked), ("Sign tokens".to_owned(), 0));
+    assert_eq!(served_from(&trees.main), ("Edited in main".to_owned(), 1));
     assert_eq!(
         checked(&trees.main),
         (Some(0), String::new(), pending_on_feature(&trees))
@@ -708,7 +707,7 @@ fn a_nested_worktree_of_a_shared_graph_reads_it_for_itself() {
             nested.display()
         );
         assert!(status.contains(&shown), "{status}");
-        assert_eq!(context_from(&start), ("Auth".to_owned(), 0));
+        assert_eq!(served_from(&start), ("Sign tokens".to_owned(), 0));
     }
     let batch = nested.join("batch.json");
     let ops = json!({ "origin": "nested", "ops": [record("from-nested", "auth", "A rule")] });
@@ -1029,7 +1028,7 @@ fn a_broken_symlink_is_refused_by_every_surface() {
             "{name}: {stderr}"
         );
         let (mut client, _) = McpClient::connect_in(&dir, &[], json!({}));
-        let refusal = client.call_tool_refusal("get_context", json!({ "component": "auth" }));
+        let refusal = client.call_tool_refusal("brief", json!({ "component": "auth" }));
         assert_eq!(refusal["kind"], "store_error", "{name}: {refusal}");
     }
 }
@@ -1067,10 +1066,10 @@ fn discovery_runs_no_git_where_the_walk_finds_the_graph() {
     };
 
     for dir in [trees.main.join("src"), trees.graph().join("decisions")] {
-        let output = no_git(&dir, &["query", "file", "src/branch.rs"]);
+        let output = no_git(&dir, &["brief", "--json", "src/branch.rs"]);
         assert!(output.status.success(), "{}: {output:?}", dir.display());
         let (mut client, _) = McpClient::connect_in(&dir, &[("PATH", "")], json!({}));
-        client.call_tool("get_context", json!({ "component": "auth" }));
+        client.call_tool("brief", json!({ "component": "auth" }));
     }
     let output = no_git(&trees.main, &["status"]);
     assert_eq!(output.status.code(), Some(1));

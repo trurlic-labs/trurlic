@@ -1,10 +1,10 @@
 //! The MCP tool-result envelope: a [`ToolResult`] as `tools/call` answers
 //! it, serialized once, directly into the JSON-RPC response.
 //!
-//! The result's text is its one content block. A result built on a spec
-//! sends its value as `structuredContent` too, the value that text
-//! serializes. A refusal is a result with `isError: true`, never a
-//! JSON-RPC error, so the agent reads it and can correct the call.
+//! The result's text is its one content block. A result sends its value
+//! as `structuredContent` too, the value that text serializes. A refusal
+//! is a result with `isError: true`, never a JSON-RPC error, so the agent
+//! reads it and can correct the call.
 
 use serde::Serialize;
 use serde_json::Value;
@@ -16,7 +16,7 @@ use crate::tools::{ResultKind, ToolResult};
 #[derive(Debug, Serialize)]
 pub(super) struct ToolEnvelope {
     content: [TextBlock; 1],
-    /// The text's JSON, for a tool with an `outputSchema`.
+    /// The text's JSON, absent from a refusal.
     #[serde(rename = "structuredContent", skip_serializing_if = "Option::is_none")]
     structured_content: Option<Value>,
     /// Present and `true` for a refusal, omitted for success.
@@ -35,7 +35,6 @@ impl From<ToolResult> for ToolEnvelope {
         let (text, kind) = result.into_parts();
         let (structured_content, is_error) = match kind {
             ResultKind::Structured(value) => (Some(value), None),
-            ResultKind::Unstructured => (None, None),
             ResultKind::Refusal => (None, Some(true)),
         };
         Self {
@@ -58,15 +57,6 @@ mod tests {
 
     fn wire(result: ToolResult) -> Value {
         serde_json::to_value(ToolEnvelope::from(result)).unwrap()
-    }
-
-    #[test]
-    fn a_result_is_its_payload_as_one_text_block() {
-        let wire = wire(ToolResult::unstructured(&json!({ "count": 3 })));
-        assert_eq!(
-            wire,
-            json!({ "content": [{ "type": "text", "text": r#"{"count":3}"# }] })
-        );
     }
 
     #[test]

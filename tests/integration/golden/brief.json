@@ -1,0 +1,281 @@
+[
+  {
+    "decisions": [
+      {
+        "accepted_choice": "The accepted choice",
+        "anchors": [
+          "src/store"
+        ],
+        "asks_first": true,
+        "choice": "The choice of pending",
+        "component": "project",
+        "decision": "pending",
+        "matched": {
+          "anchor": "src/store",
+          "path": "src/store/load.rs"
+        },
+        "origin": "the change of pending",
+        "revised": true,
+        "status": "proposed"
+      },
+      {
+        "anchors": [
+          "src"
+        ],
+        "asks_first": true,
+        "choice": "The choice of rule",
+        "component": "project",
+        "decision": "rule",
+        "matched": {
+          "anchor": "src",
+          "path": "src/store/load.rs"
+        },
+        "revised": false,
+        "status": "accepted"
+      },
+      {
+        "anchors": [
+          "src/store/load.rs::load"
+        ],
+        "asks_first": false,
+        "choice": "The choice of symbol",
+        "component": "store",
+        "decision": "symbol",
+        "matched": {
+          "anchor": "src/store/load.rs::load",
+          "path": "src/store/load.rs"
+        },
+        "revised": false,
+        "status": "accepted"
+      },
+      {
+        "anchors": [
+          "src/store/load.rs"
+        ],
+        "asks_first": false,
+        "choice": "The choice of file",
+        "component": "store",
+        "decision": "file",
+        "matched": {
+          "anchor": "src/store/load.rs",
+          "path": "src/store/load.rs"
+        },
+        "origin": "the change of file",
+        "revised": false,
+        "status": "proposed"
+      },
+      {
+        "accepted_choice": "The accepted choice",
+        "anchors": [
+          "src/store"
+        ],
+        "asks_first": false,
+        "choice": "The choice of dir",
+        "component": "store",
+        "decision": "dir",
+        "matched": {
+          "anchor": "src/store",
+          "path": "src/store/load.rs"
+        },
+        "origin": "the change of dir",
+        "revised": true,
+        "status": "proposed"
+      }
+    ],
+    "total": 5
+  },
+  {
+    "decisions": [
+      {
+        "accepted_choice": "The accepted choice",
+        "alternatives": [
+          "Nothing: rejected"
+        ],
+        "anchors": [
+          "src/store"
+        ],
+        "asks_first": true,
+        "choice": "The choice of pending",
+        "component": "project",
+        "decision": "pending",
+        "matched": {
+          "anchor": "src/store",
+          "path": "src/store/load.rs"
+        },
+        "origin": "the change of pending",
+        "reason": "Why pending holds",
+        "revised": true,
+        "status": "proposed"
+      },
+      {
+        "alternatives": [
+          "Nothing: rejected"
+        ],
+        "anchors": [
+          "src"
+        ],
+        "asks_first": true,
+        "choice": "The choice of rule",
+        "component": "project",
+        "decision": "rule",
+        "matched": {
+          "anchor": "src",
+          "path": "src/store/load.rs"
+        },
+        "reason": "Why rule holds",
+        "revised": false,
+        "status": "accepted"
+      },
+      {
+        "alternatives": [
+          "Nothing: rejected"
+        ],
+        "anchors": [
+          "src/store/load.rs::load"
+        ],
+        "asks_first": false,
+        "choice": "The choice of symbol",
+        "component": "store",
+        "decision": "symbol",
+        "matched": {
+          "anchor": "src/store/load.rs::load",
+          "path": "src/store/load.rs"
+        },
+        "reason": "Why symbol holds",
+        "revised": false,
+        "status": "accepted"
+      },
+      {
+        "alternatives": [
+          "Nothing: rejected"
+        ],
+        "anchors": [
+          "src/store/load.rs"
+        ],
+        "asks_first": false,
+        "choice": "The choice of file",
+        "component": "store",
+        "decision": "file",
+        "matched": {
+          "anchor": "src/store/load.rs",
+          "path": "src/store/load.rs"
+        },
+        "origin": "the change of file",
+        "reason": "Why file holds",
+        "revised": false,
+        "status": "proposed"
+      },
+      {
+        "accepted_choice": "The accepted choice",
+        "alternatives": [
+          "Nothing: rejected"
+        ],
+        "anchors": [
+          "src/store"
+        ],
+        "asks_first": false,
+        "choice": "The choice of dir",
+        "component": "store",
+        "decision": "dir",
+        "matched": {
+          "anchor": "src/store",
+          "path": "src/store/load.rs"
+        },
+        "origin": "the change of dir",
+        "reason": "Why dir holds",
+        "revised": true,
+        "status": "proposed"
+      }
+    ],
+    "total": 5
+  },
+  {
+    "decisions": [
+      {
+        "accepted_choice": "The accepted choice",
+        "anchors": [
+          "src/store"
+        ],
+        "asks_first": false,
+        "choice": "The choice of dir",
+        "component": "store",
+        "decision": "dir",
+        "origin": "the change of dir",
+        "revised": true,
+        "status": "proposed"
+      },
+      {
+        "anchors": [
+          "src/mcp/mod.rs"
+        ],
+        "asks_first": false,
+        "choice": "The choice of elsewhere",
+        "component": "store",
+        "decision": "elsewhere",
+        "revised": false,
+        "status": "accepted"
+      },
+      {
+        "anchors": [
+          "src/store/load.rs"
+        ],
+        "asks_first": false,
+        "choice": "The choice of file",
+        "component": "store",
+        "decision": "file",
+        "origin": "the change of file",
+        "revised": false,
+        "status": "proposed"
+      },
+      {
+        "anchors": [
+          "src/store/load.rs::load"
+        ],
+        "asks_first": false,
+        "choice": "The choice of symbol",
+        "component": "store",
+        "decision": "symbol",
+        "revised": false,
+        "status": "accepted"
+      }
+    ],
+    "total": 4
+  },
+  {
+    "decisions": [
+      {
+        "accepted_choice": "The accepted choice",
+        "alternatives": [
+          "Nothing: rejected"
+        ],
+        "anchors": [
+          "src/store"
+        ],
+        "asks_first": true,
+        "choice": "The choice of pending",
+        "component": "project",
+        "decision": "pending",
+        "origin": "the change of pending",
+        "reason": "Why pending holds",
+        "revised": true,
+        "status": "proposed"
+      },
+      {
+        "alternatives": [
+          "Nothing: rejected"
+        ],
+        "anchors": [
+          "src"
+        ],
+        "asks_first": true,
+        "choice": "The choice of rule",
+        "component": "project",
+        "decision": "rule",
+        "reason": "Why rule holds",
+        "revised": false,
+        "status": "accepted"
+      }
+    ],
+    "total": 2
+  }
+]

@@ -27,5 +27,5 @@ pub(super) use output::Shown;
 pub(crate) use output::result_schema;
 pub(crate) use output::{Output, to_value};
 pub(crate) use tool::Destructive;
-pub(super) use tool::SpecTool;
+pub(crate) use tool::Tool;
 pub(crate) use tool::parsed;

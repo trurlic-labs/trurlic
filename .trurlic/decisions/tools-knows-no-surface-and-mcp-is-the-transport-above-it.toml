@@ -13,5 +13,5 @@ anchors = [
     { file = "src/lib.rs", symbol = "tests::each_module_of_the_map_names_only_what_its_arrow_reaches" },
     { file = "src/mcp/envelope.rs", symbol = "ToolEnvelope" },
     { file = "src/mcp/listing.rs", symbol = "entry" },
-    { file = "src/tools/registry.rs", symbol = "Tool" },
+    { file = "src/tools/spec/tool.rs", symbol = "Tool" },
 ]

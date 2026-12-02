@@ -1,0 +1,25 @@
+component = "tools"
+choice = "brief is the one read of the decisions that bind work: by files, up to 100 paths, or by one component, never both, at depth choices or full, paged by from_position"
+reason = "An agent about to edit files needs the decisions that bind them, and one designing a component needs that component's; two tools for the two selections answered in two shapes, one of them text alone. brief takes files or component, refusing neither and both as invalid_argument naming files, and returns one structured page for either, each decision with its name, component, status, choice and anchors, a file's with the anchor that matched. A path is an AnchorPath, spelt as an anchor is and refused naming its item when it could leave the code root, so a caller can pass the files of a change as they are. A component neither project, nor a file of components/, nor named by a decision is refused; one with no decision answers an empty page. depth full adds each reason and its alternatives. A page lists the decisions from from_position while they fit the budget, states total and names the next position in next, so a long brief is walked, never cut to its first items. A decision that passes a page alone has its texts cut, then leaves out its alternatives and its anchors but the matched one, kept once, counting them. What is left of any decision the store loads, a name, its marks, one anchor, the matched path and cut texts, is bounded under a quarter of a page, so every decision selected is named on a page with its status and choice. A breach of that bound is counted in too_large, and a page whose first decision passes it moves past it, so a walk never stalls. trurlic brief --json prints the call's JSON, and --json is required, so the twin has no second rendering to drift."
+alternatives = [
+    "Keep get_context and get_decisions_for_file: rejected because two reads of one list in two shapes drift, and the context's text block had no schema",
+    "A component brief that adds the decisions its decisions depend on: rejected because the dependencies of a large component pass the budget, and status with section decision gives one decision's depends_on and dependents",
+    "Fit an oversized brief by cutting its list of decisions: rejected because the decisions cut away are the ones an agent then never reads",
+    "Count a decision that passes a page alone as too_large, as a node's list does: rejected because the agent learns a decision binds the file but not which",
+    "Text lines on the command line by default: rejected because the twin would be a second rendering of the same page",
+]
+status = "proposed"
+origin = "brief"
+created = "2026-12-02T09:42:04.227650034Z"
+anchors = [
+    { file = "src/cli.rs", symbol = "ToolCommand" },
+    { file = "src/commands/brief.rs", symbol = "brief" },
+    { file = "src/tools/brief/page.rs", symbol = "BriefItem::fitted" },
+    { file = "src/tools/brief/tool.rs", symbol = "BRIEF" },
+    { file = "src/tools/brief/tool.rs", symbol = "BriefArgs" },
+    { file = "src/tools/paging.rs", symbol = "decisions_page" },
+    { file = "tests/integration/brief.rs" },
+]
+depends_on = [
+    "an-anchor-reaches-its-own-path-and-the-paths-below-it",
+]

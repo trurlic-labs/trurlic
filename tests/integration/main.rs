@@ -5,6 +5,7 @@
 
 mod anchors;
 mod apply;
+mod brief;
 mod budget;
 mod canonical_form;
 #[cfg(unix)]

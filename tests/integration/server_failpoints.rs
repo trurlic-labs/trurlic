@@ -20,7 +20,7 @@ fn a_panic_in_a_tool_call_is_answered_internal_error_and_the_server_serves_on() 
 
     let response = client.exchange(
         "tools/call",
-        json!({ "name": "get_context", "arguments": { "component": "auth" } }),
+        json!({ "name": "brief", "arguments": { "component": "auth" } }),
     );
     assert!(response.get("result").is_none(), "{response}");
     assert_eq!(response["error"]["code"], -32603, "{response}");
@@ -28,8 +28,8 @@ fn a_panic_in_a_tool_call_is_answered_internal_error_and_the_server_serves_on() 
     assert!(message.contains("panicked"), "{message}");
 
     project.run_ok(&["fmt"]);
-    let context = client.call_tool("get_context", json!({ "component": "auth" }));
-    assert_eq!(context["component"]["description"], "Auth", "{context}");
+    let brief = client.call_tool("brief", json!({ "component": "auth" }));
+    assert_eq!(brief["total"], 0, "{brief}");
 }
 
 /// A client that declares form elicitation.
@@ -45,7 +45,7 @@ fn call_and_receive_request(client: &mut McpClient) -> (u64, Value) {
         "jsonrpc": "2.0",
         "id": call,
         "method": "tools/call",
-        "params": { "name": "get_context", "arguments": { "component": "project" } },
+        "params": { "name": "brief", "arguments": { "component": "project" } },
     }));
     let request = client.receive();
     assert_eq!(request["method"], "elicitation/create", "{request}");
@@ -104,7 +104,7 @@ fn a_client_without_elicitation_gets_a_refusal_and_no_request() {
     let project = Project::init();
     let (mut client, _) = McpClient::connect_declaring(&project, &[SERVER_REQUEST], json!({}));
 
-    let refusal = client.call_tool_refusal("get_context", json!({ "component": "project" }));
+    let refusal = client.call_tool_refusal("brief", json!({ "component": "project" }));
     let message = refusal["message"].as_str().unwrap();
     assert!(message.contains("elicitation"), "{message}");
 }

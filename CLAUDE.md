@@ -14,11 +14,11 @@ store      → git                         graph files: schema, canonical form, 
                                          migrations, a shared graph's history, the read of a file
                                          by a name another process could replace
 tools      → store, lint, sources,       the tools, known to no surface: specs (schema = parser),
-             budget, discovery           `apply`, `status`, `map` (listed by no MCP client), the
-                                         hand-written tools, registry, result cap; `check`'s
-                                         verdict, a result no tool returns
+             budget, discovery           `brief`, `apply`, `status`, `map` (listed by no MCP
+                                         client), registry, result cap; `check`'s verdict, a
+                                         result no tool returns
 mcp        → tools, budget               JSON-RPC stdio server: protocol, client, envelope, `tools/list`
-commands   → store, tools, mcp (serve),  init, apply, status, map, query, check, fmt, migrate,
+commands   → store, tools, mcp (serve),  init, apply, status, map, brief, check, fmt, migrate,
              git, discovery, budget      install, serve, ui
 cli        → commands, store, tools      clap definitions and dispatch
 discovery  → store, git                  graph and code root from the calling directory
@@ -67,7 +67,7 @@ purity     → code (tests only)           what a module's non-test code may nam
 | Tool specs (schema = parser) | `tools/spec/` |
 | Refusal JSON, result fitting | `tools/result.rs`, `tools/truncate.rs` |
 | Tool registry / its MCP listing and result envelope | `tools/registry.rs` / `mcp/listing.rs`, `mcp/envelope.rs` |
-| Tools written by hand (`get_context`, `get_decisions_for_file`) | `tools/handwritten/` |
+| The decisions on a set of paths, in the order a brief lists them / `brief`'s arguments, labels and pages | `store/graph/query.rs` (`decisions_on`), `Anchor::reach` in `store/model/schema.rs` / `tools/brief/` |
 | The code tree a level at a time: its nodes and a node's address / a level's files, sums, edges and anchors / its values with the decisions, what a node is / `map`'s pages and `trurlic map --json` | `code/facts/tree.rs` / `code/facts/level.rs` / `sources/level.rs`, `roles.rs` / `tools/map/`, `commands/map.rs` |
 | A decision as a list of a node or a file shows it / the decisions at and under a node | `sources/listed.rs` / `tools/map/decisions.rs` |
 | A file's frame: its definitions and impls by name / where anchors lie in its lines / its values with the decisions / its pages | `code/facts/frame.rs` / `code/facts/coverage.rs` / `sources/frame.rs` / `tools/map/frame.rs` |
@@ -120,8 +120,8 @@ purity     → code (tests only)           what a module's non-test code may nam
 ### Working with the graph
 
 ```
-1. read the decisions of the files you will edit: grep anchors in .trurlic/decisions/*.toml,
-   or get_decisions_for_file(path) / get_context(component)
+1. read the decisions of the files you will edit: `trurlic brief --json <file>...`, or
+   brief(files) / brief(component) over MCP
 2. implement within them; touching a second module → read its decisions too
 3. a choice no decision covers, or one made stale: one batch file per change, with an origin,
    then `trurlic apply <file>` (or the apply tool)

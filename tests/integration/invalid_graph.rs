@@ -90,13 +90,13 @@ fn the_reads_answer_over_an_invalid_graph() {
     let project = invalid_project();
     let (mut client, _) = McpClient::connect(&project);
 
-    let context = client.call_tool("get_context", json!({ "component": "auth" }));
+    let brief = client.call_tool("brief", json!({ "component": "auth" }));
 
-    let names: Vec<&str> = context["decisions"]
+    let names: Vec<&str> = brief["decisions"]
         .as_array()
         .unwrap()
         .iter()
-        .map(|d| d["name"].as_str().unwrap())
+        .map(|d| d["decision"].as_str().unwrap())
         .collect();
     assert_eq!(names, ["expire-sessions", "rotate-keys", "sign-tokens"]);
     let status = String::from_utf8(project.run_ok(&["status"]).stdout).unwrap();

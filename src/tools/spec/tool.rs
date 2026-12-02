@@ -17,7 +17,7 @@ use super::invalid::At;
 use super::output::{Output, result_schema, to_value};
 use crate::discovery::discover;
 use crate::store::{ProjectState, Store, Writer};
-use crate::tools::result::ToolError;
+use crate::tools::result::{ToolError, ToolResult};
 
 /// A tool's outcome: its result, or why it refused.
 pub(in crate::tools) type Outcome<O> = Result<O, ToolError>;
@@ -86,8 +86,9 @@ pub(crate) fn parsed<A: Args>(arguments: &Map<String, Value>) -> Outcome<A> {
     Ok(parse::<A>(arguments, At::Root)?)
 }
 
-/// A [`ToolSpec`] with its types erased, as the registry holds it.
-pub(crate) trait SpecTool: Sync {
+/// A tool a surface lists and calls: a [`ToolSpec`] with its types
+/// erased, as the registry holds it.
+pub(crate) trait Tool: Sync {
     fn name(&self) -> &'static str;
 
     fn title(&self) -> &'static str;
@@ -107,11 +108,12 @@ pub(crate) trait SpecTool: Sync {
     /// `truncated` notice a result cut to the budget carries.
     fn output_schema(&self) -> Map<String, Value>;
 
-    /// [`ToolSpec::run`], its result as JSON.
-    fn call(&self, cwd: &Path, arguments: &Map<String, Value>) -> Outcome<Value>;
+    /// [`ToolSpec::run`], its result or its refusal fitted to the result
+    /// budget.
+    fn call(&self, cwd: &Path, arguments: &Map<String, Value>) -> ToolResult;
 }
 
-impl<A: Args, O: Output> SpecTool for ToolSpec<A, O>
+impl<A: Args, O: Output> Tool for ToolSpec<A, O>
 where
     Self: Sync,
 {
@@ -143,8 +145,11 @@ where
         result_schema::<O>()
     }
 
-    fn call(&self, cwd: &Path, arguments: &Map<String, Value>) -> Outcome<Value> {
-        self.run(cwd, arguments).map(|result| to_value(&result))
+    fn call(&self, cwd: &Path, arguments: &Map<String, Value>) -> ToolResult {
+        self.run(cwd, arguments).map_or_else(
+            |refused| ToolResult::refusal(&refused),
+            |result| ToolResult::structured(to_value(&result)),
+        )
     }
 }
 

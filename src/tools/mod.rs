@@ -10,8 +10,8 @@
 //! window of lines ([`text`]), a tool no MCP client lists.
 
 mod apply;
+mod brief;
 pub(crate) mod check;
-mod handwritten;
 mod map;
 mod paging;
 mod registry;
@@ -25,12 +25,13 @@ mod text;
 mod truncate;
 
 pub(crate) use apply::{APPLY, Answer, Duplicates};
+pub(crate) use brief::{BRIEF, depth_names};
 pub(crate) use map::{DECISIONS, FRAME, MAP, SEARCH};
-pub(crate) use registry::{TOOLS, Tool};
+pub(crate) use registry::{TOOLS, listed};
 pub(crate) use result::{ResultKind, ToolError, ToolResult};
 #[cfg(test)]
 pub(crate) use spec::result_schema;
-pub(crate) use spec::{Destructive, Output, input_schema, parsed, to_value};
+pub(crate) use spec::{Destructive, Output, Tool, input_schema, parsed, to_value};
 pub(crate) use stamp::{GitFacts, Stamp, StampArgs, stamp};
 pub(crate) use status::{
     AcceptedText, AnchorCounts, Cut, LintItem, OriginCount, PAIRS_MORE, PairCounts, Part,

@@ -4,7 +4,6 @@
 
 use std::collections::BTreeMap;
 use std::fmt;
-use std::path::PathBuf;
 
 use crate::store::model::{
     COMPONENTS_DIR, Component, DECISIONS_DIR, Decision, PROJECT_FILE, Project,
@@ -21,10 +20,6 @@ pub struct ProjectState {
     /// The files whose bytes are not the canonical form of what they hold,
     /// sorted: hand edits that `trurlic fmt` rewrites.
     pub(crate) non_canonical: Vec<NodeFile>,
-    /// The tree the graph was read for, which anchors are relative to:
-    /// the store's code root. Empty in a state a test builds, whose anchors
-    /// then resolve against the working directory.
-    pub(crate) code_root: PathBuf,
 }
 
 impl ProjectState {

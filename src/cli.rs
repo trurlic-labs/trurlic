@@ -82,10 +82,6 @@ enum ProjectCommand {
         port: u16,
     },
 
-    /// Query the decision graph.
-    #[command(subcommand)]
-    Query(QueryCommand),
-
     /// Rewrite every file of `.trurlic/` that is not in canonical form.
     Fmt,
 
@@ -110,6 +106,11 @@ enum ProjectCommand {
 /// no tool returns.
 #[derive(Subcommand, Debug)]
 enum ToolCommand {
+    /// Print, as JSON, the decisions that bind files, or those of one
+    /// component, those that ask the owner first first, paged within the
+    /// result budget.
+    Brief(BriefCommand),
+
     /// Apply a batch of ops to the graph, all or none, in one commit.
     ///
     /// The file holds the JSON object the `apply` tool takes: `ops`, and an
@@ -184,6 +185,45 @@ enum ToolCommand {
     /// a node; with `--frame`, one file; with `--search`, the nodes and
     /// definitions a text finds.
     Map(MapCommand),
+}
+
+/// The paths or component of `trurlic brief`, its depth and where its
+/// page starts.
+#[derive(clap::Args, Debug)]
+struct BriefCommand {
+    /// Paths relative to the code root, which need not exist: the
+    /// decisions anchored at a symbol in each, at it, and at each
+    /// directory above it.
+    files: Vec<String>,
+
+    /// The component whose decisions to print, `project` for the
+    /// project-wide rules, in place of files.
+    #[arg(long)]
+    component: Option<String>,
+
+    /// How much of each decision to print: its choice, or its reason
+    /// and alternatives too.
+    #[arg(long, value_parser = PossibleValuesParser::new(tools::depth_names()))]
+    depth: Option<String>,
+
+    /// The position of the first decision to list: a page's `next`.
+    #[arg(long, value_name = "N")]
+    from_position: Option<usize>,
+
+    /// Print the tool's JSON result, the one form `brief` prints.
+    #[arg(long, required = true)]
+    json: bool,
+}
+
+impl BriefCommand {
+    fn flags(&self) -> commands::BriefFlags<'_> {
+        commands::BriefFlags {
+            files: &self.files,
+            component: self.component.as_deref(),
+            depth: self.depth.as_deref(),
+            from_position: self.from_position,
+        }
+    }
 }
 
 /// The argument and flags of `trurlic map`: one unit, a level, a node's
@@ -265,19 +305,6 @@ impl From<PlacementArg> for Placement {
     }
 }
 
-#[derive(Subcommand, Debug)]
-enum QueryCommand {
-    /// Find decisions that constrain a file or directory.
-    ///
-    /// Matches decisions anchored on the given path, on any file under it as
-    /// a directory, or on a directory that holds it. Use when editing a file
-    /// to discover which architectural decisions apply.
-    File {
-        /// Relative path from project root (e.g. `src/store/commit.rs` or `src/store`).
-        path: String,
-    },
-}
-
 /// Parse the arguments and run the command, reporting a failure on stderr.
 pub fn main() -> ExitCode {
     match Cli::parse().command {
@@ -308,6 +335,8 @@ fn run_tool(command: ToolCommand) -> std::result::Result<(), ToolError> {
         }
     };
     match command {
+        // `--json` is required: the JSON is the one form `brief` prints.
+        ToolCommand::Brief(brief) => commands::brief(&cwd, brief.flags()),
         ToolCommand::Apply { file, json } => commands::apply(&cwd, &file, format(json)),
         ToolCommand::Status {
             section,
@@ -356,9 +385,6 @@ fn run(command: ProjectCommand) -> Result<()> {
     let cwd = std::env::current_dir().map_err(Error::system("read the working directory"))?;
     match command {
         ProjectCommand::Init { placement } => commands::init(&cwd, placement.into()),
-        ProjectCommand::Query(sub) => match sub {
-            QueryCommand::File { path } => commands::query_file(&cwd, &path),
-        },
         ProjectCommand::Serve => commands::serve(&cwd),
         ProjectCommand::Ui { port } => commands::ui(&cwd, port),
         ProjectCommand::Fmt => commands::fmt(&cwd),

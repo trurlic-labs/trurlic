@@ -2,6 +2,191 @@
   "tools": [
     {
       "annotations": {
+        "destructiveHint": false,
+        "idempotentHint": true,
+        "openWorldHint": false,
+        "readOnlyHint": true,
+        "title": "Brief"
+      },
+      "description": "The decisions that bind the files you will read or edit, or those of one component, each with its choice, status and anchors. Give `files` or `component`, not both. A path is relative to the code root and need not exist: it gets the decisions anchored at a symbol in it, at it, and at each directory above it, so a file not yet written gets those of its directories. Project-wide rules anchored nowhere in the files are not listed: `component: \"project\"` lists them. The order: the decisions that ask the owner first (architecture, `asks_first`), then by the anchor that reaches a path, a symbol in it first, then the path, then the directories above it, the nearer first, then by name; a component's decisions by name. A decision is `proposed` until the owner accepts it: one that asks first and is proposed may not be built on. A proposed revision of an accepted decision is `revised`, with the `origin` that proposed it and the `accepted_choice`: its `choice` binds at once, but where it asks first `accepted_choice` binds until the owner answers. `depth: \"full\"` adds each reason and its alternatives. A page lists the decisions from `from_position` while they fit the result budget, with `total`; `next` names where the next page starts. A decision past a page alone is cut, then leaves out its alternatives and its anchors but the matched one, counted. The whole text of a decision is its file, .trurlic/decisions/<decision>.toml.",
+      "inputSchema": {
+        "additionalProperties": false,
+        "properties": {
+          "component": {
+            "description": "The component whose decisions to give, by name; `project` for the project-wide rules.",
+            "maxLength": 1020,
+            "type": "string"
+          },
+          "depth": {
+            "description": "`choices` (the default): each decision's choice; `full` adds its reason and alternatives.",
+            "enum": [
+              "choices",
+              "full"
+            ],
+            "type": "string"
+          },
+          "files": {
+            "description": "The files, or directories, whose decisions to give: paths relative to the code root, `/`-separated, which need not exist. A leading `./` is dropped; `..`, a backslash and an absolute path are refused.",
+            "items": {
+              "minLength": 1,
+              "type": "string"
+            },
+            "maxItems": 100,
+            "minItems": 1,
+            "type": "array"
+          },
+          "from_position": {
+            "description": "The position of the first decision to list: a previous page's `next`.",
+            "minimum": 0,
+            "type": "integer"
+          }
+        },
+        "type": "object"
+      },
+      "name": "brief",
+      "outputSchema": {
+        "additionalProperties": false,
+        "properties": {
+          "decisions": {
+            "description": "The page's, in their order: those that ask the owner first, then by the anchor that reaches a file (a symbol in it, the file, a directory above it, the nearer first), then by name.",
+            "items": {
+              "additionalProperties": false,
+              "properties": {
+                "accepted_choice": {
+                  "description": "On a revision: the choice the owner accepted. Where the decision asks the owner first it binds until the owner answers; elsewhere `choice` binds.",
+                  "type": "string"
+                },
+                "alternatives": {
+                  "description": "With `depth: \"full\"`: its alternatives, in its file's order.",
+                  "items": {
+                    "type": "string"
+                  },
+                  "type": "array"
+                },
+                "alternatives_omitted": {
+                  "description": "The alternatives left out, as they pass a page alone: its file holds them.",
+                  "minimum": 0,
+                  "type": "integer"
+                },
+                "anchors": {
+                  "description": "Its anchors, `file` or `file::symbol`, in its file's order.",
+                  "items": {
+                    "type": "string"
+                  },
+                  "type": "array"
+                },
+                "anchors_omitted": {
+                  "description": "The anchors left out, as they pass a page alone: `anchors` holds the matched one alone, or none, and its file holds them all.",
+                  "minimum": 0,
+                  "type": "integer"
+                },
+                "asks_first": {
+                  "description": "Whether it asks the owner first: its component is one `[ownership] ask_first` lists. A proposed one may not be built on.",
+                  "type": "boolean"
+                },
+                "choice": {
+                  "description": "Its choice as its file holds it: on a revision, the proposed one. Cut with the marker `... [N bytes cut]` on a page it passes alone, as each text is.",
+                  "type": "string"
+                },
+                "component": {
+                  "description": "Its component, or `project`.",
+                  "type": "string"
+                },
+                "decision": {
+                  "description": "Its name, the stem of its file under .trurlic/decisions/.",
+                  "type": "string"
+                },
+                "matched": {
+                  "additionalProperties": false,
+                  "description": "With `files`: the anchor that reaches one of them nearest, and that file.",
+                  "properties": {
+                    "anchor": {
+                      "description": "The anchor, `file` or `file::symbol`: at a symbol in the path, at the path, or at a directory above it.",
+                      "type": "string"
+                    },
+                    "path": {
+                      "description": "The file or directory asked, in an anchor's spelling.",
+                      "type": "string"
+                    }
+                  },
+                  "required": [
+                    "path",
+                    "anchor"
+                  ],
+                  "type": "object"
+                },
+                "origin": {
+                  "description": "On a proposed decision: the change that proposed it, as `apply` was given it.",
+                  "type": "string"
+                },
+                "reason": {
+                  "description": "With `depth: \"full\"`: its reason.",
+                  "type": "string"
+                },
+                "revised": {
+                  "description": "Whether it is a proposed revision of an accepted decision.",
+                  "type": "boolean"
+                },
+                "status": {
+                  "description": "`accepted` once the owner accepted it, else `proposed`.",
+                  "enum": [
+                    "proposed",
+                    "accepted"
+                  ],
+                  "type": "string"
+                }
+              },
+              "required": [
+                "decision",
+                "component",
+                "status",
+                "asks_first",
+                "revised",
+                "choice",
+                "anchors"
+              ],
+              "type": "object"
+            },
+            "type": "array"
+          },
+          "next": {
+            "description": "The position of the first decision after the page: `from_position` lists from it.",
+            "minimum": 0,
+            "type": "integer"
+          },
+          "omitted": {
+            "description": "The decisions after the page, when it leaves any out.",
+            "minimum": 0,
+            "type": "integer"
+          },
+          "too_large": {
+            "description": "The decisions between the page's first and `next` that no page lists, as one passes a page alone.",
+            "minimum": 0,
+            "type": "integer"
+          },
+          "total": {
+            "description": "The decisions selected, on every page.",
+            "minimum": 0,
+            "type": "integer"
+          },
+          "truncated": {
+            "description": "Present only when the result was cut to fit the result budget: each cut, by JSON pointer, with what it omitted.",
+            "items": {
+              "type": "object"
+            },
+            "type": "array"
+          }
+        },
+        "required": [
+          "total",
+          "decisions"
+        ],
+        "type": "object"
+      },
+      "title": "Brief"
+    },
+    {
+      "annotations": {
         "destructiveHint": true,
         "idempotentHint": false,
         "openWorldHint": false,
@@ -2044,64 +2229,6 @@
         "type": "object"
       },
       "title": "Status"
-    },
-    {
-      "annotations": {
-        "destructiveHint": false,
-        "idempotentHint": true,
-        "openWorldHint": false,
-        "readOnlyHint": true,
-        "title": "Get context"
-      },
-      "description": "Get the architectural context for a component: its decisions, the project-wide rules, the decisions its decisions depend on, and an authoritative brief for coding agents. Use depth=\"constraints\" for a compact brief of choices only.",
-      "inputSchema": {
-        "properties": {
-          "component": {
-            "description": "Component name (kebab-case) or 'project'.",
-            "type": "string"
-          },
-          "depth": {
-            "description": "full (default): complete context with reasoning. constraints: choice text only, compact brief, no dependencies.",
-            "enum": [
-              "full",
-              "constraints"
-            ],
-            "type": "string"
-          },
-          "task": {
-            "description": "Optional current coding task description.",
-            "type": "string"
-          }
-        },
-        "required": [
-          "component"
-        ],
-        "type": "object"
-      },
-      "name": "get_context"
-    },
-    {
-      "annotations": {
-        "destructiveHint": false,
-        "idempotentHint": true,
-        "openWorldHint": false,
-        "readOnlyHint": true,
-        "title": "Get decisions for file"
-      },
-      "description": "Reverse lookup: given a file or directory path, find every decision anchored there: on the file itself, on a file under the directory, or on a directory that holds the file. Returns decisions sorted by component then name, each with its matching anchors. Project-wide rules apply everywhere and are not listed unless anchored there; get_context(\"project\") lists them.",
-      "inputSchema": {
-        "properties": {
-          "file": {
-            "description": "File or directory path relative to the project root (e.g. 'src/store/load.rs' or 'src/store'). A leading './' is dropped; backslashes, '..' and absolute paths are refused.",
-            "type": "string"
-          }
-        },
-        "required": [
-          "file"
-        ],
-        "type": "object"
-      },
-      "name": "get_decisions_for_file"
     }
   ]
 }

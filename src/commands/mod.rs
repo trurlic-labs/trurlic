@@ -1,4 +1,5 @@
 mod apply;
+mod brief;
 mod check;
 mod fmt;
 mod init;
@@ -6,32 +7,27 @@ mod install;
 mod map;
 mod migrate;
 mod placement;
-mod query;
 mod serve;
 mod status;
 mod ui;
 
 pub(crate) use apply::apply;
+pub(crate) use brief::{BriefFlags, brief};
 pub(crate) use check::{check, check_decision};
 pub(crate) use fmt::fmt;
 pub(crate) use init::init;
 pub(crate) use install::install;
 pub(crate) use map::{MapUnit, map};
 pub(crate) use migrate::migrate;
-pub(crate) use query::query_file;
 pub(crate) use serve::serve;
 pub(crate) use status::{StatusFlags, status};
 pub(crate) use ui::{DEFAULT_PORT, ui};
 
-use std::path::Path;
-
 use serde_json::{Map, Value};
 
 use crate::Result;
-use crate::console::{diag, out};
-use crate::discovery::discover;
-
-use crate::store::{ProjectState, STORE_DIR, Store};
+use crate::console::out;
+use crate::store::{STORE_DIR, Store};
 use crate::tools::{Output, ToolError, ToolResult, to_value};
 
 /// How a tool's CLI twin prints its result: for a terminal, or as the
@@ -91,21 +87,6 @@ fn arguments<const N: usize>(fields: [(&str, Option<Value>); N]) -> Map<String, 
 pub(crate) enum DryRun {
     Yes,
     No,
-}
-
-/// Load the graph for a read-only command and warn when it has issues. The
-/// load waits only while a writer holds the lock.
-fn open_store(cwd: &Path) -> Result<(Store, ProjectState)> {
-    let store = discover(cwd)?;
-    let state = store.load_state()?;
-    let issues = state.validate().len();
-    if issues > 0 {
-        diag!(
-            "warning: {} has {issues} issue(s); run `trurlic check` for details",
-            graph_name(&store)
-        );
-    }
-    Ok((store, state))
 }
 
 /// The graph directory as a message names it: `.trurlic/` when it is the

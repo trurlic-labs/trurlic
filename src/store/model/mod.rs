@@ -21,7 +21,8 @@ pub(in crate::store) use ownership::Ownership;
 pub(crate) use quality::{DecisionField, Level, Pattern, Quality, WordRange};
 pub(crate) use schema::{
     AcceptedText, AcceptedVia, Anchor, AnchorFault, COMPONENTS_DIR, Component, DECISIONS_DIR,
-    Decision, PROJECT_COMPONENT, PROJECT_FILE, Project, STATE_DIR, STORE_DIR, Status, StatusName,
+    Decision, PROJECT_COMPONENT, PROJECT_FILE, Project, Reach, STATE_DIR, STORE_DIR, Status,
+    StatusName,
 };
 pub use schema::{FORMAT_VERSION, Placement};
 pub(in crate::store) use text::fault;

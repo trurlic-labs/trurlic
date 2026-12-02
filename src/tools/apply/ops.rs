@@ -21,6 +21,7 @@ pub(super) static OPS: List<Union<Op>> = List {
         tag: "op",
         variants: &VARIANTS,
     },
+    min_items: 0,
     max_items: MAX_BATCH_OPS,
 };
 
@@ -29,6 +30,7 @@ const NAME: Text = Text {
 };
 const NAMES: List<Text> = List {
     item: NAME,
+    min_items: 0,
     max_items: MAX_LIST_ITEMS,
 };
 const CHOICE: Text = Text {
@@ -41,10 +43,12 @@ const ALTERNATIVES: List<Text> = List {
     item: Text {
         max_bytes: MAX_ALTERNATIVE_BYTES,
     },
+    min_items: 0,
     max_items: MAX_LIST_ITEMS,
 };
 const ANCHORS: List<Object<AnchorInput>> = List {
     item: Object::new(),
+    min_items: 0,
     max_items: MAX_LIST_ITEMS,
 };
 
@@ -160,6 +164,7 @@ fn revise_component(fields: &mut Fields<'_, '_>) -> Op {
 
 const REPAIRS: List<Object<Repair>> = List {
     item: Object::new(),
+    min_items: 0,
     max_items: MAX_LIST_ITEMS,
 };
 

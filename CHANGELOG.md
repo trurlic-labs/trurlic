@@ -20,18 +20,18 @@ This project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.htm
 - **A shared graph has its own git repository** (`.trurlic/.git`): one commit per write (`init`, `fmt`, `migrate`, `apply`, with `Origin:` trailer), preceded by one `hand edit` commit of whatever changed on disk. Fixed identity, no hooks, no signing, no user or system git config. An interrupted write is finished by the next command, its commit made once. Requires `git` on `PATH`. Under `tracked`, trurlic commits nothing.
 - **`trurlic check` checks placement against git** and, for a shared graph, its history (index lock: error; uncommitted files or missing repository: warning).
 - **`trurlic status`** is the CLI twin of the `status` tool: counts, decisions by component, issues, history findings. `--section issues|history|components|lint|anchors|queue|decision`, `--origin <origin>`, `--name <decision>`, `--json`.
-- **Tool refusals are JSON**: `{"error": {"kind", "field"?, "op"?, "rule"?, "message"}}`, `kind` one of `invalid_argument`, `no_project`, `unsupported_format`, `store_error`, `refused`, `batch_refused`.
-- **Spec-built tools return `structuredContent`** and declare an `outputSchema`.
+- **Tool refusals are JSON**: `{"error": {"kind", "field"?, "op"?, "rule"?, "message"}}`, `kind` one of `invalid_argument`, `no_project`, `unsupported_format`, `store_error`, `batch_refused`.
+- **Every tool returns `structuredContent`** and declares a `title` and an `outputSchema`.
 - **`trurlic serve` starts without a store** or with one in another format, and holds no graph between calls: each call loads from disk and names the fix when it cannot.
 - **`initialize` negotiates the protocol version** (`2025-11-25`, `2025-06-18`).
 - **An unknown tool is JSON-RPC `-32602`**, not an `isError` result.
-- **`get_context` and `get_decisions_for_file` read format 0.6**: `status`, `anchors`, `matching_anchors`; directory anchors match the files below; `patterns`, `tags`, `connects_to`, `connects_from` and `related_decisions` are gone.
 - **Messages name the graph by path** when it is reached through a symlink or a linked worktree.
 - **A write that fails after its commit point** reports `the write is recorded in .../txn.toml but not finished`; reads finish it, and writes are refused until its history commit can be made.
 - **`cargo install` builds from the repository.** The code index stands on a patched tree-sitter runtime vendored in the repository, which crates.io cannot hold: install with `cargo install --locked --git https://github.com/trurlic-labs/trurlic`, `install.sh` or a release binary.
 
 ### Added
 
+- **`brief`** and `trurlic brief --json`: the decisions on up to 100 paths, or of one component, at `depth` `choices` or `full`, paged by `from_position`. A path matches by whole segments and need not exist: a symbol in it, it, and each directory above it. Those that ask the owner first come first, then symbol, file, nearer directory, then name. A proposed decision carries its `origin`, a revision `revised` and `accepted_choice`. A decision past a page alone is cut, then sheds its alternatives and other anchors, counted.
 - **`apply`**, the one write, as an MCP tool and `trurlic apply <file|->`: a batch of at most 50 ops (`record`, `revise`, `rename`, `merge`, `remove`, `add_component`, `revise_component`, `rename_component`, `remove_component`), applied in order and committed once, or refused whole as `batch_refused` naming the op, the argument and the rule. A recorded decision is `proposed`; revising accepted text proposes the new and keeps the old in `accepted_text`. `revise_component` sets the `description`; `rename_component` rewrites the component's name in its decisions and in `[ownership] ask_first`; `remove_component` is refused while a decision belongs to the component, and as `component_asks_first` while `ask_first` lists it.
 - **`project.toml` names the components whose decisions ask the owner first, in `[ownership] ask_first`.** Absent, it reads `["project"]`, the project-wide rules, and `[]` lists none; the owner edits it by hand, and a name that is neither `project` nor a component fails `check` as `ask_first_missing`.
 - **Quality bar at the write.** Built in: at least one alternative and one anchor. `[quality]` in `project.toml`: `reason_words = {min, max}`, `alternatives_max`, `alternative_words_max`, `anchors_max`, `require_origin`, `patterns = [{pattern, fields, level, message}]` (`refuse` | `warn`); one too costly to compile or run, or with a Unicode word boundary, is refused with its rewrite. Judged only in the fields an op changes. A batch past the patterns' bounds is refused at that op: `pattern_work`, `pattern_gave_up`, `pattern_cache_total`. `examples/quality.toml` is a complete bar. Adds `regex-automata`, `regex-syntax`.
@@ -55,8 +55,9 @@ This project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.htm
 
 ### Removed
 
-- **The 0.3 MCP surface**: `record_decision`, `update_decision`, `remove_decision`, `record_pattern`, `remove_pattern`, `add_component`, `add_connection`, `check_pattern`, `get_decision_history`, `get_architecture`, `verify_against_decisions`. `tools/list` is `apply`, `status`, `get_context`, `get_decisions_for_file`.
+- **The 0.3 MCP surface**: `record_decision`, `update_decision`, `remove_decision`, `record_pattern`, `remove_pattern`, `add_component`, `add_connection`, `check_pattern`, `get_decision_history`, `get_architecture`, `verify_against_decisions`. `tools/list` is `brief`, `apply`, `status`.
 - **`trurlic add`, `rename`, `remove`, `decide`, `gc`**: use `trurlic apply`.
+- **`get_context`, `get_decisions_for_file` and `trurlic query`**: use `brief` and `trurlic brief --json`. A directory's decisions below it are `trurlic map --json --decisions <dir>`.
 - **The workflow engine**: `advance`, `get_step_prompt`, steps, modes, concern tracking. No replacement.
 - **Patterns** as a node kind.
 - **The 0.3 `trurlic map`**: its server, frontend and npm build; with them `tokio`, `axum`, `tower-http`, `rust-embed`, `opener`, `rand`.

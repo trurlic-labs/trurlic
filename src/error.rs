@@ -11,7 +11,7 @@ use std::path::{Path, PathBuf};
 use std::process::ExitStatus;
 
 use crate::store::{
-    AnchorFault, FormatVersion, Placement, PlacementDoubt, Refusal, StorePathFault, TimestampError,
+    FormatVersion, Placement, PlacementDoubt, Refusal, StorePathFault, TimestampError,
 };
 
 pub(crate) type Result<T> = std::result::Result<T, Error>;
@@ -256,10 +256,6 @@ pub enum Error {
         graph.display()
     )]
     SharedGraphServes { graph: PathBuf },
-
-    /// A path given to a query that could name a place outside the code root.
-    #[error("invalid path `{path}`: {fault}")]
-    InvalidPath { path: String, fault: AnchorFault },
 
     #[error(
         "not a trurlic project (no .trurlic/ in {0} or any parent directory, and no \

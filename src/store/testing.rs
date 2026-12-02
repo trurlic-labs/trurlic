@@ -3,7 +3,7 @@
 
 use std::collections::BTreeMap;
 use std::fs;
-use std::path::{Path, PathBuf};
+use std::path::Path;
 
 use crate::store::Store;
 use crate::store::apply::{
@@ -141,6 +141,17 @@ pub(crate) fn anchored(component: &str, files: &[&str]) -> Decision {
     decision
 }
 
+/// A decision of `store` anchored at `src/lib.rs` and at 100 files of
+/// about 450 bytes each, more than a tool result holds.
+pub(crate) fn wide() -> Decision {
+    let wide = (0..100).map(|n| format!("src/{}/{n}.rs", "d".repeat(440)));
+    let files: Vec<String> = ["src/lib.rs".to_owned()].into_iter().chain(wide).collect();
+    anchored(
+        "store",
+        &files.iter().map(String::as_str).collect::<Vec<_>>(),
+    )
+}
+
 /// A state with no node.
 pub(crate) fn empty_state() -> ProjectState {
     ProjectState {
@@ -154,7 +165,6 @@ pub(crate) fn empty_state() -> ProjectState {
         components: BTreeMap::new(),
         decisions: BTreeMap::new(),
         non_canonical: Vec::new(),
-        code_root: PathBuf::new(),
     }
 }
 

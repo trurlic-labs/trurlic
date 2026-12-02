@@ -1,16 +1,17 @@
 component = "project"
 choice = "No workflow engine: no tool sequences an agent's steps, gates a read on them or scores concern coverage; the reads hand an agent the decisions and it works within them"
-reason = "A sequence of steps does not steer an agent: a gate it clears by passing done as evidence adds calls without adding review. The decisions that constrain code reach the agent through get_context and get_decisions_for_file; a second path of task types, gated steps, mode prompts and keyword-matched concern areas in front of them, with fields on the tool results that point agents at it, costs the surface and the code their weight for none of that. What is open for a change, the decisions it touches and the choices it makes that no decision covers, is a property of the diff, not of a step sequence computed from the graph alone, so it belongs to a review of the diff against the graph. An agent reads a component's decisions with get_context and a file's with get_decisions_for_file, implements within them, records a choice no decision covers with apply, and runs trurlic check before committing."
+reason = "A sequence of steps does not steer an agent: a gate it clears by passing done as evidence adds calls without adding review. The decisions that constrain code reach the agent through brief; a second path of task types, gated steps, mode prompts and keyword-matched concern areas in front of them, with fields on the tool results that point agents at it, costs the surface and the code their weight for none of that. What is open for a change, the decisions it touches and the choices it makes that no decision covers, is a property of the diff, not of a step sequence computed from the graph alone, so it belongs to a review of the diff against the graph. An agent reads the decisions of the files it will edit, or of a component, with brief, implements within them, records a choice no decision covers with apply, and runs trurlic check before committing."
 alternatives = [
-    "Enforce a step sequence, refusing get_context or writes until the steps report ready: rejected, a gate an agent clears with done as evidence adds calls without adding review",
-    "Concern coverage in get_context: rejected, keyword matching against fixed areas reports gaps nobody acts on and says nothing about what a given change leaves open",
-    "A step tool that only returns get_context: rejected, a second name for one tool",
-    "A read that lists the decisions on each changed file as a verification: rejected because it judges nothing, and get_decisions_for_file already lists them",
+    "Enforce a step sequence, refusing brief or writes until the steps report ready: rejected, a gate an agent clears with done as evidence adds calls without adding review",
+    "Concern coverage in brief: rejected, keyword matching against fixed areas reports gaps nobody acts on and says nothing about what a given change leaves open",
+    "A step tool that only returns brief: rejected, a second name for one tool",
+    "A read that lists the decisions on each changed file as a verification: rejected because it judges nothing, and brief already lists them",
 ]
 status = "proposed"
+origin = "brief"
 created = "2026-11-23T20:06:23.818625901Z"
 anchors = [
-    { file = "src/tools/handwritten/context.rs", symbol = "get_context" },
+    { file = "src/tools/brief/tool.rs", symbol = "BRIEF" },
     { file = "src/tools/registry.rs", symbol = "TOOLS" },
 ]
 

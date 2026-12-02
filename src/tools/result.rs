@@ -2,9 +2,9 @@
 //! one typed shape, each fitted to [`MAX_TOOL_RESULT_BYTES`] as JSON text.
 //!
 //! A [`ToolResult`] is built only by its constructors, which fit it, so no
-//! surface can send one past the budget. A result built on a spec carries
-//! its JSON twice, as a value and as the text that value serializes, so a
-//! surface that sends both sends one JSON; a cut result is cut in both.
+//! surface can send one past the budget. A result carries its JSON twice,
+//! as a value and as the text that value serializes, so a surface that
+//! sends both sends one JSON; a cut result is cut in both.
 //!
 //! A refusal's text is the JSON object `{"error": {"kind", "field"?, "op"?,
 //! "rule"?, "message"}}`; `kind` is what a caller branches on, `field`
@@ -35,7 +35,8 @@ enum ErrorKind {
     /// The store could not be read or written: I/O, a malformed node file,
     /// a lock held too long.
     StoreError,
-    /// The graph or the tool refused the request as it stands.
+    /// A failpoint's call the client refused; no tool returns it.
+    #[cfg(any(test, feature = "failpoints"))]
     Refused,
     /// The store refused a batch whole and wrote nothing: `rule` names the
     /// rule, `op` the op at fault when one is, `field` the argument.
@@ -64,6 +65,7 @@ struct OpRef {
 }
 
 impl ToolError {
+    #[cfg(any(test, feature = "failpoints"))]
     pub(crate) fn refused(message: impl Into<String>) -> Self {
         Self::new(ErrorKind::Refused, None, message.into())
     }
@@ -146,30 +148,20 @@ pub(crate) struct ToolResult {
 /// What the text of a [`ToolResult`] is.
 #[derive(Debug, PartialEq)]
 pub(crate) enum ResultKind {
-    /// A result built on a spec, with the JSON value its text serializes.
+    /// A result, with the JSON value its text serializes.
     Structured(Value),
-    /// The result of a tool written by hand: its text alone.
-    Unstructured,
     /// A refusal: `{"error": ...}`.
     Refusal,
 }
 
 impl ToolResult {
-    /// `payload`, a result built on a spec, as it is or as it was cut to
-    /// fit ([`truncate`]); the text is the serialization of the value kept.
+    /// `payload`, a result, as it is or as it was cut to fit
+    /// ([`truncate`]); the text is the serialization of the value kept.
     pub(crate) fn structured(payload: Value) -> Self {
         let (value, text) = truncate::fit_value(payload, MAX_TOOL_RESULT_BYTES);
         Self {
             text,
             kind: ResultKind::Structured(value),
-        }
-    }
-
-    /// `payload` serialized, cut to fit like any other.
-    pub(crate) fn unstructured(payload: &Value) -> Self {
-        Self {
-            text: truncate::fit_payload(payload, MAX_TOOL_RESULT_BYTES),
-            kind: ResultKind::Unstructured,
         }
     }
 

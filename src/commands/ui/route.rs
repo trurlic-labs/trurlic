@@ -180,15 +180,15 @@ impl Route {
     /// The JSON Schema of the route's arguments.
     pub(super) fn input_schema(self) -> Value {
         match self {
-            Self::Status => Tool::Spec(&STATUS).input_schema(),
+            Self::Status => Value::Object(STATUS.input_schema()),
             Self::Check => Value::Object(input_schema::<CheckArgs>()),
             Self::CheckDecision => Value::Object(input_schema::<DecisionArgs>()),
-            Self::Map => Tool::Spec(&MAP).input_schema(),
-            Self::Decisions => Tool::Spec(&DECISIONS).input_schema(),
-            Self::Frame => Tool::Spec(&FRAME).input_schema(),
-            Self::Search => Tool::Spec(&SEARCH).input_schema(),
+            Self::Map => Value::Object(MAP.input_schema()),
+            Self::Decisions => Value::Object(DECISIONS.input_schema()),
+            Self::Frame => Value::Object(FRAME.input_schema()),
+            Self::Search => Value::Object(SEARCH.input_schema()),
             Self::Stamp => Value::Object(input_schema::<StampArgs>()),
-            Self::Text => Tool::Spec(&TEXT).input_schema(),
+            Self::Text => Value::Object(TEXT.input_schema()),
         }
     }
 
@@ -222,7 +222,7 @@ pub(super) fn answer(cwd: &Path, request: &Request) -> Response {
     let arguments = arguments(&request.query, &route.input_schema());
     let (text, kind) = route.answer(cwd, &arguments).into_parts();
     let status = match kind {
-        ResultKind::Structured(_) | ResultKind::Unstructured => Status::Ok,
+        ResultKind::Structured(_) => Status::Ok,
         ResultKind::Refusal => Status::UnprocessableContent,
     };
     Response::json(status, text)
@@ -285,17 +285,17 @@ mod tests {
         let routes: Map<String, Value> = Route::ALL
             .into_iter()
             .map(|route| {
-                let output = match route {
-                    Route::Status => Tool::Spec(&STATUS).output_schema(),
-                    Route::Check => Some(Value::Object(result_schema::<CheckPage>())),
-                    Route::CheckDecision => Some(Value::Object(result_schema::<DecisionCheck>())),
-                    Route::Map => Tool::Spec(&MAP).output_schema(),
-                    Route::Decisions => Tool::Spec(&DECISIONS).output_schema(),
-                    Route::Frame => Tool::Spec(&FRAME).output_schema(),
-                    Route::Search => Tool::Spec(&SEARCH).output_schema(),
-                    Route::Stamp => Some(Value::Object(result_schema::<Stamp>())),
-                    Route::Text => Tool::Spec(&TEXT).output_schema(),
-                };
+                let output = Value::Object(match route {
+                    Route::Status => STATUS.output_schema(),
+                    Route::Check => result_schema::<CheckPage>(),
+                    Route::CheckDecision => result_schema::<DecisionCheck>(),
+                    Route::Map => MAP.output_schema(),
+                    Route::Decisions => DECISIONS.output_schema(),
+                    Route::Frame => FRAME.output_schema(),
+                    Route::Search => SEARCH.output_schema(),
+                    Route::Stamp => result_schema::<Stamp>(),
+                    Route::Text => TEXT.output_schema(),
+                });
                 let schemas = serde_json::json!({
                     "inputSchema": route.input_schema(),
                     "outputSchema": output,

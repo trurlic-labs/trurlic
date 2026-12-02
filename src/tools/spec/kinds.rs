@@ -9,6 +9,7 @@ use serde_json::{Map, Value, json};
 use super::args::{Args, Fields, Kind, declared_schema, input_schema, parse, read_fields, schema};
 use super::invalid::{At, Fault, InvalidArgument};
 use crate::sources::{MAX_QUERY_BYTES, MIN_QUERY_BYTES, Query};
+use crate::store::normalize_path;
 
 /// A string of at most `max_bytes`. Its characters are the store's to judge:
 /// every text an op writes is held to `store::model::text`, a name to the
@@ -77,6 +78,27 @@ impl Kind for QueryText {
     }
 }
 
+/// A file or a directory under the code root, in the one spelling an
+/// anchor holds: its parse is [`normalize_path`], the boundary, whose
+/// refusal is a [`Fault::Path`], so its bound is the normalized path's.
+/// The file need not exist.
+pub(crate) struct AnchorPath;
+
+impl Kind for AnchorPath {
+    type Out = String;
+
+    fn schema(&self) -> Map<String, Value> {
+        schema([("type", "string".into()), ("minLength", 1.into())])
+    }
+
+    fn parse(&self, value: &Value, at: At<'_>) -> Result<String, InvalidArgument> {
+        let text = value
+            .as_str()
+            .ok_or_else(|| InvalidArgument::new(at, Fault::Expected("a string")))?;
+        normalize_path(text).map_err(|fault| InvalidArgument::new(at, Fault::Path(fault)))
+    }
+}
+
 /// A place in a result's order: an integer from 0.
 pub(crate) struct Position;
 
@@ -121,9 +143,10 @@ impl<T: Copy> Kind for Choice<T> {
     }
 }
 
-/// An array of at most `max_items` items, each of kind `item`.
+/// An array of `min_items` to `max_items` items, each of kind `item`.
 pub(in crate::tools) struct List<K> {
     pub item: K,
+    pub min_items: usize,
     pub max_items: usize,
 }
 
@@ -131,11 +154,15 @@ impl<K: Kind> Kind for List<K> {
     type Out = Vec<K::Out>;
 
     fn schema(&self) -> Map<String, Value> {
-        schema([
+        let mut schema = schema([
             ("type", "array".into()),
             ("items", self.item.schema().into()),
             ("maxItems", self.max_items.into()),
-        ])
+        ]);
+        if self.min_items > 0 {
+            schema.insert("minItems".into(), self.min_items.into());
+        }
+        schema
     }
 
     fn parse(&self, value: &Value, at: At<'_>) -> Result<Vec<K::Out>, InvalidArgument> {
@@ -150,6 +177,13 @@ impl<K: Kind> Kind for List<K> {
                     max_items: self.max_items,
                 },
             ));
+        }
+        if items.len() < self.min_items {
+            let fault = Fault::TooFew {
+                items: items.len(),
+                min_items: self.min_items,
+            };
+            return Err(InvalidArgument::new(at, fault));
         }
         items
             .iter()
@@ -300,6 +334,7 @@ mod tests {
                     "Labels.",
                     &List {
                         item: NAME,
+                        min_items: 0,
                         max_items: 2,
                     },
                 ),
@@ -308,6 +343,7 @@ mod tests {
                     "Where it applies.",
                     &List {
                         item: Object::<Anchor>::new(),
+                        min_items: 0,
                         max_items: 3,
                     },
                 ),
@@ -316,6 +352,7 @@ mod tests {
                     "ops",
                     "The changes.",
                     &List {
+                        min_items: 1,
                         item: Union {
                             tag: "op",
                             variants: &[
@@ -536,6 +573,15 @@ mod tests {
                 },
             ),
             (
+                "array under its least",
+                with("/ops", Some(json!([]))),
+                "ops",
+                Fault::TooFew {
+                    items: 0,
+                    min_items: 1,
+                },
+            ),
+            (
                 "array of another type",
                 with("/labels", Some(json!("a"))),
                 "labels",
@@ -639,6 +685,7 @@ mod tests {
         let ops = json!({
             "type": "array",
             "maxItems": 4,
+            "minItems": 1,
             "description": "The changes.",
             "items": {
                 "type": "object",

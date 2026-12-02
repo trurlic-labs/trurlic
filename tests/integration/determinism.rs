@@ -9,14 +9,13 @@ use serde_json::{Value, json};
 
 use crate::harness::{McpClient, Project, decision};
 
-/// The hub whose decisions depend on every other component's, so its
-/// context carries the decisions of six other components.
+/// The hub whose decisions depend on every other component's.
 const HUB: &str = "auth";
 const OTHERS: [&str; 6] = ["audit", "billing", "gateway", "mail", "search", "storage"];
 
 /// Two decisions per component, both anchored in the component's source
 /// file, the second depending on the first, and the hub's second on the
-/// first of every other component, so file queries and dependencies span
+/// first of every other component, so a brief of several files spans
 /// several components. The first also anchors `sign`,
 /// a method named alone, which ten files define, a weak anchor; the
 /// second, proposed, also
@@ -76,13 +75,13 @@ fn build_graph(project: &Project) {
 /// assembly path.
 fn read_calls() -> Vec<(&'static str, Value)> {
     vec![
-        ("get_context", json!({ "component": HUB })),
+        ("brief", json!({ "component": HUB })),
+        ("brief", json!({ "component": HUB, "depth": "full" })),
+        ("brief", json!({ "component": "project" })),
         (
-            "get_context",
-            json!({ "component": HUB, "depth": "constraints" }),
+            "brief",
+            json!({ "files": ["src/mail.rs", "src/auth.rs", "src/audit.rs"], "depth": "full" }),
         ),
-        ("get_context", json!({ "component": "project" })),
-        ("get_decisions_for_file", json!({ "file": "src" })),
         ("status", json!({})),
         ("status", json!({ "section": "anchors" })),
         (
