@@ -93,7 +93,11 @@ src/commands/brief.rs: . src > commands::brief
 src/commands/check.rs: . src > commands::check
 src/commands/fmt.rs: . src > commands::fmt
 src/commands/init.rs: . src > commands::init
-src/commands/install.rs: . src > commands::install
+src/commands/install/block.rs: . src > commands::install::block
+src/commands/install/claude.rs: . src > commands::install::claude
+src/commands/install/mod.rs: . src > commands::install
+src/commands/install/protocol.rs: . src > commands::install::protocol
+src/commands/install/user.rs: . src > commands::install::user
 src/commands/map.rs: . src > commands::map
 src/commands/migrate.rs: . src > commands::migrate
 src/commands/mod.rs: . src > commands

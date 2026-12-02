@@ -1,16 +1,32 @@
 component = "commands"
+choice = "install keeps Claude Code's MCP entry through the claude CLI, run in the home directory: get judges the user scope's entry or refuses, add only when it is empty, remove only this binary's"
+reason = "Every claude child runs in the home directory, which install refuses as HomeNotADirectory unless it is one, so no project install is called from is in view. 'claude mcp get trurlic' shows the entry that wins there. A report whose Scope line is User config is judged by its Command and Args: the binary and serve make it this binary's; any other is the owner's and is refused as InstallError::EntryOwned, naming 'claude mcp remove trurlic -s user'. Any other report, an entry of another scope, a .mcp.json or a local entry of the home directory, or one whose Scope line is not recognised, hides the user scope's entry from get and is refused as InstallError::EntryHidden, naming the scope shown and the removal to run in the home directory, so nothing is written or removed. A get that exits non-zero is an absent entry only when its stderr begins No MCP server named \"trurlic\", as Claude Code 2.1 prints it; any other failure is InstallError::ClaudeFailed. install runs 'claude mcp add trurlic -s user -- <binary> serve' only when get found no entry, after the skill is written; a failed add is InstallError::RegisterFailed, which says the skill is written and the entry is not. --remove runs 'claude mcp remove trurlic -s user' only for this binary's entry; with no claude CLI it removes the skill and says the entry is not checked. trurlic parses no file of Claude Code's config; a changed wording of get's report refuses. A call is not bounded in time: the owner can interrupt it. The binary is the running one's canonical path, passed as an argv element; stdin is closed so a prompt cannot hold the CLI. The CLI is looked up on PATH, then in two fixed places."
+alternatives = [
+    "Read or merge Claude Code's config file directly: rejected because its format and location are no stable public contract, so trurlic would copy knowledge that breaks on a Claude Code update",
+    "Remove and add on every install: rejected because it replaces an entry the owner wrote under the name, and rewrites the config on a run with nothing to change",
+    "Take an add refused for an existing name as success: rejected because an entry of another binary or command would stay while install reports it registered",
+    "Keep --dry-run printing the add command: rejected because it shows one of the user scope's two writes and nothing of the project scope; the README gives the entry for a setup by hand",
+]
+status = "proposed"
+origin = "install writes the protocol"
+created = "2026-11-23T19:44:01.521886914Z"
+anchors = [
+    { file = "src/commands/install/claude.rs", symbol = "Claude::entry" },
+    { file = "src/commands/install/claude.rs", symbol = "Claude::find" },
+    { file = "src/commands/install/claude.rs", symbol = "Claude::register" },
+    { file = "src/commands/install/claude.rs", symbol = "Claude::run" },
+    { file = "src/commands/install/claude.rs", symbol = "Claude::unregister" },
+    { file = "src/commands/install/claude.rs", symbol = "shown_entry" },
+    { file = "src/commands/install/user.rs", symbol = "Profile" },
+]
+depends_on = [
+    "install-writes-one-scope-a-call-named-by-a-client-and-project",
+]
+
+[accepted_text]
 choice = "Claude Code install delegates to the claude CLI subprocess instead of writing Claude Code's config"
 reason = "trurlic install --ide claude-code runs 'claude mcp remove trurlic -s user' (best effort, stdin, stdout and stderr closed so a prompting subprocess cannot hang it), then 'claude mcp add trurlic -s user -- <binary> serve', and fails with the add's trimmed stderr when it exits unsuccessfully. Claude Code reads and writes its own config, so trurlic never parses, merges or rewrites a file whose format and validation rules Claude Code does not publish as a contract, and the owner's other keys and servers stay Claude Code's to keep. The binary is resolved to its canonical path and passed as an argv element, never through a shell. The claude CLI is looked up on PATH, then at /usr/local/bin/claude and ~/.claude/bin/claude. --dry-run prints the add command without looking for the claude CLI, so a user without it can still run the command by hand. The cost is a runtime dependency on the claude binary for a real install."
 alternatives = [
     "Write Claude Code's config file directly (read, merge the trurlic entry by key, write atomically): rejected, the file's format and validation rules are not a stable public contract, so trurlic would duplicate format knowledge that breaks on a Claude Code update",
     "Print the configuration and leave registration to the user: rejected, Claude Code is the primary MCP client and one command is the setup step the quick start relies on; --dry-run already gives the manual path",
-]
-status = "accepted"
-created = "2026-11-23T19:44:01.521886914Z"
-anchors = [
-    { file = "src/commands/install.rs", symbol = "find_claude_cli" },
-    { file = "src/commands/install.rs", symbol = "install" },
-]
-depends_on = [
-    "install-has-one-target-claude-code-named-by-a-required-ide",
 ]

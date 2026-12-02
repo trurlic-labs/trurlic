@@ -17,7 +17,9 @@ pub(crate) use brief::{BriefFlags, brief};
 pub(crate) use check::{check, check_decision};
 pub(crate) use fmt::fmt;
 pub(crate) use init::init;
-pub(crate) use install::install;
+#[cfg(test)]
+pub(crate) use install::code_spans;
+pub(crate) use install::{InstallError, InstructionFile, Scope, install, uninstall};
 pub(crate) use map::{MapUnit, map};
 pub(crate) use migrate::migrate;
 pub(crate) use review::{review, review_staged};

@@ -50,8 +50,8 @@ pub(crate) use model::{
 pub use model::{FORMAT_VERSION, Placement};
 pub(crate) use quality::Bar;
 pub(crate) use quality::{PreparedBar, QualityFault, Shortfall};
-pub(crate) use write::sync_dir;
 pub(crate) use write::{HistoryFinding, Writer};
+pub(crate) use write::{replace_file, sync_dir};
 
 #[cfg(test)]
 pub(crate) use apply::{NodeKind, OpAt, Rule};

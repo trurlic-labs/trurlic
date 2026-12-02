@@ -1,0 +1,19 @@
+component = "commands"
+choice = "The protocol is one text, protocol.md, written whole as the skill trurlic-protocol and as an instruction file's block; tests hold each tool and command it names to the registry and the CLI"
+reason = "An agent meets the decisions at a session's start through the protocol: what to read, what to record, how to ask the owner and how to close a task with trurlic review and trurlic check. One text serves every client. The skill adds only its frontmatter and the generated marker, the block only its two marker lines, so the two cannot drift, and the AGENTS.md block other agents read names no tool of one client. The text restates no schema, limit or argument list; it points to the one source of each: a tool's description and schema, a command's --help, [quality] in .trurlic/project.toml and the node files. Nothing is generated from the tool specs: tests hold every name the text uses. The protocol, the skill's description and the markers write each tool and each command they name between backticks. A unit test of protocol.rs fails when a bare backticked word in any of them is no listed tool, and one of cli.rs when a backticked trurlic command, its placeholders filled, does not parse; a command named without backticks, as the block's marker names trurlic install, is a name and no invocation. Another test holds the text to ASCII. The committed copies are the golden files of the skill and the block and this repository's CLAUDE.md, whose block a unit test of block.rs holds to the binary's."
+alternatives = [
+    "A template filled from the tool specs, listing each tool with its description: rejected because the list repeats what tools/list gives every client, and a template engine is code with one text to fill",
+    "A text per client: rejected because the texts drift, and an agent of one client would follow rules another never sees",
+    "The protocol in a tool's description alone: rejected because an agent reads it only once it calls the tool, never at a session's start",
+]
+status = "proposed"
+origin = "install writes the protocol"
+created = "2026-12-02T10:12:01.160946546Z"
+anchors = [
+    { file = "src/cli.rs", symbol = "tests::every_command_the_protocol_names_parses" },
+    { file = "src/commands/install/protocol.md" },
+    { file = "src/commands/install/protocol.rs", symbol = "PROTOCOL" },
+    { file = "src/commands/install/protocol.rs", symbol = "block_lines" },
+    { file = "src/commands/install/protocol.rs", symbol = "skill" },
+    { file = "src/commands/install/protocol.rs", symbol = "tests::every_bare_word_the_protocol_quotes_is_a_listed_tool" },
+]

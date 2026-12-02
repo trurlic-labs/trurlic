@@ -35,27 +35,54 @@ enum Command {
     #[command(flatten)]
     Tool(ToolCommand),
 
-    /// Register the trurlic MCP server with Claude Code, for the current user.
-    Install {
-        /// The agent to register with.
-        #[arg(long, value_enum)]
-        ide: InstallIde,
-
-        /// Path to the trurlic binary to embed in the config.
-        /// Defaults to the currently running executable.
-        #[arg(long)]
-        binary_path: Option<PathBuf>,
-
-        /// Print the `claude mcp add` command without running it.
-        #[arg(long)]
-        dry_run: bool,
-    },
+    /// Deliver the protocol and the MCP server to an agent: for Claude
+    /// Code, the MCP entry and the skill `trurlic-protocol` of your user;
+    /// with `--project`, the protocol as a marked block of the project's
+    /// instruction file.
+    Install(InstallCommand),
 }
 
-/// The agents `install` registers with.
+/// The scope `trurlic install` writes, named by a client, `--project` or
+/// both, and whether it removes instead.
+#[derive(clap::Args, Debug)]
+#[command(group(clap::ArgGroup::new("scope").args(["client", "project"]).required(true).multiple(true)))]
+struct InstallCommand {
+    /// The agent: without `--project`, its user profile gets the MCP entry
+    /// `trurlic serve` and the skill; with it, its instruction file gets
+    /// the block.
+    #[arg(value_enum)]
+    client: Option<Client>,
+
+    /// Write the protocol as a marked block of the instruction file at the
+    /// project's code root, `CLAUDE.md` with `claude-code` and `AGENTS.md`
+    /// with no client, replacing the block it holds.
+    #[arg(long)]
+    project: bool,
+
+    /// Delete what `install` writes in the same scope, and nothing of
+    /// yours.
+    #[arg(long)]
+    remove: bool,
+}
+
+impl InstallCommand {
+    fn scope(&self) -> commands::Scope {
+        match (self.client, self.project) {
+            (Some(Client::ClaudeCode), false) => commands::Scope::User,
+            (Some(Client::ClaudeCode), true) => {
+                commands::Scope::Project(commands::InstructionFile::Claude)
+            }
+            // The required group `scope` leaves `--project` alone here.
+            (None, _) => commands::Scope::Project(commands::InstructionFile::Agents),
+        }
+    }
+}
+
+/// The agents `install` delivers to.
 #[derive(Debug, Clone, Copy, clap::ValueEnum)]
-enum InstallIde {
-    /// Claude Code, through `claude mcp add`
+enum Client {
+    /// Claude Code: the MCP entry through `claude mcp add`, a skill and
+    /// `CLAUDE.md`
     ClaudeCode,
 }
 
@@ -325,18 +352,16 @@ pub fn main() -> ExitCode {
     match Cli::parse().command {
         Command::Project(command) => report(run(command)),
         Command::Tool(command) => report(run_tool(command)),
-        Command::Install {
-            ide: InstallIde::ClaudeCode,
-            binary_path,
-            dry_run,
-        } => {
-            let mode = if dry_run {
-                commands::DryRun::Yes
-            } else {
-                commands::DryRun::No
-            };
-            report(commands::install(binary_path.as_deref(), mode))
-        }
+        Command::Install(install) => report(run_install(&install)),
+    }
+}
+
+fn run_install(install: &InstallCommand) -> std::result::Result<(), commands::InstallError> {
+    let cwd = std::env::current_dir().map_err(Error::system("read the working directory"))?;
+    if install.remove {
+        commands::uninstall(&cwd, install.scope())
+    } else {
+        commands::install(&cwd, install.scope())
     }
 }
 
@@ -418,6 +443,32 @@ fn run(command: ProjectCommand) -> Result<()> {
                 commands::DryRun::No
             };
             commands::migrate(&cwd, mode, placement.map(Placement::from))
+        }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use clap::Parser;
+
+    use super::Cli;
+    use crate::commands::code_spans;
+
+    /// Every command the protocol tells an agent to run parses, each
+    /// placeholder such as `<file>` filled, so a command renamed or a flag
+    /// dropped fails here until the protocol follows.
+    #[test]
+    fn every_command_the_protocol_names_parses() {
+        let commands = code_spans()
+            .into_iter()
+            .filter(|span| span.starts_with("trurlic "));
+        for command in commands {
+            let words = command.split_whitespace();
+            let filled = words.map(|word| if word.starts_with('<') { "x" } else { word });
+
+            let parsed = Cli::try_parse_from(filled);
+
+            assert!(parsed.is_ok(), "{command}: {}", parsed.unwrap_err());
         }
     }
 }

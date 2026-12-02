@@ -1,0 +1,23 @@
+component = "commands"
+choice = "The block is appended when absent and replaced in place when present, every byte outside it kept; markers in any other arrangement are refused, and --remove never deletes the file"
+reason = "An instruction file is the owner's text with install's block in it. with_block writes the block after the file's last line, adding the line ending the file lacks, when the file holds no marker line, and in place of the lines from the begin marker to the end marker when it holds one of each in that order; without_block removes those lines. A marker line matches whole, a carriage return aside, wherever it stands: no Markdown is parsed, so a marker line inside a fenced code block is a marker too. Any other arrangement, one marker without the other, the end before the begin, or either repeated, is refused as InstallError::Markers with the line numbers of each, since a guess could delete the owner's lines. The block's lines end as the file's first line does, so a CRLF file stays CRLF and a second run finds the block current; a UTF-8 byte order mark stays first. The file is created when absent, and --remove keeps it however little is left, since without a manifest nothing says install created it. Install then remove gives back the file's bytes when the file ended in a line ending. The file is read within MAX_FILE_BYTES, a write that would take it past that bound is refused as InstructionTooLarge, so every file install writes it can read again, and it is written by replace_file."
+alternatives = [
+    "Delete the file when the block was all it held: rejected because nothing tells a file install created from one the owner emptied",
+    "Write the block with LF line endings always: rejected because a CRLF file would mix endings, and git's conversion would make every run rewrite the block",
+    "Repair malformed markers by taking the first begin and the last end: rejected because the lines between may be the owner's",
+    "Mark the block by a heading: rejected because a heading renders, and an owner may reuse its text",
+]
+status = "proposed"
+origin = "install writes the protocol"
+created = "2026-12-02T10:12:01.160946546Z"
+anchors = [
+    { file = "src/commands/install/block.rs", symbol = "line_ending" },
+    { file = "src/commands/install/block.rs", symbol = "placement" },
+    { file = "src/commands/install/block.rs", symbol = "with_block" },
+    { file = "src/commands/install/block.rs", symbol = "without_block" },
+    { file = "src/commands/install/mod.rs", symbol = "remove_block" },
+    { file = "src/commands/install/mod.rs", symbol = "write_block" },
+]
+depends_on = [
+    "a-file-install-writes-carries-a-marker-and-any-other-file-there-is-refused",
+]

@@ -169,13 +169,14 @@ Pre-built binaries for Linux, macOS, and Windows are on the [Releases](https://g
 
 ## Connect your agent
 
-`trurlic install` registers the MCP server with Claude Code for your user, through `claude mcp add` (`--dry-run` prints that command instead of running it):
+`trurlic install claude-code` registers the MCP server with Claude Code for your user, through `claude mcp add`, and writes the skill `trurlic-protocol`: the protocol your agent follows, what to read before a design, what to record, how to ask you, and how to close a task with `trurlic review` and `trurlic check`. One install serves every project; in a directory with no graph each tool call names `trurlic init`.
 
 ```bash
-trurlic install --ide claude-code
+trurlic install claude-code            # the MCP entry and the skill, for your user
+trurlic install claude-code --project  # the protocol as a marked block of the project's CLAUDE.md
 ```
 
-Any other MCP client: add this to its MCP config:
+Any other MCP client: add this entry to its MCP config, and write the protocol into the project's `AGENTS.md`, which most coding agents read:
 
 ```json
 {
@@ -188,23 +189,11 @@ Any other MCP client: add this to its MCP config:
 }
 ```
 
-Then tell your agent how to use it — add to `CLAUDE.md` or your agent's equivalent:
-
-```markdown
-## Trurlic
-
-This project uses Trurlic for architectural decisions.
-
-Before implementing any task:
-1. Call `brief` with the files you will edit, or with the component, and
-   read every decision: they constrain the code you write.
-2. Implement within them. For a choice no decision covers, search
-   `.trurlic/decisions/`; if none covers it, record it with the `apply`
-   tool: it is `proposed` until the user accepts it.
-3. Before committing, run `trurlic check`.
+```bash
+trurlic install --project   # the protocol as a marked block of AGENTS.md at the project's root
 ```
 
-See [CLAUDE.md](CLAUDE.md) for the full recommended instructions.
+A second run replaces the block in place and rewrites nothing that is current. `--remove` with the same arguments takes away what they added, the MCP entry and the skill or the block, and nothing else: an instruction file stays, even one install created. A file or an MCP entry of yours where install would write is refused, never replaced.
 
 ## Quick start
 
@@ -212,7 +201,7 @@ Two commands set it up; everything else is a conversation with your agent.
 
 ```bash
 trurlic init --placement tracked   # create the graph in your project root, versioned by its git
-trurlic install --ide claude-code  # wire up your coding agent over MCP
+trurlic install claude-code        # the MCP server and the protocol skill for Claude Code
 ```
 
 **Designing something new?** Talk it through:
