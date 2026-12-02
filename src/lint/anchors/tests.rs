@@ -3,6 +3,7 @@ use super::testing::decision;
 use super::*;
 use crate::code::testing::facts;
 use crate::code::{CodeFacts, Entry, FileFault, FileKind, ReadFault, Resolution};
+use crate::lint::Severity;
 use crate::store::{Decision, Status, StatusName};
 
 /// The findings of `decisions` as `check` prints them, after its label,
@@ -494,6 +495,7 @@ fn a_proposed_revision_has_its_anchors_judged_as_accepted() {
             reason: "The accepted reason".into(),
             alternatives: Vec::new(),
             via: None,
+            proof: None,
         }),
     };
 

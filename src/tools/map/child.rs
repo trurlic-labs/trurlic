@@ -320,8 +320,8 @@ impl Output for DecisionCounts {
         fields.required("proposed", "Of them, the proposed.", &Count, |counts| {
             &counts.proposed
         });
-        let asks_first = "Of the proposed, those that ask the owner first: their component is \
-                          one `[ownership] ask_first` lists.";
+        let asks_first = "Of the proposed, those that ask the owner first, as a listed \
+                          decision's `asks_first` says.";
         fields.required("asks_first", asks_first, &Count, |counts| {
             &counts.asks_first
         });

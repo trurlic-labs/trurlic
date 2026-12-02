@@ -1,6 +1,7 @@
 //! What a Cargo manifest states of its crate, as a TOML document's index
 //! holds it: the package's name, its `path` and workspace dependencies,
-//! and a workspace root's dependencies and excluded paths. The TOML
+//! each with its name and the line of its key, and a workspace root's
+//! dependencies and excluded paths. The TOML
 //! resolver reads
 //! them from any document (`lexical/manifest.rs`), so an index stays a
 //! function of its kind and bytes; the facts over a tree read them for a
@@ -36,6 +37,12 @@ pub(crate) struct Package {
     /// `package.workspace`, the path of its workspace root's directory
     /// as written, when it is a string.
     pub(in crate::code) workspace: Option<String>,
+    /// `lib.name`, the name the library is spelled by, when it is a
+    /// string.
+    pub(in crate::code) library_name: Option<String>,
+    /// `lib.path`, its root's path from the manifest's directory as
+    /// written, when it is a string.
+    pub(in crate::code) library_path: Option<String>,
     /// Those of the top-level tables and of each `[target.<cfg>]`'s.
     pub(in crate::code) dependencies: Vec<Dependency>,
 }
@@ -46,6 +53,11 @@ pub(crate) struct Package {
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub(crate) struct Dependency {
     pub(in crate::code) kind: DependencyKind,
+    /// Its key, as written, whatever `package` it renames: the crate's
+    /// code spells it by this name, each `-` an `_`.
+    pub(in crate::code) name: String,
+    /// The line of its key, counted from 1.
+    pub(in crate::code) line: usize,
     pub(in crate::code) source: DependencySource,
 }
 
@@ -81,7 +93,7 @@ pub(crate) enum DependencySource {
     /// `x = { workspace = true }`: its name, which the workspace root's
     /// `[workspace.dependencies]` resolves. It wins over a `path` beside
     /// it, which cargo ignores.
-    Workspace(String),
+    Workspace,
 }
 
 /// An entry of `[workspace.dependencies]`.

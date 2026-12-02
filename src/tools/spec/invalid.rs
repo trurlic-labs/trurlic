@@ -4,7 +4,7 @@
 use std::fmt;
 
 use crate::sources::QueryFault;
-use crate::store::AnchorFault;
+use crate::store::PathFault;
 use crate::tools::result::ToolError;
 
 /// Where a value sits in a call's arguments, rendered as `ops[2].name`.
@@ -76,9 +76,9 @@ pub(in crate::tools) enum Fault {
     NotOneOf(Vec<&'static str>),
     /// A text that is no search's query.
     Query(QueryFault),
-    /// A path an anchor's `file` could not be, whose rules a path is held
-    /// to.
-    Path(AnchorFault),
+    /// A path out of the grammar of an anchor's `file`, which a path is
+    /// held to.
+    Path(PathFault),
 }
 
 impl fmt::Display for Fault {
@@ -98,7 +98,7 @@ impl fmt::Display for Fault {
             }
             Self::NotOneOf(names) => write!(f, "must be one of: {}", names.join(", ")),
             Self::Query(fault) => fault.fmt(f),
-            Self::Path(fault) => write!(f, "is a path held to an anchor's rules: {fault}"),
+            Self::Path(fault) => write!(f, "is a path in an anchor's grammar, and {fault}"),
         }
     }
 }

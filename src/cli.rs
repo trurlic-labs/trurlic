@@ -167,8 +167,8 @@ enum ToolCommand {
     },
 
     /// Show the graph at a glance: counts, issues, history, components;
-    /// asked for, the anchor findings, the queue of proposed decisions or
-    /// one decision whole.
+    /// asked for, the anchor findings, the queue of proposed decisions,
+    /// what the decisions' rules find or one decision whole.
     Status {
         /// Show this section alone, with the whole result budget.
         #[arg(long, value_parser = PossibleValuesParser::new(tools::section_names()))]
@@ -181,7 +181,8 @@ enum ToolCommand {
         /// With `--section lint`: the quality findings of the decisions
         /// named this or after, where a call whose page ended said to read
         /// on; such a call compares no likely duplicate pair. With
-        /// `--section queue`: the queue from this decision on.
+        /// `--section queue`: the queue from this decision on. With
+        /// `--section rules`: the decisions named this or after.
         #[arg(long)]
         from: Option<String>,
 
@@ -195,8 +196,9 @@ enum ToolCommand {
         json: bool,
     },
 
-    /// Validate `.trurlic/`, its placement in git and its anchors in the
-    /// code, and report each file not in canonical form.
+    /// Validate `.trurlic/`, its placement in git, its anchors in the code
+    /// and the rules its decisions hold, and report each file not in
+    /// canonical form.
     Check {
         /// Print the whole verdict as JSON, paged within the result budget:
         /// each item in the part it belongs to, the counts by severity and

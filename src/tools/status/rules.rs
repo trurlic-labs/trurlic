@@ -1,0 +1,312 @@
+//! The `rules` section of `status`: each decision under the call's origin
+//! that holds a rule, by name, with what the rule that governs it finds
+//! in the calling tree and, on a revision that proposes another rule,
+//! what that one finds, apart, each with the severity `check` gives what
+//! it comes to; and the decisions counted by the governing rule's result.
+//! The project's git is asked nothing.
+//!
+//! A page lists the decisions from `from` on, those named it or after,
+//! while they fit the budget, and names in `next` the first it leaves
+//! out. An item lists at most [`MAX_LISTED`] offences and as many unknown
+//! entries of each rule, and counts the rest; one past the room of a page
+//! has its longest paths cut until it fits.
+
+use crate::lint::Severity;
+use crate::lint::rules::{
+    Breach, CauseCount, DecisionRules, RuleFinding, RuleJudgment, RuleResult,
+};
+use crate::sources;
+use crate::store::{ProjectState, Store};
+use crate::tools::paging::cut_to_fit;
+use crate::tools::spec::output::{Count, Items, Nested, Str, Tag, Texts};
+use crate::tools::spec::{Output, Shown, to_value};
+use crate::tools::truncate::json_len;
+
+use super::SEVERITY;
+use super::lint::is_under;
+use super::part::{Listed, Part};
+use super::section::Section;
+
+/// The offences, and the unknown entries, an item lists of one rule.
+const MAX_LISTED: usize = 10;
+
+/// A decision that holds a rule, as the section lists it.
+pub(crate) struct RulesItem {
+    pub(crate) decision: String,
+    /// What the rule that governs it finds; absent where only a revision's
+    /// rule is.
+    pub(crate) governing: Option<JudgmentItem>,
+    /// What the rule its revision proposes finds, where that is not the
+    /// governing one.
+    pub(crate) revised: Option<JudgmentItem>,
+}
+
+/// What a rule finds, as an item lists it.
+pub(crate) struct JudgmentItem {
+    pub(crate) result: RuleResult,
+    /// The severity `check` gives what it comes to; `None` where it holds.
+    pub(crate) severity: Option<Severity>,
+    /// The first offences, sorted.
+    pub(crate) offences: Vec<Breach>,
+    /// The first entries that name no node, sorted.
+    pub(crate) unknown_nodes: Vec<String>,
+    pub(crate) undecided: Vec<CauseCount>,
+    /// The offences and unknown entries the item leaves out.
+    pub(crate) omitted: usize,
+}
+
+/// The decisions that hold a rule by the result of the rule that governs
+/// each, every one counted whatever the page lists.
+#[derive(Default)]
+pub(crate) struct RuleCounts {
+    pub(crate) held: usize,
+    pub(crate) broken: usize,
+    pub(crate) undecided: usize,
+    pub(crate) unknown_node: usize,
+    /// The first decision after the page; `None` when none is.
+    pub(crate) next: Option<String>,
+}
+
+/// The rules section of `state`'s decisions whose origin is `origin`, or
+/// of every one, from the first named `from` or after, before the budget
+/// cuts it, and its counts.
+pub(super) fn rules(
+    store: &Store,
+    state: &ProjectState,
+    origin: Option<&str>,
+    from: Option<&str>,
+) -> (Listed<RulesItem>, RuleCounts) {
+    let decisions = state.decisions.iter().filter(|(_, d)| is_under(origin, d));
+    let judged = sources::tree_rules(store, decisions);
+    let mut counts = RuleCounts::default();
+    for governing in judged.iter().filter_map(|rules| rules.governing.as_ref()) {
+        let count = match governing.result() {
+            RuleResult::Broken => &mut counts.broken,
+            RuleResult::UnknownNode => &mut counts.unknown_node,
+            RuleResult::Undecided => &mut counts.undecided,
+            RuleResult::Held => &mut counts.held,
+        };
+        *count += 1;
+    }
+    let total = judged.len();
+    let start = from.map_or(0, |from| {
+        judged.partition_point(|rules| rules.decision < from)
+    });
+    let items = judged.into_iter().skip(start).map(RulesItem::of);
+    (Listed::of(total, items), counts)
+}
+
+/// The page of `rules` whose items take at most `room` bytes, with the
+/// decision after it put in `counts`.
+pub(super) fn page(
+    rules: Listed<RulesItem>,
+    room: usize,
+    counts: Option<&mut RuleCounts>,
+) -> Part<RulesItem> {
+    let fitted = |item, room| Some(cut_to_fit(item, room, RulesItem::paths, RulesItem::bytes));
+    let bytes = |item: &RulesItem, previous: Option<&RulesItem>| {
+        item.bytes() + usize::from(previous.is_some())
+    };
+    let (part, next) = rules.page(room, Section::Rules.more(), fitted, bytes);
+    if let Some(counts) = counts {
+        counts.next = next.map(|item| item.decision);
+    }
+    part
+}
+
+impl RulesItem {
+    fn of(rules: DecisionRules<'_>) -> Self {
+        Self {
+            decision: rules.decision.to_owned(),
+            governing: rules.governing.map(JudgmentItem::of),
+            revised: rules.revision.map(JudgmentItem::of),
+        }
+    }
+
+    /// The bytes it takes on a page.
+    fn bytes(&self) -> usize {
+        json_len(&to_value(self))
+    }
+
+    /// The paths it lists, which a page may cut: each of an offence and
+    /// each unknown entry, of both rules.
+    fn paths(&mut self) -> Vec<&mut String> {
+        let judged = [self.governing.as_mut(), self.revised.as_mut()];
+        let judged = judged.into_iter().flatten();
+        judged
+            .flat_map(|judged| {
+                let offences = judged.offences.iter_mut();
+                let offences = offences.flat_map(|o| [&mut o.node, &mut o.file, &mut o.named]);
+                offences.chain(judged.unknown_nodes.iter_mut())
+            })
+            .collect()
+    }
+}
+
+impl JudgmentItem {
+    fn of(judgment: RuleJudgment) -> Self {
+        let mut item = Self {
+            result: judgment.result(),
+            severity: judgment.result_severity(),
+            offences: Vec::new(),
+            unknown_nodes: Vec::new(),
+            undecided: Vec::new(),
+            omitted: 0,
+        };
+        for finding in judgment.findings {
+            match finding {
+                RuleFinding::Broken(breach) if item.offences.len() < MAX_LISTED => {
+                    item.offences.push(breach);
+                }
+                RuleFinding::UnknownNode(entry) if item.unknown_nodes.len() < MAX_LISTED => {
+                    item.unknown_nodes.push(entry);
+                }
+                RuleFinding::Broken(_) | RuleFinding::UnknownNode(_) => item.omitted += 1,
+                RuleFinding::Undecided(causes) => item.undecided = causes,
+            }
+        }
+        item
+    }
+}
+
+/// The results of a rule, in their one order.
+const RESULT: Tag<RuleResult> = Tag {
+    all: &RuleResult::ALL,
+    name: RuleResult::as_str,
+};
+
+impl Output for RulesItem {
+    fn declare(fields: &mut Shown<'_, Self>) {
+        fields.required("decision", "The decision.", &Str, |item| &item.decision);
+        let kind = Nested::<JudgmentItem>::new();
+        let governing = "What the rule that governs the decision finds: its own, or on a \
+                         revision of an accepted decision the accepted one. Absent where only \
+                         a revision holds a rule.";
+        fields.optional("governing", governing, &kind, |item| {
+            item.governing.as_ref()
+        });
+        let revised = "On a revision of an accepted decision that proposes another rule: what \
+                       that rule finds, which binds once the owner accepts it.";
+        fields.optional("revised", revised, &kind, |item| item.revised.as_ref());
+    }
+}
+
+impl Output for JudgmentItem {
+    fn declare(fields: &mut Shown<'_, Self>) {
+        let result = "The first of `broken`, a name its code writes outside what the rule \
+                      allows; `unknown_node`, an entry that names no node of the code tree; \
+                      `undecided`, a name whose node the index cannot tell; else `held`.";
+        fields.required("result", result, &RESULT, |item| &item.result);
+        let severity = "How `trurlic check` reports `result`: `error`, which fails it, \
+                        `warning` or `note`. Absent where the rule holds.";
+        fields.optional("severity", severity, &SEVERITY, |item| {
+            item.severity.as_ref()
+        });
+        let offences = "The first offending names, by judged node, file, line and node named.";
+        let kind = Items {
+            item: Nested::<Breach>::new(),
+        };
+        fields.required("offences", offences, &kind, |item| &item.offences);
+        let unknown = "The first entries of the rule that name no node of the code tree, \
+                       sorted.";
+        fields.required("unknown_nodes", unknown, &Texts, |item| &item.unknown_nodes);
+        let undecided = "How many names under the judged nodes have no node the index can \
+                         tell, by cause.";
+        let kind = Items {
+            item: Nested::<CauseCount>::new(),
+        };
+        fields.required("undecided", undecided, &kind, |item| &item.undecided);
+        let omitted = "The offences and unknown entries left out: `trurlic check` lists every \
+                       one.";
+        fields.optional("omitted", omitted, &Count, |item| {
+            (item.omitted > 0).then_some(&item.omitted)
+        });
+    }
+}
+
+impl Output for Breach {
+    fn declare(fields: &mut Shown<'_, Self>) {
+        let node = "The judged node whose code writes the name, by its address.";
+        fields.required("node", node, &Str, |breach| &breach.node);
+        let file = "The file that writes it, by its path from the code root.";
+        fields.required("file", file, &Str, |breach| &breach.file);
+        let line = "The line that writes it: an import's last segment, a dependency's key.";
+        fields.required("line", line, &Count, |breach| &breach.line);
+        let named = "The node it names, by its address: the module file its steps reach \
+                     before a re-export, or a crate's directory.";
+        fields.required("named", named, &Str, |breach| &breach.named);
+    }
+}
+
+impl Output for CauseCount {
+    fn declare(fields: &mut Shown<'_, Self>) {
+        let cause = "`unknown_name`, a path whose named node the resolver cannot tell; \
+                     `refused_file`, a source file the index refused; `unread_language`, a \
+                     source file of a language whose imports the index does not read; \
+                     `unknown_crate`, a crate whose manifest is unread or a dependency's crate \
+                     the walk does not hold.";
+        fields.required("cause", cause, &Str, |count| count.cause);
+        let count = "The names of that cause, a file whose names are all unknown counted once.";
+        fields.required("count", count, &Count, |count| &count.count);
+    }
+}
+
+impl Output for RuleCounts {
+    fn declare(fields: &mut Shown<'_, Self>) {
+        let broken = "The decisions whose governing rule's `result` is `broken`.";
+        fields.required("broken", broken, &Count, |c| &c.broken);
+        let unknown = "The decisions whose governing rule's `result` is `unknown_node`.";
+        fields.required("unknown_node", unknown, &Count, |c| &c.unknown_node);
+        let undecided = "The decisions whose governing rule's `result` is `undecided`.";
+        fields.required("undecided", undecided, &Count, |c| &c.undecided);
+        let held = "The decisions whose governing rule's `result` is `held`.";
+        fields.required("held", held, &Count, |c| &c.held);
+        let next = "The first decision after the page: `from` lists from it.";
+        fields.optional("next", next, &Str, |c| c.next.as_deref());
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    /// An item whose paths pass a page's room alone is listed with its
+    /// longest paths cut until it fits, each ending in the count of the
+    /// bytes it left out, and the page names no decision after it.
+    #[test]
+    fn an_item_past_a_page_s_room_is_listed_with_its_paths_cut() {
+        let long = format!("src/{}.rs", "d/".repeat(1500));
+        let breach = Breach {
+            node: long.clone(),
+            file: long.clone(),
+            line: 1,
+            named: "src/b.rs".to_owned(),
+        };
+        let item = RulesItem {
+            decision: "d".to_owned(),
+            governing: Some(JudgmentItem {
+                result: RuleResult::Broken,
+                severity: Some(Severity::Error),
+                offences: vec![breach; MAX_LISTED],
+                unknown_nodes: Vec::new(),
+                undecided: Vec::new(),
+                omitted: 0,
+            }),
+            revised: None,
+        };
+        let room = 20 * 1024;
+        assert!(item.bytes() > room);
+        let mut counts = RuleCounts::default();
+
+        let part = page(Listed::all([item]), room, Some(&mut counts));
+
+        let [listed] = part.items.as_slice() else {
+            panic!("one item listed: {}", part.items.len());
+        };
+        assert!(listed.bytes() <= room, "{}", listed.bytes());
+        let offences = listed.governing.iter().flat_map(|judged| &judged.offences);
+        let cut = offences.filter(|breach| breach.file.ends_with(" bytes cut]"));
+        assert!(cut.count() > 0);
+        assert_eq!((part.omitted, counts.next), (0, None));
+    }
+}

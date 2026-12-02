@@ -89,6 +89,21 @@ impl Project {
         std::fs::read_to_string(self.node(file)).unwrap()
     }
 
+    /// Name the project `name` in `project.toml`, so a golden of what
+    /// prints it holds no temporary directory's name.
+    pub fn name(&self, name: &str) {
+        let toml = self.read("project.toml");
+        let named = toml
+            .lines()
+            .map(|line| match line.starts_with("name = ") {
+                true => format!("name = \"{name}\""),
+                false => line.to_owned(),
+            })
+            .collect::<Vec<_>>()
+            .join("\n");
+        self.write("project.toml", &format!("{named}\n"));
+    }
+
     /// Write `text` to `file` of the project's tree, its directories made.
     pub fn source(&self, file: &str, text: &str) {
         let path = self.path().join(file);

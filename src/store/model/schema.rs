@@ -12,10 +12,12 @@ use std::fmt;
 
 use serde::Deserialize;
 
-use super::limits::{MAX_ANCHOR_PATH_BYTES, MAX_ANCHOR_SYMBOL_BYTES};
+use super::limits::MAX_ANCHOR_SYMBOL_BYTES;
 use super::ownership::Ownership;
+use super::path::{Character, PathFault, path_fault};
+use super::proof::{Proof, Proofs};
 use super::quality::Quality;
-use super::text::{character_class, hidden_character};
+use super::text::hidden_character;
 use super::time::Timestamp;
 use super::version::FormatVersion;
 
@@ -83,6 +85,37 @@ pub struct Decision {
     pub(crate) created: Timestamp,
     pub anchors: BTreeSet<Anchor>,
     pub(crate) depends_on: BTreeSet<String>,
+    /// What holds the decision beyond its text; text of the decision, as
+    /// its choice is.
+    pub(crate) proof: Option<Proof>,
+}
+
+impl Decision {
+    /// Which of its proofs binds the decision and which is only proposed.
+    /// A proposed revision keeps the proof the owner accepted, and that
+    /// one governs until the owner answers: a decision whose text or
+    /// accepted text holds a rule asks the owner first.
+    #[must_use]
+    pub(crate) fn proofs(&self) -> Proofs<'_> {
+        match &self.status {
+            Status::Proposed {
+                accepted_text: Some(accepted),
+            } => Proofs {
+                governing: accepted.proof.as_ref(),
+                proposed: self
+                    .proof
+                    .as_ref()
+                    .filter(|&proof| accepted.proof.as_ref() != Some(proof)),
+            },
+            Status::Proposed {
+                accepted_text: None,
+            }
+            | Status::Accepted { .. } => Proofs {
+                governing: self.proof.as_ref(),
+                proposed: None,
+            },
+        }
+    }
 }
 
 /// Whether the owner has accepted a decision.
@@ -191,6 +224,7 @@ pub(crate) struct AcceptedText {
     /// The accepted decision's `accepted_via`.
     #[serde(rename = "accepted_via")]
     pub(crate) via: Option<AcceptedVia>,
+    pub(crate) proof: Option<Proof>,
 }
 
 /// A decision file as TOML states it, before its status is read.
@@ -211,6 +245,7 @@ struct DecisionFields {
     anchors: BTreeSet<Anchor>,
     #[serde(default)]
     depends_on: BTreeSet<String>,
+    proof: Option<Proof>,
 }
 
 /// A status its fields contradict.
@@ -257,6 +292,7 @@ impl TryFrom<DecisionFields> for Decision {
             created: fields.created,
             anchors: fields.anchors,
             depends_on: fields.depends_on,
+            proof: fields.proof,
         })
     }
 }
@@ -293,7 +329,7 @@ impl Anchor {
     /// `file`, `/`-separated and relative to the code root, refused when it
     /// could name a place outside the root or name one place two ways.
     pub(crate) fn new(file: String, symbol: Option<String>) -> Result<Self, AnchorFault> {
-        path_fault(&file).map_or(Ok(()), Err)?;
+        path_fault(&file).map_or(Ok(()), |fault| Err(AnchorFault::Path(fault)))?;
         if let Some(symbol) = &symbol {
             symbol_fault(symbol).map_or(Ok(()), Err)?;
         }
@@ -352,24 +388,15 @@ impl fmt::Display for Anchor {
     }
 }
 
-/// Why an anchor is refused.
+/// Why an anchor is refused: its `file` out of the path grammar
+/// ([`PathFault`]), or its `symbol` empty, too long or holding a hidden
+/// character.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum AnchorFault {
-    EmptyPath,
-    PathTooLong,
-    Absolute,
-    /// A `..` segment, which climbs out of the directory it names.
-    Traversal,
-    /// An empty or `.` segment: the path has a shorter spelling.
-    Unnormalized,
-    Backslash,
-    /// A character no text may hold (`store::model::text`), at its byte offset.
-    PathCharacter {
-        found: char,
-        at: usize,
-    },
+    Path(PathFault),
     EmptySymbol,
     SymbolTooLong,
+    /// A character no text may hold (`store::model::text`), at its byte offset.
     SymbolCharacter {
         found: char,
         at: usize,
@@ -379,60 +406,16 @@ pub enum AnchorFault {
 impl fmt::Display for AnchorFault {
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
         match self {
-            Self::EmptyPath => f.write_str("an anchor's `file` is empty"),
-            Self::PathTooLong => write!(
-                f,
-                "an anchor's `file` is longer than {MAX_ANCHOR_PATH_BYTES} bytes"
-            ),
-            Self::Absolute => f.write_str("an anchor's `file` must be relative to the code root"),
-            Self::Traversal => f.write_str("an anchor's `file` must not hold a `..` segment"),
-            Self::Unnormalized => f.write_str(
-                "an anchor's `file` must not hold an empty or `.` segment, \
-                 nor end with `/`",
-            ),
-            Self::Backslash => f.write_str("an anchor's `file` separates segments with `/`"),
-            Self::PathCharacter { found, at } => character(f, "file", *found, *at),
+            Self::Path(fault) => write!(f, "an anchor's `file` {fault}"),
             Self::EmptySymbol => f.write_str("an anchor's `symbol` is empty"),
             Self::SymbolTooLong => write!(
                 f,
                 "an anchor's `symbol` is longer than {MAX_ANCHOR_SYMBOL_BYTES} bytes"
             ),
-            Self::SymbolCharacter { found, at } => character(f, "symbol", *found, *at),
+            Self::SymbolCharacter { found, at } => {
+                write!(f, "an anchor's `symbol` {}", Character(*found, *at))
+            }
         }
-    }
-}
-
-fn character(f: &mut fmt::Formatter<'_>, key: &str, found: char, at: usize) -> fmt::Result {
-    write!(
-        f,
-        "an anchor's `{key}` contains {} U+{:04X} at byte {at}",
-        character_class(found).unwrap_or("character"),
-        u32::from(found)
-    )
-}
-
-fn path_fault(file: &str) -> Option<AnchorFault> {
-    let first = file.split('/').next().unwrap_or_default();
-    if file.is_empty() {
-        Some(AnchorFault::EmptyPath)
-    } else if file.len() > MAX_ANCHOR_PATH_BYTES {
-        Some(AnchorFault::PathTooLong)
-    } else if let Some((found, at)) = hidden_character(file) {
-        Some(AnchorFault::PathCharacter { found, at })
-    } else if file.contains('\\') {
-        Some(AnchorFault::Backslash)
-    } else if file.starts_with('/') || first.ends_with(':') {
-        // `C:` and `C:/x` name a drive, not a directory below the root.
-        Some(AnchorFault::Absolute)
-    } else if file.split('/').any(|segment| segment == "..") {
-        Some(AnchorFault::Traversal)
-    } else if file
-        .split('/')
-        .any(|segment| segment.is_empty() || segment == ".")
-    {
-        Some(AnchorFault::Unnormalized)
-    } else {
-        None
     }
 }
 
@@ -472,6 +455,8 @@ pub(crate) const STATE_DIR: &str = ".state";
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::store::model::limits::MAX_ANCHOR_PATH_BYTES;
+    use crate::store::testing::{rule, sample_decision};
 
     const DECISION: &str = r#"
 component = "auth"
@@ -563,36 +548,38 @@ created = "2025-06-01T10:30:00Z"
     #[test]
     fn an_anchor_path_has_one_spelling_below_the_root() {
         for (file, fault) in [
-            ("", AnchorFault::EmptyPath),
-            ("/etc/passwd", AnchorFault::Absolute),
-            ("C:/x.rs", AnchorFault::Absolute),
-            ("D:", AnchorFault::Absolute),
-            ("../x.rs", AnchorFault::Traversal),
-            ("src/../../x.rs", AnchorFault::Traversal),
-            ("src\\x.rs", AnchorFault::Backslash),
-            (
-                "src/\u{0}x.rs",
-                AnchorFault::PathCharacter { found: '\0', at: 4 },
-            ),
-            (
-                "src/\nx.rs",
-                AnchorFault::PathCharacter { found: '\n', at: 4 },
-            ),
+            ("", PathFault::Empty),
+            ("/etc/passwd", PathFault::Absolute),
+            ("C:/x.rs", PathFault::Absolute),
+            ("D:", PathFault::Absolute),
+            ("../x.rs", PathFault::Traversal),
+            ("src/../../x.rs", PathFault::Traversal),
+            ("src\\x.rs", PathFault::Backslash),
+            ("src/\u{0}x.rs", PathFault::Character { found: '\0', at: 4 }),
+            ("src/\nx.rs", PathFault::Character { found: '\n', at: 4 }),
             (
                 "src/x\u{202E}.rs",
-                AnchorFault::PathCharacter {
+                PathFault::Character {
                     found: '\u{202E}',
                     at: 5,
                 },
             ),
-            ("./src/x.rs", AnchorFault::Unnormalized),
-            ("src//x.rs", AnchorFault::Unnormalized),
-            ("src/", AnchorFault::Unnormalized),
+            ("./src/x.rs", PathFault::Unnormalized),
+            (".", PathFault::Unnormalized),
+            ("src//x.rs", PathFault::Unnormalized),
+            ("src/", PathFault::Unnormalized),
         ] {
-            assert_eq!(Anchor::new(file.into(), None), Err(fault), "{file:?}");
+            assert_eq!(
+                Anchor::new(file.into(), None),
+                Err(AnchorFault::Path(fault)),
+                "{file:?}"
+            );
         }
         let long = "x".repeat(MAX_ANCHOR_PATH_BYTES + 1);
-        assert_eq!(Anchor::new(long, None), Err(AnchorFault::PathTooLong));
+        assert_eq!(
+            Anchor::new(long, None),
+            Err(AnchorFault::Path(PathFault::TooLong))
+        );
         for file in ["src/store", "src/a..b.rs", "src/a:b.rs", "README.md"] {
             assert!(Anchor::new(file.into(), None).is_ok(), "{file}");
         }
@@ -664,5 +651,45 @@ created = "2025-06-01T10:30:00Z"
         .into();
         let order: Vec<String> = set.iter().map(ToString::to_string).collect();
         assert_eq!(order, ["a.rs", "a.rs::f", "a.rs::g", "b.rs"]);
+    }
+
+    /// A revision keeps the accepted proof governing and proposes its own
+    /// only where it differs; any other decision governs by its own.
+    #[test]
+    fn the_accepted_proof_governs_a_revision_and_a_different_own_proof_is_proposed() {
+        let own = rule(&["src/a"], &[]);
+        let accepted = rule(&["src/b"], &[]);
+        let revision = |accepted_proof: Option<&Proof>| {
+            let mut decision = sample_decision("store");
+            decision.proof = Some(own.clone());
+            decision.status = Status::Proposed {
+                accepted_text: Some(AcceptedText {
+                    choice: decision.choice.clone(),
+                    reason: decision.reason.clone(),
+                    alternatives: Vec::new(),
+                    via: None,
+                    proof: accepted_proof.cloned(),
+                }),
+            };
+            decision
+        };
+        let mut recorded = sample_decision("store");
+        recorded.proof = Some(own.clone());
+
+        let differs = revision(Some(&accepted));
+        let same = revision(Some(&own));
+        let added = revision(None);
+
+        let proofs = |decision: &Decision| {
+            let Proofs {
+                governing,
+                proposed,
+            } = decision.proofs();
+            (governing.cloned(), proposed.cloned())
+        };
+        assert_eq!(proofs(&differs), (Some(accepted), Some(own.clone())));
+        assert_eq!(proofs(&same), (Some(own.clone()), None));
+        assert_eq!(proofs(&added), (None, Some(own.clone())));
+        assert_eq!(proofs(&recorded), (Some(own), None));
     }
 }

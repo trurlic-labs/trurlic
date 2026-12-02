@@ -1,10 +1,11 @@
 //! The `decision` section of `status`: one decision whole, by name, as
-//! the owner reads it from the queue or the map. Its text and, beside a
-//! proposed revision, the text the owner accepted, each alternative marked
-//! when one text holds it and the other does not; whether it asks first
-//! ([`ProjectState::asks_first`]); its edges both ways; each anchor with
-//! what the calling tree says of it, git not asked; and its likely
-//! duplicates, the ones `apply` lists, through the same lookup.
+//! the owner reads it from the queue or the map. Its text, a proof
+//! included, and, beside a proposed revision, the text the owner accepted,
+//! each alternative marked when one text holds it and the other does not;
+//! whether it asks first ([`ProjectState::asks_first`]); its edges both
+//! ways; each anchor with what the calling tree says of it, git not asked;
+//! and its likely duplicates, the ones `apply` lists, through the same
+//! lookup.
 //!
 //! Its dependents, which no file bounds, are fitted to the room the rest
 //! of the result leaves, and a twelfth of the result at the least, and
@@ -21,7 +22,7 @@ use crate::lint::anchors::{AnchorFinding, Unasked};
 use crate::sources::{
     self, AnchorDefinition, AnchorReading, DEFINITION_KINDS, Reading, Resolved, TargetKind,
 };
-use crate::store::{Decision, ProjectState, Status, StatusName, Store};
+use crate::store::{ASKS_FIRST, Decision, ProjectState, Proof, Status, StatusName, Store};
 use crate::tools::apply::{Nearest, nearest};
 use crate::tools::result::ToolError;
 use crate::tools::spec::output::{Bool, Count, Items, Nested, Str, Tag, Texts};
@@ -51,6 +52,7 @@ pub(crate) struct WholeDecision {
     pub(crate) choice: String,
     pub(crate) reason: String,
     pub(crate) alternatives: Vec<Alternative>,
+    pub(crate) proof: Option<StatedProof>,
     /// Beside a proposed revision of an accepted decision alone.
     pub(crate) accepted_text: Option<AcceptedText>,
     pub(crate) depends_on: Vec<String>,
@@ -73,6 +75,31 @@ pub(crate) struct AcceptedText {
     pub(crate) choice: String,
     pub(crate) reason: String,
     pub(crate) alternatives: Vec<AcceptedAlternative>,
+    pub(crate) proof: Option<StatedProof>,
+}
+
+/// A proof as the decision's file states it.
+pub(crate) enum StatedProof {
+    Rule(RuleLists),
+}
+
+/// The lists of a rule, in the order its file writes them.
+pub(crate) struct RuleLists {
+    pub(crate) nodes: Vec<String>,
+    pub(crate) names_only: Vec<String>,
+    pub(crate) ordered: bool,
+}
+
+impl StatedProof {
+    fn of(proof: &Proof) -> Self {
+        match proof {
+            Proof::Rule(rule) => Self::Rule(RuleLists {
+                nodes: rule.nodes().map(str::to_owned).collect(),
+                names_only: rule.names_only().map(str::to_owned).collect(),
+                ordered: rule.is_ordered(),
+            }),
+        }
+    }
 }
 
 /// An accepted alternative, and whether the revision dropped it.
@@ -104,6 +131,7 @@ pub(super) fn whole(store: &Store, state: &ProjectState, name: &str) -> Outcome<
         choice: decision.choice.clone(),
         reason: decision.reason.clone(),
         alternatives,
+        proof: decision.proof.as_ref().map(StatedProof::of),
         accepted_text,
         depends_on: decision.depends_on.iter().cloned().collect(),
         dependents: dependents(state, name),
@@ -176,6 +204,7 @@ fn texts(decision: &Decision) -> (Vec<Alternative>, Option<AcceptedText>) {
         alternatives: unmatched(&accepted.alternatives, &decision.alternatives)
             .map(|(text, removed)| AcceptedAlternative { text, removed })
             .collect(),
+        proof: accepted.proof.as_ref().map(StatedProof::of),
     });
     (alternatives, accepted)
 }
@@ -259,9 +288,7 @@ impl Output for WholeDecision {
         fields.optional("origin", origin, &Str, |d| d.origin.as_deref());
         let created = "When it was first recorded, RFC 3339 in UTC; a revision keeps it.";
         fields.required("created", created, &Str, |d| &d.created);
-        let asks_first = "Whether it asks the owner first: its component is one `[ownership] \
-                          ask_first` lists.";
-        fields.required("asks_first", asks_first, &Bool, |d| &d.asks_first);
+        fields.required("asks_first", ASKS_FIRST, &Bool, |d| &d.asks_first);
         fields.required("choice", "Its choice.", &Str, |d| &d.choice);
         fields.required("reason", "Its reason.", &Str, |d| &d.reason);
         let alternatives = "Its alternatives, in its file's order.";
@@ -269,6 +296,9 @@ impl Output for WholeDecision {
             item: Nested::<Alternative>::new(),
         };
         fields.required("alternatives", alternatives, &kind, |d| &d.alternatives);
+        let proof = "What holds it beyond its text, as its file states it.";
+        let kind = Nested::<StatedProof>::new();
+        fields.optional("proof", proof, &kind, |d| d.proof.as_ref());
         let accepted = "With `revised`: the text the owner accepted.";
         let kind = Nested::<AcceptedText>::new();
         fields.optional("accepted_text", accepted, &kind, |d| {
@@ -325,6 +355,30 @@ impl Output for AcceptedText {
             item: Nested::<AcceptedAlternative>::new(),
         };
         fields.required("alternatives", alternatives, &kind, |a| &a.alternatives);
+        let proof = "The accepted proof, which governs until the owner answers.";
+        let kind = Nested::<StatedProof>::new();
+        fields.optional("proof", proof, &kind, |a| a.proof.as_ref());
+    }
+}
+
+impl Output for StatedProof {
+    fn declare(fields: &mut Shown<'_, Self>) {
+        let rule = "A rule over the code tree's edges.";
+        let kind = Nested::<RuleLists>::new();
+        fields.required("rule", rule, &kind, |proof| match proof {
+            Self::Rule(rule) => rule,
+        });
+    }
+}
+
+impl Output for RuleLists {
+    fn declare(fields: &mut Shown<'_, Self>) {
+        let nodes = "The nodes judged, sorted, or in the stated order when `ordered`.";
+        fields.required("nodes", nodes, &Texts, |rule| &rule.nodes);
+        let names_only = "The nodes they may name besides themselves, sorted.";
+        fields.required("names_only", names_only, &Texts, |rule| &rule.names_only);
+        let ordered = "Whether each node may also name the nodes before it.";
+        fields.required("ordered", ordered, &Bool, |rule| &rule.ordered);
     }
 }
 

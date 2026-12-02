@@ -1,0 +1,160 @@
+//! What the rules the decisions hold find, as `check` lists it: one item a
+//! finding, an offending name, an entry that names no node or a rule's
+//! undecided names, by decision and by which of its rules found it, the
+//! finding one object under `finding` with its severity, as an anchor's
+//! is. `status` lists the same findings grouped by decision, the offence
+//! and the cause count of one shape in both.
+
+use std::fmt;
+
+use crate::lint::Severity;
+use crate::lint::rules::{Breach, CauseCount, DecisionRules, RuleFinding, RuleResult};
+use crate::tools::spec::output::{Items, Nested, Str, Tag};
+use crate::tools::spec::{Output, Shown};
+use crate::tools::status::SEVERITY;
+
+/// A finding of a rule a decision holds.
+pub(super) struct RuleItem {
+    pub(super) decision: String,
+    pub(super) rule: RuleOf,
+    pub(super) finding: FoundItem,
+}
+
+/// Which rule of a decision found it.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub(super) enum RuleOf {
+    /// The rule that governs the decision.
+    Governing,
+    /// The rule a revision of an accepted decision proposes.
+    Revised,
+}
+
+/// A finding with the severity `check` gives it.
+pub(super) struct FoundItem {
+    pub(super) found: RuleFinding,
+    pub(super) severity: Severity,
+}
+
+/// The items of what the rules of a decision find, the governing rule's
+/// first.
+pub(super) fn rule_items(rules: DecisionRules<'_>) -> impl Iterator<Item = RuleItem> {
+    let decision = rules.decision;
+    let judged = [
+        (RuleOf::Governing, rules.governing),
+        (RuleOf::Revised, rules.revision),
+    ];
+    let judged = judged
+        .into_iter()
+        .filter_map(|(rule, judgment)| Some((rule, judgment?)));
+    judged.flat_map(move |(rule, judgment)| {
+        judgment
+            .into_reported()
+            .map(move |(found, severity)| RuleItem {
+                decision: decision.to_owned(),
+                rule,
+                finding: FoundItem { found, severity },
+            })
+    })
+}
+
+impl RuleOf {
+    const fn as_str(self) -> &'static str {
+        match self {
+            Self::Governing => "governing",
+            Self::Revised => "revised",
+        }
+    }
+}
+
+impl fmt::Display for RuleItem {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        let rule = match self.rule {
+            RuleOf::Governing => "rule",
+            RuleOf::Revised => "revised rule",
+        };
+        let decision = &self.decision;
+        match &self.finding.found {
+            RuleFinding::Broken(breach) => write!(
+                f,
+                "{rule} of `{decision}` is broken: `{}:{}` names `{}`, outside what `{}` may name",
+                breach.file, breach.line, breach.named, breach.node
+            ),
+            RuleFinding::UnknownNode(entry) => write!(
+                f,
+                "{rule} of `{decision}` names `{entry}`, which is no node of the code tree"
+            ),
+            RuleFinding::Undecided(causes) => {
+                let causes: Vec<String> = causes
+                    .iter()
+                    .map(|count| format!("{} `{}`", count.count, count.cause))
+                    .collect();
+                write!(
+                    f,
+                    "{rule} of `{decision}` is undecided: what its nodes name is unknown, {}",
+                    causes.join(", ")
+                )
+            }
+        }
+    }
+}
+
+const RULE_OF: Tag<RuleOf> = Tag {
+    all: &[RuleOf::Governing, RuleOf::Revised],
+    name: RuleOf::as_str,
+};
+
+/// The results a finding has: each but `held`, in their one order.
+const FOUND: Tag<RuleResult> = Tag {
+    all: &[
+        RuleResult::Broken,
+        RuleResult::UnknownNode,
+        RuleResult::Undecided,
+    ],
+    name: RuleResult::as_str,
+};
+
+impl Output for RuleItem {
+    fn declare(fields: &mut Shown<'_, Self>) {
+        fields.required("decision", "The decision.", &Str, |item| &item.decision);
+        let rule = "`governing`, the rule that governs the decision: its own, or on a revision \
+                    of an accepted decision the accepted one; `revised`, the rule such a \
+                    revision proposes, where it is another.";
+        fields.required("rule", rule, &RULE_OF, |item| &item.rule);
+        let finding = "What the rule finds.";
+        let kind = Nested::<FoundItem>::new();
+        fields.required("finding", finding, &kind, |item| &item.finding);
+    }
+}
+
+impl Output for FoundItem {
+    fn declare(fields: &mut Shown<'_, Self>) {
+        let kind = "`broken`: a name the code of a judged node writes outside what the rule \
+                    allows, in `offence`; `unknown_node`: an entry that names no node of the \
+                    code tree, in `entry`; `undecided`: names whose node the index cannot \
+                    tell, counted by cause in `undecided`.";
+        fields.required("kind", kind, &FOUND, |item| item.found.result());
+        let severity = "`error` for `broken` and `unknown_node`, `warning` for `undecided`, \
+                        of the rule that governs a decision ever accepted; else `note`.";
+        fields.required("severity", severity, &SEVERITY, |item| &item.severity);
+        let offence = "The offending name, on `broken`.";
+        let kind = Nested::<Breach>::new();
+        fields.optional("offence", offence, &kind, |item| match &item.found {
+            RuleFinding::Broken(breach) => Some(breach),
+            RuleFinding::UnknownNode(_) | RuleFinding::Undecided(_) => None,
+        });
+        let entry = "The entry, on `unknown_node`.";
+        fields.optional("entry", entry, &Str, |item| match &item.found {
+            RuleFinding::UnknownNode(entry) => Some(entry),
+            RuleFinding::Broken(_) | RuleFinding::Undecided(_) => None,
+        });
+        let undecided = "The names of no node the index can tell, by cause, on `undecided`.";
+        let kind = Items {
+            item: Nested::<CauseCount>::new(),
+        };
+        fields.optional("undecided", undecided, &kind, |item| match &item.found {
+            RuleFinding::Undecided(causes) => Some(causes),
+            RuleFinding::Broken(_) | RuleFinding::UnknownNode(_) => None,
+        });
+        fields.one_of(&["offence", "entry", "undecided"]);
+    }
+}

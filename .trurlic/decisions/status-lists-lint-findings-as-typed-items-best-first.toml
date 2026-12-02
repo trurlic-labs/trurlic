@@ -11,7 +11,7 @@ status = "proposed"
 origin = "a revision is queued under the change that made it"
 created = "2026-11-24T09:53:20.687376285Z"
 anchors = [
-    { file = "src/commands/status.rs", symbol = "finding" },
+    { file = "src/commands/status/mod.rs", symbol = "finding" },
     { file = "src/tools/status/fit.rs", symbol = "fill" },
     { file = "src/tools/status/lint/finding.rs", symbol = "LintItem" },
     { file = "src/tools/status/lint/gather.rs", symbol = "fitted" },

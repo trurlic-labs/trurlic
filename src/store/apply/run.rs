@@ -136,6 +136,7 @@ fn apply_op(
     match op {
         Op::Record(op) => decision::record(edit, op, context),
         Op::Revise(op) => decision::revise(edit, op, context),
+        Op::RemoveProof(op) => decision::remove_proof(edit, op, context),
         Op::Rename(op) => decision::rename(edit, op),
         Op::Merge(op) => decision::merge(edit, op, context),
         Op::Remove(op) => decision::remove(edit, op),

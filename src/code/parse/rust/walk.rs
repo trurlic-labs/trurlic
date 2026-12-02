@@ -221,12 +221,15 @@ impl Walk<'_> {
     fn note_block_items(&mut self, block: Node<'_>) {
         let mut cursor = block.walk();
         for item in block.named_children(&mut cursor) {
-            if Item::of_node(item.kind()).is_none() {
+            let (Some(kind), Some(name)) =
+                (Item::of_node(item.kind()), item.child_by_field_name("name"))
+            else {
                 continue;
-            }
-            if let Some(name) = item.child_by_field_name("name") {
-                let name = text_of(name, self.text);
-                self.regions.add_bound(name, block.byte_range());
+            };
+            let name = text_of(name, self.text);
+            self.regions.add_bound(name, block.byte_range());
+            if kind.names_a_type() {
+                self.regions.add_own(name, block.byte_range());
             }
         }
     }
@@ -242,8 +245,12 @@ impl Walk<'_> {
         for parameter in parameters.named_children(&mut cursor) {
             let name = parameter.child_by_field_name("name");
             if let Some(name) = name.filter(|_| parameter.kind() != "lifetime_parameter") {
-                self.regions
-                    .add_bound(text_of(name, self.text), item.byte_range());
+                let name = text_of(name, self.text);
+                self.regions.add_bound(name, item.byte_range());
+                // A `const` parameter is a value, no type.
+                if parameter.kind() != "const_parameter" {
+                    self.regions.add_own(name, item.byte_range());
+                }
             }
         }
     }

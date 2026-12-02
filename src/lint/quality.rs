@@ -13,6 +13,8 @@ use rayon::prelude::*;
 
 use crate::store::{Bar, Decision, Shortfall};
 
+use super::rules::holds_rule;
+
 /// The findings of one kind: how many there are, and the first of them, by
 /// decision name, as many as asked for.
 #[derive(Debug, PartialEq, Eq)]
@@ -266,7 +268,8 @@ fn merged(limits: Found<Placed>, patterns: Found<Placed>, limit: usize) -> Found
 
 /// Each decision `wanted` admits whose anchors, one at least, all name a
 /// file and no symbol, by name: the count, and the first `limit`. One with
-/// no anchor at all breaks the bar instead (`anchor_required`).
+/// no anchor at all breaks the bar instead (`anchor_required`), and one
+/// that holds a proof is held by it, whatever its anchors.
 pub(crate) fn file_anchors_only(
     decisions: &BTreeMap<String, Decision>,
     limit: usize,
@@ -276,7 +279,7 @@ pub(crate) fn file_anchors_only(
     for (name, decision) in decisions {
         let anchors = &decision.anchors;
         let files_only = !anchors.is_empty() && anchors.iter().all(|a| a.symbol().is_none());
-        if files_only && wanted(decision) {
+        if files_only && !holds_rule(decision) && wanted(decision) {
             found.add(limit, name.as_str());
         }
     }
@@ -286,7 +289,9 @@ pub(crate) fn file_anchors_only(
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::store::testing::{OUTGROWS_ITS_CACHE, coin_flips, empty_state, sample_decision};
+    use crate::store::testing::{
+        OUTGROWS_ITS_CACHE, coin_flips, empty_state, rule, sample_decision,
+    };
     use crate::store::{
         Anchor, DecisionField, Level, Pattern, ProjectState, Quality, QualityFault,
     };
@@ -371,6 +376,18 @@ mod tests {
         assert_eq!((files.total, files.first), (60, vec!["d000", "d010"]));
         let none = file_anchors_only(&state.decisions, 2, |decision| decision.origin.is_some());
         assert_eq!(none.total, 0);
+    }
+
+    #[test]
+    fn a_decision_a_proof_holds_is_no_file_anchors_only_finding() {
+        let mut state = graph();
+        if let Some(decision) = state.decisions.get_mut("d000") {
+            decision.proof = Some(rule(&["src"], &[]));
+        }
+
+        let files = file_anchors_only(&state.decisions, 1, |_| true);
+
+        assert_eq!((files.total, files.first), (59, vec!["d010"]));
     }
 
     /// The decisions from `from` on, by name.

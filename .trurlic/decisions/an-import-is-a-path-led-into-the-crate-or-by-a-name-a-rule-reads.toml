@@ -1,0 +1,21 @@
+component = "code"
+choice = "An import is a path led by crate, $crate, self, super or a module its file declares where it stands, a dependency of its file, or by any other name, read for what it names alone"
+reason = "The index reads each file alone, so its lead is what the file's own bytes say of a path's first segment. crate, $crate, self and super go into the crate, and so does a name the file declares as a module in the module the path stands in, as Rust reaches a child by its name: such a path is a dependency of its file and an edge. A path led by any other name may name a binding, an item, the library or another crate. Only the other files of the tree tell which, so it is held whole and the facts read it for a rule alone. Self and a metavariable lead none, and neither does a path in test code. std, core and alloc lead as any other name, as a dependency may take their names. In code, a word alone names an item in scope, which its use accounts for, and no path. A path in an attribute's string is one, as serde calls what it names; a doc comment and a doc attribute are prose. $crate in a macro_rules! body is an import of the file that defines the macro. A strict keyword not written raw is no segment, so use ::std::fs names std::fs. A metavariable is a segment that names nothing. In code, as ends a path and the cast's type after it is a path of its own; a list, a glob and an alias are a use tree's alone. The name after a lifetime's or a label's quote is no segment, and a raw name is its name."
+alternatives = [
+    "Read the crate's own name as crate: rejected because a target's root is another crate, whose edge to the library cargo states",
+    "Count $crate at each invocation of the macro: rejected because the index runs no macro and the invocation spells no path",
+    "Make a path led by a name a use binds into the crate an edge of its file: rejected because the use it is read through is already that edge, and the path would count it twice",
+    "Hold a path led by a name apart from the imports: rejected because a name a use or a glob binds into the crate goes on through the crate's modules, which needs its steps as any import's",
+    "Leave std, core and alloc unread: rejected because a dependency renamed core is that crate to rustc, and use std::fmt as kit hides the crate kit from a path led by kit",
+]
+status = "proposed"
+origin = "a rule over the edges of the code tree as a decision's proof"
+created = "2026-11-27T23:27:09.715654771Z"
+anchors = [
+    { file = "src/code/index/import.rs", symbol = "Lead" },
+    { file = "src/code/parse/rust/leads.rs", symbol = "Setting::kept" },
+    { file = "src/code/parse/rust/leads.rs", symbol = "names_nothing" },
+    { file = "src/code/parse/rust/paths.rs", symbol = "Reading::after_segment" },
+    { file = "src/code/parse/rust/paths.rs", symbol = "Reading::is_segment" },
+    { file = "src/code/parse/rust/paths.rs", symbol = "Spelled" },
+]

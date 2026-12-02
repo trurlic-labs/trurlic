@@ -6,7 +6,8 @@
 use std::collections::BTreeMap;
 
 use super::state::ProjectState;
-use crate::store::model::{Anchor, AnchorFault, Decision, Reach, Status, StatusName};
+use crate::store::model::{Anchor, Decision, PathFault, Proof, ProofKind, Reach, Status};
+use crate::store::model::{StatusName, path_fault};
 
 /// A decision as a query answers it: its name and its file.
 pub(crate) type Named<'a> = (&'a str, &'a Decision);
@@ -36,14 +37,18 @@ impl<'s> Reached<'s> {
 
 /// What a read of the decisions says of one besides its text: its status,
 /// whether it asks the owner first, whether it is a proposed revision of
-/// accepted text, the `origin` of a proposed one, and, for every proposed
-/// revision, the accepted choice, which binds until the owner answers
-/// where the decision asks first: the marks a brief and a review show.
+/// accepted text, what holds it, the `origin` of a proposed one, and, for
+/// every proposed revision, the accepted choice, which binds until the
+/// owner answers where the decision asks first: the marks a brief and a
+/// review show.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub(crate) struct Label<'s> {
     pub(crate) status: StatusName,
     pub(crate) asks_first: bool,
     pub(crate) revised: bool,
+    /// The form of the proof that governs it ([`Decision::proofs`]);
+    /// `None` when nothing but its text holds it.
+    pub(crate) held_by: Option<ProofKind>,
     /// On a proposed decision alone.
     pub(crate) origin: Option<&'s str>,
     /// On a proposed revision alone: the choice the owner accepted, which
@@ -65,6 +70,7 @@ impl<'s> Label<'s> {
             status: decision.status.kind(),
             asks_first,
             revised: decision.status.is_revision(),
+            held_by: decision.proofs().governing.map(Proof::kind),
             origin: accepted_text.and(decision.origin.as_deref()),
             accepted_choice,
         }
@@ -136,7 +142,7 @@ impl ProjectState {
 /// `path` in the one spelling an anchor holds: a leading `./`, runs of `/`
 /// and a trailing `/` dropped. Refused like an anchor's file when it could
 /// name a place outside the code root.
-pub(crate) fn normalize_path(path: &str) -> Result<String, AnchorFault> {
+pub(crate) fn normalize_path(path: &str) -> Result<String, PathFault> {
     let trimmed = path.strip_prefix("./").unwrap_or(path);
     let normalized = trimmed
         .split('/')
@@ -148,7 +154,7 @@ pub(crate) fn normalize_path(path: &str) -> Result<String, AnchorFault> {
     } else {
         normalized
     };
-    Anchor::new(normalized, None).map(|anchor| anchor.file().to_owned())
+    path_fault(&normalized).map_or(Ok(normalized), Err)
 }
 
 #[cfg(test)]
@@ -275,12 +281,12 @@ mod tests {
     #[test]
     fn a_path_outside_the_code_root_is_refused() {
         for (path, fault) in [
-            ("/etc/passwd", AnchorFault::Absolute),
-            ("../escape", AnchorFault::Traversal),
-            ("src\\x.rs", AnchorFault::Backslash),
-            ("C:/x.rs", AnchorFault::Absolute),
-            ("", AnchorFault::EmptyPath),
-            ("./", AnchorFault::EmptyPath),
+            ("/etc/passwd", PathFault::Absolute),
+            ("../escape", PathFault::Traversal),
+            ("src\\x.rs", PathFault::Backslash),
+            ("C:/x.rs", PathFault::Absolute),
+            ("", PathFault::Empty),
+            ("./", PathFault::Empty),
         ] {
             assert_eq!(normalize_path(path), Err(fault), "{path:?}");
         }

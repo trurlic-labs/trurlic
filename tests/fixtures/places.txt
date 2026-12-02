@@ -10,16 +10,25 @@ src/code/facts/crates.rs: . src > code::facts::crates
 src/code/facts/definitions.rs: . src > code::facts::definitions
 src/code/facts/entry.rs: . src > code::facts::entry
 src/code/facts/frame.rs: . src > code::facts::frame
+src/code/facts/globs.rs: . src > code::facts::globs
+src/code/facts/held.rs: . src > code::facts::held
 src/code/facts/imports.rs: . src > code::facts::imports
+src/code/facts/judge.rs: . src > code::facts::judge
 src/code/facts/level.rs: . src > code::facts::level
 src/code/facts/links.rs: . src > code::facts::links
+src/code/facts/modules.rs: . src > code::facts::modules
+src/code/facts/names.rs: . src > code::facts::names
 src/code/facts/mod.rs: . src > code::facts
 src/code/facts/node.rs: . src > code::facts::node
+src/code/facts/packages.rs: . src > code::facts::packages
 src/code/facts/path.rs: . src > code::facts::path
 src/code/facts/places.rs: . src > code::facts::places
+src/code/facts/reading.rs: . src > code::facts::reading
 src/code/facts/roles.rs: . src > code::facts::roles
+src/code/facts/rule.rs: . src > code::facts::rule
 src/code/facts/search.rs: . src > code::facts::search
 src/code/facts/tree.rs: . src > code::facts::tree
+src/code/facts/twins.rs: . src > code::facts::twins
 src/code/facts/walk.rs: . src > code::facts::walk
 src/code/index/encoding/codes.rs: . src > code::index::encoding::codes
 src/code/index/encoding/mod.rs: . src > code::index::encoding
@@ -69,7 +78,9 @@ src/code/parse/query/rules.rs: . src > code::parse::query::rules
 src/code/parse/rust/docs.rs: . src > code::parse::rust::docs
 src/code/parse/rust/imports.rs: . src > code::parse::rust::imports
 src/code/parse/rust/items.rs: . src > code::parse::rust::items
+src/code/parse/rust/leads.rs: . src > code::parse::rust::leads
 src/code/parse/rust/lexicon.rs: . src > code::parse::rust::lexicon
+src/code/parse/rust/locals.rs: . src > code::parse::rust::locals
 src/code/parse/rust/marks.rs: . src > code::parse::rust::marks
 src/code/parse/rust/mod.rs: . src > code::parse::rust
 src/code/parse/rust/paths.rs: . src > code::parse::rust::paths
@@ -104,7 +115,9 @@ src/commands/mod.rs: . src > commands
 src/commands/placement.rs: . src > commands::placement
 src/commands/review.rs: . src > commands::review
 src/commands/serve.rs: . src > commands::serve
-src/commands/status.rs: . src > commands::status
+src/commands/status/decision.rs: . src > commands::status::decision
+src/commands/status/mod.rs: . src > commands::status
+src/commands/status/rules.rs: . src > commands::status::rules
 src/commands/ui/mod.rs: . src > commands::ui
 src/commands/ui/request.rs: . src > commands::ui::request
 src/commands/ui/response.rs: . src > commands::ui::response
@@ -145,6 +158,8 @@ src/lint/duplicates/tests.rs: . src > lint::duplicates::tests
 src/lint/duplicates/vectors.rs: . src > lint::duplicates::vectors
 src/lint/mod.rs: . src > lint
 src/lint/quality.rs: . src > lint::quality
+src/lint/rules.rs: . src > lint::rules
+src/lint/severity.rs: . src > lint::severity
 src/main.rs: . src > 
 src/mcp/call.rs: . src > mcp::call
 src/mcp/envelope.rs: . src > mcp::envelope
@@ -235,6 +250,8 @@ src/store/model/limits.rs: . src > store::model::limits
 src/store/model/mod.rs: . src > store::model
 src/store/model/name.rs: . src > store::model::name
 src/store/model/ownership.rs: . src > store::model::ownership
+src/store/model/path.rs: . src > store::model::path
+src/store/model/proof.rs: . src > store::model::proof
 src/store/model/quality.rs: . src > store::model::quality
 src/store/model/schema.rs: . src > store::model::schema
 src/store/model/text.rs: . src > store::model::text
@@ -271,6 +288,7 @@ src/tools/check/args.rs: . src > tools::check::args
 src/tools/check/decision.rs: . src > tools::check::decision
 src/tools/check/mod.rs: . src > tools::check
 src/tools/check/page.rs: . src > tools::check::page
+src/tools/check/rules.rs: . src > tools::check::rules
 src/tools/check/verdict.rs: . src > tools::check::verdict
 src/tools/map/child.rs: . src > tools::map::child
 src/tools/map/decisions.rs: . src > tools::map::decisions
@@ -306,6 +324,7 @@ src/tools/status/mod.rs: . src > tools::status
 src/tools/status/part.rs: . src > tools::status::part
 src/tools/status/queue.rs: . src > tools::status::queue
 src/tools/status/report.rs: . src > tools::status::report
+src/tools/status/rules.rs: . src > tools::status::rules
 src/tools/status/section.rs: . src > tools::status::section
 src/tools/status/tool.rs: . src > tools::status::tool
 src/tools/testing.rs: . src > tools::testing
@@ -335,6 +354,7 @@ tests/integration/output.rs: . tests/integration > output
 tests/integration/placement.rs: . tests/integration > placement
 tests/integration/repair.rs: . tests/integration > repair
 tests/integration/review.rs: . tests/integration > review
+tests/integration/rules.rs: . tests/integration > rules
 tests/integration/server_failpoints.rs: . tests/integration > server_failpoints
 tests/integration/status.rs: . tests/integration > status
 tests/integration/stdio.rs: . tests/integration > stdio

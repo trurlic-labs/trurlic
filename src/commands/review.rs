@@ -289,7 +289,7 @@ fn block(touched: &Touched<'_>, alternatives: bool) -> String {
 }
 
 /// The marks of `label`: its status, a revision, the origin of a proposed
-/// decision, and whether it asks the owner first.
+/// decision, what holds it, and whether it asks the owner first.
 fn marks(label: &Label<'_>) -> String {
     let status = match (label.status, label.revised) {
         (StatusName::Accepted, _) => "accepted",
@@ -299,6 +299,9 @@ fn marks(label: &Label<'_>) -> String {
     let mut marks = status.to_owned();
     if let Some(origin) = label.origin {
         let _ = write!(marks, ", origin {origin:?}");
+    }
+    if let Some(held_by) = label.held_by {
+        let _ = write!(marks, ", held by a {}", held_by.as_str());
     }
     if label.asks_first {
         marks.push_str("; asks the owner first");

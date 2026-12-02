@@ -1,3 +1,10 @@
+//! `trurlic status`: the `status` tool's report for a terminal, a section
+//! a line or a block each; one decision whole ([`decision`]) and the rules
+//! section ([`rules`]) in files of their own.
+
+mod decision;
+mod rules;
+
 use std::path::Path;
 
 use serde_json::{Map, Value};
@@ -5,11 +12,13 @@ use serde_json::{Map, Value};
 use crate::Result;
 use crate::console::out;
 use crate::tools::{
-    AcceptedText, AnchorCounts, Cut, LintItem, OriginCount, PairCounts, Part, PatternCounts,
-    QualityCounts, QueueCounts, QueueItem, Report, STATUS, ToolError, WholeDecision,
+    AnchorCounts, Cut, LintItem, OriginCount, PairCounts, Part, PatternCounts, QualityCounts,
+    QueueCounts, QueueItem, Report, STATUS, ToolError,
 };
 
 use super::{Format, answer};
+use decision::whole;
+use rules::rules;
 
 /// The arguments of `status` that `trurlic status` takes as flags.
 #[derive(Debug, Clone, Copy)]
@@ -55,7 +64,11 @@ fn print(report: &Report, origin: Option<&str>) -> Result<()> {
     out!("components: {}", counts.components)?;
     let under = origin.map_or_else(String::new, |origin| format!(" under `{origin}`"));
     let (all, wide, proposed) = (counts.decisions, counts.project_wide, counts.proposed);
-    out!("decisions{under}: {all} ({wide} project-wide, {proposed} proposed)")?;
+    let (by_rule, on_trust) = (counts.by_rule, counts.on_trust);
+    out!(
+        "decisions{under}: {all} ({wide} project-wide, {proposed} proposed; {by_rule} held by a \
+         rule, {on_trust} on trust)"
+    )?;
     out!("edges: {}", counts.edges)?;
     quality(&report.quality)?;
     if counts.non_canonical > 0 {
@@ -87,89 +100,10 @@ fn print(report: &Report, origin: Option<&str>) -> Result<()> {
 fn alone(report: &Report, origin: Option<&str>) -> Result<()> {
     anchors(report)?;
     queue(report, origin)?;
+    rules(report, origin)?;
     match &report.decision {
         Some(decision) => whole(decision),
         None => Ok(()),
-    }
-}
-
-/// One decision whole: a line of its facts, its text, the accepted text
-/// beside a revision, its edges, its anchors, its likely duplicates.
-fn whole(decision: &WholeDecision) -> Result<()> {
-    let origin = decision
-        .origin
-        .as_ref()
-        .map_or_else(String::new, |origin| format!(", origin `{origin}`"));
-    let revised = if decision.revised { ", revised" } else { "" };
-    let asks = if decision.asks_first {
-        ", asks first"
-    } else {
-        ""
-    };
-    out!(
-        "decision `{}` ({}, {}{revised}, {}{origin}{asks})",
-        decision.decision,
-        decision.component,
-        decision.status.as_str(),
-        decision.created
-    )?;
-    text(decision)?;
-    out!("  depends on: {}", listed(&decision.depends_on))?;
-    out!("  depended on by: {}", listed(&decision.dependents.items))?;
-    omitted(&decision.dependents)?;
-    for anchor in &decision.anchors {
-        out!("  anchor {anchor}")?;
-    }
-    for nearest in &decision.duplicates {
-        out!(
-            "  likely duplicate ({}): `{}`",
-            nearest.score,
-            nearest.decision
-        )?;
-    }
-    Ok(())
-}
-
-/// The decision's text, the alternatives the accepted text lacks marked,
-/// then the text the owner accepted.
-fn text(decision: &WholeDecision) -> Result<()> {
-    out!("  choice: {}", decision.choice)?;
-    out!("  reason: {}", decision.reason)?;
-    for alternative in &decision.alternatives {
-        let mark = if alternative.added { " (added)" } else { "" };
-        out!("  alternative{mark}: {}", alternative.text)?;
-    }
-    match &decision.accepted_text {
-        Some(accepted) => accepted_text(accepted),
-        None => Ok(()),
-    }
-}
-
-/// The text the owner accepted, the alternatives the revision dropped
-/// marked.
-fn accepted_text(accepted: &AcceptedText) -> Result<()> {
-    out!("  accepted choice: {}", accepted.choice)?;
-    out!("  accepted reason: {}", accepted.reason)?;
-    for alternative in &accepted.alternatives {
-        let mark = if alternative.removed {
-            " (removed)"
-        } else {
-            ""
-        };
-        out!("  accepted alternative{mark}: {}", alternative.text)?;
-    }
-    Ok(())
-}
-
-/// Names in backticks, or `none`.
-fn listed(names: &[String]) -> String {
-    match names.is_empty() {
-        true => "none".to_owned(),
-        false => names
-            .iter()
-            .map(|name| format!("`{name}`"))
-            .collect::<Vec<_>>()
-            .join(", "),
     }
 }
 
@@ -201,13 +135,19 @@ fn queue(report: &Report, origin: Option<&str>) -> Result<()> {
         out!("  by origin: {}", origins.join(", "))?;
     }
     omitted(section)?;
+    read_on("queue", origin, next.as_deref())
+}
+
+/// The command that lists `section` on from `next`, the decision a page
+/// of it named, with the call's `origin`; nothing when no page follows.
+pub(super) fn read_on(section: &str, origin: Option<&str>, next: Option<&str>) -> Result<()> {
     let Some(next) = next else {
         return Ok(());
     };
     let under = origin.map_or_else(String::new, |origin| {
         format!(" --origin '{}'", origin.replace('\'', r"'\''"))
     });
-    out!("  `trurlic status --section queue{under} --from {next}` lists on from `{next}`")
+    out!("  `trurlic status --section {section}{under} --from {next}` lists on from `{next}`")
 }
 
 /// One decision of the queue: its flags, name, component, when it was
@@ -423,7 +363,7 @@ fn quality(counts: &QualityCounts) -> Result<()> {
     )
 }
 
-fn omitted<T>(part: &Part<T>) -> Result<()> {
+pub(super) fn omitted<T>(part: &Part<T>) -> Result<()> {
     match &part.more {
         Some(more) => out!("  and {} more: {more}", part.omitted),
         None => Ok(()),

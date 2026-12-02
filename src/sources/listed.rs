@@ -17,8 +17,7 @@ use super::level::{Tallied, holder};
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub(crate) struct Marks {
     pub(crate) status: StatusName,
-    /// Whether its component is one `[ownership] ask_first` lists,
-    /// whatever its status.
+    /// [`ProjectState::asks_first`], whatever its status.
     pub(crate) asks_first: bool,
     /// Whether it is a proposed revision of an accepted decision.
     pub(crate) revised: bool,

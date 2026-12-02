@@ -152,7 +152,7 @@ pub(super) fn judged(changed: &[Field]) -> Vec<DecisionField> {
             Field::Alternatives => Some(DecisionField::Alternatives),
             Field::Anchors => Some(DecisionField::Anchors),
             // No rule of the bar reads these: the names an op gives, a
-            // decision's component and edges, a component's description, and
+            // decision's component, edges and proof, a component's description, and
             // the `add_*` and `remove_*` arguments and a repair's list, which
             // no changed field is.
             Field::Name
@@ -168,6 +168,7 @@ pub(super) fn judged(changed: &[Field]) -> Vec<DecisionField> {
             | Field::DependsOn
             | Field::AddDependsOn
             | Field::RemoveDependsOn
+            | Field::Proof
             | Field::Description
             | Field::Repairs => None,
         })
@@ -316,12 +317,12 @@ mod tests {
     use crate::store::format::canonical;
     use crate::store::graph::NodeFile;
     use crate::store::limits::{MAX_QUALITY_PATTERNS, MAX_WRITE_PATTERN_BYTES};
-    use crate::store::model::Anchor;
+    use crate::store::model::{Anchor, ProofInput};
     use crate::store::testing::{
         OUTGROWS_ITS_CACHE, add, anchor, apply, apply_batch, batch, batch_under, coin_flips, files,
-        graph, named, record, refused, revise, sample_decision, write_node,
+        graph, named, record, refused, revise, rule_input, sample_decision, write_node,
     };
-    use crate::store::{AnchorFault, Field, NameFault, QualityFault, Store};
+    use crate::store::{AnchorFault, Field, NameFault, PathFault, QualityFault, Store};
 
     #[test]
     fn a_list_given_whole_and_by_element_or_a_removal_of_what_is_absent_is_refused() {
@@ -367,7 +368,10 @@ mod tests {
             ..ListEdit::keep()
         };
         let refusal = refused(&store, vec![Op::Revise(op)]);
-        assert_eq!(refusal.rule, Rule::Anchor(AnchorFault::Unnormalized));
+        assert_eq!(
+            refusal.rule,
+            Rule::Anchor(AnchorFault::Path(PathFault::Unnormalized))
+        );
         assert_eq!(refusal.path(), "ops[0].add_anchors[1]");
     }
 
@@ -526,9 +530,9 @@ mod tests {
         }
     }
 
-    /// A record and a revise that gives a choice, reason or alternatives
-    /// each need an origin, the text it gives held already or not; a revise
-    /// of anchors alone does not.
+    /// A record, a revise that gives a choice, reason, alternatives or
+    /// proof, and a removal of a proof each need an origin, the text it
+    /// gives held already or not; a revise of anchors alone does not.
     #[test]
     fn require_origin_refuses_a_batch_that_gives_text_without_an_origin() {
         let tmp = TempDir::new().unwrap();
@@ -541,11 +545,18 @@ mod tests {
             add: Some(vec![anchor("src/sign.rs", None)]),
             ..ListEdit::keep()
         };
+        let mut proof = revise("sign");
+        proof.proof = Some(ProofInput::Rule(rule_input(&["src"], &[])));
+        let remove_proof = RemoveProof {
+            name: "sign".into(),
+        };
 
         for ops in [
             expire(|_| {}),
             vec![Op::Revise(alternatives)],
             vec![Op::Revise(held)],
+            vec![Op::Revise(proof)],
+            vec![Op::RemoveProof(remove_proof)],
         ] {
             let err = apply_batch(&store, batch_under(None, ops)).unwrap_err();
             let Error::Refused(refusal) = err else {
@@ -556,8 +567,9 @@ mod tests {
                 (
                     "origin_required",
                     "origin".to_owned(),
-                    "`origin`: is required: the batch records a decision or gives a revise a \
-                     choice, reason or alternatives, and `[quality] require_origin` is set"
+                    "`origin`: is required: the batch records a decision, gives a revise a \
+                     choice, reason, alternatives or proof, or removes a proof, and `[quality] \
+                     require_origin` is set"
                         .to_owned()
                 )
             );

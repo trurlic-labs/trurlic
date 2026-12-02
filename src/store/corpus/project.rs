@@ -261,6 +261,7 @@ fn plan_decision(
         created,
         anchors,
         depends_on: BTreeSet::new(),
+        proof: None,
     }
 }
 
@@ -274,6 +275,7 @@ fn status(rng: &mut SplitMix64, index: usize, component: &str) -> Status {
             reason: rng.prose_within(&REASON_BYTES),
             alternatives: vec![rng.prose_within(&ALTERNATIVE_BYTES)],
             via: None,
+            proof: None,
         });
         return Status::Proposed { accepted_text };
     }

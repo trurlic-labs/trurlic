@@ -1,0 +1,19 @@
+component = "store"
+choice = "remove_proof with a name is the op that takes a decision's proof away; record gives a proof, a revise replaces it whole, and no op edits a rule's lists in part"
+reason = "A revise sets each field it gives and leaves the others, so an absent proof means unchanged and a revise cannot say that the proof is gone. remove_proof says it as an op of its own, with no null that every other field of a revise would then have to refuse. It changes the decision's text: on an accepted decision it proposes the revision and keeps the accepted proof in accepted_text, a removal back to an accepted text that held no proof accepts again, it sets the origin as a revise of the text does, and Op::gives_text makes require_origin bind it. On a decision with no proof it is refused as no_change. A revise that gives a proof replaces the rule whole: a rule is one statement the owner accepts or refuses, and its lists hold at most MAX_RULE_ENTRIES entries each."
+alternatives = [
+    "proof = null in a revise: rejected because no other field of a revise takes null, and the spec and the parser would carry a third state for one field",
+    "add_ and remove_ lists of a rule's nodes and names_only: rejected because a rule is one statement the owner accepts whole, and four more arguments would edit lists of at most 50 entries",
+]
+status = "accepted"
+origin = "a rule over the edges of the code tree as a decision's proof"
+created = "2026-12-02T15:56:21.739113761Z"
+anchors = [
+    { file = "src/store/apply/decision.rs", symbol = "remove_proof" },
+    { file = "src/store/apply/ops.rs", symbol = "Op::gives_text" },
+    { file = "src/store/apply/ops.rs", symbol = "RemoveProof" },
+]
+depends_on = [
+    "a-decision-s-proof-key-holds-a-rule-whose-entries-are-code-tree-paths",
+    "a-revision-of-an-accepted-text-is-proposed-and-keeps-the-accepted-text",
+]

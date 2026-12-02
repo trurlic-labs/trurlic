@@ -1,9 +1,12 @@
 //! Reading an index's entry back, taking nothing on trust.
 
 use crate::code::index::file::{
-    Definition, Doc, FileIndex, FileKind, IndexFault, Indexed, ModuleFile, RustFacts,
+    Binders, Definition, Doc, FileIndex, FileKind, IndexFault, Indexed, ModuleFile, RustFacts,
 };
-use crate::code::index::import::{Before, Binds, Import, ImportKind, PathStep};
+use crate::code::index::import::{
+    Before, Binds, FirstStep, Import, ImportKind, Lead, LocalBinding, LocalBound, PathStep,
+    ReadFrom,
+};
 use crate::code::index::kinds::{DefinitionKind, Role, SelfType, Visibility};
 use crate::code::index::manifest::{
     Dependency, DependencyKind, DependencySource, Manifest, Package, Workspace, WorkspaceDependency,
@@ -207,6 +210,19 @@ impl<'b> Reader<'b> {
         for _ in 0..count {
             imports.push(self.import(steps.len())?);
         }
+        let binders = self.binders(scopes, steps.len())?;
+        Some(RustFacts {
+            module_files,
+            steps,
+            imports,
+            binders,
+        })
+    }
+
+    /// What binds a path's first name past a file's modules' items and
+    /// `use`s, of `scopes` scopes and `steps` steps; `None` within for
+    /// nothing, the box charged only where it holds anything.
+    fn binders(&mut self, scopes: usize, steps: usize) -> Option<Option<Box<Binders>>> {
         let count = self.items::<Option<ScopeId>>()?;
         let mut macro_modules = Vec::with_capacity(count);
         for _ in 0..count {
@@ -217,12 +233,77 @@ impl<'b> Reader<'b> {
             }
             macro_modules.push(module);
         }
-        Some(RustFacts {
-            module_files,
-            steps,
-            imports,
+        let count = self.items::<Option<usize>>()?;
+        let mut local_scopes = Vec::with_capacity(count);
+        for own in 0..count {
+            // Each outer scope below its own place.
+            let outer = self.number()?.checked_sub(1);
+            if outer.is_some_and(|outer| outer >= own) {
+                return None;
+            }
+            local_scopes.push(outer);
+        }
+        let local_bindings = self.local_bindings(local_scopes.len(), steps)?;
+        let first_steps = self.first_steps(local_scopes.len(), steps)?;
+        let binders = Binders {
             macro_modules,
-        })
+            local_scopes,
+            local_bindings,
+            first_steps,
+        };
+        if binders == Binders::default() {
+            return Some(None);
+        }
+        self.own(size_of::<Binders>())?;
+        Some(Some(Box::new(binders)))
+    }
+
+    /// The local bindings of `scopes` local scopes and `steps` steps, by
+    /// scope in order.
+    fn local_bindings(&mut self, scopes: usize, steps: usize) -> Option<Vec<LocalBinding>> {
+        let count = self.items::<LocalBinding>()?;
+        let mut bindings: Vec<LocalBinding> = Vec::with_capacity(count);
+        for _ in 0..count {
+            let scope = self.number().filter(|scope| *scope < scopes)?;
+            if bindings.last().is_some_and(|last| last.scope > scope) {
+                return None;
+            }
+            let step = |reader: &mut Self| reader.number().filter(|at| *at < steps);
+            let bound = match self.byte()? {
+                0 => LocalBound::Own(self.text()?),
+                1 => {
+                    let name = self.text()?;
+                    LocalBound::Use {
+                        name,
+                        last: step(self)?,
+                    }
+                }
+                2 => LocalBound::Glob { last: step(self)? },
+                _ => return None,
+            };
+            bindings.push(LocalBinding { scope, bound });
+        }
+        Some(bindings)
+    }
+
+    /// The first steps of `scopes` local scopes and `steps` steps, each
+    /// step once, in order.
+    fn first_steps(&mut self, scopes: usize, steps: usize) -> Option<Vec<FirstStep>> {
+        let count = self.items::<FirstStep>()?;
+        let mut firsts: Vec<FirstStep> = Vec::with_capacity(count);
+        for _ in 0..count {
+            let step = self.number().filter(|at| *at < steps)?;
+            if firsts.last().is_some_and(|last| last.step >= step) {
+                return None;
+            }
+            let from = match self.number()?.checked_sub(1) {
+                None => ReadFrom::Crates,
+                Some(scope) if scope < scopes => ReadFrom::Local(scope),
+                Some(_) => return None,
+            };
+            firsts.push(FirstStep { step, from });
+        }
+        Some(firsts)
     }
 
     /// The step at `own`, in an index of `scopes` scopes.
@@ -239,16 +320,29 @@ impl<'b> Reader<'b> {
     /// An import whose last step is one of `steps`.
     fn import(&mut self, steps: usize) -> Option<Import> {
         let last = self.number().filter(|at| *at < steps)?;
+        let line = self.number()?;
         let marks = self.byte()?;
         let role = role_of(marks & 1)?;
-        let kind = match marks >> 1 {
+        let lead = match marks >> 3 {
+            0 => Lead::Crate,
+            1 => Lead::Unresolvable,
+            2 => Lead::Name,
+            _ => return None,
+        };
+        let kind = match (marks >> 1) & 3 {
             0 => ImportKind::Code,
             1 => ImportKind::Use(self.binds()?),
             2 => ImportKind::Reexport(self.binds()?),
-            3 => ImportKind::Unresolvable,
+            3 => ImportKind::ExternCrate(self.binds()?),
             _ => return None,
         };
-        Some(Import { last, role, kind })
+        Some(Import {
+            last,
+            line,
+            role,
+            kind,
+            lead,
+        })
     }
 
     fn binds(&mut self) -> Option<Binds> {
@@ -299,20 +393,31 @@ impl<'b> Reader<'b> {
     fn package(&mut self) -> Option<Package> {
         let name = self.optional_text()?;
         let workspace = self.optional_text()?;
+        let library_name = self.optional_text()?;
+        let library_path = self.optional_text()?;
         let count = self.items::<Dependency>()?;
         let mut dependencies = Vec::with_capacity(count);
         for _ in 0..count {
             let kind = *DependencyKind::ALL.get(usize::from(self.byte()?))?;
+            let name = self.text()?;
+            let line = self.number()?;
             let source = match self.byte()? {
                 0 => DependencySource::Path(self.text()?),
-                1 => DependencySource::Workspace(self.text()?),
+                1 => DependencySource::Workspace,
                 _ => return None,
             };
-            dependencies.push(Dependency { kind, source });
+            dependencies.push(Dependency {
+                kind,
+                name,
+                line,
+                source,
+            });
         }
         Some(Package {
             name,
             workspace,
+            library_name,
+            library_path,
             dependencies,
         })
     }

@@ -1,7 +1,7 @@
 // Review: what waits for the owner. A band with the proposed decisions, a
-// reading of the graph's errors and the anchors `check` fails on, of each
-// mark the queue carries, and of how many decisions of all the owner
-// accepted; then what `check` finds beyond anchors, each of its lists in
+// reading of the graph's errors and the anchors and rule findings `check`
+// fails on, of each mark the queue carries, and of how many decisions of
+// all the owner accepted; then what `check` finds beyond anchors, each of its lists in
 // its order, then the anchors it fails on, then the queue in its order, a
 // decision in the section of the first mark it carries in that order, the
 // rest by change. `check` is asked each time the place opens, as other
@@ -16,6 +16,7 @@ import { h, promptBlock } from './dom.js';
 import { COUNTED, bareGlyph, findingOf, glyph, marked } from './glyph.js';
 import { visible } from './logic/names.js';
 import { href } from './logic/route.js';
+import { about } from './logic/rules.js';
 import { afterPosition, readAll, readQueue } from './pages.js';
 import { cuts, stopped } from './shell.js';
 
@@ -25,6 +26,9 @@ const FAILING = 'anchors fail check';
 
 /** What the band says of the errors `check` fails on that are the graph's own. */
 const GRAPH_FAILING = 'graph errors fail check';
+
+/** What the band says of the rule findings `check` fails on: findings, not decisions. */
+const RULES_FAILING = 'rule findings fail check';
 
 /**
  * The Review place.
@@ -63,9 +67,10 @@ export async function review() {
 function band(proposed, decisions, counts, failing) {
   /** @type {Array<[State, number, string]>} */
   const present = [['unres', failing?.anchor_errors ?? 0, FAILING], ['ask', counts.asks_first, COUNTED.ask], ['rev', counts.revised, COUNTED.rev]];
-  const graph = failing?.graph_errors ?? 0;
+  /** @type {Array<[number, string]>} */
+  const errors = [[failing?.graph_errors ?? 0, GRAPH_FAILING], [failing?.rule_errors ?? 0, RULES_FAILING]];
   const readings = [
-    ...(graph > 0 ? [h('li', { class: 'bc' }, h('b', {}, String(graph)), GRAPH_FAILING)] : []),
+    ...errors.filter(([count]) => count > 0).map(([count, word]) => h('li', { class: 'bc' }, h('b', {}, String(count)), word)),
     ...present.filter(([, count]) => count > 0)
       .map(([state, count, word]) => h('li', { class: `bc ${state}` }, bareGlyph(state), h('b', {}, String(count)), word)),
   ];
@@ -104,8 +109,8 @@ function section(state, body) {
  * What `check` finds beyond anchors: each of its lists that holds an
  * item, under its key in the order of its schema, each item in the
  * command's order; nothing when every list is empty. No item is a link:
- * none names a decision by a field of its own, and a file of the graph is
- * no place of the page.
+ * a file of the graph is no place of the page, and a rule's finding shows
+ * its decision by name.
  * @param {[CheckResult, ...CheckResult[]]} pages
  * @returns {HTMLElement | null}
  */
@@ -120,6 +125,9 @@ function beyondAnchors(pages) {
     ['history', pages.flatMap((page) => page.history).map((found) => finding(found.severity, said(found.message), [found.kind]))],
     ['non_canonical', pages.flatMap((page) => page.non_canonical)
       .map((file) => finding(file.severity, h('span', { class: 'ch mono' }, visible(file.file)), []))],
+    ['rules', pages.flatMap((page) => page.rules)
+      .map((rule) => finding(rule.finding.severity, h('span', { class: 'ch mono' }, visible(rule.decision)),
+        [rule.finding.kind, rule.rule, ...about(rule.finding).map(visible)]))],
     ['unread_worktrees', pages.flatMap((page) => page.unread_worktrees)
       .map((unread) => finding(unread.severity, said(unread.cause), unread.worktree === undefined ? [] : [visible(unread.worktree)]))],
   ];

@@ -1,17 +1,19 @@
 project: review (tracked)
 components: 1
-decisions: 4 (0 project-wide, 1 proposed)
+decisions: 4 (0 project-wide, 1 proposed; 1 held by a rule, 3 on trust)
 edges: 2
 quality: the built-in rules
-decision `rule` (store, proposed, revised, 2026-06-01T00:00:00Z, origin `change one`)
+decision `rule` (store, proposed, revised, 2026-06-01T00:00:00Z, origin `change one`, asks first)
   choice: Choice of twin
   reason: Reason of twin
   alternative: Kept: rejected
   alternative (added): Added: rejected
+  rule: nodes `src/b`, `src/a` in order, naming nothing besides
   accepted choice: The accepted choice
   accepted reason: The accepted reason of the rule
   accepted alternative: Kept: rejected
   accepted alternative (removed): Dropped: rejected
+  accepted rule: nodes `src/a`, `src/b`, naming only `src/lib.rs` besides
   depends on: `base`
   depended on by: `user`
   anchor `src/lib.rs::alpha`: function lines 1-1

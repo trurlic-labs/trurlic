@@ -1,0 +1,18 @@
+component = "code"
+choice = "The judge of a rule is pure over a code tree, takes its entries as addresses, and returns each offence sorted, each cause of undecided counted and each entry that names no node"
+reason = "code names no store item but its allow list, so a rule reaches the judge as its addresses and whether it is ordered, and lint decides its severity and which rule governs. An offence is the judged node, the file and line that write the name and the file or crate named, so a reader goes to the line; sorted without repeats, the report is the same on every call. An entry that names no node, or one where nothing is on disk, is judged nowhere and allows nothing, so a typo never widens a rule. Its cost is that of the files under the judged nodes and their names, each searched a path segment at a time."
+alternatives = [
+    "Pass the store's proof type to code: rejected because code's allow list of store items would grow for one call",
+    "Stop at the first offence: rejected because a report that names one break at a time makes a fix a loop of runs",
+]
+status = "proposed"
+origin = "a rule over the edges of the code tree as a decision's proof"
+created = "2026-12-02T16:14:01.293502299Z"
+anchors = [
+    { file = "src/code/facts/judge.rs", symbol = "Judge" },
+    { file = "src/code/facts/rule.rs", symbol = "CodeTree::judge" },
+    { file = "src/code/facts/rule.rs", symbol = "Judgment" },
+    { file = "src/code/facts/rule.rs", symbol = "Offence" },
+    { file = "src/code/facts/rule.rs", symbol = "RuleEntries" },
+    { file = "src/code/facts/walk.rs", symbol = "Reach" },
+]

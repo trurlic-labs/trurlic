@@ -1,0 +1,182 @@
+{
+  "counts": {
+    "by_rule": 9,
+    "components": 0,
+    "decisions": 9,
+    "edges": 0,
+    "issues": 0,
+    "non_canonical": 0,
+    "on_trust": 0,
+    "project_wide": 9,
+    "proposed": 4,
+    "rules": {
+      "broken": 4,
+      "held": 1,
+      "undecided": 2,
+      "unknown_node": 2
+    }
+  },
+  "placement": "tracked",
+  "project": "rules",
+  "quality": {
+    "limits": 0,
+    "refusing": 0,
+    "warning": 0
+  },
+  "rules": {
+    "items": [
+      {
+        "decision": "broken",
+        "governing": {
+          "offences": [
+            {
+              "file": "src/c.rs",
+              "line": 2,
+              "named": "src/b.rs",
+              "node": "src/c.rs"
+            }
+          ],
+          "result": "broken",
+          "severity": "error",
+          "undecided": [],
+          "unknown_nodes": []
+        }
+      },
+      {
+        "decision": "held",
+        "governing": {
+          "offences": [],
+          "result": "held",
+          "undecided": [],
+          "unknown_nodes": []
+        }
+      },
+      {
+        "decision": "mixed",
+        "governing": {
+          "offences": [
+            {
+              "file": "src/a.rs",
+              "line": 1,
+              "named": "src/b.rs",
+              "node": "src/a.rs"
+            }
+          ],
+          "result": "broken",
+          "severity": "error",
+          "undecided": [
+            {
+              "cause": "unread_language",
+              "count": 1
+            }
+          ],
+          "unknown_nodes": []
+        }
+      },
+      {
+        "decision": "planned",
+        "governing": {
+          "offences": [
+            {
+              "file": "src/a.rs",
+              "line": 1,
+              "named": "src/b.rs",
+              "node": "src/a.rs"
+            }
+          ],
+          "result": "broken",
+          "severity": "note",
+          "undecided": [],
+          "unknown_nodes": []
+        }
+      },
+      {
+        "decision": "revised",
+        "governing": {
+          "offences": [
+            {
+              "file": "src/a.rs",
+              "line": 1,
+              "named": "src/b.rs",
+              "node": "src/a.rs"
+            },
+            {
+              "file": "src/c.rs",
+              "line": 2,
+              "named": "src/b.rs",
+              "node": "src/c.rs"
+            }
+          ],
+          "result": "broken",
+          "severity": "error",
+          "undecided": [],
+          "unknown_nodes": []
+        },
+        "revised": {
+          "offences": [],
+          "result": "unknown_node",
+          "severity": "note",
+          "undecided": [],
+          "unknown_nodes": [
+            "src/nowhere"
+          ]
+        }
+      },
+      {
+        "decision": "undecided",
+        "governing": {
+          "offences": [],
+          "result": "undecided",
+          "severity": "warning",
+          "undecided": [
+            {
+              "cause": "unread_language",
+              "count": 1
+            }
+          ],
+          "unknown_nodes": []
+        }
+      },
+      {
+        "decision": "undecided-planned",
+        "governing": {
+          "offences": [],
+          "result": "undecided",
+          "severity": "note",
+          "undecided": [
+            {
+              "cause": "unread_language",
+              "count": 1
+            }
+          ],
+          "unknown_nodes": []
+        }
+      },
+      {
+        "decision": "unknown",
+        "governing": {
+          "offences": [],
+          "result": "unknown_node",
+          "severity": "error",
+          "undecided": [],
+          "unknown_nodes": [
+            "src/gone.rs"
+          ]
+        }
+      },
+      {
+        "decision": "unknown-proposed",
+        "governing": {
+          "offences": [],
+          "result": "unknown_node",
+          "severity": "note",
+          "undecided": [],
+          "unknown_nodes": [
+            "src/gone"
+          ]
+        }
+      }
+    ],
+    "total": 9
+  }
+}

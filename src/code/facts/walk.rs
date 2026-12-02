@@ -26,10 +26,13 @@ use super::crates::{Crates, Files};
 use super::path::{file_name, join, parent, resolve};
 use crate::code::index::{DefinitionKind, FileIndex, FileKind, ModuleFile, Role, ScopeId, Segment};
 
+/// The root file of a crate's library, from the crate's directory.
+pub(super) const LIBRARY_ROOT: &str = "src/lib.rs";
+
 /// The files of a target's root in a crate, by their path from the
 /// crate's directory, with the target each is the root of.
 const ROOT_FILES: [(&str, TargetRoot); 3] = [
-    ("src/lib.rs", TargetRoot::Lib),
+    (LIBRARY_ROOT, TargetRoot::Lib),
     ("src/main.rs", TargetRoot::Bin),
     ("build.rs", TargetRoot::Build),
 ];
@@ -67,11 +70,14 @@ impl TargetRoot {
 }
 
 /// What the walk carries to each file: a state that only rises, so a file
-/// is followed again only when the state it is reached with rises. Each
-/// implementor rises at most once, so a file is followed at most twice
+/// is followed again only when the state it is reached with rises, and
+/// then with what rose alone. Each implementor but the targets of a file
+/// (`modules.rs`) rises at most once, so a file is followed at most twice
 /// each way it is reached, by a `#[path]` or not, four times in all, and
-/// the walk is linear in the tree.
-pub(super) trait Reach<'i>: Sized {
+/// the walk is linear in the tree. The targets of a file rise once for
+/// each target that reaches it, each carried on alone, so that walk is
+/// linear in the pairs of a file and a target that reaches it.
+pub(super) trait Reach<'i>: Sized + Clone {
     /// What every state of one walk builds on.
     type Shared;
 
@@ -86,8 +92,9 @@ pub(super) trait Reach<'i>: Sized {
     /// has one; `None` leaves that file to other declarations.
     fn second_file(&self, declared: &Declared<'i>, shared: &mut Self::Shared) -> Option<Self>;
 
-    /// Join `other` into this state: whether it rose.
-    fn join(&mut self, other: Self) -> bool;
+    /// Join `other` into this state: what of it this state lacked, which
+    /// the walk carries on; `None` where it did not rise.
+    fn join(&mut self, other: Self) -> Option<Self>;
 }
 
 /// A `mod name;` declaration the walk follows.
@@ -142,7 +149,7 @@ pub(super) fn walk<'i, R: Reach<'i>>(
         .map(|&root| (root, R::root(root, crates), false))
         .collect();
     while let Some((path, state, named_by_path)) = pending.pop() {
-        let Some(state) = rising(&mut states, (path, named_by_path), state) else {
+        let Some(state) = carried(&mut states, (path, named_by_path), state) else {
             continue;
         };
         let Some((_, index)) = files.get(path) else {
@@ -165,19 +172,17 @@ pub(super) fn walk<'i, R: Reach<'i>>(
     walked(states)
 }
 
-/// The state at `key` of `states` with `state` joined in, when it is new
-/// or rose; `None` when it did not, and its file is not followed again.
-fn rising<'m, 'i, R: Reach<'i>>(
-    states: &'m mut BTreeMap<(&'i str, bool), R>,
+/// What the walk carries on from `state` joined into the state at `key`
+/// of `states`: all of it where it is new, what rose where it rose;
+/// `None` where it did not, and its file is not followed again.
+fn carried<'i, R: Reach<'i>>(
+    states: &mut BTreeMap<(&'i str, bool), R>,
     key: (&'i str, bool),
     state: R,
-) -> Option<&'m mut R> {
+) -> Option<R> {
     match states.entry(key) {
-        btree_map::Entry::Vacant(vacant) => Some(vacant.insert(state)),
-        btree_map::Entry::Occupied(occupied) => {
-            let joined = occupied.into_mut();
-            joined.join(state).then_some(joined)
-        }
+        btree_map::Entry::Vacant(vacant) => Some(vacant.insert(state).clone()),
+        btree_map::Entry::Occupied(mut occupied) => occupied.get_mut().join(state),
     }
 }
 
@@ -195,6 +200,7 @@ fn walked<'i, R: Reach<'i>>(states: BTreeMap<(&'i str, bool), R>) -> Walked<'i, 
                 vacant.insert(state);
             }
             btree_map::Entry::Occupied(mut occupied) => {
+                // What rose is carried nowhere: the walk is over.
                 occupied.get_mut().join(state);
             }
         }

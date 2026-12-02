@@ -1,10 +1,12 @@
 //! One order of items cut into pages within the result budget: what a page
 //! takes of the items from its first on ([`fill`]), where a page that a
-//! position names starts ([`position`]), and how an item's text is cut so
-//! a page holds it ([`cut`]). A level of the code tree, a file's frame, a
+//! position names starts ([`position`]), and how an item's texts are cut
+//! so a page holds it ([`cut_to_fit`], [`cut`]). A level of the code tree, a file's frame, a
 //! search, `check`'s verdict and `status`'s queue page through them. A
 //! list of decisions by position, `brief`'s and a node's, is one page of
 //! them all ([`decisions_page`]).
+
+use std::cmp::Reverse;
 
 use crate::budget::MAX_TOOL_RESULT_BYTES;
 use crate::tools::result::ToolError;
@@ -31,6 +33,33 @@ pub(super) fn cut(text: &mut String, over: usize) {
     let omitted = text.len() - keep;
     text.truncate(keep);
     text.push_str(&format!("{CUT_MARKER}{omitted} bytes cut]"));
+}
+
+/// `item` within `room` bytes, as `bytes` measures it: whole, or the
+/// texts `texts` gives of it cut, the longest first, each once, until it
+/// fits.
+pub(super) fn cut_to_fit<T>(
+    mut item: T,
+    room: usize,
+    texts: impl Fn(&mut T) -> Vec<&mut String>,
+    bytes: impl Fn(&T) -> usize,
+) -> T {
+    let mut lengths: Vec<(usize, usize)> = texts(&mut item)
+        .iter()
+        .map(|text| text.len())
+        .enumerate()
+        .collect();
+    lengths.sort_by_key(|&(_, length)| Reverse(length));
+    for (at, _) in lengths {
+        let over = bytes(&item).saturating_sub(room);
+        if over == 0 {
+            break;
+        }
+        if let Some(text) = texts(&mut item).into_iter().nth(at) {
+            cut(text, over);
+        }
+    }
+    item
 }
 
 /// What a page lists of the items a walk offers it.

@@ -15,9 +15,11 @@
 //! already defines (`pub(crate) use name;` after `macro_rules! name`). An
 //! item's span takes in the attributes and doc comments before it. The
 //! file and every definition but a re-export hold the first paragraph of
-//! their doc (`docs.rs`). The file holds the paths it names into its crate
-//! (`imports.rs`), read by the one reader of Rust paths (`reading.rs`,
-//! `paths.rs`), which the crate's boundary tests read through too.
+//! their doc (`docs.rs`). The file holds the paths it names and what binds
+//! their first names in its blocks (`imports.rs`, `leads.rs`,
+//! `locals.rs`), read by
+//! the one reader of Rust paths (`reading.rs`, `paths.rs`), which the
+//! crate's boundary tests read through too.
 //!
 //! A `macro_rules!` macro is a definition of kind macro. A macro
 //! invocation defines nothing: what it produces is its macro's, which the
@@ -33,7 +35,9 @@
 mod docs;
 mod imports;
 mod items;
+mod leads;
 mod lexicon;
+mod locals;
 mod marks;
 mod paths;
 mod reading;

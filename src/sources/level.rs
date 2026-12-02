@@ -463,6 +463,7 @@ mod tests {
                 reason: "Accepted reason".into(),
                 alternatives: Vec::new(),
                 via: None,
+                proof: None,
             }),
         };
         let proposed = || Status::Proposed {

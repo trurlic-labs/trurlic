@@ -12,7 +12,7 @@
 //! refused: its frame lists the decisions on it.
 
 use crate::sources::{self, ListedDecision, NodeDecision, Unlisted};
-use crate::store::{ProjectState, StatusName, Store};
+use crate::store::{ASKS_FIRST, ProjectState, StatusName, Store};
 use crate::tools::paging::{DecisionsPage, PagedDecision, cut, decisions_page};
 use crate::tools::result::ToolError;
 use crate::tools::spec::kinds::{Position, Text};
@@ -136,9 +136,7 @@ fn declare_listed<T>(fields: &mut Shown<'_, T>, of: fn(&T) -> &ListedDecision) {
     fields.required("status", "Its status.", &status, move |t| {
         &of(t).marks.status
     });
-    let asks_first = "Whether it asks the owner first, whatever its status: its component is one \
-                      `[ownership] ask_first` lists.";
-    fields.required("asks_first", asks_first, &Bool, move |t| {
+    fields.required("asks_first", ASKS_FIRST, &Bool, move |t| {
         &of(t).marks.asks_first
     });
     let revised = "Whether it is a proposed revision of an accepted decision.";

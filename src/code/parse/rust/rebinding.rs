@@ -23,10 +23,12 @@ pub(super) struct Rebinding<'r>(BTreeMap<&'r str, Spans>);
 impl<'r> Rebinding<'r> {
     /// The names `names` binds, each with the bytes of an item in a block
     /// or of an item with a generic parameter.
-    pub(super) fn of(names: Vec<(&'r str, Range<usize>)>) -> Self {
+    pub(super) fn of(names: &[(&'r str, Range<usize>)]) -> Self {
         let mut named: BTreeMap<&str, Vec<Range<usize>>> = BTreeMap::new();
         for (name, bytes) in names {
-            named.entry(name).or_default().push(bytes);
+            // clone: each name's spans are its own, and the regions keep
+            // theirs.
+            named.entry(name).or_default().push(bytes.clone());
         }
         let named = named.into_iter();
         Self(

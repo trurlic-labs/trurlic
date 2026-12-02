@@ -10,6 +10,7 @@ pub(super) enum Section {
     Lint,
     Anchors,
     Queue,
+    Rules,
     Decision,
 }
 
@@ -36,6 +37,7 @@ impl Section {
             Self::Lint => "lint",
             Self::Anchors => "anchors",
             Self::Queue => "queue",
+            Self::Rules => "rules",
             Self::Decision => "decision",
         }
     }
@@ -55,18 +57,23 @@ impl Section {
                 "`counts.queue.next` names the first decision left out: the same call with \
                  `from` set to it lists on from there"
             }
+            Self::Rules => {
+                "`counts.rules.next` names the first decision left out: the same call with \
+                 `from` set to it lists on from there"
+            }
             Self::Decision => DECISION_MORE,
         }
     }
 }
 
-pub(super) const SECTIONS: [(&str, Section); 7] = [
+pub(super) const SECTIONS: [(&str, Section); 8] = [
     (Section::Issues.as_str(), Section::Issues),
     (Section::History.as_str(), Section::History),
     (Section::Components.as_str(), Section::Components),
     (Section::Lint.as_str(), Section::Lint),
     (Section::Anchors.as_str(), Section::Anchors),
     (Section::Queue.as_str(), Section::Queue),
+    (Section::Rules.as_str(), Section::Rules),
     (Section::Decision.as_str(), Section::Decision),
 ];
 

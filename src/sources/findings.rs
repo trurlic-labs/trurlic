@@ -1,14 +1,17 @@
 //! The anchor findings of `check` and `status`: the decisions that hold an
 //! anchor, judged in the calling tree, and for `check` in the repository's
-//! other worktrees and git's history; and the code tree of the calling
-//! tree, which `map` reads. What each tree holds is read through one
-//! [`Reads`] (`reads.rs`).
+//! other worktrees and git's history; the rules the decisions hold, judged
+//! in the code tree of the calling tree's walk, for `check` from the read
+//! the anchors take; and the code tree of the walk and the anchored paths,
+//! which `map` reads. What each tree holds is read
+//! through one [`Reads`] (`reads.rs`).
 
 use std::collections::{BTreeMap, BTreeSet};
 
-use crate::code::{CodeFacts, CodeTree, Entry};
+use crate::code::{CodeFacts, CodeTree, Entry, Judge};
 use crate::git::renames::at_revision;
 use crate::lint::anchors::{self, Asked, Checked, Decisions, Elsewhere, Finding, Here, Unasked};
+use crate::lint::rules::{self, DecisionRules, holds_rule};
 use crate::store::{Anchor, Decision, ProjectState, Store};
 
 use super::blobs::Blobs;
@@ -26,6 +29,14 @@ pub(crate) struct CheckedFindings<'s> {
     pub(crate) head: Option<String>,
 }
 
+/// What `check` reports of the calling tree: the anchor findings, and
+/// the rules the decisions hold, judged.
+#[derive(Debug, Default)]
+pub(crate) struct CheckedTree<'s> {
+    pub(crate) anchors: CheckedFindings<'s>,
+    pub(crate) rules: Vec<DecisionRules<'s>>,
+}
+
 /// The anchor findings of `decisions` that `check` reports, judged in the
 /// tree at `store`'s code root and, for an anchor of a decision ever
 /// accepted that is missing there, in the repository's other worktrees
@@ -41,13 +52,54 @@ pub(crate) fn checked_findings<'s>(
     }
     let mut reads = Reads::of_tree(store);
     let facts = calling_tree(store, &decisions, &mut reads);
-    let here = Here::of(&decisions, &facts);
-    let mut asked = Asked::new(here.unresolved(&decisions));
-    let unread = elsewhere(store, &facts, &mut asked, &mut reads);
-    let (asked, head) = repair::with_history(store, &facts, &here, asked, &mut reads);
+    let found = anchor_findings(store, &decisions, &facts, &mut reads);
     reads.write(store);
+    found
+}
+
+/// Everything `check` reports of the calling tree for `state`'s
+/// decisions, from one read of it: the anchor findings
+/// [`checked_findings`] gives, and each rule judged once in the code tree
+/// of the walk. The code tree is built only when a decision holds a rule,
+/// and no file is read when no decision holds an anchor or a rule.
+pub(crate) fn checked_tree<'s>(store: &Store, state: &'s ProjectState) -> CheckedTree<'s> {
+    let anchored = anchored(&state.decisions);
+    let ruled = state.decisions.values().any(holds_rule);
+    if anchored.is_empty() && !ruled {
+        return CheckedTree::default();
+    }
+    let mut reads = Reads::of_tree(store);
+    let facts = calling_tree(store, &anchored, &mut reads);
+    let anchors = match anchored.is_empty() {
+        true => CheckedFindings::default(),
+        false => anchor_findings(store, &anchored, &facts, &mut reads),
+    };
+    let rules = match ruled {
+        true => {
+            let decisions = named(&state.decisions);
+            rules::judged(&decisions, &mut Judge::of(&CodeTree::of_rules(&facts)))
+        }
+        false => Vec::new(),
+    };
+    reads.write(store);
+    CheckedTree { anchors, rules }
+}
+
+/// The anchor findings of `decisions`, each of which holds an anchor,
+/// judged in `facts`, the calling tree's, then in the other worktrees and
+/// git's history, each read through `reads`.
+fn anchor_findings<'s>(
+    store: &Store,
+    decisions: &Decisions<'s>,
+    facts: &CodeFacts,
+    reads: &mut Reads,
+) -> CheckedFindings<'s> {
+    let here = Here::of(decisions, facts);
+    let mut asked = Asked::new(here.unresolved(decisions));
+    let unread = elsewhere(store, facts, &mut asked, reads);
+    let (asked, head) = repair::with_history(store, facts, &here, asked, reads);
     CheckedFindings {
-        findings: anchors::findings(&decisions, &here, &asked),
+        findings: anchors::findings(decisions, &here, &asked),
         unread,
         head,
     }
@@ -66,6 +118,21 @@ pub(crate) fn tree_findings<'s>(
     }
     let facts = calling_facts(store, &decisions);
     anchors::unasked(&decisions, &Here::of(&decisions, &facts))
+}
+
+/// The rules `decisions` hold, judged in the code tree of the walk of the
+/// tree at `store`'s code root: what `status` lists, the project's git
+/// asked nothing. No file is read when none of them holds a rule.
+pub(crate) fn tree_rules<'s>(
+    store: &Store,
+    decisions: impl IntoIterator<Item = (&'s String, &'s Decision)>,
+) -> Vec<DecisionRules<'s>> {
+    let decisions = named(decisions);
+    if !decisions.iter().any(|(_, decision)| holds_rule(decision)) {
+        return Vec::new();
+    }
+    let facts = calling_facts(store, &Vec::new());
+    rules::judged(&decisions, &mut Judge::of(&CodeTree::of_rules(&facts)))
 }
 
 /// The facts of the calling tree for `decisions` ([`calling_tree`]), the
@@ -106,10 +173,18 @@ pub(crate) fn anchor_paths(state: &ProjectState) -> impl Iterator<Item = &str> {
 pub(super) fn anchored<'s>(
     decisions: impl IntoIterator<Item = (&'s String, &'s Decision)>,
 ) -> Vec<(&'s str, &'s Decision)> {
-    decisions
-        .into_iter()
+    let mut named = named(decisions);
+    named.retain(|(_, decision)| !decision.anchors.is_empty());
+    named
+}
+
+/// `decisions`, by name.
+fn named<'s>(
+    decisions: impl IntoIterator<Item = (&'s String, &'s Decision)>,
+) -> Vec<(&'s str, &'s Decision)> {
+    let named = decisions.into_iter();
+    named
         .map(|(name, decision)| (name.as_str(), decision))
-        .filter(|(_, decision)| !decision.anchors.is_empty())
         .collect()
 }
 

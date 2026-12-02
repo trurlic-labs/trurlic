@@ -1,7 +1,12 @@
 //! Writing an index's entry, and measuring what each part of it costs.
 
-use crate::code::index::file::{Definition, Doc, FileIndex, IndexFault, Indexed, ModuleFile};
-use crate::code::index::import::{Before, Binds, Import, ImportKind, PathStep};
+use crate::code::index::file::{
+    Binders, Definition, Doc, FileIndex, IndexFault, Indexed, ModuleFile, RustFacts,
+};
+use crate::code::index::import::{
+    Before, Binds, FirstStep, Import, ImportKind, Lead, LocalBinding, LocalBound, PathStep,
+    ReadFrom,
+};
 use crate::code::index::manifest::{
     Dependency, DependencySource, Manifest, Package, WorkspaceDependency,
 };
@@ -102,6 +107,23 @@ impl Measure {
         Self::of(size_of::<Import>(), |out| out.import(import))
     }
 
+    /// The box a file's [`Binders`] take, once.
+    pub(in crate::code::index) fn binders() -> usize {
+        Self::of(0, |out| out.0.own(size_of::<Binders>()))
+    }
+
+    pub(in crate::code::index) fn local_scope(outer: Option<usize>) -> usize {
+        Self::of(size_of::<Option<usize>>(), |out| out.outer(outer))
+    }
+
+    pub(in crate::code::index) fn local_binding(binding: &LocalBinding) -> usize {
+        Self::of(size_of::<LocalBinding>(), |out| out.local_binding(binding))
+    }
+
+    pub(in crate::code::index) fn first_step(first: FirstStep) -> usize {
+        Self::of(size_of::<FirstStep>(), |out| out.first_step(first))
+    }
+
     /// A file's doc, whose code the entry's overhead holds.
     pub(in crate::code::index) fn file_doc(doc: &Doc) -> usize {
         Self::of(0, |out| out.doc(Some(doc)))
@@ -198,7 +220,8 @@ impl<S: Sink> Writer<S> {
     }
 
     /// An index, in the order a read takes it: its scopes, definitions,
-    /// module files, steps, imports and macro modules, its file's doc,
+    /// module files, steps, imports, macro modules, local scopes, local
+    /// bindings and first steps, its file's doc,
     /// then its manifest.
     fn index(&mut self, index: &FileIndex) {
         self.number(index.scopes.len());
@@ -223,10 +246,7 @@ impl<S: Sink> Writer<S> {
         for import in &index.rust.imports {
             self.import(import);
         }
-        self.number(index.rust.macro_modules.len());
-        for module in &index.rust.macro_modules {
-            self.scope(*module);
-        }
+        self.binders(&index.rust);
         self.byte(doc_code(index.doc.as_ref()));
         self.doc(index.doc.as_ref());
         match &index.manifest {
@@ -269,18 +289,19 @@ impl<S: Sink> Writer<S> {
     fn package(&mut self, package: &Package) {
         self.optional_text(package.name.as_deref());
         self.optional_text(package.workspace.as_deref());
+        self.optional_text(package.library_name.as_deref());
+        self.optional_text(package.library_path.as_deref());
         self.number(package.dependencies.len());
         for dependency in &package.dependencies {
             self.byte(dependency_kind_code(dependency.kind));
+            self.text(&dependency.name);
+            self.number(dependency.line);
             match &dependency.source {
                 DependencySource::Path(path) => {
                     self.byte(0);
                     self.text(path);
                 }
-                DependencySource::Workspace(name) => {
-                    self.byte(1);
-                    self.text(name);
-                }
+                DependencySource::Workspace => self.byte(1),
             }
         }
     }
@@ -358,18 +379,25 @@ impl<S: Sink> Writer<S> {
         self.text(&step.segment);
     }
 
-    /// An import: its last step, a byte of its role in bit 0 and its kind
-    /// in bits 1 and 2, then for a `use` leaf what it binds: a byte 0 for
-    /// its last segment, 1 and the alias, 2 for nothing, or 3 for a glob.
+    /// An import: its last step and its line, a byte of its role in bit 0,
+    /// its kind in bits 1 and 2 and its lead in bits 3 and 4, then for a
+    /// `use` leaf or an `extern crate` what it binds: a byte 0 for its last segment, 1 and the
+    /// alias, 2 for nothing, or 3 for a glob.
     fn import(&mut self, import: &Import) {
         self.number(import.last);
+        self.number(import.line);
         let (kind, binds) = match &import.kind {
             ImportKind::Code => (0, None),
             ImportKind::Use(binds) => (1, Some(binds)),
             ImportKind::Reexport(binds) => (2, Some(binds)),
-            ImportKind::Unresolvable => (3, None),
+            ImportKind::ExternCrate(binds) => (3, Some(binds)),
         };
-        self.byte(role_code(import.role) | kind << 1);
+        let lead = match import.lead {
+            Lead::Crate => 0,
+            Lead::Unresolvable => 1,
+            Lead::Name => 2,
+        };
+        self.byte(role_code(import.role) | kind << 1 | lead << 3);
         match binds {
             None => {}
             Some(Binds::Last) => self.byte(0),
@@ -379,6 +407,65 @@ impl<S: Sink> Writer<S> {
             }
             Some(Binds::Nothing) => self.byte(2),
             Some(Binds::Glob) => self.byte(3),
+        }
+    }
+
+    /// What binds a path's first name past `rust`'s modules' items and
+    /// `use`s: its macro modules, local scopes, local bindings and first
+    /// steps, each none where it holds no [`Binders`].
+    fn binders(&mut self, rust: &RustFacts) {
+        self.number(rust.macro_modules().len());
+        for module in rust.macro_modules() {
+            self.scope(*module);
+        }
+        self.number(rust.local_scopes().len());
+        for outer in rust.local_scopes() {
+            self.outer(*outer);
+        }
+        self.number(rust.local_bindings().len());
+        for binding in rust.local_bindings() {
+            self.local_binding(binding);
+        }
+        self.number(rust.first_steps().len());
+        for first in rust.first_steps() {
+            self.first_step(*first);
+        }
+    }
+
+    /// A local scope's outer one: 0 for its module, else 1 plus its place.
+    fn outer(&mut self, outer: Option<usize>) {
+        self.number(outer.map_or(0, |outer| outer.saturating_add(1)));
+    }
+
+    /// A local binding: its scope, then a byte 0 and the name of the
+    /// file's own, 1, the name and the last step of a `use`, or 2 and the
+    /// last step of a glob.
+    fn local_binding(&mut self, binding: &LocalBinding) {
+        self.number(binding.scope);
+        match &binding.bound {
+            LocalBound::Own(name) => {
+                self.byte(0);
+                self.text(name);
+            }
+            LocalBound::Use { name, last } => {
+                self.byte(1);
+                self.text(name);
+                self.number(*last);
+            }
+            LocalBound::Glob { last } => {
+                self.byte(2);
+                self.number(*last);
+            }
+        }
+    }
+
+    /// A first step: its step, then 0 for the crates alone, else 1 plus
+    /// the place of its local scope.
+    fn first_step(&mut self, first: FirstStep) {
+        self.number(first.step);
+        match first.from {
+            ReadFrom::Crates => self.number(0),
+            ReadFrom::Local(scope) => self.number(scope.saturating_add(1)),
         }
     }
 

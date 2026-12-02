@@ -76,7 +76,7 @@ Every decision states whether you accepted it.
 | **Recorded when** | You accepted it: set `status = "accepted"` in its file | `apply` records every decision so, the agent's and yours alike |
 | **In the brief** | A plain constraint | `"status": "proposed"` until you accept it, with the `origin` that proposed it |
 
-Some decisions are yours to answer before an agent builds on them: those of the components `[ownership] ask_first` in `.trurlic/project.toml` lists, `project` (the project-wide rules) alone when the key is absent, and none when it is `[]`. Edit the list by hand, in the form trurlic writes:
+Some decisions are yours to answer before an agent builds on them: those a rule holds (`proof`, below), and those of the components `[ownership] ask_first` in `.trurlic/project.toml` lists, `project` (the project-wide rules) alone when the key is absent, and none when it is `[]`. Edit the list by hand, in the form trurlic writes:
 
 ```toml
 [ownership]
@@ -114,7 +114,9 @@ The index runs no preprocessor, so it reads every `#if` arm as written. Before a
 
 The index runs no Rust macro either. A `macro_rules!` macro is a definition, but an item a macro invocation produces is not, whether the macro's body or the invocation's own tokens spell it (`bitflags!`, `proptest!`, `thread_local!`, a crate's own item macros). Anchor such code by an item written outside the invocation (a method in the type's `impl`), by the macro, or by the file. An anchor that names such an item does not resolve.
 
-The file stem is the decision's name. A component file holds its `description`; the decisions name their component. Write them through `apply`, a batch of ops (`record`, `revise`, `rename`, `merge`, `remove`, and the component ops) that lands whole in one commit or not at all, with every edge a rename or a merge touches rewritten; a decision it records is `proposed`. A hand edit is legal too: every load validates it, `trurlic check` reports what is wrong with the graph, and `trurlic fmt` puts each file in its canonical form (sorted sets, one element per line) so branches merge cleanly.
+A decision may state what holds it beyond its text in `proof`, today one form, a rule over the code tree's edges: `proof = { rule = { nodes = ["src/store"], names_only = ["src/error.rs"] } }` says the non-test code of each node of `nodes`, judged alone, names outside itself only nodes at or under an entry of `names_only`, and with `ordered = true` each node may also name the nodes before it. An entry is a path from the code root, spelled as an anchor's `file`; a directory holds its subtree and the module file that claims it. A rule reads every `cfg` branch and each target apart; of `cfg` twins, the files of one module, a path reads its own, and a name only another holds is unknown. It misses macro output, `self`/`super` in `macro_rules!`, 2015-edition paths, method calls, fields, the target-to-library link and registry crates, and reads a value a `use` binds out of the crate or in another file as a type, which holds falsely only where a glob of its scope or an outer scope binds its name as a type. It reads past what a glob out of the crate brings and what a `use` among a macro's tokens in a block binds, but the path of each names what rustc reads, so either may break a rule and never hold one. A file of a kind no resolver reads is not judged. An empty `nodes` or a list past 50 entries is refused as `invalid_argument` at that list, and an entry outside an anchor path's grammar or one an ordered `nodes` states twice as `invalid_proof`. `trurlic check` judges every rule ([Rules](#rules)).
+
+The file stem is the decision's name. A component file holds its `description`; the decisions name their component. Write them through `apply`, a batch of ops (`record`, `revise`, `remove_proof`, `rename`, `merge`, `remove`, and the component ops) that lands whole in one commit or not at all, with every edge a rename or a merge touches rewritten; a decision it records is `proposed`. A hand edit is legal too: every load validates it, `trurlic check` reports what is wrong with the graph, and `trurlic fmt` puts each file in its canonical form (sorted sets, one element per line) so branches merge cleanly.
 
 ## Quality rules
 
@@ -126,7 +128,7 @@ reason_words = { min = 30, max = 180 }   # words of a reason
 alternatives_max = 4                      # alternatives of a decision
 alternative_words_max = 30                # words of each alternative
 anchors_max = 8                           # anchors of a decision
-require_origin = true                     # a batch that records a decision or gives a revise a choice, reason or alternatives names its origin
+require_origin = true                     # a batch that records a decision, gives a revise a choice, reason, alternatives or proof, or removes a proof names its origin
 
 [[quality.patterns]]
 pattern = '(?i)(?:^|\W)(?:we|our)(?:\W|$)'  # a regular expression (Rust regex syntax)
@@ -222,13 +224,14 @@ trurlic brief --json --component project --depth full  # a component's decisions
 trurlic status              # the graph at a glance: counts, issues, history, components, lint
 trurlic status --section anchors  # the anchors that do not plainly resolve in this tree
 trurlic status --section queue    # the proposed decisions in the order you answer them
+trurlic status --section rules    # what each decision's rule finds in this tree
 trurlic status --section decision --name <decision>  # one decision whole
 trurlic map --json          # the code tree a level at a time: the root's children, then any node's path
 trurlic map --json --decisions src          # the decisions at and under a node, with their choice
 trurlic map --json --frame src/lib.rs       # one file: definitions, decisions by line range
 trurlic map --json --search store           # nodes and definitions by name or path
 trurlic apply batch.json    # a batch of ops, the JSON the apply tool takes, all or none
-trurlic check               # every issue and anchor finding; fails on an issue, a stale, malformed or ambiguous anchor
+trurlic check               # every issue, anchor and rule finding; fails on an issue, a stale, malformed or ambiguous anchor, a broken rule
 trurlic check --json        # the same verdict as JSON: each item by part, the counts, the exit code, the repair prompt
 trurlic check --json --decision <decision>  # one decision's anchor findings and the prompt that repairs them, nothing else
 trurlic fmt                 # rewrite the files that are not in canonical form
@@ -288,13 +291,45 @@ trurlic check                         →  no issue
 
 A worktree whose work tree matches the fork at the anchor's file, such as one of an older branch or of a branch that left the file alone, makes nothing pending, and a worktree git cannot say enough of is a warning. A symbol that names one place's definitions of several kinds, a field and its getter, is no finding. A stale anchor shows its repair only when git's history shows its code itself there: the same tokens, comments and whitespace aside, by span hash, nothing else tolerated, not a changed visibility or attribute. A gone file is followed by its bytes: where the commit that deleted it, or the work tree (`git mv`), gave exactly one other path its unchanged blob, then through every later change of that path, an edit keeping it there, a move of its bytes taking it on, and a deletion ending it whatever fills the path again. A file anchor follows only such a move, into a file that defines an item. A symbol anchor is looked for only in the files the change that lost its code changed: the newest of its file's 8 newest changes, or the work tree's, whose file before wrote the item and after it writes none or was deleted (a side branch's edit that kept it lost nothing, whatever a merge did later). Each such file of the anchor's file kind (`.ts`, `.d.ts` and `.tsx`, with JavaScript, are kinds apart), followed by its bytes to where it is now, that writes the symbol as its whole path now, never a re-export or a `mod` declaration, is a candidate, at most 16 of them (past that, no repair). The repair is the one candidate that, across that change, went from writing no item of the symbol to the same code the anchor's file lost, and that held an item of those kinds after each of its changes since (at most 128 read) and holds one now; none, or two, and no repair. A file git does not track is neither a candidate nor a second one. A namesake the change did not write, in another crate, target or test module, is never one, while a file moved into another crate and edited in the same commit carries the functions it moved unchanged. The history is read in at most eight git processes, the eighth a read of `HEAD` alone when a repair stands and no walk was read or the walk failed, and no further than the oldest of the 10000 newest commits a repair needs; none run when no stale file anchor's file is gone and no stale symbol anchor has another file that writes its symbol now. `apply` with `{"op": "repair_anchors"}` writes every repair `check` shows, or the `repairs` you list, and leaves each decision's status alone; with no `repairs`, each repair is held once more under the write lock to the code it named when the op read it before taking the lock, and left when `HEAD` moved meanwhile, a repair the `[quality]` bar refuses or cannot judge is left, the rule its cause, and the rest are written, while a listed repair a pattern refuses refuses the batch, naming the decision. `status` with `section: "anchors"` asks the project's git nothing, so it reports what this tree alone shows: `unresolved` for an anchor that would be stale or pending, `malformed`, `ambiguous`, `unverified` and `weak`. It computes the section only when asked for it, since it reads every source file of the tree, and `origin` narrows it to the decisions whose origin it is. Every JSON result gives a finding as one object under `finding`: its `kind`, `cause` and `not_resolving`, and from `check --json` its `severity` and `repair`; a list of findings holds `{decision, anchor, finding}`.
 
+## Rules
+
+A rule is the proof of a decision that the code keeps it. In a crate whose `src/lib.rs` declares `mod a; mod b; mod c;`, where `src/a.rs` is `use crate::b::f;` and `src/c.rs` calls `crate::b::f()` on its second line:
+
+```toml
+# .trurlic/decisions/c-stands-alone.toml
+component = "project"
+choice = "c names nothing of the crate"
+reason = "c is the module the others lean on, so it leans on none of them."
+alternatives = [
+    "Let c call b: rejected because b would then have to stay below c",
+]
+status = "accepted"
+created = "2025-06-01T10:30:00Z"
+anchors = [
+    { file = "src/c.rs" },
+]
+
+[proof.rule]
+nodes = [
+    "src/c.rs",
+]
+```
+
+```
+$ trurlic check
+  error: rule of `c-stands-alone` is broken: `src/c.rs:2` names `src/b.rs`, outside what `src/c.rs` may name
+error: 1 consistency error(s) found
+```
+
+A name is judged on the node its path reaches before any re-export is followed, at the line of its last segment, and a manifest's dependency at its key's line. The nodes are the walked files and the directories above them: an entry a decision's anchor names, and no walked file, is no node of a rule. One item is one offending name. Of the rule that governs a decision ever accepted (on a revision, the rule the owner accepted), a broken rule and an entry that names no node of the code tree (`unknown_node`) are errors, and a rule some of whose names have no node the index can tell (`undecided`, counted by cause: `unknown_name`, `refused_file`, `unread_language`, `unknown_crate`) is a warning. Everything a rule of a decision never accepted finds, and everything the rule a revision proposes finds, is a note. A rule that holds prints nothing. `check --json` lists each item under `rules` as `{decision, rule, finding}`, `rule` being `governing` or `revised` and the finding one object with its `kind` and `severity`, as an anchor's is, and counts `rule_errors` among the errors; `--decision` gives anchors alone. `trurlic status --section rules` (`section: "rules"`) asks git nothing and lists each decision that holds a rule, by name: the governing rule's `result` (`broken`, `unknown_node`, `undecided` or `held`, the first that applies) and the severity `check` gives it, with its first ten offences and unknown entries, and the revised rule apart, paged by `--from <next>`. `check` builds the code tree for its rules from the read its anchors take, and only when a decision holds a rule.
+
 ## MCP tools
 
 | Tool | Purpose |
 |------|---------|
 | `brief` | The decisions that bind a set of files, or those of one component: each decision's name, choice, status and anchors, those you answer first at the top, then by how near the anchor is to a file, then by name; with `depth: "full"` its reason and alternatives; paged by `from_position`. A path need not exist: a file not yet written gets the decisions of its directories |
 | `apply` | The one write: a batch of ops applied in order, all or none, in one commit; a refusal names the op, the argument and the rule; held to the [quality rules](#quality-rules) |
-| `status` | The graph at a glance: counts, the quality rules `[quality]` sets, validation issues, what a shared graph's history lacks, each component's decisions, and under `lint` each rule of the bar a decision breaks and the decisions with only file anchors; asked for, the likely duplicate pairs, the [anchor findings](#anchor-findings), the queue of proposed decisions in the order the owner answers them, paged by `from`, and one decision whole by `name` |
+| `status` | The graph at a glance: counts, the quality rules `[quality]` sets, validation issues, what a shared graph's history lacks, each component's decisions, and under `lint` each rule of the bar a decision breaks and the decisions with only file anchors; asked for, the likely duplicate pairs, the [anchor findings](#anchor-findings), the queue of proposed decisions in the order the owner answers them, paged by `from`, what each decision's [rule](#rules) finds, paged by `from`, and one decision whole by `name` |
 
 Every tool declares an `outputSchema` and returns `structuredContent` with the same JSON as text; each has a CLI twin on the same code (`trurlic brief --json`, `trurlic apply <file>`, `trurlic status`, `--json` for the tool's JSON). Every result fits 24 KiB, which Claude Code shows inline. A brief past it is paged: each page states `total` and names in `next` the `from_position` of the next. A `status` section that does not fit says how many items it left out and where they are; any other larger answer keeps its shape: its longest lists and strings lose their tails, and a `truncated` array names each cut with what it omitted.
 

@@ -1,6 +1,8 @@
 //! The imports between a tree's Rust files: each path a file's index
-//! holds (`index::Import`) resolved to the file of the module it goes
-//! into, by name and path alone ([`Resolver`]).
+//! holds (`index::Import`) that leads into its crate resolved to the file
+//! of the module it goes into, by name and path alone ([`Resolver`]).
+//! What a path names, read from its first segment in rustc's order, is
+//! `reading.rs`'s, over the same steps.
 //!
 //! The edge is an approximation by names and paths: no macro is expanded,
 //! no type is inferred, no glob is followed, no `cfg` is evaluated. What
@@ -21,16 +23,18 @@
 //! - the 2015 edition, whose `use` paths start at the crate root.
 //!
 //! Nor is a dependency read that no path into the crate spells where it
-//! stands: a name an `extern crate` binds, a path a macro puts together
-//! from tokens handed to it (`$root::x`), a method call or a field access.
+//! stands: a name an `extern crate` or a `use` led by a name binds, a path
+//! a macro puts together from tokens handed to it (`$root::x`), a method
+//! call or a field access.
 
 use std::collections::{BTreeMap, BTreeSet};
 
 use super::crates::Files;
-use super::places::{Module, ModulePath, ModulePaths, Place};
-use crate::code::index::{
-    Before, Binds, DefinitionKind, FileIndex, ImportKind, Role, ScopeId, Segment,
-};
+use super::held::{HeldNames, Holder};
+use super::modules::{ModuleKey, Modules};
+use super::packages::Packages;
+use super::places::{ModulePath, ModulePaths, Place};
+use crate::code::index::{Before, Binds, Import, ImportKind, Lead, Role};
 use crate::code::parse::{Led, lead};
 
 /// The imports of one file into one file, or into none it resolves to.
@@ -49,43 +53,28 @@ pub(crate) struct FileEdge<'i> {
 
 /// The edges of each walked Rust file that imports anything, by its path:
 /// its unresolved imports first, then its imports of each file in path
-/// order. `paths` gains the path of each inline module; `role` gives the
-/// role of a file the tree makes test code whole.
+/// order. `role` gives the role of a file the tree makes test code whole.
 pub(super) fn file_edges<'i>(
-    files: &Files<'i>,
-    places: &BTreeMap<&'i str, Place<'i>>,
-    paths: &mut ModulePaths<'i>,
+    resolver: &mut Resolver<'_, 'i>,
     role: impl Fn(&str) -> Role,
 ) -> BTreeMap<&'i str, Vec<FileEdge<'i>>> {
-    let mut resolver = Resolver::of(files, places, paths);
     let mut edges = BTreeMap::new();
+    let files = resolver.files;
     for (&file, (_, index)) in files {
-        let mut tally: BTreeMap<Option<&str>, FileEdge<'_>> = BTreeMap::new();
         let file_role = role(file);
+        let mut tally: BTreeMap<Option<&str>, FileEdge<'_>> = BTreeMap::new();
         for import in &index.rust.imports {
-            let to = match &import.kind {
-                ImportKind::Unresolvable => None,
-                ImportKind::Use(Binds::Glob) | ImportKind::Reexport(Binds::Glob) => {
-                    resolver.glob_target(file, import.last)
-                }
-                ImportKind::Code | ImportKind::Use(_) | ImportKind::Reexport(_) => {
-                    resolver.target(file, import.last)
-                }
+            let Some(to) = resolver.edge_target(file, import) else {
+                continue;
             };
-            let edge = tally.entry(to).or_insert(FileEdge {
+            let empty = FileEdge {
                 to,
                 imports: 0,
                 reexports: 0,
                 test: true,
-            });
-            // A re-export binds a name and is no dependency of its file.
-            match import.kind {
-                ImportKind::Code | ImportKind::Use(_) | ImportKind::Unresolvable => {
-                    edge.imports += 1;
-                }
-                ImportKind::Reexport(_) => edge.reexports += 1,
-            }
-            edge.test &= import.role.or(file_role) == Role::Test;
+            };
+            let test = import.role.or(file_role) == Role::Test;
+            tally.entry(to).or_insert(empty).add(&import.kind, test);
         }
         if !tally.is_empty() {
             edges.insert(file, tally.into_values().collect());
@@ -94,20 +83,24 @@ pub(super) fn file_edges<'i>(
     edges
 }
 
-/// A module: the directory of its root module's root and its path from
-/// there.
-type ModuleKey<'i> = (&'i str, ModulePath);
+impl FileEdge<'_> {
+    /// Count one more import of `kind` in it, test code or not.
+    const fn add(&mut self, kind: &ImportKind, test: bool) {
+        // A re-export binds a name and is no dependency of its file.
+        match kind {
+            ImportKind::Code | ImportKind::Use(_) | ImportKind::ExternCrate(_) => self.imports += 1,
+            ImportKind::Reexport(_) => self.reexports += 1,
+        }
+        self.test &= test;
+    }
+}
 
 /// A step of a file's imports: the file and the step's place.
-type StepKey<'i> = (&'i str, usize);
-
-/// What holds a module: a file, and the scope of the inline module in
-/// it, `None` for the file's own.
-type Holder<'i> = (&'i str, Option<ScopeId>);
+pub(super) type StepKey<'i> = (&'i str, usize);
 
 /// Where a path has got to after one of its steps.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
-enum Position<'i> {
+pub(super) enum Position<'i> {
     /// Into a module, to be read on.
     Module(ModuleKey<'i>),
     /// Into `child`, a module whose name, `name`, the module above, `of`,
@@ -118,21 +111,129 @@ enum Position<'i> {
         of: ModuleKey<'i>,
         name: &'i str,
     },
-    /// Into an item that file defines: what follows is the item's.
-    Item(&'i str),
+    /// Into an item `file` defines, a type or not: what follows is the
+    /// item's.
+    Item { file: &'i str, types: bool },
     /// Nowhere it can follow.
     Unresolved,
 }
 
-/// What a step gives: its position, or the step whose position it needs
-/// first.
-enum Advance<'i> {
-    Known(Position<'i>),
-    Needs(StepKey<'i>),
+/// What a path names after one of its steps, as `reading.rs` states it.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub(super) enum Naming<'i> {
+    /// Nothing yet: the steps reached a module, where they go on or end.
+    Open,
+    /// This file, whatever follows.
+    File(&'i str),
+    /// A name out of the crate, whatever follows.
+    Outward(&'i str),
+    /// Nothing it can tell, whatever follows.
+    Unknown,
+}
+
+/// What a step reaches: its position and what its path names so far. A
+/// position no path can follow, or an item, names a file or is unknown.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub(super) struct At<'i> {
+    pub(super) position: Position<'i>,
+    pub(super) naming: Naming<'i>,
+}
+
+impl At<'_> {
+    /// Where a step that reaches nothing is.
+    pub(super) const NOWHERE: Self = Self {
+        position: Position::Unresolved,
+        naming: Naming::Unknown,
+    };
+}
+
+/// What a step gives: what it reaches; the step it needs reached first,
+/// and what it reaches should that step close a cycle; or the module
+/// whose names a glob brings, to be gathered first.
+pub(super) enum Advance<'i> {
+    Known(At<'i>),
+    Needs { step: StepKey<'i>, cycle: At<'i> },
+    Brought(ModuleKey<'i>),
+}
+
+/// What a reading needs done before it goes on: a step reached, or what a
+/// glob into a module brings gathered.
+#[derive(Debug, Clone, Copy)]
+pub(super) enum Pending<'i> {
+    Step(StepKey<'i>),
+    Gather(ModuleKey<'i>),
+}
+
+impl<'i> From<Pending<'i>> for Advance<'i> {
+    fn from(pending: Pending<'i>) -> Self {
+        match pending {
+            Pending::Step(step) => Self::Needs {
+                step,
+                cycle: At::NOWHERE,
+            },
+            Pending::Gather(module) => Self::Brought(module),
+        }
+    }
+}
+
+/// What a glob into a module brings, as a reading of names reads it: each
+/// name the module holds as a module, a type or a binding, and whether a
+/// file of it may bind any name.
+#[derive(Debug, Default)]
+pub(super) struct Brought<'i> {
+    pub(super) names: BTreeSet<&'i str>,
+    pub(super) opaque: bool,
+}
+
+/// What a segment is in a module, as [`Resolver`] states.
+#[derive(Debug, Clone, Copy)]
+pub(super) enum Meaning<'i> {
+    /// The module `crate`, `self` or `super` leads to.
+    Led(ModuleKey<'i>),
+    /// `super` above the root.
+    AboveRoot,
+    /// A module the module declares that no file holds: one outside the
+    /// walk, missing, or claimed by two files.
+    Hollow,
+    /// A macro's metavariable but `$crate`, which names nothing.
+    Metavariable,
+    /// A child module whose name the module neither defines nor binds as
+    /// an item, nor may.
+    Child(ModuleKey<'i>),
+    /// A child module whose name the module also defines or binds, or may,
+    /// as an item.
+    ModuleOrItem(ModuleKey<'i>),
+    /// A name past the modules.
+    Name(Held<'i>),
+}
+
+/// What a module holds of a name as an item, a `use` into the crate
+/// binding it.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub(super) enum Held<'i> {
+    /// Defined by the holders of one file, or of several (`None`).
+    Defined(Option<&'i str>),
+    /// Bound by the one `use` whose last step this is.
+    Bound(StepKey<'i>),
+    /// Bound by several `use`s: the one file that holds them all, or none.
+    BoundSeveral(Option<&'i str>),
+    /// Neither defined nor bound.
+    Neither,
+}
+
+/// What a resolver reads a path's first segment for.
+#[derive(Debug, Clone, Copy)]
+pub(super) enum Reader<'t, 'i> {
+    /// Where an edge goes: as any next segment, in the module it stands
+    /// in.
+    Edges,
+    /// What it names, in rustc's order (`reading.rs`), the crates its
+    /// code names out of its own by these packages.
+    Names(&'t Packages<'i>),
 }
 
 /// The modules of a tree's Rust files, what each defines and binds, and
-/// the position of each step resolved so far.
+/// what each step resolved so far reaches.
 ///
 /// A path starts in the module it stands in. `crate` (or `$crate`) leads
 /// to the root module of the importing file's root directory, `self` to
@@ -145,10 +246,10 @@ enum Advance<'i> {
 /// item are in one file; with more segments after it, it is the module,
 /// and a glob's path is the module. Past the modules, a name the module
 /// defines (an item, an enum's variant and an associated item after it
-/// alike) ends at the module's file. A name the module binds by a `use`,
-/// with a visibility or not, goes where that `use`'s path goes, so
-/// re-exports are followed through chains, each step resolved once and a
-/// cycle ended as unresolved.
+/// alike) ends at the module's file. A name the module binds by a `use`
+/// into the crate, with a visibility or not, goes where that `use`'s path
+/// goes, so re-exports are followed through chains, each step resolved
+/// once and a cycle ended as unresolved.
 ///
 /// An import does not resolve when:
 ///
@@ -164,50 +265,74 @@ enum Advance<'i> {
 ///   the root of a library and a binary sharing a directory, `cfg` twins;
 /// - the index holds it unresolvable: a path led by a child module's name
 ///   where that name may be bound anew (`parse/rust/rebinding.rs`).
-struct Resolver<'t, 'i> {
-    files: &'t Files<'i>,
-    paths: &'t ModulePaths<'i>,
-    /// The holders of each module.
-    holders: BTreeMap<ModuleKey<'i>, Vec<Holder<'i>>>,
-    /// The module each holder is.
-    modules: BTreeMap<Holder<'i>, ModuleKey<'i>>,
-    names: Names<'i>,
-    positions: BTreeMap<StepKey<'i>, Position<'i>>,
+pub(super) struct Resolver<'t, 'i> {
+    pub(super) files: &'t Files<'i>,
+    pub(super) paths: &'t ModulePaths<'i>,
+    pub(super) modules: &'t Modules<'i>,
+    pub(super) places: &'t BTreeMap<&'i str, Place<'i>>,
+    /// What the holders of the modules define and bind, as the resolver
+    /// reads it.
+    pub(super) names: &'t HeldNames<'i>,
+    pub(super) reader: Reader<'t, 'i>,
+    /// What each step resolved so far reaches. A step a binding ends at
+    /// is read by every path through it, of whichever file: its position
+    /// is each one's, its naming only that of a path of its own file.
+    pub(super) reached: BTreeMap<StepKey<'i>, At<'i>>,
+    /// What a glob into each module read so far brings, each gathered
+    /// once however many globs and paths read it.
+    pub(super) brought: BTreeMap<ModuleKey<'i>, Brought<'i>>,
+    /// How many times the names a glob brings were gathered: the measure
+    /// of [`Resolver::brought`]'s work.
+    pub(super) gathered: usize,
 }
 
 impl<'t, 'i> Resolver<'t, 'i> {
-    fn of(
-        files: &'t Files<'i>,
-        places: &BTreeMap<&'i str, Place<'i>>,
-        paths: &'t mut ModulePaths<'i>,
+    /// A resolver over `files` at `places`, with `paths`, `modules` and
+    /// `names`, what their holders define and bind, whose first segments
+    /// are read by `reader`, as `names` was gathered.
+    pub(super) fn of(
+        (files, places): (&'t Files<'i>, &'t BTreeMap<&'i str, Place<'i>>),
+        paths: &'t ModulePaths<'i>,
+        (modules, names): (&'t Modules<'i>, &'t HeldNames<'i>),
+        reader: Reader<'t, 'i>,
     ) -> Self {
-        let mut holders: BTreeMap<ModuleKey<'i>, Vec<Holder<'i>>> = BTreeMap::new();
-        let mut modules = BTreeMap::new();
-        for (&file, (_, index)) in files {
-            let Some(Module::Rust { root, path }) = places.get(file).map(|place| place.module)
-            else {
-                continue;
-            };
-            for (scope, path) in inline_modules(index, path, paths) {
-                holders.entry((root, path)).or_default().push((file, scope));
-                modules.insert((file, scope), (root, path));
-            }
-        }
-        let names = Names::of(files, &modules);
         Self {
             files,
             paths,
-            holders,
             modules,
+            places,
             names,
-            positions: BTreeMap::new(),
+            reader,
+            reached: BTreeMap::new(),
+            brought: BTreeMap::new(),
+            gathered: 0,
+        }
+    }
+
+    /// The file of the edge `import`, an import of `file`, is one of,
+    /// `Some(None)` where it does not resolve; `None` for a path led by a
+    /// name, which no edge holds.
+    fn edge_target(&mut self, file: &'i str, import: &Import) -> Option<Option<&'i str>> {
+        match (import.lead, &import.kind) {
+            (Lead::Name, _) => None,
+            (Lead::Unresolvable, _) => Some(None),
+            (Lead::Crate, ImportKind::Use(Binds::Glob) | ImportKind::Reexport(Binds::Glob)) => {
+                Some(self.glob_target(file, import.last))
+            }
+            (
+                Lead::Crate,
+                ImportKind::Code
+                | ImportKind::Use(_)
+                | ImportKind::Reexport(_)
+                | ImportKind::ExternCrate(_),
+            ) => Some(self.target(file, import.last)),
         }
     }
 
     /// The file the import of `file` whose last step is `last` resolves
     /// to; `None` when it does not resolve.
     fn target(&mut self, file: &'i str, last: usize) -> Option<&'i str> {
-        let position = self.position((file, last));
+        let position = self.reach((file, last)).position;
         self.file_of(position)
     }
 
@@ -215,107 +340,261 @@ impl<'t, 'i> Resolver<'t, 'i> {
     /// takes its names from: a module, whatever item of its name the
     /// module above holds, as only a module or an enum is globbed.
     fn glob_target(&mut self, file: &'i str, last: usize) -> Option<&'i str> {
-        match self.position((file, last)) {
+        match self.reach((file, last)).position {
             Position::Module(module) | Position::ModuleOrItem { child: module, .. } => {
                 self.only_file(module)
             }
-            Position::Item(file) => Some(file),
+            Position::Item { file, .. } => Some(file),
             Position::Unresolved => None,
         }
     }
 
     /// The one file that holds `module`; `None` when several do.
-    fn only_file(&self, module: ModuleKey<'i>) -> Option<&'i str> {
-        only(self.holders.get(&module)?.iter().map(|(file, _)| *file))
+    pub(super) fn only_file(&self, module: ModuleKey<'i>) -> Option<&'i str> {
+        only(self.holders_of(module).iter().map(|(file, _)| *file))
     }
 
-    /// The position after the step `key`, each step it needs resolved
-    /// first from an explicit stack, each once; a step that needs one
-    /// still being resolved closes a cycle and is unresolved.
-    fn position(&mut self, key: StepKey<'i>) -> Position<'i> {
+    /// The holders of `module`.
+    pub(super) fn holders_of(&self, module: ModuleKey<'i>) -> &'t [Holder<'i>] {
+        let modules = self.modules;
+        modules.holders.get(&module).map_or(&[][..], Vec::as_slice)
+    }
+
+    /// What the step `key` reaches, each step it needs reached first from
+    /// an explicit stack, each once, and what a glob into each module
+    /// brings gathered once; a step that needs one still being resolved
+    /// closes a cycle.
+    pub(super) fn reach(&mut self, key: StepKey<'i>) -> At<'i> {
         let mut stack = vec![key];
         let mut open = BTreeSet::from([key]);
-        // The position of the step last taken off the stack: `key`'s once
+        // What the step last taken off the stack reaches: `key`'s once
         // the stack is empty, as `key` is at its bottom.
-        let mut last = Position::Unresolved;
+        let mut last = At::NOWHERE;
         while let Some(&top) = stack.last() {
-            last = match self.positions.get(&top) {
-                Some(position) => *position,
+            let needs = match self.reached.get(&top) {
+                Some(at) => Err(*at),
                 None => match self.advance(top) {
-                    Advance::Known(position) => position,
-                    Advance::Needs(next) if open.contains(&next) => Position::Unresolved,
-                    Advance::Needs(next) => {
-                        stack.push(next);
-                        open.insert(next);
+                    Advance::Known(at) => Err(at),
+                    Advance::Needs { step, cycle } if open.contains(&step) => Err(cycle),
+                    Advance::Needs { step, .. } => Ok(step),
+                    Advance::Brought(target) => {
+                        let brought = self.gather(target);
+                        self.gathered += 1;
+                        self.brought.insert(target, brought);
                         continue;
                     }
                 },
             };
-            self.positions.insert(top, last);
-            stack.pop();
-            open.remove(&top);
+            match needs {
+                Ok(step) => {
+                    stack.push(step);
+                    open.insert(step);
+                }
+                Err(at) => {
+                    last = at;
+                    self.reached.insert(top, last);
+                    stack.pop();
+                    open.remove(&top);
+                }
+            }
         }
         last
     }
 
-    /// The position after the step `key`, from the position before it.
+    /// What the step `key` reaches, from what the step before it reached.
     fn advance(&self, (file, at): StepKey<'i>) -> Advance<'i> {
         let Some(step) = self
             .files
             .get(file)
             .and_then(|(_, index)| index.rust.steps.get(at))
         else {
-            return Advance::Known(Position::Unresolved);
+            return Advance::Known(At::NOWHERE);
         };
-        let before = match step.before {
-            Before::Start(scope) => match self.modules.get(&(file, scope)) {
-                Some(module) => return self.next(*module, &step.segment),
-                None => Position::Unresolved,
-            },
-            Before::Step(before) => match self.positions.get(&(file, before)) {
-                Some(position) => *position,
-                None => return Advance::Needs((file, before)),
-            },
-        };
-        match before {
-            Position::Module(module) | Position::ModuleOrItem { child: module, .. } => {
-                self.next(module, &step.segment)
+        let (module, naming) = match step.before {
+            Before::Start(scope) => {
+                let module = self.modules.of.get(&(file, scope)).copied();
+                return match (self.reader, module) {
+                    (Reader::Edges, Some(module)) => {
+                        self.next(file, module, Naming::Open, &step.segment)
+                    }
+                    (Reader::Edges, None) => Advance::Known(At::NOWHERE),
+                    (Reader::Names(_), _) => self.first((file, at), module, &step.segment),
+                };
             }
-            Position::Item(file) => Advance::Known(Position::Item(file)),
-            Position::Unresolved => Advance::Known(Position::Unresolved),
+            Before::Step(before) => {
+                let Some(reached) = self.reached.get(&(file, before)) else {
+                    let step = (file, before);
+                    let cycle = At::NOWHERE;
+                    return Advance::Needs { step, cycle };
+                };
+                match reached.position {
+                    Position::Module(module) | Position::ModuleOrItem { child: module, .. } => {
+                        (module, reached.naming)
+                    }
+                    Position::Item { .. } | Position::Unresolved => {
+                        return Advance::Known(*reached);
+                    }
+                }
+            }
+        };
+        self.next(file, module, naming, &step.segment)
+    }
+
+    /// What `segment` in `module` reaches, as [`Resolver`] states, in a
+    /// path of `file` that names `naming` before it: a path that names a
+    /// file or is unknown before a step stays so after it.
+    pub(super) fn next(
+        &self,
+        file: &'i str,
+        module: ModuleKey<'i>,
+        naming: Naming<'i>,
+        segment: &'i str,
+    ) -> Advance<'i> {
+        let open = |own: Naming<'i>| match naming {
+            Naming::Open => own,
+            Naming::File(_) | Naming::Outward(_) | Naming::Unknown => naming,
+        };
+        match self.step_into(file, module, segment) {
+            Ok((position, own)) => Advance::Known(At {
+                position,
+                naming: open(own),
+            }),
+            Err(binding) => Advance::Needs {
+                step: binding,
+                cycle: At {
+                    position: Position::Unresolved,
+                    naming: open(through(file, binding, Naming::Unknown)),
+                },
+            },
         }
     }
 
-    /// The position after `segment` in `module`, as [`Resolver`] states.
-    fn next(&self, module: ModuleKey<'i>, segment: &'i str) -> Advance<'i> {
+    /// Where `segment` in `module` goes in a path of `file`, and what it
+    /// names there; `Err` with the step of a binding not yet reached. A
+    /// name one file defines and another binds names neither.
+    fn step_into(
+        &self,
+        file: &'i str,
+        module: ModuleKey<'i>,
+        segment: &'i str,
+    ) -> Result<(Position<'i>, Naming<'i>), StepKey<'i>> {
+        let named_by = |holder: Option<&'i str>| holder.map_or(Naming::Unknown, Naming::File);
+        Ok(match self.meaning(module, segment) {
+            Meaning::Led(led) => (Position::Module(led), Naming::Open),
+            Meaning::AboveRoot | Meaning::Metavariable | Meaning::Hollow => {
+                (Position::Unresolved, Naming::Unknown)
+            }
+            Meaning::Child(child) => (Position::Module(child), Naming::Open),
+            Meaning::ModuleOrItem(child) => {
+                let (of, name) = (module, segment);
+                (Position::ModuleOrItem { child, of, name }, Naming::Open)
+            }
+            Meaning::Name(Held::Defined(holder)) => self.defined(module, segment, holder),
+            Meaning::Name(Held::Bound(binding)) => {
+                let bound = self.reached.get(&binding).ok_or(binding)?;
+                (bound.position, through(file, binding, bound.naming))
+            }
+            Meaning::Name(Held::BoundSeveral(holder)) => {
+                let other = holder.filter(|holder| *holder != file);
+                (Position::Unresolved, named_by(other))
+            }
+            Meaning::Name(Held::Neither) => {
+                (Position::Unresolved, named_by(self.only_file(module)))
+            }
+        })
+    }
+
+    /// Where `segment`, which `module` defines in its file `holder` or in
+    /// several (`None`), goes, and what it names: the item, named by its
+    /// file but where another file of the module binds it.
+    fn defined(
+        &self,
+        module: ModuleKey<'i>,
+        segment: &'i str,
+        holder: Option<&'i str>,
+    ) -> (Position<'i>, Naming<'i>) {
+        let Some(holder) = holder else {
+            return (Position::Unresolved, Naming::Unknown);
+        };
+        let types = self.is_type(module, segment);
+        let position = Position::Item {
+            file: holder,
+            types,
+        };
+        match self.bound_elsewhere(module, segment, holder) {
+            true => (position, Naming::Unknown),
+            false => (position, Naming::File(holder)),
+        }
+    }
+
+    /// What `segment` is in `module`, as [`Resolver`] states.
+    pub(super) fn meaning(&self, module: ModuleKey<'i>, segment: &'i str) -> Meaning<'i> {
         let (root, path) = module;
         let parent = |(root, path): ModuleKey<'i>| Some((root, self.paths.parent(path)?));
         match lead(segment, module, (root, ModulePath::ROOT), parent) {
-            Led::Module(led) => return Advance::Known(Position::Module(led)),
-            Led::AboveRoot => return Advance::Known(Position::Unresolved),
+            Led::Module(led) => return Meaning::Led(led),
+            Led::AboveRoot => return Meaning::AboveRoot,
             Led::Name => {}
         }
+        if segment.starts_with('$') {
+            return Meaning::Metavariable;
+        }
         let child = self.paths.find(path, segment).map(|child| (root, child));
-        let child = child.filter(|child| self.holders.contains_key(child));
+        let child = child.filter(|child| self.modules.holders.contains_key(child));
         // The item a module's name also is waits for the path's end: a
         // segment with more after it is the module, as a `use`'s own first
         // segment is.
-        let opaque = |holders: &[Holder<'i>]| {
-            holders
-                .iter()
-                .any(|holder| self.names.opaque.contains(holder))
-        };
-        let holders = self.holders.get(&module).map_or(&[][..], Vec::as_slice);
-        match (child, self.name_in(module, segment)) {
-            (Some(child), None) if !opaque(holders) => Advance::Known(Position::Module(child)),
-            (Some(child), _) => Advance::Known(Position::ModuleOrItem {
-                child,
-                of: module,
-                name: segment,
-            }),
-            (None, Some(named)) => named,
-            (None, None) => Advance::Known(Position::Unresolved),
+        match (child, self.held(module, segment)) {
+            (Some(child), Held::Neither) if !self.opaque(module) => Meaning::Child(child),
+            (Some(child), _) => Meaning::ModuleOrItem(child),
+            (None, Held::Neither) if self.declares(module, segment) => Meaning::Hollow,
+            (None, held) => Meaning::Name(held),
         }
+    }
+
+    /// Whether a holder of `module` may bind any name, by a glob `use`
+    /// into the crate or a macro invocation as an item.
+    pub(super) fn opaque(&self, module: ModuleKey<'i>) -> bool {
+        let names = &self.names;
+        let mut holders = self.holders_of(module).iter();
+        holders.any(|holder| names.opaque.contains(holder))
+    }
+
+    /// Whether a holder of `module` declares `name` as a module and as
+    /// nothing else.
+    fn declares(&self, module: ModuleKey<'i>, name: &'i str) -> bool {
+        let defined = |&(file, scope): &Holder<'i>| {
+            let names = &self.names;
+            names.defined.get(&(file, scope, name))
+        };
+        let mut holders = self.holders_of(module).iter();
+        holders.any(|holder| defined(holder) == Some(&false))
+    }
+
+    /// Whether a holder of `module` defines `name` as a type.
+    pub(super) fn is_type(&self, module: ModuleKey<'i>, name: &'i str) -> bool {
+        let types = &self.names.types;
+        let mut holders = self.holders_of(module).iter();
+        holders.any(|&(file, scope)| types.contains(&(file, scope, name)))
+    }
+
+    /// Whether a `use` of a file of `module`'s other than `holder` binds
+    /// `name`, which `holder` defines.
+    pub(super) fn bound_elsewhere(
+        &self,
+        module: ModuleKey<'i>,
+        name: &'i str,
+        holder: &'i str,
+    ) -> bool {
+        let names = &self.names;
+        let mut other = self
+            .holders_of(module)
+            .iter()
+            .filter(|(file, _)| *file != holder);
+        other.any(|&(file, scope)| {
+            let key = (file, scope, name);
+            names.bound.contains_key(&key) || names.bound_by_name.contains_key(&key)
+        })
     }
 
     /// The one file a path that ends at `position` resolves to; `None`
@@ -323,18 +602,18 @@ impl<'t, 'i> Resolver<'t, 'i> {
     /// of one name resolves where both are in one file.
     fn file_of(&mut self, position: Position<'i>) -> Option<&'i str> {
         match position {
-            Position::Item(file) => Some(file),
+            Position::Item { file, .. } => Some(file),
             Position::Module(module) => self.only_file(module),
             Position::ModuleOrItem { child, of, name } => {
                 let module_file = self.only_file(child)?;
-                let item = match self.name_in(of, name)? {
-                    Advance::Known(item) => item,
-                    Advance::Needs(binding) => self.position(binding),
-                };
-                let item_file = match item {
-                    Position::Item(file) => Some(file),
-                    Position::Module(module) => self.only_file(module),
-                    Position::ModuleOrItem { .. } | Position::Unresolved => None,
+                let item_file = match self.held(of, name) {
+                    Held::Defined(file) => file,
+                    Held::Bound(binding) => match self.reach(binding).position {
+                        Position::Item { file, .. } => Some(file),
+                        Position::Module(module) => self.only_file(module),
+                        Position::ModuleOrItem { .. } | Position::Unresolved => None,
+                    },
+                    Held::BoundSeveral(_) | Held::Neither => None,
                 };
                 (item_file == Some(module_file)).then_some(module_file)
             }
@@ -342,168 +621,50 @@ impl<'t, 'i> Resolver<'t, 'i> {
         }
     }
 
-    /// Where `name`, as an item, is in `module`: the file of the item it
-    /// defines, or where the one `use` that binds it goes; `None` when it
-    /// is neither, a module it declares alone included. A name more than
-    /// one file defines, or more than one `use` binds, is unresolved.
-    fn name_in(&self, module: ModuleKey<'i>, name: &'i str) -> Option<Advance<'i>> {
-        let holders = self.holders.get(&module).map_or(&[][..], Vec::as_slice);
+    /// What `module` holds of `name` as an item: the file of the item it
+    /// defines, or the `use` into the crate that binds it, a module it
+    /// declares alone being neither. A name more than one file defines,
+    /// or more than one `use` binds, has no one place.
+    pub(super) fn held(&self, module: ModuleKey<'i>, name: &'i str) -> Held<'i> {
+        let names = &self.names;
+        let holders = self.holders_of(module);
         let key = |&(file, scope): &Holder<'i>| (file, scope, name);
-        let defines = |holder: &Holder<'i>| self.names.defined.get(&key(holder)) == Some(&true);
+        let defines = |holder: &Holder<'i>| names.defined.get(&key(holder)) == Some(&true);
         let items: Vec<&str> = holders.iter().filter(|h| defines(h)).map(|h| h.0).collect();
         if !items.is_empty() {
-            let one = only(items.into_iter());
-            return Some(Advance::Known(
-                one.map_or(Position::Unresolved, Position::Item),
-            ));
+            return Held::Defined(only(items.into_iter()));
         }
         let bindings: Vec<StepKey<'i>> = holders
             .iter()
             .flat_map(|holder| {
-                let lasts = self.names.bound.get(&key(holder));
+                let lasts = names.bound.get(&key(holder));
                 let lasts = lasts.map_or(&[][..], Vec::as_slice);
                 lasts.iter().map(|last| (holder.0, *last))
             })
             .collect();
         match bindings.as_slice() {
-            [] => None,
-            [binding] => Some(match self.positions.get(binding) {
-                Some(position) => Advance::Known(*position),
-                None => Advance::Needs(*binding),
-            }),
-            [_, _, ..] => Some(Advance::Known(Position::Unresolved)),
+            [] => Held::Neither,
+            [binding] => Held::Bound(*binding),
+            [_, _, ..] => Held::BoundSeveral(only(bindings.iter().map(|(file, _)| *file))),
         }
+    }
+}
+
+/// What a path of `file` names through `binding`, whose own path names
+/// `bound`: a binding of another file is the name as written, the file
+/// that holds it; one of `file` is followed as the path is.
+pub(super) fn through<'i>(file: &str, binding: StepKey<'i>, bound: Naming<'i>) -> Naming<'i> {
+    match binding.0 == file {
+        true => bound,
+        false => Naming::File(binding.0),
     }
 }
 
 /// The one file `files` name, however often; `None` for none or several.
-fn only<'f>(files: impl Iterator<Item = &'f str>) -> Option<&'f str> {
+pub(super) fn only<'f>(files: impl Iterator<Item = &'f str>) -> Option<&'f str> {
     let files: BTreeSet<&str> = files.collect();
     let mut files = files.into_iter();
     files.next().filter(|_| files.next().is_none())
-}
-
-/// The scope and module path of each module `index`, the index of a file
-/// at the module path `path`, holds: its own, `None`, and each inline one
-/// no item but a module holds, whose path `paths` gains.
-fn inline_modules<'i>(
-    index: &'i FileIndex,
-    path: ModulePath,
-    paths: &mut ModulePaths<'i>,
-) -> Vec<(Option<ScopeId>, ModulePath)> {
-    let declared: BTreeSet<ScopeId> = index.rust.module_files.iter().map(|m| m.scope).collect();
-    let mut inline: Vec<ScopeId> = index
-        .definitions
-        .iter()
-        .filter(|d| d.kind == DefinitionKind::Module && !declared.contains(&d.scope))
-        .map(|d| d.scope)
-        .collect();
-    // A scope's parent is below it, so a module's path is known before
-    // the paths of the modules inside it.
-    inline.sort_unstable();
-    inline.dedup();
-    let mut found: BTreeMap<Option<ScopeId>, ModulePath> = BTreeMap::from([(None, path)]);
-    for scope in inline {
-        let Some(own) = index.scopes.get(scope.at()) else {
-            continue;
-        };
-        let (Some(&above), [Segment::Name(name)]) = (found.get(&own.parent), own.name.as_slice())
-        else {
-            continue;
-        };
-        found.insert(Some(scope), paths.child(above, name));
-    }
-    found.into_iter().collect()
-}
-
-/// A name in a holder of a module: the file, the inline module's scope or
-/// `None` for the file's own, and the name.
-type HeldName<'i> = (&'i str, Option<ScopeId>, &'i str);
-
-/// What the holders of a tree's modules define and bind.
-struct Names<'i> {
-    /// Each name a holder defines: whether anything but a module.
-    defined: BTreeMap<HeldName<'i>, bool>,
-    /// The last step of each `use` leaf that binds a name in a holder.
-    bound: BTreeMap<HeldName<'i>, Vec<usize>>,
-    /// The holders a glob `use`, or a macro invocation as an item, may
-    /// bind any name in.
-    opaque: BTreeSet<Holder<'i>>,
-}
-
-impl<'i> Names<'i> {
-    /// What each holder of `modules`, among `files`, defines and binds.
-    fn of(files: &Files<'i>, modules: &BTreeMap<Holder<'i>, ModuleKey<'i>>) -> Self {
-        let mut names = Self {
-            defined: BTreeMap::new(),
-            bound: BTreeMap::new(),
-            opaque: BTreeSet::new(),
-        };
-        for (&file, (_, index)) in files {
-            if modules.contains_key(&(file, None)) {
-                names.add(file, index);
-            }
-        }
-        names
-    }
-
-    /// Add what `index`, the file at `file`, defines and binds.
-    fn add(&mut self, file: &'i str, index: &'i FileIndex) {
-        for definition in &index.definitions {
-            let Some(scope) = index.scopes.get(definition.scope.at()) else {
-                continue;
-            };
-            let [Segment::Name(name)] = scope.name.as_slice() else {
-                continue;
-            };
-            if definition.kind != DefinitionKind::Reexport {
-                let item = definition.kind != DefinitionKind::Module;
-                *self.defined.entry((file, scope.parent, name)).or_default() |= item;
-            }
-        }
-        for module in &index.rust.macro_modules {
-            self.opaque.insert((file, *module));
-        }
-        let starts = step_modules(index);
-        for import in &index.rust.imports {
-            let (ImportKind::Use(binds) | ImportKind::Reexport(binds)) = &import.kind else {
-                continue;
-            };
-            let name = match binds {
-                Binds::Last => index
-                    .rust
-                    .steps
-                    .get(import.last)
-                    .map(|s| s.segment.as_str()),
-                Binds::Alias(name) => Some(name.as_str()),
-                Binds::Glob => {
-                    if let Some(scope) = starts.get(import.last) {
-                        self.opaque.insert((file, *scope));
-                    }
-                    None
-                }
-                Binds::Nothing => None,
-            };
-            if let (Some(name), Some(scope)) = (name, starts.get(import.last)) {
-                let lasts = self.bound.entry((file, *scope, name)).or_default();
-                lasts.push(import.last);
-            }
-        }
-    }
-}
-
-/// The inline module each step of `index` stands in: its path's first
-/// step's.
-fn step_modules(index: &FileIndex) -> Vec<Option<ScopeId>> {
-    let mut modules: Vec<Option<ScopeId>> = Vec::with_capacity(index.rust.steps.len());
-    for step in &index.rust.steps {
-        let module = match step.before {
-            Before::Start(scope) => scope,
-            Before::Step(before) => modules.get(before).copied().flatten(),
-        };
-        modules.push(module);
-    }
-    modules
 }
 
 #[cfg(test)]
@@ -777,6 +938,25 @@ mod tests {
         assert!(
             imports.iter().all(|edge| edge.ends_with(&last)),
             "{imports:?}"
+        );
+    }
+
+    #[test]
+    fn a_name_one_file_of_a_module_defines_is_an_edge_to_it_whatever_another_binds() {
+        let files = [
+            ("Cargo.toml", "[package]\n"),
+            ("src/lib.rs", "pub mod b;\npub struct Config;\n"),
+            ("src/main.rs", "mod cli;\nuse cli::Config;\nfn main() {}\n"),
+            ("src/cli.rs", "pub struct Config;\n"),
+            (
+                "src/b.rs",
+                "use crate::Config;\npub fn f() -> Config { Config }\n",
+            ),
+        ];
+
+        assert_eq!(
+            imports_of(&files),
+            ["src/b.rs -> src/lib.rs 1", "src/main.rs -> src/cli.rs 1"]
         );
     }
 }

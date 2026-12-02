@@ -110,9 +110,11 @@ fn text_written(ops: &[Done]) -> Vec<String> {
             }
             OpKind::Merge => names.retain(|held| Some(held) != done.absorbed.as_ref()),
             OpKind::Remove => names.retain(|held| held != name),
-            // A revise of other fields, a repair and every component op
-            // leave each decision's text and name as they were.
+            // A revise of other fields, a removal of a proof, a repair and
+            // every component op leave each choice, reason and name as they
+            // were.
             OpKind::Revise
+            | OpKind::RemoveProof
             | OpKind::RepairAnchors
             | OpKind::AddComponent
             | OpKind::ReviseComponent

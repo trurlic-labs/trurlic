@@ -108,6 +108,11 @@
               "minimum": 0,
               "type": "integer"
             },
+            "rule_errors": {
+              "description": "Of `errors`, the rules' findings: a name that breaks the rule governing a decision ever accepted, or an entry of it that names no node.",
+              "minimum": 0,
+              "type": "integer"
+            },
             "warnings": {
               "description": "The warnings.",
               "minimum": 0,
@@ -119,6 +124,7 @@
             "warnings",
             "notes",
             "anchor_errors",
+            "rule_errors",
             "graph_errors"
           ],
           "type": "object"
@@ -350,6 +356,136 @@
           "description": "The text to give an agent so it applies every repair through `apply`'s `repair_anchors`: present when a stale anchor carries a repair and no item refuses every write. On every page.",
           "type": "string"
         },
+        "rules": {
+          "description": "The findings of the rules the decisions hold, each decision's governing rule judged and a revision's rule apart: one item an offending name, an entry that names no node or a rule's undecided names; by severity, then decision, the governing rule first.",
+          "items": {
+            "additionalProperties": false,
+            "properties": {
+              "decision": {
+                "description": "The decision.",
+                "type": "string"
+              },
+              "finding": {
+                "additionalProperties": false,
+                "description": "What the rule finds.",
+                "oneOf": [
+                  {
+                    "required": [
+                      "offence"
+                    ]
+                  },
+                  {
+                    "required": [
+                      "entry"
+                    ]
+                  },
+                  {
+                    "required": [
+                      "undecided"
+                    ]
+                  }
+                ],
+                "properties": {
+                  "entry": {
+                    "description": "The entry, on `unknown_node`.",
+                    "type": "string"
+                  },
+                  "kind": {
+                    "description": "`broken`: a name the code of a judged node writes outside what the rule allows, in `offence`; `unknown_node`: an entry that names no node of the code tree, in `entry`; `undecided`: names whose node the index cannot tell, counted by cause in `undecided`.",
+                    "enum": [
+                      "broken",
+                      "unknown_node",
+                      "undecided"
+                    ],
+                    "type": "string"
+                  },
+                  "offence": {
+                    "additionalProperties": false,
+                    "description": "The offending name, on `broken`.",
+                    "properties": {
+                      "file": {
+                        "description": "The file that writes it, by its path from the code root.",
+                        "type": "string"
+                      },
+                      "line": {
+                        "description": "The line that writes it: an import's last segment, a dependency's key.",
+                        "minimum": 0,
+                        "type": "integer"
+                      },
+                      "named": {
+                        "description": "The node it names, by its address: the module file its steps reach before a re-export, or a crate's directory.",
+                        "type": "string"
+                      },
+                      "node": {
+                        "description": "The judged node whose code writes the name, by its address.",
+                        "type": "string"
+                      }
+                    },
+                    "required": [
+                      "node",
+                      "file",
+                      "line",
+                      "named"
+                    ],
+                    "type": "object"
+                  },
+                  "severity": {
+                    "description": "`error` for `broken` and `unknown_node`, `warning` for `undecided`, of the rule that governs a decision ever accepted; else `note`.",
+                    "enum": [
+                      "error",
+                      "warning",
+                      "note"
+                    ],
+                    "type": "string"
+                  },
+                  "undecided": {
+                    "description": "The names of no node the index can tell, by cause, on `undecided`.",
+                    "items": {
+                      "additionalProperties": false,
+                      "properties": {
+                        "cause": {
+                          "description": "`unknown_name`, a path whose named node the resolver cannot tell; `refused_file`, a source file the index refused; `unread_language`, a source file of a language whose imports the index does not read; `unknown_crate`, a crate whose manifest is unread or a dependency's crate the walk does not hold.",
+                          "type": "string"
+                        },
+                        "count": {
+                          "description": "The names of that cause, a file whose names are all unknown counted once.",
+                          "minimum": 0,
+                          "type": "integer"
+                        }
+                      },
+                      "required": [
+                        "cause",
+                        "count"
+                      ],
+                      "type": "object"
+                    },
+                    "type": "array"
+                  }
+                },
+                "required": [
+                  "kind",
+                  "severity"
+                ],
+                "type": "object"
+              },
+              "rule": {
+                "description": "`governing`, the rule that governs the decision: its own, or on a revision of an accepted decision the accepted one; `revised`, the rule such a revision proposes, where it is another.",
+                "enum": [
+                  "governing",
+                  "revised"
+                ],
+                "type": "string"
+              }
+            },
+            "required": [
+              "decision",
+              "rule",
+              "finding"
+            ],
+            "type": "object"
+          },
+          "type": "array"
+        },
         "total": {
           "description": "The items of the verdict, on every page: the lists below, over all pages, in the order `trurlic check` prints them, errors, then warnings, then notes. An item longer than a page has its longest texts cut, each ending `... [N bytes cut]`.",
           "minimum": 0,
@@ -404,6 +540,7 @@
         "history",
         "non_canonical",
         "anchors",
+        "rules",
         "unread_worktrees"
       ],
       "type": "object"
@@ -702,7 +839,7 @@
                 "description": "The decisions anchored in it, each once: one of whose anchors names its path or a path below it.",
                 "properties": {
                   "asks_first": {
-                    "description": "Of the proposed, those that ask the owner first: their component is one `[ownership] ask_first` lists.",
+                    "description": "Of the proposed, those that ask the owner first, as a listed decision's `asks_first` says.",
                     "minimum": 0,
                     "type": "integer"
                   },
@@ -1108,7 +1245,7 @@
           "description": "The decisions anchored at or below the node whose level this is, each once; at the code root, every decision of the graph.",
           "properties": {
             "asks_first": {
-              "description": "Of the proposed, those that ask the owner first: their component is one `[ownership] ask_first` lists.",
+              "description": "Of the proposed, those that ask the owner first, as a listed decision's `asks_first` says.",
               "minimum": 0,
               "type": "integer"
             },
@@ -1414,7 +1551,7 @@
                 "type": "integer"
               },
               "asks_first": {
-                "description": "Whether it asks the owner first, whatever its status: its component is one `[ownership] ask_first` lists.",
+                "description": "Whether it asks the owner first: its component is one `[ownership] ask_first` lists, or a rule is its proof or the proof the owner accepted.",
                 "type": "boolean"
               },
               "children": {
@@ -1661,7 +1798,7 @@
                 "type": "integer"
               },
               "asks_first": {
-                "description": "Whether it asks the owner first, whatever its status: its component is one `[ownership] ask_first` lists.",
+                "description": "Whether it asks the owner first: its component is one `[ownership] ask_first` lists, or a rule is its proof or the proof the owner accepted.",
                 "type": "boolean"
               },
               "choice": {
@@ -2336,7 +2473,7 @@
       "additionalProperties": false,
       "properties": {
         "from": {
-          "description": "With `section: \"lint\"`: the quality findings of the decisions named this or after, the `[quality]` patterns reading on from here: a previous call's `counts.lint.patterns.next`. A call with it compares no likely duplicate pair. With `section: \"queue\"`: the queue from this decision on, a previous call's `counts.queue.next`.",
+          "description": "With `section: \"lint\"`: the quality findings of the decisions named this or after, the `[quality]` patterns reading on from here: a previous call's `counts.lint.patterns.next`. A call with it compares no likely duplicate pair. With `section: \"queue\"`: the queue from this decision on, a previous call's `counts.queue.next`. With `section: \"rules\"`: the decisions named this or after, a previous call's `counts.rules.next`.",
           "maxLength": 1020,
           "type": "string"
         },
@@ -2359,6 +2496,7 @@
             "lint",
             "anchors",
             "queue",
+            "rules",
             "decision"
           ],
           "type": "string"
@@ -2565,6 +2703,11 @@
               ],
               "type": "object"
             },
+            "by_rule": {
+              "description": "Of them, those a rule holds: the proof that governs each, on a revision the one the owner accepted.",
+              "minimum": 0,
+              "type": "integer"
+            },
             "components": {
               "description": "Components.",
               "minimum": 0,
@@ -2753,6 +2896,11 @@
               "minimum": 0,
               "type": "integer"
             },
+            "on_trust": {
+              "description": "Of them, those no proof holds.",
+              "minimum": 0,
+              "type": "integer"
+            },
             "project_wide": {
               "description": "Of them, the project-wide.",
               "minimum": 0,
@@ -2816,6 +2964,43 @@
                 "origins"
               ],
               "type": "object"
+            },
+            "rules": {
+              "additionalProperties": false,
+              "description": "The decisions that hold a rule by the result of the rule that governs each, under `origin` when given, when the report has the `rules` section.",
+              "properties": {
+                "broken": {
+                  "description": "The decisions whose governing rule's `result` is `broken`.",
+                  "minimum": 0,
+                  "type": "integer"
+                },
+                "held": {
+                  "description": "The decisions whose governing rule's `result` is `held`.",
+                  "minimum": 0,
+                  "type": "integer"
+                },
+                "next": {
+                  "description": "The first decision after the page: `from` lists from it.",
+                  "type": "string"
+                },
+                "undecided": {
+                  "description": "The decisions whose governing rule's `result` is `undecided`.",
+                  "minimum": 0,
+                  "type": "integer"
+                },
+                "unknown_node": {
+                  "description": "The decisions whose governing rule's `result` is `unknown_node`.",
+                  "minimum": 0,
+                  "type": "integer"
+                }
+              },
+              "required": [
+                "broken",
+                "unknown_node",
+                "undecided",
+                "held"
+              ],
+              "type": "object"
             }
           },
           "required": [
@@ -2823,6 +3008,8 @@
             "decisions",
             "project_wide",
             "proposed",
+            "by_rule",
+            "on_trust",
             "edges",
             "issues",
             "non_canonical"
@@ -2862,6 +3049,46 @@
                 "choice": {
                   "description": "The accepted choice.",
                   "type": "string"
+                },
+                "proof": {
+                  "additionalProperties": false,
+                  "description": "The accepted proof, which governs until the owner answers.",
+                  "properties": {
+                    "rule": {
+                      "additionalProperties": false,
+                      "description": "A rule over the code tree's edges.",
+                      "properties": {
+                        "names_only": {
+                          "description": "The nodes they may name besides themselves, sorted.",
+                          "items": {
+                            "type": "string"
+                          },
+                          "type": "array"
+                        },
+                        "nodes": {
+                          "description": "The nodes judged, sorted, or in the stated order when `ordered`.",
+                          "items": {
+                            "type": "string"
+                          },
+                          "type": "array"
+                        },
+                        "ordered": {
+                          "description": "Whether each node may also name the nodes before it.",
+                          "type": "boolean"
+                        }
+                      },
+                      "required": [
+                        "nodes",
+                        "names_only",
+                        "ordered"
+                      ],
+                      "type": "object"
+                    }
+                  },
+                  "required": [
+                    "rule"
+                  ],
+                  "type": "object"
                 },
                 "reason": {
                   "description": "The accepted reason.",
@@ -3071,7 +3298,7 @@
               "type": "integer"
             },
             "asks_first": {
-              "description": "Whether it asks the owner first: its component is one `[ownership] ask_first` lists.",
+              "description": "Whether it asks the owner first: its component is one `[ownership] ask_first` lists, or a rule is its proof or the proof the owner accepted.",
               "type": "boolean"
             },
             "choice": {
@@ -3154,6 +3381,46 @@
             "origin": {
               "description": "The change that last wrote its text, as `apply` was given it.",
               "type": "string"
+            },
+            "proof": {
+              "additionalProperties": false,
+              "description": "What holds it beyond its text, as its file states it.",
+              "properties": {
+                "rule": {
+                  "additionalProperties": false,
+                  "description": "A rule over the code tree's edges.",
+                  "properties": {
+                    "names_only": {
+                      "description": "The nodes they may name besides themselves, sorted.",
+                      "items": {
+                        "type": "string"
+                      },
+                      "type": "array"
+                    },
+                    "nodes": {
+                      "description": "The nodes judged, sorted, or in the stated order when `ordered`.",
+                      "items": {
+                        "type": "string"
+                      },
+                      "type": "array"
+                    },
+                    "ordered": {
+                      "description": "Whether each node may also name the nodes before it.",
+                      "type": "boolean"
+                    }
+                  },
+                  "required": [
+                    "nodes",
+                    "names_only",
+                    "ordered"
+                  ],
+                  "type": "object"
+                }
+              },
+              "required": [
+                "rule"
+              ],
+              "type": "object"
             },
             "reason": {
               "description": "Its reason.",
@@ -3483,7 +3750,7 @@
                     "type": "string"
                   },
                   "asks_first": {
-                    "description": "Whether it asks the owner first: its component is one `[ownership] ask_first` lists.",
+                    "description": "Whether it asks the owner first: its component is one `[ownership] ask_first` lists, or a rule is its proof or the proof the owner accepted.",
                     "type": "boolean"
                   },
                   "choice": {
@@ -3524,6 +3791,248 @@
                   "revised",
                   "dependent_count",
                   "created"
+                ],
+                "type": "object"
+              },
+              "type": "array"
+            },
+            "more": {
+              "description": "Where the items left out are.",
+              "type": "string"
+            },
+            "omitted": {
+              "description": "The items left out.",
+              "minimum": 0,
+              "type": "integer"
+            },
+            "total": {
+              "description": "The section's items.",
+              "minimum": 0,
+              "type": "integer"
+            }
+          },
+          "required": [
+            "total",
+            "items"
+          ],
+          "type": "object"
+        },
+        "rules": {
+          "additionalProperties": false,
+          "description": "Each decision that holds a rule, by name, with what the rule that governs it finds in this tree, and apart what a revision's proposed rule finds.",
+          "properties": {
+            "items": {
+              "description": "The items that fit, in order.",
+              "items": {
+                "additionalProperties": false,
+                "properties": {
+                  "decision": {
+                    "description": "The decision.",
+                    "type": "string"
+                  },
+                  "governing": {
+                    "additionalProperties": false,
+                    "description": "What the rule that governs the decision finds: its own, or on a revision of an accepted decision the accepted one. Absent where only a revision holds a rule.",
+                    "properties": {
+                      "offences": {
+                        "description": "The first offending names, by judged node, file, line and node named.",
+                        "items": {
+                          "additionalProperties": false,
+                          "properties": {
+                            "file": {
+                              "description": "The file that writes it, by its path from the code root.",
+                              "type": "string"
+                            },
+                            "line": {
+                              "description": "The line that writes it: an import's last segment, a dependency's key.",
+                              "minimum": 0,
+                              "type": "integer"
+                            },
+                            "named": {
+                              "description": "The node it names, by its address: the module file its steps reach before a re-export, or a crate's directory.",
+                              "type": "string"
+                            },
+                            "node": {
+                              "description": "The judged node whose code writes the name, by its address.",
+                              "type": "string"
+                            }
+                          },
+                          "required": [
+                            "node",
+                            "file",
+                            "line",
+                            "named"
+                          ],
+                          "type": "object"
+                        },
+                        "type": "array"
+                      },
+                      "omitted": {
+                        "description": "The offences and unknown entries left out: `trurlic check` lists every one.",
+                        "minimum": 0,
+                        "type": "integer"
+                      },
+                      "result": {
+                        "description": "The first of `broken`, a name its code writes outside what the rule allows; `unknown_node`, an entry that names no node of the code tree; `undecided`, a name whose node the index cannot tell; else `held`.",
+                        "enum": [
+                          "broken",
+                          "unknown_node",
+                          "undecided",
+                          "held"
+                        ],
+                        "type": "string"
+                      },
+                      "severity": {
+                        "description": "How `trurlic check` reports `result`: `error`, which fails it, `warning` or `note`. Absent where the rule holds.",
+                        "enum": [
+                          "error",
+                          "warning",
+                          "note"
+                        ],
+                        "type": "string"
+                      },
+                      "undecided": {
+                        "description": "How many names under the judged nodes have no node the index can tell, by cause.",
+                        "items": {
+                          "additionalProperties": false,
+                          "properties": {
+                            "cause": {
+                              "description": "`unknown_name`, a path whose named node the resolver cannot tell; `refused_file`, a source file the index refused; `unread_language`, a source file of a language whose imports the index does not read; `unknown_crate`, a crate whose manifest is unread or a dependency's crate the walk does not hold.",
+                              "type": "string"
+                            },
+                            "count": {
+                              "description": "The names of that cause, a file whose names are all unknown counted once.",
+                              "minimum": 0,
+                              "type": "integer"
+                            }
+                          },
+                          "required": [
+                            "cause",
+                            "count"
+                          ],
+                          "type": "object"
+                        },
+                        "type": "array"
+                      },
+                      "unknown_nodes": {
+                        "description": "The first entries of the rule that name no node of the code tree, sorted.",
+                        "items": {
+                          "type": "string"
+                        },
+                        "type": "array"
+                      }
+                    },
+                    "required": [
+                      "result",
+                      "offences",
+                      "unknown_nodes",
+                      "undecided"
+                    ],
+                    "type": "object"
+                  },
+                  "revised": {
+                    "additionalProperties": false,
+                    "description": "On a revision of an accepted decision that proposes another rule: what that rule finds, which binds once the owner accepts it.",
+                    "properties": {
+                      "offences": {
+                        "description": "The first offending names, by judged node, file, line and node named.",
+                        "items": {
+                          "additionalProperties": false,
+                          "properties": {
+                            "file": {
+                              "description": "The file that writes it, by its path from the code root.",
+                              "type": "string"
+                            },
+                            "line": {
+                              "description": "The line that writes it: an import's last segment, a dependency's key.",
+                              "minimum": 0,
+                              "type": "integer"
+                            },
+                            "named": {
+                              "description": "The node it names, by its address: the module file its steps reach before a re-export, or a crate's directory.",
+                              "type": "string"
+                            },
+                            "node": {
+                              "description": "The judged node whose code writes the name, by its address.",
+                              "type": "string"
+                            }
+                          },
+                          "required": [
+                            "node",
+                            "file",
+                            "line",
+                            "named"
+                          ],
+                          "type": "object"
+                        },
+                        "type": "array"
+                      },
+                      "omitted": {
+                        "description": "The offences and unknown entries left out: `trurlic check` lists every one.",
+                        "minimum": 0,
+                        "type": "integer"
+                      },
+                      "result": {
+                        "description": "The first of `broken`, a name its code writes outside what the rule allows; `unknown_node`, an entry that names no node of the code tree; `undecided`, a name whose node the index cannot tell; else `held`.",
+                        "enum": [
+                          "broken",
+                          "unknown_node",
+                          "undecided",
+                          "held"
+                        ],
+                        "type": "string"
+                      },
+                      "severity": {
+                        "description": "How `trurlic check` reports `result`: `error`, which fails it, `warning` or `note`. Absent where the rule holds.",
+                        "enum": [
+                          "error",
+                          "warning",
+                          "note"
+                        ],
+                        "type": "string"
+                      },
+                      "undecided": {
+                        "description": "How many names under the judged nodes have no node the index can tell, by cause.",
+                        "items": {
+                          "additionalProperties": false,
+                          "properties": {
+                            "cause": {
+                              "description": "`unknown_name`, a path whose named node the resolver cannot tell; `refused_file`, a source file the index refused; `unread_language`, a source file of a language whose imports the index does not read; `unknown_crate`, a crate whose manifest is unread or a dependency's crate the walk does not hold.",
+                              "type": "string"
+                            },
+                            "count": {
+                              "description": "The names of that cause, a file whose names are all unknown counted once.",
+                              "minimum": 0,
+                              "type": "integer"
+                            }
+                          },
+                          "required": [
+                            "cause",
+                            "count"
+                          ],
+                          "type": "object"
+                        },
+                        "type": "array"
+                      },
+                      "unknown_nodes": {
+                        "description": "The first entries of the rule that name no node of the code tree, sorted.",
+                        "items": {
+                          "type": "string"
+                        },
+                        "type": "array"
+                      }
+                    },
+                    "required": [
+                      "result",
+                      "offences",
+                      "unknown_nodes",
+                      "undecided"
+                    ],
+                    "type": "object"
+                  }
+                },
+                "required": [
+                  "decision"
                 ],
                 "type": "object"
               },

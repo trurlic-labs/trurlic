@@ -499,6 +499,7 @@ mod tests {
                 reason: "The accepted reason".into(),
                 alternatives: Vec::new(),
                 via: None,
+                proof: None,
             }),
         };
         let decisions = [

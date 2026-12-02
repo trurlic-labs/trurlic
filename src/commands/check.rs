@@ -17,7 +17,10 @@ use super::{Format, arguments, graph_name, json, placement};
 /// the anchor findings, with the other worktrees asked: a stale, malformed
 /// or ambiguous anchor as an error, an unverified or weak one, and another
 /// worktree that went unread, as a warning, a pending or planned one as a
-/// note. Fails when there is an error; a file that only needs `trurlic
+/// note; and what the rules the decisions hold find: of the rule that
+/// governs a decision ever accepted, a name that breaks it and an entry
+/// that names no node as an error, its undecided names as a warning, and
+/// all else a rule finds as a note. Fails when there is an error; a file that only needs `trurlic
 /// fmt` does not fail it, since a hand edit is a legal write. It says the graph is
 /// consistent only when it printed nothing.
 ///

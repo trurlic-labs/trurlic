@@ -143,6 +143,7 @@ impl<'a> Patterns<'a> {
                 | Section::Components
                 | Section::Anchors
                 | Section::Queue
+                | Section::Rules
                 | Section::Decision,
             )
             | None => Self::NotAsked,

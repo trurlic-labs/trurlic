@@ -27,18 +27,21 @@ discovery  → store, git                  graph and code root from the calling 
 lint       → store, code                 pure findings over the graph that refuse nothing: likely
                                          duplicate decisions, the bar a stored decision breaks,
                                          decisions with file anchors only, anchor findings and
-                                         their repairs
+                                         their repairs, what the decisions' rules find and
+                                         which rule governs; the severity `check` gives each
 review     → store, code                 pure: the decisions a change touched and how, from its
                                          changed paths and the code of both sides
 sources    → code, lint, store, git      code-root walk, bounded reads, index cache, other worktrees,
                                          the anchor findings of `check` and `status`, one decision's
                                          anchors as the calling tree reads them, a level of the
                                          code tree, a file's frame and a search for `map`, the
-                                         code of both sides of a change
+                                         code of both sides of a change, the rules judged for
+                                         `check` and `status` from the anchors' read
 code       → store (types)               pure code index: its values (`index/`), resolvers (`parse/`,
                                          `lexical/`) and the one reader of Rust paths, facts over a
                                          whole tree (`facts/`): places, crates, imports, a level
-                                         and a node's address, a file's frame, a search
+                                         and a node's address, a file's frame, a search,
+                                         what a path names and a rule over the edges judged
 git        → —                           `git` as a child process; `git::graph` = the graph's own repo
 budget     → —                           a tool call's byte limits, fitting output into a byte budget
 error      → store (types)               `Error`, `Result`
@@ -68,6 +71,7 @@ purity     → code (tests only)           what a module's non-test code may nam
 | Format version check / migration registry / carrying one out | `store/format/standing.rs` / `store/format/migration/` / `store/write/migrate.rs` |
 | Size and count limits | `store/model/limits.rs` |
 | A file's read by a name another process could replace, judged on its handle (all but `git`'s `info/attributes` and `apply`'s batch file): no FIFO waited on, and for the page's text no symlink followed at its name (`libc`'s flags on Unix) | `store/format/regular.rs` |
+| A decision's proof: its forms and their read / which proof governs / the path grammar an anchor and a rule entry share | `store/model/proof.rs` / `Decision::proofs` in `store/model/schema.rs` / `store/model/path.rs` |
 | `[ownership] ask_first` / whether a decision asks the owner first | `store/model/ownership.rs` / `store/graph/ownership.rs` |
 | Tool specs (schema = parser) | `tools/spec/` |
 | Refusal JSON, result fitting | `tools/result.rs`, `tools/truncate.rs` |
@@ -97,7 +101,10 @@ purity     → code (tests only)           what a module's non-test code may nam
 | A language beyond Rust: grammar, query, test places, pre-parse bounds | `code/parse/language/row.rs`, `code/parse/language/<name>.scm`, `code/parse/language/<name>.rs` |
 | C and C++ macros blanked before the parse: the per-file pass / the sets / the headers gathered and the passes cached | `code/parse/language/c_family/define.rs`, `blank.rs` / `c_family/set.rs` / `sources/reads.rs`, `sources/lexical.rs` |
 | Span-hash units and hashing | `code/parse/units/` |
-| The one reader of Rust paths / a file's imports in its index, where a name may be bound anew / their resolution / the links a level's edges are made of | `code/parse/rust/reading.rs`, `paths.rs` / `code/parse/rust/imports.rs`, `rebinding.rs`, `code/index/import.rs` / `code/facts/imports.rs` / `code/facts/links.rs` |
+| The one reader of Rust paths / a file's paths into and out of its crate in its index, what leads each, where a child module's name may be bound anew and what each block and item binds / their resolution, each path's target, the modules by directory and by target, and what each module's holders define and bind / the reading of a path's first name, once, in rustc's order, what globs bring it and what the file of a module several files hold sees / the links a level's edges are made of | `code/parse/rust/reading.rs`, `paths.rs` / `code/parse/rust/imports.rs`, `leads.rs`, `rebinding.rs`, `locals.rs`, `code/index/import.rs` / `code/facts/imports.rs`, `modules.rs`, `held.rs` / `code/facts/reading.rs`, `globs.rs`, `twins.rs` / `code/facts/links.rs` |
+| A rule over the edges of the code tree: what each file's code names, a manifest's dependencies and names into other crates included / the crates a name may lead out with / the files each rule reads, once a tree / the pure judge and its judgment | `code/facts/names.rs` / `code/facts/packages.rs` / `code/facts/judge.rs` / `code/facts/rule.rs` |
+| The rules the decisions hold: each judged, which governs, the severity of a finding / judged in the code tree of the walk, for `check` from its anchors' read / `check`'s rule items / the `rules` section, its pages, its text | `lint/rules.rs`, `lint/severity.rs` / `sources/findings.rs` (`checked_tree`, `tree_rules`) / `tools/check/rules.rs` / `tools/status/rules.rs`, `commands/status/rules.rs` |
+| A section paged by decision (the queue, the rules) / an item's texts cut to fit a page | `tools/status/part.rs` (`Listed::page`) / `tools/paging.rs` (`cut_to_fit`) |
 | What a Cargo manifest states, in a TOML index / read by | `code/index/manifest.rs` / `code/lexical/manifest.rs` |
 | The `mod` walk / a file's place / the crates, their edges and standing / the code tree / a node's roles | `code/facts/walk.rs` / `places.rs` / `crate_graph.rs` / `tree.rs` / `node.rs` |
 | A Rust doc's first paragraph / a file's line count, and where a read takes it | `code/parse/rust/docs.rs` / `code/index/span.rs` (`line_count`), `sources/source.rs` |

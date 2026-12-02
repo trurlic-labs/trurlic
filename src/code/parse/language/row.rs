@@ -390,18 +390,11 @@ mod tests {
                 .to_owned(),
         ),
     ];
-        let mut pending = vec![root];
-        while let Some(dir) = pending.pop() {
-            for entry in std::fs::read_dir(dir).unwrap() {
-                let path = entry.unwrap().path();
-                if path.is_dir() {
-                    pending.push(path);
-                } else if let Some(kind) =
-                    FileKind::of(path.to_str().unwrap()).filter(|kind| language_of(*kind).is_some())
-                {
-                    let text = std::fs::read_to_string(&path).unwrap();
-                    found.push((path.display().to_string(), kind, text));
-                }
+        for path in crate::code::testing::files_under(&root) {
+            let kind = FileKind::of(path.to_str().unwrap());
+            if let Some(kind) = kind.filter(|kind| language_of(*kind).is_some()) {
+                let text = std::fs::read_to_string(&path).unwrap();
+                found.push((path.display().to_string(), kind, text));
             }
         }
         found

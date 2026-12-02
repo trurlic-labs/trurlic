@@ -656,6 +656,7 @@ mod tests {
                 reason: decision.reason.clone(),
                 alternatives: vec!["".into()],
                 via: None,
+                proof: None,
             }),
         };
         state.decisions.insert("d".into(), decision);

@@ -41,7 +41,7 @@ use std::collections::{BTreeMap, BTreeSet};
 
 use super::crates::{Files, MANIFEST};
 use super::path::{ancestors, file_name, is_below, parent, resolve};
-use crate::code::index::{DependencyKind, DependencySource, Manifest, Package};
+use crate::code::index::{Dependency, DependencyKind, DependencySource, Manifest, Package};
 
 /// A crate of the tree.
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -88,7 +88,7 @@ impl Standing {
 /// known.
 struct Stated<'i> {
     name: Option<&'i str>,
-    edges: BTreeSet<Edge<'i>>,
+    required: Vec<Required<'i>>,
     /// Its standing where the manifest and the search for its workspace
     /// root give it; `None` for a package whose workspace root is no other
     /// crate, whose standing the crates that name it give.
@@ -100,17 +100,42 @@ struct Stated<'i> {
 impl<'i> Stated<'i> {
     /// The crate at `dir` this states, `named` holding the directories of
     /// the crates a walked crate's dependency names.
-    fn into_crate(self, dir: &str, named: &BTreeSet<&str>) -> Crate<'i> {
+    fn into_crate(self, dir: &str, named: &BTreeSet<&str>) -> (Crate<'i>, Vec<Required<'i>>) {
         let standing = self.standing.unwrap_or(match named.contains(dir) {
             true => Standing::PathDependency,
             false => Standing::Member,
         });
-        Crate::Read {
+        let found = Crate::Read {
             name: self.name,
-            edges: self.edges,
+            edges: self.edges().collect(),
             standing,
-        }
+        };
+        (found, self.required)
     }
+
+    /// Its edges: each dependency that names a crate or a path, once a
+    /// kind and endpoint.
+    fn edges(&self) -> impl Iterator<Item = Edge<'i>> + '_ {
+        let to = |required: &Required<'i>| required.to.map(|to| (required.kind, to));
+        self.required
+            .iter()
+            .filter_map(to)
+            .map(|(kind, to)| Edge { kind, to })
+    }
+}
+
+/// A dependency a read package's manifest states, of any kind: what its
+/// code spells it by, where the manifest states it, and what it names.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub(super) struct Required<'i> {
+    pub(super) kind: DependencyKind,
+    /// Its key as written, each `-` of which the code spells `_`.
+    pub(super) name: &'i str,
+    /// The line of its key.
+    pub(super) line: usize,
+    /// `None` for a dependency of the registry or a git repository, which
+    /// is no edge.
+    pub(super) to: Option<Endpoint<'i>>,
 }
 
 /// A dependency of a crate on another: one per kind and endpoint, a
@@ -122,7 +147,7 @@ pub(crate) struct Edge<'i> {
 }
 
 /// What a dependency names.
-#[derive(Debug, Clone, PartialEq, Eq, PartialOrd, Ord)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord)]
 pub(crate) enum Endpoint<'i> {
     /// The crate of the walked manifest in this directory.
     Crate(&'i str),
@@ -145,12 +170,16 @@ enum Found<'i> {
     Unread,
 }
 
+/// The crates of a tree, by directory, and the dependencies each read
+/// package states.
+pub(super) struct CrateGraph<'i> {
+    pub(super) crates: BTreeMap<&'i str, Crate<'i>>,
+    pub(super) required: BTreeMap<&'i str, Vec<Required<'i>>>,
+}
+
 /// The crates of `files`, the walked files, those of `unread` having no
-/// index, by directory.
-pub(super) fn crates<'i>(
-    files: &Files<'i>,
-    unread: &BTreeSet<&str>,
-) -> BTreeMap<&'i str, Crate<'i>> {
+/// index.
+pub(super) fn crates<'i>(files: &Files<'i>, unread: &BTreeSet<&str>) -> CrateGraph<'i> {
     let manifests: BTreeMap<&str, Found<'_>> = files
         .iter()
         .filter(|(path, _)| file_name(path) == MANIFEST)
@@ -174,13 +203,20 @@ pub(super) fn crates<'i>(
         })
         .collect();
     let named = named_from_outside(&stated);
-    stated
-        .into_iter()
-        .map(|(dir, stated)| {
-            let found = stated.map_or(Crate::Unread, |stated| stated.into_crate(dir, &named));
-            (dir, found)
-        })
-        .collect()
+    let mut graph = CrateGraph {
+        crates: BTreeMap::new(),
+        required: BTreeMap::new(),
+    };
+    for (dir, stated) in stated {
+        let Some(stated) = stated else {
+            graph.crates.insert(dir, Crate::Unread);
+            continue;
+        };
+        let (found, required) = stated.into_crate(dir, &named);
+        graph.crates.insert(dir, found);
+        graph.required.insert(dir, required);
+    }
+    graph
 }
 
 /// The directories of the crates a walked crate's naming makes path
@@ -190,12 +226,7 @@ fn named_from_outside<'i>(stated: &BTreeMap<&'i str, Option<Stated<'i>>>) -> BTr
     stated
         .iter()
         .filter_map(|(&from, stated)| Some((from, stated.as_ref()?)))
-        .flat_map(|(from, stated)| {
-            stated
-                .edges
-                .iter()
-                .map(move |edge| (from, stated.root, edge))
-        })
+        .flat_map(|(from, stated)| stated.edges().map(move |edge| (from, stated.root, edge)))
         .filter_map(|(from, root, edge)| match edge.to {
             Endpoint::Crate(to) if from != to && !is_below(to, from) && root != Some(to) => {
                 Some(to)
@@ -244,7 +275,7 @@ impl<'m, 'i> Graph<'m, 'i> {
     fn stated(&self, dir: &str, manifest: Option<&'i Manifest>) -> Stated<'i> {
         let unnamed = |standing| Stated {
             name: None,
-            edges: BTreeSet::new(),
+            required: Vec::new(),
             standing: Some(standing),
             root: None,
         };
@@ -257,7 +288,7 @@ impl<'m, 'i> Graph<'m, 'i> {
         let root = self.workspace_root(dir, package.workspace.as_deref());
         Stated {
             name: package.name.as_deref(),
-            edges: self.edges(dir, root, package),
+            required: self.required(dir, root, package),
             // A package that is its own workspace's root, as a vendored crate
             // detaches, stands as one in no workspace does.
             standing: root.filter(|root| *root != dir).map(|_| Standing::Member),
@@ -265,28 +296,34 @@ impl<'m, 'i> Graph<'m, 'i> {
         }
     }
 
-    /// The edges of `package`, whose manifest is at `dir` and whose
-    /// workspace root is at `root`.
-    fn edges(&self, dir: &str, root: Option<&'i str>, package: &'i Package) -> BTreeSet<Edge<'i>> {
-        let endpoint = |source: &'i DependencySource| match source {
+    /// The dependencies of `package`, whose manifest is at `dir` and
+    /// whose workspace root is at `root`.
+    fn required(
+        &self,
+        dir: &str,
+        root: Option<&'i str>,
+        package: &'i Package,
+    ) -> Vec<Required<'i>> {
+        let endpoint = |dependency: &'i Dependency| match &dependency.source {
             DependencySource::Path(path) => Some(self.at(dir, path)),
-            DependencySource::Workspace(name) => {
+            DependencySource::Workspace => {
+                let name = dependency.name.as_str();
                 let Some(root) = root else {
                     return Some(Endpoint::NoWorkspaceRoot(name));
                 };
-                match self.inherited.get(&(root, name.as_str())) {
+                match self.inherited.get(&(root, name)) {
                     None => Some(Endpoint::NotInWorkspace(name)),
                     Some(path) => path.map(|path| self.at(root, path)),
                 }
             }
         };
-        let edges = package.dependencies.iter().filter_map(|dependency| {
-            Some(Edge {
-                kind: dependency.kind,
-                to: endpoint(&dependency.source)?,
-            })
+        let required = package.dependencies.iter().map(|dependency| Required {
+            kind: dependency.kind,
+            name: &dependency.name,
+            line: dependency.line,
+            to: endpoint(dependency),
         });
-        edges.collect()
+        required.collect()
     }
 
     /// The crate `path`, written in the manifest at `dir`, names.

@@ -1,7 +1,7 @@
 component = "store"
 choice = "An anchor path has one spelling: relative to the code root, separated by /, with no .., no empty or . segment, no backslash, no leading / and no drive"
 reason = """
-Anchors are a set matched by string, so two spellings of one file would be two anchors that sort apart and match differently. Anchor::new refuses, at parse and through the type, a path that is empty, longer than MAX_ANCHOR_PATH_BYTES, holds a control character, a backslash, a leading / or a first segment ending in a colon, a .. segment, or an empty or . segment (which also refuses a trailing /), naming the fault. A path given to a query is first put in that spelling by normalize_path (a leading ./ and repeated or trailing / dropped) and then held to the same rules, so a query cannot name a place outside the code root. An anchor's file may name a directory.
+Anchors are a set matched by string, so two spellings of one file would be two anchors that sort apart and match differently. Anchor::new refuses, at parse and through the type, a path that is empty, longer than MAX_ANCHOR_PATH_BYTES, holds a control character, a backslash, a leading / or a first segment ending in a colon, a .. segment, or an empty or . segment (which also refuses a trailing /), naming the fault. A path given to a query is first put in that spelling by normalize_path (a leading ./ and repeated or trailing / dropped) and then held to the same rules, so a query cannot name a place outside the code root. An anchor's file may name a directory. A rule's entry is held to the same grammar by the same path_fault, whose PathFault names no key, each caller adding its own, so a path an anchor may name is the path a rule may name.
 """
 alternatives = [
     "Normalize anchor paths at load: rejected because the file would hold a spelling the state does not, and fmt would rewrite paths behind the author's back",
@@ -9,11 +9,13 @@ alternatives = [
     "Accept a backslash as a separator: rejected because a backslash is a legal file-name character on Linux, so the path would mean two things",
 ]
 status = "accepted"
+origin = "a rule over the edges of the code tree as a decision's proof"
 created = "2026-11-24T01:00:00Z"
 anchors = [
     { file = "src/store/graph/query.rs", symbol = "normalize_path" },
+    { file = "src/store/model/path.rs", symbol = "PathFault" },
+    { file = "src/store/model/path.rs", symbol = "path_fault" },
     { file = "src/store/model/schema.rs", symbol = "Anchor::new" },
     { file = "src/store/model/schema.rs", symbol = "AnchorFault" },
-    { file = "src/store/model/schema.rs", symbol = "path_fault" },
     { file = "tests/integration/malformed_node.rs" },
 ]

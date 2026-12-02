@@ -80,13 +80,17 @@ impl Lines {
     /// The span of bytes `start..end`; its last line holds the byte before
     /// `end`, so a span ending with a line break ends on that line.
     pub(in crate::code) fn span(&self, start: usize, end: usize) -> Span {
-        let line = |at: usize| self.starts.partition_point(|&s| s <= at);
         Span {
             start,
             end,
-            first_line: line(start),
-            last_line: line(end.saturating_sub(1).max(start)),
+            first_line: self.line(start),
+            last_line: self.line(end.saturating_sub(1).max(start)),
         }
+    }
+
+    /// The line of the byte at offset `at`, counted from 1.
+    pub(in crate::code) fn line(&self, at: usize) -> usize {
+        self.starts.partition_point(|&start| start <= at)
     }
 }
 

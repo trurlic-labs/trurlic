@@ -25,10 +25,10 @@ const ACCEPTED: &str = "[accepted_text]\nchoice = \"The accepted choice\"\n\
 
 /// A graph whose decisions are each reached from `src/store/load.rs` by
 /// one rule of the order or carry one label: `rule` and `pending` ask
-/// first, `pending` with a revision the owner has not answered; `symbol`
-/// reaches a symbol of the file, `file` the file, proposed, `dir` its
-/// directory, a revision of an accepted decision; `elsewhere` reaches
-/// another file.
+/// first, `pending` with a revision the owner has not answered; `symbol`,
+/// which a rule holds, asks first too and reaches a symbol of the file;
+/// `file` reaches the file, proposed, `dir` its directory, a revision of
+/// an accepted decision; `elsewhere` reaches another file.
 fn project() -> Project {
     let project = Project::init();
     project.write("components/store.toml", "description = \"The store\"\n");
@@ -49,7 +49,8 @@ fn project() -> Project {
             "symbol",
             "store",
             "accepted",
-            "anchors = [{ file = \"src/store/load.rs\", symbol = \"load\" }]\n",
+            "anchors = [{ file = \"src/store/load.rs\", symbol = \"load\" }]\n\
+             proof = { rule = { nodes = [\"src/store\"], names_only = [\"src/lib.rs\"] } }\n",
         ),
         (
             "file",
@@ -105,8 +106,9 @@ fn a_brief_of_files_and_of_a_component_at_both_depths_matches_golden() {
 
     assert_eq!(
         names(&briefs[0]),
-        ["pending", "rule", "symbol", "file", "dir"]
+        ["symbol", "pending", "rule", "file", "dir"]
     );
+    assert_eq!(names(&briefs[2]), ["symbol", "dir", "elsewhere", "file"]);
     let rendered = serde_json::to_string_pretty(&briefs).unwrap() + "\n";
     assert_golden("brief.json", &rendered);
 }

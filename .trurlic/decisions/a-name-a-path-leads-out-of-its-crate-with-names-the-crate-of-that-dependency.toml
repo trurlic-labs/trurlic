@@ -1,0 +1,26 @@
+component = "code"
+choice = "A first name no scope binds is read in the crates: a target leads into its library by the name lib.name writes or its package's, and names a normal or build path dependency by its key"
+reason = "In a workspace of several crates a module smaller than its crate names another crate by a path, and a rule that did not see it would hold falsely. Which crate a name means is its package manifest's to say, another file, so the index holds the path as spelled. A path led by :: is read in the crates alone, whatever the scopes around it bind. The name the package's code spells its library by is the lib table's name as written, else the package's name with each - as _. A path it leads goes on from the library's root module as one led by crate there does, so a binary, a bench or an example is judged on the module of the library it names. Where the lib table's path roots the library elsewhere than src/lib.rs, which the walk reads as its root, the node is unknown. The facts read any other name against the package's normal and build path and workspace dependencies, by the key as the code spells it, a dependency keyed std or core included, as rustc puts the manifest's names before the sysroot's. One of them names the directory of that crate's manifest; any other is a registry crate, a prelude item or a name in scope, and no edge. A name an extern crate at a target's root binds is in every module of the target, rustc's extern prelude: it is read as that crate, and extern crate self as the root. These names, std, core and the library's are the names a crate goes by. A crate whose manifest is unread leaves its names unknown."
+alternatives = [
+    "Resolve the names against the manifests in the index: rejected because an index is a function of its own file's bytes",
+    "Leave a path led by the package's own name unknown: rejected because every package with a library and a binary would leave a rule over its crate undecided for good",
+    "Read the library's name from the package's name alone: rejected because a lib.name apart from it would leave every path a target leads with it naming nothing",
+    "Read the root lib.path names as the library's: rejected because the walk reads a crate's modules from src/lib.rs alone, so the steps after it would reach another module's files",
+]
+status = "proposed"
+origin = "a rule over the edges of the code tree as a decision's proof"
+created = "2026-12-02T16:14:01.293502299Z"
+anchors = [
+    { file = "src/code/facts/modules.rs", symbol = "Modules::of" },
+    { file = "src/code/facts/packages.rs", symbol = "Packages::goes_by" },
+    { file = "src/code/facts/packages.rs", symbol = "Packages::nodes" },
+    { file = "src/code/facts/packages.rs", symbol = "libraries" },
+    { file = "src/code/facts/reading.rs", symbol = "Resolver::crates" },
+    { file = "src/code/facts/reading.rs", symbol = "Resolver::prelude" },
+    { file = "src/code/index/manifest.rs", symbol = "Package" },
+    { file = "src/code/lexical/manifest.rs", symbol = "manifest" },
+    { file = "src/code/parse/rust/leads.rs", symbol = "Setting::extern_crate" },
+]
+depends_on = [
+    "a-rule-judges-a-manifest-s-dependencies-and-a-crate-s-code-by-one-membership",
+]

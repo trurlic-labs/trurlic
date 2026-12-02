@@ -19,6 +19,7 @@ pub(crate) const MANIFEST: &str = "Cargo.toml";
 pub(super) type Files<'i> = BTreeMap<&'i str, (FileKind, &'i FileIndex)>;
 
 /// The crate directories of a set of manifests, sorted.
+#[derive(Debug)]
 struct Layout<'i> {
     crate_roots: Vec<&'i str>,
 }
@@ -40,6 +41,7 @@ impl<'i> Layout<'i> {
 }
 
 /// The crates of the tree.
+#[derive(Debug)]
 pub(super) struct Crates<'i> {
     /// What the walked manifests say: what governs a walked file.
     walked: Layout<'i>,

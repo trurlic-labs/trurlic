@@ -1113,6 +1113,7 @@ const STATEMENTS: &[&str] = &[
     "crates/ledger/src/rules.rs y Module Code Private",
     "crates/ledger/src/rules.rs y::a Module Code Public",
     "crates/ledger/src/rules.rs y::a::spread Function Code Public",
+    "crates/ledger/src/rules.rs shadowed Function Code Private",
     "crates/ledger/src/rules.rs Raw Struct Code Public",
     "crates/ledger/src/rules.rs Raw::<From<u8>> Impl Code -",
     "crates/ledger/src/rules.rs Raw::<From<u8>>::from Method Code -",

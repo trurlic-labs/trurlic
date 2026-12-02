@@ -1,29 +1,21 @@
 use super::room::COUNTS_BYTES;
 use super::{Measure, decode, encode, max_entry_bytes};
+use crate::code::index::file::RustFacts;
 use crate::code::index::{
     DefinitionKind, FileIndex, FileKind, IndexFault, MAX_DOC_BYTES, SelfType,
 };
+use crate::code::index::{FirstStep, ReadFrom};
 
 /// Every file of the fixture corpus and of `src/code`, with its kind
 /// and bytes.
 fn corpus() -> Vec<(String, FileKind, Vec<u8>)> {
     let root = std::path::Path::new(env!("CARGO_MANIFEST_DIR"));
     let mut found = Vec::new();
-    let mut pending = vec![root.join("tests/fixtures/code"), root.join("src/code")];
-    while let Some(dir) = pending.pop() {
-        for entry in std::fs::read_dir(dir).unwrap() {
-            let path = entry.unwrap().path();
-            if path.is_dir() {
-                pending.push(path);
-                continue;
-            }
-            let name = path
-                .to_str()
-                .unwrap()
-                .trim_end_matches(".fixture")
-                .to_owned();
-            if let Some(kind) = FileKind::of(&name) {
-                found.push((name, kind, std::fs::read(&path).unwrap()));
+    for dir in [root.join("tests/fixtures/code"), root.join("src/code")] {
+        for path in crate::code::testing::files_under(&dir) {
+            let name = path.to_str().unwrap().trim_end_matches(".fixture");
+            if let Some(kind) = FileKind::of(name) {
+                found.push((name.to_owned(), kind, std::fs::read(&path).unwrap()));
             }
         }
     }
@@ -246,8 +238,9 @@ fn bytes_that_break_the_form_are_no_index() {
 fn a_step_reads_back_only_after_a_step_below_it_and_an_import_only_at_a_step() {
     let decoded = |bytes: &[u8]| decode(bytes, FileKind::Rust, 64);
     // No scope, definition or module file; one step `a` that starts a
-    // path, one import of it in code; no macro module, doc or manifest.
-    let whole = [0, 0, 0, 0, 1, 0, 0, 1, b'a', 1, 0, 0, 0, 0, 0];
+    // path, one import of it in code at line 1; no macro module, local
+    // scope, local binding or first step, doc or manifest.
+    let whole = [0, 0, 0, 0, 1, 0, 0, 1, b'a', 1, 0, 1, 0, 0, 0, 0, 0, 0, 0];
     let Some(Ok(index)) = decoded(&whole) else {
         panic!("a step and its import are an index");
     };
@@ -258,26 +251,89 @@ fn a_step_reads_back_only_after_a_step_below_it_and_an_import_only_at_a_step() {
     let mut past_the_steps = whole;
     past_the_steps[10] = 1;
     let mut no_kind = whole;
-    no_kind[11] = 4 << 1;
-    for broken in [after_itself, past_the_steps, no_kind] {
+    no_kind[12] = 3 << 1;
+    let mut no_lead = whole;
+    no_lead[12] = 3 << 3;
+    for broken in [after_itself, past_the_steps, no_kind, no_lead] {
         assert_eq!(decoded(&broken), None, "{broken:?}");
     }
     // The same import as a `use` leaf, with what it binds.
-    let used = |binds: u8| [0, 0, 0, 0, 1, 0, 0, 1, b'a', 1, 0, 1 << 1, binds, 0, 0, 0];
+    let used = |binds: u8| {
+        [
+            0,
+            0,
+            0,
+            0,
+            1,
+            0,
+            0,
+            1,
+            b'a',
+            1,
+            0,
+            1,
+            1 << 1,
+            binds,
+            0,
+            0,
+            0,
+            0,
+            0,
+            0,
+        ]
+    };
     assert!(matches!(decoded(&used(0)), Some(Ok(_))));
     assert_eq!(decoded(&used(4)), None);
     // The file's own module as holding a macro invocation, once and twice.
     let macros = |modules: &[u8]| {
         let mut entry = vec![0, 0, 0, 0, 0, 0, u8::try_from(modules.len()).unwrap()];
         entry.extend(modules);
-        entry.extend([0, 0]);
+        entry.extend([0, 0, 0, 0, 0]);
         decoded(&entry)
     };
     let Some(Ok(index)) = macros(&[0]) else {
         panic!("a macro module is an index");
     };
-    assert_eq!(index.rust.macro_modules, [None]);
+    assert_eq!(index.rust.macro_modules(), [None]);
     assert_eq!(macros(&[0, 0]), None);
+}
+
+#[test]
+fn a_local_scope_reads_back_only_in_one_before_it_and_its_bindings_and_first_steps_at_their_places()
+{
+    let decoded = |bytes: &[u8]| decode(bytes, FileKind::Rust, 64);
+    // The step `a` and its import; two local scopes, the second in the
+    // first; a `use` of the second that binds `b` at step 0; the step 0
+    // read from the second first; no doc or manifest.
+    let whole = [
+        0, 0, 0, 0, 1, 0, 0, 1, b'a', 1, 0, 1, 0, 0, 2, 0, 1, 1, 1, 1, 1, b'b', 0, 1, 0, 2, 0, 0,
+    ];
+    let Some(Ok(index)) = decoded(&whole) else {
+        panic!("local scopes, a binding and a first step are an index");
+    };
+    let read = (index.rust.local_scopes(), index.rust.first_steps());
+    let first = FirstStep {
+        step: 0,
+        from: ReadFrom::Local(1),
+    };
+    assert_eq!(read, (&[None, Some(0)][..], &[first][..]));
+
+    let broken = |at: usize, byte: u8| {
+        let mut broken = whole;
+        broken[at] = byte;
+        broken
+    };
+    // An outer scope at its own place, a binding of no scope, one past
+    // the steps, one of no kind, and a first step read from no scope.
+    for broken in [
+        broken(16, 2),
+        broken(18, 2),
+        broken(22, 1),
+        broken(19, 3),
+        broken(25, 3),
+    ] {
+        assert_eq!(decoded(&broken), None, "{broken:?}");
+    }
 }
 
 #[test]
@@ -316,10 +372,11 @@ fn a_rust_files_imports_are_indexed_within_its_room_however_many_long_or_deep() 
 }
 
 /// An entry of no scope, definition, module file, step, import, macro
-/// module or manifest, and a file doc of `code` and `text`.
+/// module, local scope, local binding, first step or manifest, and a file
+/// doc of `code` and `text`.
 fn file_doc_entry(code: u8, text: &[u8]) -> Vec<u8> {
     let length = u16::try_from(text.len()).unwrap();
-    let mut entry = vec![0, 0, 0, 0, 0, 0, 0, code];
+    let mut entry = vec![0, 0, 0, 0, 0, 0, 0, 0, 0, 0, code];
     entry.extend([0x80 | (length & 0x7f) as u8, (length >> 7) as u8]);
     entry.extend(text);
     entry.push(0);
@@ -341,7 +398,7 @@ fn a_doc_reads_back_within_its_bound_and_none_past_it_empty_or_of_no_code() {
     assert_eq!(decoded(&file_doc_entry(1, &past)), None);
     assert_eq!(decoded(&file_doc_entry(1, b"")), None);
     assert_eq!(decoded(&file_doc_entry(3, b"a")), None);
-    assert_eq!(decoded(&[0, 0, 0, 0, 0, 0, 0, 3, 0]), None);
+    assert_eq!(decoded(&[0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 3, 0]), None);
 }
 
 /// An entry of `scopes` scopes of one segment of a one-byte name each,
@@ -357,7 +414,7 @@ fn forged(scopes: usize) -> Vec<u8> {
     for _ in 0..scopes {
         forged.extend([0, 1, 0, 1, b'a']);
     }
-    forged.extend([0, 0, 0, 0, 0, 0, 0]);
+    forged.extend([0, 0, 0, 0, 0, 0, 0, 0, 0, 0]);
     forged
 }
 
@@ -374,7 +431,7 @@ fn malloc(n: usize) -> usize {
 /// 48-byte segment and one of its one-byte name.
 fn resident(scopes: usize) -> usize {
     let count = (usize::BITS - scopes.leading_zeros()).div_ceil(7).max(1) as usize;
-    let entry = 1 + count + 5 * scopes + 7;
+    let entry = 1 + count + 5 * scopes + 10;
     entry + malloc(scopes * 32) + malloc(scopes * 8) + scopes * (64 + 32)
 }
 
@@ -439,14 +496,29 @@ fn measured(index: &FileIndex) -> usize {
             .iter()
             .map(Measure::import)
             .sum::<usize>()
-        + index
-            .rust
-            .macro_modules
-            .iter()
-            .map(|module| Measure::macro_module(*module))
-            .sum::<usize>()
+        + binders(&index.rust)
         + index.manifest.as_deref().map_or(0, Measure::manifest)
         + index.doc.as_ref().map_or(0, Measure::file_doc)
+}
+
+/// What the [`Binders`] of `rust` were charged: its box, where it holds
+/// anything, and each of its parts.
+fn binders(rust: &RustFacts) -> usize {
+    let modules = rust.macro_modules().iter();
+    let scopes = rust.local_scopes().iter();
+    let bindings = rust.local_bindings().iter();
+    let firsts = rust.first_steps().iter();
+    rust.binders.as_ref().map_or(0, |_| Measure::binders())
+        + modules
+            .map(|module| Measure::macro_module(*module))
+            .sum::<usize>()
+        + scopes
+            .map(|outer| Measure::local_scope(*outer))
+            .sum::<usize>()
+        + bindings.map(Measure::local_binding).sum::<usize>()
+        + firsts
+            .map(|first| Measure::first_step(*first))
+            .sum::<usize>()
 }
 
 #[test]
@@ -459,6 +531,20 @@ fn an_entry_takes_no_more_than_its_parts_were_charged() {
         assert!(entry <= measured(&indexed), "{name}");
         assert!(entry <= max_entry_bytes(kind, bytes.len()), "{name}");
     }
+}
+
+/// The `n`th of the shortest names, `a` to `z` then two letters on.
+fn name_of(mut n: usize) -> String {
+    let mut name = Vec::new();
+    loop {
+        name.push(b'a' + u8::try_from(n % 26).unwrap());
+        n /= 26;
+        if n == 0 {
+            break;
+        }
+        n -= 1;
+    }
+    String::from_utf8(name).unwrap()
 }
 
 #[test]
@@ -491,6 +577,16 @@ fn an_entry_is_bounded_by_its_file_whatever_it_holds() {
     );
     let past_bound = format!("/// {}\nfn f() {{}}\n", "a".repeat(580)).repeat(1_700);
     let file_doc = "//! a\n".repeat(170_000);
+    // A path led by a distinct name every 7.7 bytes on average, and one
+    // led by a name a glob or an alias of its module may bind every five.
+    // Every 16 bytes a block or a generic parameter that binds a name a
+    // path in it leads with, read there.
+    let outward: String = (0..60_000).map(|n| format!("{}::a;", name_of(n))).collect();
+    let outward = format!("fn f() {{{outward}}}");
+    let globbed = format!("use crate::a::*;\nfn f() {{{}}}", "b::a;".repeat(100_000));
+    let aliased = format!("use crate::a as b;\nfn f() {{{}}}", "b::a;".repeat(100_000));
+    let generic = "fn f<T>(){T::a;}".repeat(60_000);
+    let block = format!("fn f() {{{}}}", "{use b::*;c::d;}".repeat(60_000));
     for (kind, text) in [
         (FileKind::Rust, documented.as_str()),
         (FileKind::Rust, paragraph.as_str()),
@@ -500,6 +596,11 @@ fn an_entry_is_bounded_by_its_file_whatever_it_holds() {
         (FileKind::Rust, fields.as_str()),
         (FileKind::Rust, nested.as_str()),
         (FileKind::Rust, reexported.as_str()),
+        (FileKind::Rust, outward.as_str()),
+        (FileKind::Rust, globbed.as_str()),
+        (FileKind::Rust, aliased.as_str()),
+        (FileKind::Rust, generic.as_str()),
+        (FileKind::Rust, block.as_str()),
         (FileKind::Make, targets.as_str()),
         (FileKind::Markdown, headings.as_str()),
         (FileKind::Json, keys.as_str()),

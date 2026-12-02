@@ -17,16 +17,20 @@
 use toml::de::DeTable;
 
 use crate::code::index::{
-    Dependency, DependencyKind, DependencySource, Manifest, Package, Workspace, WorkspaceDependency,
+    Dependency, DependencyKind, DependencySource, Lines, Manifest, Package, Workspace,
+    WorkspaceDependency,
 };
 
-/// The manifest `document` is; `None` when it has neither a `[package]`
-/// nor a `[workspace]` table.
-pub(super) fn manifest(document: &DeTable<'_>) -> Option<Manifest> {
+/// The manifest `document`, whose lines are `lines`, is; `None` when it
+/// has neither a `[package]` nor a `[workspace]` table.
+pub(super) fn manifest(document: &DeTable<'_>, lines: &Lines) -> Option<Manifest> {
+    let library = table(document, "lib");
     let package = table(document, "package").map(|package| Package {
         name: string(package, "name"),
         workspace: string(package, "workspace"),
-        dependencies: dependencies(document),
+        library_name: library.and_then(|library| string(library, "name")),
+        library_path: library.and_then(|library| string(library, "path")),
+        dependencies: dependencies(document, lines),
     });
     let workspace = table(document, "workspace").map(|workspace| Workspace {
         dependencies: table(workspace, "dependencies")
@@ -43,7 +47,7 @@ pub(super) fn manifest(document: &DeTable<'_>) -> Option<Manifest> {
 }
 
 /// The path and workspace dependencies of `document`'s tables.
-fn dependencies(document: &DeTable<'_>) -> Vec<Dependency> {
+fn dependencies(document: &DeTable<'_>, lines: &Lines) -> Vec<Dependency> {
     let targets = table(document, "target").into_iter().flat_map(|targets| {
         targets
             .values()
@@ -56,21 +60,25 @@ fn dependencies(document: &DeTable<'_>) -> Vec<Dependency> {
                 continue;
             };
             found.extend(entries.iter().filter_map(|(name, value)| {
-                let source = source(name.get_ref(), value.get_ref().as_table()?)?;
-                Some(Dependency { kind, source })
+                Some(Dependency {
+                    kind,
+                    name: name.get_ref().to_string(),
+                    line: lines.line(name.span().start),
+                    source: source(value.get_ref().as_table()?)?,
+                })
             }));
         }
     }
     found
 }
 
-/// Where the dependency `name`, whose value is `entry`, is.
-fn source(name: &str, entry: &DeTable<'_>) -> Option<DependencySource> {
+/// Where the dependency whose value is `entry` is.
+fn source(entry: &DeTable<'_>) -> Option<DependencySource> {
     let inherited = entry
         .get("workspace")
         .and_then(|value| value.get_ref().as_bool());
     if inherited == Some(true) {
-        return Some(DependencySource::Workspace(name.to_owned()));
+        return Some(DependencySource::Workspace);
     }
     string(entry, "path").map(DependencySource::Path)
 }
@@ -113,22 +121,27 @@ mod tests {
             .map(|manifest| *manifest)
     }
 
-    fn path(kind: DependencyKind, path: &str) -> Dependency {
+    fn path(kind: DependencyKind, name: &str, line: usize, path: &str) -> Dependency {
         Dependency {
             kind,
+            name: name.to_owned(),
+            line,
             source: DependencySource::Path(path.to_owned()),
         }
     }
 
-    fn inherited(kind: DependencyKind, name: &str) -> Dependency {
+    fn inherited(kind: DependencyKind, name: &str, line: usize) -> Dependency {
         Dependency {
             kind,
-            source: DependencySource::Workspace(name.to_owned()),
+            name: name.to_owned(),
+            line,
+            source: DependencySource::Workspace,
         }
     }
 
     #[test]
-    fn a_dependency_with_a_path_or_from_the_workspace_is_read_from_each_table() {
+    fn a_dependency_with_a_path_or_from_the_workspace_is_read_with_its_key_and_line_from_each_table()
+     {
         let text = "\
 [package]
 name = 'app'
@@ -166,13 +179,13 @@ e = { path = '../e' }
         assert_eq!(
             dependencies,
             [
-                inherited(DependencyKind::Build, "d"),
-                path(DependencyKind::Dev, "../c"),
-                path(DependencyKind::Normal, "../a"),
-                path(DependencyKind::Normal, "../e"),
-                path(DependencyKind::Normal, "../table"),
-                inherited(DependencyKind::Normal, "b"),
-                inherited(DependencyKind::Normal, "both"),
+                inherited(DependencyKind::Build, "d", 20),
+                path(DependencyKind::Dev, "c", 17, "../c"),
+                path(DependencyKind::Normal, "a", 6, "../a"),
+                inherited(DependencyKind::Normal, "b", 7),
+                inherited(DependencyKind::Normal, "both", 8),
+                path(DependencyKind::Normal, "e", 26, "../e"),
+                path(DependencyKind::Normal, "table", 13, "../table"),
             ]
         );
     }

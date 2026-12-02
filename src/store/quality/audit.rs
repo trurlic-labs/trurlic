@@ -77,9 +77,8 @@ impl Bar {
     /// recorded the decision would give both. A cache that gives up, or
     /// caches that grow past their total, stop the patterns as they stop a
     /// write: the matches before it, and that stop as a finding at
-    /// `refuse`. `require_origin` binds a batch that records a decision or
-    /// gives a revise a choice, reason or alternatives, which a stored
-    /// decision is no longer.
+    /// `refuse`. `require_origin` binds a batch that gives a decision's
+    /// text, which a stored decision is no longer.
     pub(crate) fn audit_patterns(
         &self,
         decision: &Decision,
