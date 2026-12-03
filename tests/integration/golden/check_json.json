@@ -12,7 +12,8 @@
             "not_resolving": true,
             "repair": "src/other.rs::moved",
             "severity": "error"
-          }
+          },
+          "part": "anchor"
         },
         {
           "anchor": "src/lib.rs::a::<B",
@@ -22,7 +23,8 @@
             "kind": "malformed",
             "not_resolving": true,
             "severity": "error"
-          }
+          },
+          "part": "anchor"
         },
         {
           "anchor": "src/lib.rs::pages",
@@ -32,7 +34,8 @@
             "kind": "ambiguous",
             "not_resolving": true,
             "severity": "error"
-          }
+          },
+          "part": "anchor"
         },
         {
           "anchor": "notes.txt::line",
@@ -42,7 +45,8 @@
             "kind": "unverified",
             "not_resolving": false,
             "severity": "warning"
-          }
+          },
+          "part": "anchor"
         },
         {
           "anchor": "src/lib.rs::run",
@@ -52,7 +56,8 @@
             "kind": "weak",
             "not_resolving": false,
             "severity": "warning"
-          }
+          },
+          "part": "anchor"
         },
         {
           "anchor": "src/lib.rs::only_here",
@@ -62,7 +67,8 @@
             "kind": "pending",
             "not_resolving": false,
             "severity": "note"
-          }
+          },
+          "part": "anchor"
         },
         {
           "anchor": "src/later.rs",
@@ -72,7 +78,8 @@
             "kind": "planned",
             "not_resolving": false,
             "severity": "note"
-          }
+          },
+          "part": "anchor"
         }
       ],
       "counts": {
@@ -219,7 +226,8 @@
             "not_resolving": true,
             "repair": "src/other.rs::moved",
             "severity": "error"
-          }
+          },
+          "part": "anchor"
         }
       ],
       "counts": {
@@ -256,7 +264,8 @@
             "kind": "planned",
             "not_resolving": false,
             "severity": "note"
-          }
+          },
+          "part": "anchor"
         }
       ],
       "counts": {

@@ -8,6 +8,7 @@ use std::process::Stdio;
 
 use serde_json::{Value, json};
 
+use crate::golden::assert_golden;
 use crate::harness::{GraphFiles, McpClient, Project, decision, record};
 
 /// Every op kind, each building on the ones before it.
@@ -255,17 +256,20 @@ fn status_on_the_command_line_is_the_tool() {
     let project = Project::init();
     let record = |name: &str| record(name, "project", &format!("Rule {name}"));
     project.apply(
-        &json!({ "origin": "row 1", "ops": [record("a"), record("b")] }),
+        &json!({ "origin": "first change", "ops": [record("a"), record("b")] }),
         &[],
     );
-    project.apply(&json!({ "origin": "row 2", "ops": [record("c")] }), &[]);
+    project.apply(
+        &json!({ "origin": "second change", "ops": [record("c")] }),
+        &[],
+    );
     let (mut client, _) = McpClient::connect(&project);
 
     for (flags, arguments) in [
         (vec![], json!({})),
         (
-            vec!["--origin", "row 1", "--section", "components"],
-            json!({ "origin": "row 1", "section": "components" }),
+            vec!["--origin", "first change", "--section", "components"],
+            json!({ "origin": "first change", "section": "components" }),
         ),
     ] {
         let tool = client.call_tool_text("status", arguments);
@@ -274,7 +278,7 @@ fn status_on_the_command_line_is_the_tool() {
         let command = String::from_utf8(project.run_ok(&args).stdout).unwrap();
         assert_eq!(command, format!("{tool}\n"));
     }
-    let narrowed = client.call_tool("status", json!({ "origin": "row 1" }));
+    let narrowed = client.call_tool("status", json!({ "origin": "first change" }));
     assert_eq!(narrowed["counts"]["decisions"], 2, "{narrowed}");
     assert_eq!(narrowed["counts"]["proposed"], 2, "{narrowed}");
     assert_eq!(
@@ -283,7 +287,10 @@ fn status_on_the_command_line_is_the_tool() {
     );
     let text = String::from_utf8(project.run_ok(&["status"]).stdout).unwrap();
     assert!(
-        text.contains("decisions: 3 (3 project-wide, 3 proposed; 0 held by a rule, 3 on trust)\n"),
+        text.contains(
+            "decisions: 3 (3 project-wide, 3 proposed; 0 held by a rule, 0 by a test, 3 on \
+             trust)\n"
+        ),
         "{text}"
     );
 }
@@ -336,21 +343,21 @@ fn a_likely_duplicate_warns_over_both_surfaces() {
         answers.push(serde_json::from_str::<Value>(&text).unwrap());
     }
 
-    assert!(answers[0].get("duplicates").is_none(), "{}", answers[0]);
+    assert!(answers[0].get("collisions").is_none(), "{}", answers[0]);
     assert_eq!(
-        answers[1]["duplicates"],
+        answers[1]["collisions"]["likely_duplicates"],
         json!([{ "decision": "writes-lock", "nearest": [
             { "decision": "lock-writes", "score": "0.815672" },
         ]}])
     );
     assert_eq!(
-        answers[2]["duplicates"],
+        answers[2]["collisions"]["likely_duplicates"],
         json!([{ "decision": "retry", "nearest": [
             { "decision": "lock-writes", "score": "1.000000" },
             { "decision": "writes-lock", "score": "0.820476" },
         ]}])
     );
-    assert!(answers[3].get("duplicates").is_none(), "{}", answers[3]);
+    assert!(answers[3].get("collisions").is_none(), "{}", answers[3]);
 
     let terminal = Project::init();
     let [first, second, ..] = duplicate_batches();
@@ -359,7 +366,8 @@ fn a_likely_duplicate_warns_over_both_surfaces() {
     assert!(output.status.success(), "{output:?}");
     assert_eq!(
         String::from_utf8(output.stderr).unwrap(),
-        "warning: `writes-lock` is a likely duplicate of `lock-writes` (0.815672)\n"
+        "warning: `writes-lock` shares `src/lib.rs` with `lock-writes`, `retry`\n\
+         warning: `writes-lock` is a likely duplicate of `lock-writes` (0.815672)\n"
     );
     let status = from_file.run_ok(&["status", "--section", "lint"]).stdout;
     let status = String::from_utf8(status).unwrap();
@@ -367,12 +375,109 @@ fn a_likely_duplicate_warns_over_both_surfaces() {
     assert!(
         status.contains(
             "lint: 6 (3 likely duplicate pair(s), 0 quality finding(s), 3 decision(s) with \
-             only file anchors)\n  likely duplicates (1.000000): `lock-writes` and `retry`\n  \
+             only file anchors, 0 anchored at a symbol with no proof)\n  likely duplicates (1.000000): `lock-writes` and `retry`\n  \
              likely duplicates (0.820476): `lock-writes` and `writes-lock`\n  \
              likely duplicates (0.820476): `retry` and `writes-lock`\n"
         ),
         "{status}"
     );
+}
+
+/// Four accepted decisions, each with a reason of its own: `sign-tokens`
+/// on `src/auth.rs::sign`, `rotate-keys` on `src/keys.rs`, `log-access` on
+/// `src/log.rs` and `expire-sessions` on `src/session.rs`.
+fn accepted_four() -> Project {
+    let project = Project::init();
+    for (name, choice, reason, anchor) in [
+        (
+            "sign-tokens",
+            "Sign tokens with Ed25519",
+            "Verification needs no session store",
+            "{ file = \"src/auth.rs\", symbol = \"sign\" }",
+        ),
+        (
+            "rotate-keys",
+            "Rotate keys weekly",
+            "A leaked key expires within a week",
+            "{ file = \"src/keys.rs\" }",
+        ),
+        (
+            "log-access",
+            "Log each access to a secret",
+            "An audit names who read what",
+            "{ file = \"src/log.rs\" }",
+        ),
+        (
+            "expire-sessions",
+            "Expire idle sessions after an hour",
+            "A stolen cookie dies with the idle hour",
+            "{ file = \"src/session.rs\" }",
+        ),
+    ] {
+        let text = format!(
+            "component = \"project\"\nchoice = \"{choice}\"\nreason = \"{reason}\"\n\
+             alternatives = [\"None: rejected\"]\nstatus = \"accepted\"\n\
+             created = \"2025-06-01T10:00:00Z\"\nanchors = [{anchor}]\n"
+        );
+        project.write(&format!("decisions/{name}.toml"), &text);
+    }
+    project.run_ok(&["fmt"]);
+    project
+}
+
+/// A batch with one collision of each kind on [`accepted_four`]: a record
+/// on the symbol `sign-tokens` holds, a revision of that accepted
+/// decision's choice, a record restating `rotate-keys` on a file of its
+/// own, and a remove and a merge of the other two accepted decisions.
+fn colliding() -> Value {
+    json!({ "origin": "token checks", "ops": [
+        {
+            "op": "record", "name": "verify-tokens", "component": "project",
+            "choice": "Verify every token before use", "reason": "A forged token is refused early",
+            "alternatives": ["Trust the caller: rejected"],
+            "anchors": [
+                { "file": "src/auth.rs", "symbol": "sign" },
+                { "file": "src/auth.rs", "symbol": "verify" },
+            ],
+        },
+        { "op": "revise", "name": "sign-tokens", "choice": "Sign tokens with Ed448" },
+        {
+            "op": "record", "name": "rotate-keys-weekly", "component": "project",
+            "choice": "Rotate keys weekly", "reason": "A leaked key expires within a week",
+            "alternatives": ["Never rotate: rejected"], "anchors": [{ "file": "src/rotate.rs" }],
+        },
+        { "op": "remove", "name": "log-access" },
+        { "op": "merge", "survivor": "sign-tokens", "absorbed": "expire-sessions" },
+    ]})
+}
+
+/// `apply` lists one collision of each kind, over MCP as JSON and from a
+/// file as warnings on stderr: an anchor another decision holds spelled
+/// alike, an accepted decision revised, removed and merged, and a likely
+/// duplicate.
+#[test]
+fn the_collisions_of_a_batch_match_golden_over_both_surfaces() {
+    let over_mcp = accepted_four();
+    let (mut client, _) = McpClient::connect(&over_mcp);
+    let from_file = accepted_four();
+
+    let answer = client.call_tool("apply", colliding());
+    let output = from_file.apply(&colliding(), &[]);
+
+    let collisions = &answer["collisions"];
+    let kinds = ["accepted_changed", "shared_anchors", "likely_duplicates"];
+    for kind in kinds {
+        assert!(collisions[kind].is_array(), "{kind}: {answer}");
+    }
+    let rendered = serde_json::to_string_pretty(&answer).unwrap() + "\n";
+    assert_golden("apply_collisions.json", &rendered);
+    let rendered = format!(
+        "exit status: {:?}\n--- stdout\n{}--- stderr\n{}",
+        output.status.code(),
+        String::from_utf8(output.stdout).unwrap(),
+        String::from_utf8(output.stderr).unwrap()
+    );
+    assert_golden("apply_collisions.txt", &rendered);
 }
 
 /// `--section` takes exactly the sections the tool's schema lists: each
@@ -439,7 +544,7 @@ fn the_quality_table_holds_both_surfaces_alike() {
     project.write("project.toml", &format!("{header}\n{table}"));
     let mut long = record("long", "project", "A rule");
     long["reason"] = json!("one two three four five six");
-    let long = json!({ "origin": "row 1", "ops": [long] });
+    let long = json!({ "origin": "first change", "ops": [long] });
     let (mut client, _) = McpClient::connect(&project);
 
     let refusal = client.call_tool_refusal("apply", long.clone());
@@ -468,8 +573,7 @@ fn the_quality_table_holds_both_surfaces_alike() {
         (&json!("origin_required"), &json!("origin"))
     );
 
-    let warned =
-        |name: &str| json!({ "origin": "row 1", "ops": [record(name, "project", "Rule zz")] });
+    let warned = |name: &str| json!({ "origin": "first change", "ops": [record(name, "project", "Rule zz")] });
     let result = client.call_tool("apply", warned("zz-one"));
     assert_eq!(
         (&result["warnings"], &result["patterns"]),
@@ -484,11 +588,13 @@ fn the_quality_table_holds_both_surfaces_alike() {
         String::from_utf8(output.stderr).unwrap(),
         "warning: record `zz-two`, `ops[0].choice`: matches `[quality] patterns[0]` at \
          byte 5: No zz.\n\
+         warning: `zz-two` shares `src/lib.rs` with `zz-one`\n\
          warning: `zz-two` is a likely duplicate of `zz-one` (1.000000)\n"
     );
     let status = String::from_utf8(project.run_ok(&["status"]).stdout).unwrap();
     assert!(
-        status.contains("quality: 2 limit(s), 0 refusing and 1 warning pattern(s) in [quality]\n"),
+        status
+            .contains("quality: 2 limit(s), 0 refusing pattern(s) and 1 warning(s) in [quality]\n"),
         "{status}"
     );
 
@@ -528,7 +634,7 @@ fn a_batch_past_the_pattern_work_is_refused_alike_over_both_surfaces() {
     let ops: Vec<Value> = (0..12)
         .map(|index| json!({ "op": "revise", "name": "wide", "add_alternatives": [format!("Way {index}")] }))
         .collect();
-    let batch = json!({ "origin": "row 1", "ops": ops });
+    let batch = json!({ "origin": "first change", "ops": ops });
     let before = project.graph_files();
     let (mut client, _) = McpClient::connect(&project);
 

@@ -2,7 +2,7 @@ use super::room::COUNTS_BYTES;
 use super::{Measure, decode, encode, max_entry_bytes};
 use crate::code::index::file::RustFacts;
 use crate::code::index::{
-    DefinitionKind, FileIndex, FileKind, IndexFault, MAX_DOC_BYTES, SelfType,
+    DefinitionKind, FileIndex, FileKind, IndexFault, MAX_DOC_BYTES, SelfType, TestMark,
 };
 use crate::code::index::{FirstStep, ReadFrom};
 
@@ -686,4 +686,33 @@ fn a_self_type_code_past_the_set_or_on_a_kind_with_none_is_no_index() {
     ] {
         assert_eq!(decoded(text, code), None, "{code}");
     }
+}
+
+/// The kind byte of a definition shares its two bits above the kind's
+/// code with the test mark: each mark reads back as written, and a code
+/// past the set is no index.
+#[test]
+fn a_test_mark_reads_back_from_its_kind_byte_and_a_code_past_the_set_is_no_index() {
+    let text: &[u8] = b"#[test]\nfn a() {}\n";
+    let mut index = crate::code::testing::index(FileKind::Rust, text).unwrap();
+    let marked = encode(&Ok(index.clone()));
+    for definition in &mut index.definitions {
+        definition.test = TestMark::NotTest;
+    }
+    let unmarked = encode(&Ok(index));
+    let at = (0..marked.len())
+        .find(|&at| marked.get(at) != unmarked.get(at))
+        .unwrap();
+    let marks = |code: u8| {
+        let mut bytes = marked.clone();
+        bytes[at] = bytes[at] & 0b1_1111 | code << 5;
+        let index = decode(&bytes, FileKind::Rust, text.len())?.ok()?;
+        Some(index.definitions.iter().map(|d| d.test).collect::<Vec<_>>())
+    };
+
+    let read: Vec<Option<Vec<TestMark>>> = (0..5).map(marks).collect();
+
+    let each = TestMark::ALL.map(|mark| Some(vec![mark]));
+    assert_eq!(read[..4], each);
+    assert_eq!(read[4], None);
 }

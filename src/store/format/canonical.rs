@@ -6,10 +6,12 @@
 //! element per line with a trailing comma, so two branches that each add
 //! an element at a different place merge without a conflict. A key at its
 //! default is left out, so one value has one spelling: an empty set or
-//! list, a rule's `ordered = false`, and `[ownership]` naming `project`
-//! alone, whose empty `ask_first` is the one empty list written. A proof is
-//! a `[proof.rule]` table, after the decision's keys and before
-//! `[accepted_text]`, whose own proof follows its keys. A string
+//! list, a rule's `ordered = false`, `[ownership]` naming `project`
+//! alone, whose empty `ask_first` is the one empty list written, and
+//! `[hooks]` that reports. After the
+//! decision's keys come `[removal]`, then a proof as a `[proof.rule]` or
+//! `[proof.test]` table, then `[accepted_text]`, whose own proof follows
+//! its keys. A string
 //! holding a line break is a `"""` string, a `[quality]` pattern a `'...'`
 //! literal when it can be one, every other one a basic `"..."` string.
 //!
@@ -20,8 +22,10 @@
 
 use std::fmt::{self, Write};
 
-use crate::store::model::{AcceptedVia, Anchor, Component, Decision, Project, Proof, Status};
-use crate::store::model::{Ownership, Pattern, Quality, WordRange};
+use crate::store::model::{
+    AcceptedVia, Anchor, Component, Decision, Project, Proof, RemovalKind, Status,
+};
+use crate::store::model::{Hooks, Ownership, Pattern, Quality, WordRange};
 
 /// A file type with a canonical form.
 pub(crate) trait Canonical {
@@ -63,7 +67,7 @@ impl Write for Compare<'_> {
 }
 
 /// Writes keys and values in the canonical layout.
-pub(in crate::store) struct Emitter<W>(W);
+pub(in crate::store) struct Emitter<W>(pub(super) W);
 
 impl<W: Write> Emitter<W> {
     fn string(&mut self, key: &str, value: &str) -> fmt::Result {
@@ -84,7 +88,7 @@ impl<W: Write> Emitter<W> {
     }
 
     /// One element per line; nothing for an empty sequence.
-    fn array<T>(
+    pub(super) fn array<T>(
         &mut self,
         key: &str,
         items: impl IntoIterator<Item = T>,
@@ -111,7 +115,7 @@ impl<W: Write> Emitter<W> {
         self.array(key, items, |out, item| out.text(item))
     }
 
-    fn anchor(&mut self, anchor: &Anchor) -> fmt::Result {
+    pub(super) fn anchor(&mut self, anchor: &Anchor) -> fmt::Result {
         self.0.write_str("{ file = ")?;
         self.text(anchor.file())?;
         if let Some(symbol) = anchor.symbol() {
@@ -134,6 +138,11 @@ impl<W: Write> Emitter<W> {
                 self.array("nodes", rule.nodes(), Self::text)?;
                 self.array("names_only", rule.names_only(), Self::text)?;
                 self.flag("ordered", rule.is_ordered())
+            }
+            Proof::Test(test) => {
+                self.table(&format!("{parent}.test"))?;
+                self.string("file", test.file())?;
+                self.string("symbol", test.symbol())
             }
         }
     }
@@ -234,7 +243,19 @@ impl Canonical for Project {
         out.string("name", &self.name)?;
         out.string("placement", self.placement.as_str())?;
         self.quality.emit(out)?;
-        self.ownership.emit(out)
+        self.ownership.emit(out)?;
+        self.hooks.emit(out)
+    }
+}
+
+/// `[hooks]`, left out when it is the default, which reports.
+impl Canonical for Hooks {
+    fn emit<W: Write>(&self, out: &mut Emitter<W>) -> fmt::Result {
+        if self.is_default() {
+            return Ok(());
+        }
+        out.table("hooks")?;
+        out.string("commit", self.commit.as_str())
     }
 }
 
@@ -267,6 +288,7 @@ impl Canonical for Quality {
         out.count("alternative_words_max", self.alternative_words_max)?;
         out.count("anchors_max", self.anchors_max)?;
         out.flag("require_origin", self.require_origin)?;
+        out.flag("expect_proof", self.expect_proof)?;
         for pattern in &self.patterns {
             out.array_table("quality.patterns")?;
             pattern.emit(out)?;
@@ -294,6 +316,24 @@ impl Canonical for Component {
 
 impl Canonical for Decision {
     fn emit<W: Write>(&self, out: &mut Emitter<W>) -> fmt::Result {
+        self.emit_answered(out, |out| {
+            out.optional("origin", self.origin.as_deref())?;
+            out.display("created", &self.created)?;
+            out.array("anchors", &self.anchors, Emitter::anchor)?;
+            out.strings("depends_on", &self.depends_on)
+        })
+    }
+}
+
+impl Decision {
+    /// The decision's keys in their canonical order, with `place`
+    /// writing its origin, its creation and where it applies in their
+    /// place: the rest is what the owner answers.
+    pub(in crate::store) fn emit_answered<W: Write>(
+        &self,
+        out: &mut Emitter<W>,
+        place: impl FnOnce(&mut Emitter<W>) -> fmt::Result,
+    ) -> fmt::Result {
         out.string("component", &self.component)?;
         out.string("choice", &self.choice)?;
         out.string("reason", &self.reason)?;
@@ -304,10 +344,18 @@ impl Canonical for Decision {
             Status::Proposed { .. } => None,
         };
         out.optional("accepted_via", via)?;
-        out.optional("origin", self.origin.as_deref())?;
-        out.display("created", &self.created)?;
-        out.array("anchors", &self.anchors, Emitter::anchor)?;
-        out.strings("depends_on", &self.depends_on)?;
+        place(out)?;
+        if let Some(removal) = &self.removal {
+            out.table("removal")?;
+            out.optional("origin", removal.origin.as_deref())?;
+            out.flag("stopped", removal.stopped)?;
+            match &removal.kind {
+                RemovalKind::Merge { into } => out.string("merge_into", into)?,
+                RemovalKind::Remove { repoint_to } => {
+                    out.optional("repoint_to", repoint_to.as_deref())?;
+                }
+            }
+        }
         if let Some(proof) = &self.proof {
             out.proof("proof", proof)?;
         }
@@ -331,8 +379,8 @@ impl Canonical for Decision {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::store::model::{AcceptedText, Placement, RuleInput};
-    use crate::store::testing::{proof, rule, rule_input, sample_decision, ts};
+    use crate::store::model::{AcceptedText, Placement, Removal, RuleInput, Test};
+    use crate::store::testing::{proof, rule_input, sample_decision, ts};
     use crate::store::{FORMAT_VERSION, Timestamp};
 
     fn anchor(file: &str, symbol: Option<&str>) -> Anchor {
@@ -351,7 +399,9 @@ mod tests {
                     reason: "The reason the owner accepted".into(),
                     alternatives: vec![],
                     via: Some(AcceptedVia::Cli),
-                    proof: Some(rule(&["src/b", "src/a"], &[])),
+                    proof: Some(Proof::Test(
+                        Test::of(anchor("tests/a.rs", Some("a_rule_holds"))).unwrap(),
+                    )),
                 }),
             },
             origin: Some("format 0.5".into()),
@@ -362,6 +412,13 @@ mod tests {
                 ordered: true,
                 ..rule_input(&["src/b", "src/a"], &["src/lib.rs", "src/error.rs"])
             })),
+            removal: Some(Removal {
+                origin: Some("one decision of signing".into()),
+                stopped: true,
+                kind: RemovalKind::Merge {
+                    into: "sign-tokens".into(),
+                },
+            }),
         }
     }
 
@@ -393,6 +450,11 @@ depends_on = [
     "b-rule",
 ]
 
+[removal]
+origin = "one decision of signing"
+stopped = true
+merge_into = "sign-tokens"
+
 [proof.rule]
 nodes = [
     "src/b",
@@ -409,11 +471,9 @@ choice = "Old choice"
 reason = "The reason the owner accepted"
 accepted_via = "cli"
 
-[accepted_text.proof.rule]
-nodes = [
-    "src/a",
-    "src/b",
-]
+[accepted_text.proof.test]
+file = "tests/a.rs"
+symbol = "a_rule_holds"
 "#
         );
     }
@@ -463,6 +523,7 @@ nodes = [
             placement: Placement::Shared,
             quality: Quality::default(),
             ownership: Ownership::default(),
+            hooks: Hooks::default(),
         };
         assert_eq!(
             toml::from_str::<Project>(&canonical(&project)).unwrap(),
@@ -496,6 +557,7 @@ nodes = [
             placement: Placement::Tracked,
             quality: Quality::default(),
             ownership: Ownership::default(),
+            hooks: Hooks::default(),
         };
         let header = HEADER;
         assert_eq!(canonical(&project), header);
@@ -506,6 +568,7 @@ nodes = [
             },
             anchors_max: Some(8),
             require_origin: true,
+            expect_proof: true,
             patterns: vec![
                 pattern(r"\butilize\b", Level::Refuse),
                 pattern(r"it's\s", Level::Warn),
@@ -517,7 +580,8 @@ nodes = [
             written,
             format!(
                 "{header}\n[quality]\nreason_words = {{ max = 180 }}\nanchors_max = 8\n\
-                 require_origin = true\n\n[[quality.patterns]]\npattern = '\\butilize\\b'\n\
+                 require_origin = true\nexpect_proof = true\n\n[[quality.patterns]]\n\
+                 pattern = '\\butilize\\b'\n\
                  fields = [\n    \"choice\",\n    \"reason\",\n]\nlevel = \"refuse\"\n\
                  message = \"Say \\\"use\\\"\"\n\n[[quality.patterns]]\n\
                  pattern = \"it's\\\\s\"\nfields = [\n    \"choice\",\n    \"reason\",\n]\n\
@@ -537,6 +601,7 @@ nodes = [
             ownership: Ownership {
                 ask_first: names.iter().map(|&name| name.to_owned()).collect(),
             },
+            hooks: Hooks::default(),
         }
     }
 
@@ -585,6 +650,28 @@ nodes = [
         let written = canonical(&project);
 
         assert_eq!(written, format!("{HEADER}\n[ownership]\nask_first = []\n"));
+        assert_eq!(toml::from_str::<Project>(&written).unwrap(), project);
+    }
+
+    /// `[hooks]` that reports is left out, and one that blocks is written
+    /// after `[ownership]` and reads back.
+    #[test]
+    fn hooks_at_their_default_are_left_out_and_a_blocking_gate_is_written_last() {
+        use crate::store::model::CommitGate;
+
+        let mut project = project_asking_first(&["store"]);
+        let reporting = canonical(&project);
+        project.hooks.commit = CommitGate::Block;
+
+        let written = canonical(&project);
+
+        assert!(!reporting.contains("[hooks]"), "{reporting}");
+        assert_eq!(
+            written,
+            format!(
+                "{HEADER}\n[ownership]\nask_first = [\n    \"store\",\n]\n\n[hooks]\ncommit = \"block\"\n"
+            )
+        );
         assert_eq!(toml::from_str::<Project>(&written).unwrap(), project);
     }
 

@@ -18,7 +18,9 @@
 /** @import { Routed } from './logic/edges.js' */
 /** @import { Child } from './logic/names.js' */
 /** @import { Stop } from './logic/query.js' */
+/** @import { Touch } from './change.js' */
 
+import { touchedFiles } from './change.js';
 import { h, kbd, svg } from './dom.js';
 import { COUNTED, countChip, glyph, heldBy } from './glyph.js';
 import { arrowData, labels, pathData, route as routed } from './logic/edges.js';
@@ -48,13 +50,13 @@ const GEOMETRY = { tileWidth: 240, tileHeight: 36, columnGap: 40, rowGap: 34, pi
  */
 export async function system(route) {
   const { node } = route;
-  const own = await readLevel(node);
+  const [own, change] = await Promise.all([readLevel(node), touchedFiles()]);
   const chain = own.kind === 'result' && node !== null ? chainOf(node) : [];
   const levels = await readLevels(chain);
   const where = standing(chain, levels);
   const above = chain.length === 0 ? href({ place: 'review' }) : upFrom(chain, levels);
   const up = above === null ? {} : { up: above };
-  if (own.kind !== 'result') return { where, node: frame(chain, levels, stopped(own)), keys: [], ...up };
+  if (own.kind !== 'result') return { where, node: frame(chain, levels, change, stopped(own)), keys: [], ...up };
   const { children } = own;
   const edges = edgesOf(children);
   const drawn = edges.length > 0 && route.place === 'system';
@@ -66,7 +68,7 @@ export async function system(route) {
   const keys = edges.length > 0 ? [['m', 'map'], ['d', 'decisions'], ['esc', 'up']] : [['esc', 'up']];
   return {
     where,
-    node: frame(chain, levels, head(node, name, own.results, edges.length > 0, drawn), body, readout),
+    node: frame(chain, levels, change, head(node, name, own.results, edges.length > 0, drawn), body, readout),
     keys,
     ...up,
     ...(drawing ? { mounted: drawing.mounted } : {}),
@@ -82,11 +84,12 @@ export async function system(route) {
  * The place's element: the tree, and the page beside it.
  * @param {string[]} chain
  * @param {Array<Child[] | Stop>} levels
+ * @param {Map<string, Touch> | Stop} change the files the change touched
  * @param {...(Node | null)} page
  * @returns {HTMLElement}
  */
-function frame(chain, levels, ...page) {
-  return h('div', { class: 'sysw' }, tree(chain, levels),
+function frame(chain, levels, change, ...page) {
+  return h('div', { class: 'sysw' }, tree(chain, levels, change),
     h('div', { class: 'scroll mscroll', 'data-scroll': true }, h('div', { class: 'mpage' }, page)));
 }
 

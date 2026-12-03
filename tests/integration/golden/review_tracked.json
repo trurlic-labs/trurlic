@@ -1,0 +1,324 @@
+{
+  "accepted_changes": {
+    "items": [
+      {
+        "accepted_choice": "Choice of g-removed",
+        "change": "deleted",
+        "commit": "<commit>",
+        "decision": "g-removed",
+        "restore": "git restore --staged --worktree --source=<commit> -- .trurlic/decisions/g-removed.toml"
+      }
+    ],
+    "total": 1
+  },
+  "anchors": {
+    "items": [
+      {
+        "anchor": "src/store.rs::gone",
+        "decision": "f-gone",
+        "finding": {
+          "cause": "its file defines nothing its symbol names",
+          "kind": "stale",
+          "not_resolving": true,
+          "severity": "error"
+        },
+        "part": "anchor"
+      }
+    ],
+    "total": 1
+  },
+  "coverage": {
+    "definitions": 5,
+    "files": {
+      "items": [
+        {
+          "added": false,
+          "definitions": [
+            {
+              "first_line": 1,
+              "kind": "function",
+              "last_line": 2,
+              "name": "parse",
+              "written": false
+            }
+          ],
+          "outside_lines": 0,
+          "path": "app/view.py"
+        },
+        {
+          "added": true,
+          "definitions": [
+            {
+              "first_line": 3,
+              "kind": "function",
+              "last_line": 3,
+              "name": "extra",
+              "written": true
+            }
+          ],
+          "outside_lines": 0,
+          "path": "src/new.rs"
+        }
+      ],
+      "total": 2
+    },
+    "not_code": 2,
+    "outside": 0,
+    "passed_over": 0,
+    "path_dependency": 0,
+    "test_definitions": 0,
+    "uncovered": 2
+  },
+  "dependents": {
+    "items": [
+      {
+        "choice": "Choice of d-depends",
+        "decision": "d-depends",
+        "hops": 1,
+        "on": "b-load"
+      }
+    ],
+    "total": 1
+  },
+  "files": {
+    "items": [
+      {
+        "edit": "modified",
+        "graph": true,
+        "path": ".trurlic/decisions/c-save.toml",
+        "unread": false
+      },
+      {
+        "edit": "deleted",
+        "graph": true,
+        "path": ".trurlic/decisions/g-removed.toml",
+        "unread": false
+      },
+      {
+        "edit": "added",
+        "graph": true,
+        "path": ".trurlic/decisions/h-added.toml",
+        "unread": false
+      },
+      {
+        "edit": "modified",
+        "graph": false,
+        "path": "app/view.py",
+        "unread": false
+      },
+      {
+        "edit": "added",
+        "graph": false,
+        "path": "src/new.rs",
+        "unread": false
+      },
+      {
+        "edit": "modified",
+        "graph": false,
+        "path": "src/store.rs",
+        "unread": false
+      }
+    ],
+    "total": 6
+  },
+  "interdiff": {
+    "items": [
+      {
+        "alternatives_added": [],
+        "alternatives_removed": [],
+        "anchors_added": [],
+        "anchors_removed": [],
+        "changed": [],
+        "choice": "The revised choice of c-save",
+        "choice_before": "Choice of c-save",
+        "decision": "c-save",
+        "depends_on_added": [],
+        "depends_on_removed": [],
+        "kind": "revised"
+      },
+      {
+        "accepted": true,
+        "alternatives_added": [],
+        "alternatives_removed": [],
+        "anchors_added": [],
+        "anchors_removed": [],
+        "changed": [],
+        "choice": "Choice of g-removed",
+        "decision": "g-removed",
+        "depends_on_added": [],
+        "depends_on_removed": [],
+        "kind": "removed",
+        "removal": "deleted"
+      },
+      {
+        "alternatives_added": [],
+        "alternatives_removed": [],
+        "anchors_added": [],
+        "anchors_removed": [],
+        "changed": [],
+        "choice": "Fresh stands alone",
+        "decision": "h-added",
+        "depends_on_added": [],
+        "depends_on_removed": [],
+        "kind": "added"
+      }
+    ],
+    "total": 3
+  },
+  "nearby": {
+    "items": [
+      {
+        "alternatives": [],
+        "asks_first": true,
+        "choice": "Choice of e-rule",
+        "decision": "e-rule",
+        "held_by": "rule",
+        "removal": false,
+        "revised": false,
+        "status": "accepted",
+        "touches": [
+          {
+            "anchor": "app/view.py",
+            "how": "file_modified",
+            "proof": false
+          }
+        ]
+      },
+      {
+        "alternatives": [],
+        "asks_first": true,
+        "choice": "Choice of a-dir",
+        "decision": "a-dir",
+        "removal": false,
+        "revised": false,
+        "status": "accepted",
+        "touches": [
+          {
+            "anchor": "app",
+            "how": "under_directory",
+            "paths": 1,
+            "proof": false
+          }
+        ]
+      },
+      {
+        "alternatives": [],
+        "asks_first": false,
+        "choice": "Choice of d-depends",
+        "decision": "d-depends",
+        "removal": false,
+        "revised": false,
+        "status": "accepted",
+        "touches": [
+          {
+            "anchor": "src/store.rs",
+            "how": "file_modified",
+            "proof": false
+          }
+        ]
+      }
+    ],
+    "total": 3
+  },
+  "queue": {
+    "asks_first": 0,
+    "more": "`status` with `section: \"queue\"` lists the queue",
+    "removals": 0,
+    "revised": 0,
+    "waiting": 1
+  },
+  "rules": {
+    "items": [
+      {
+        "choice": "Choice of e-rule",
+        "decision": "e-rule",
+        "governing": {
+          "offences": [],
+          "result": "undecided",
+          "severity": "warning",
+          "undecided": [
+            {
+              "cause": "unread_language",
+              "count": 1
+            }
+          ],
+          "unknown_nodes": []
+        }
+      }
+    ],
+    "total": 1
+  },
+  "summary": {
+    "at_head": true,
+    "base": "<commit>",
+    "changed": 3,
+    "compared": "work_tree",
+    "graph_files": 3,
+    "history_cut": false,
+    "interdiff_read": true,
+    "unread_paths": 0
+  },
+  "touched": {
+    "items": [
+      {
+        "alternatives": [
+          "Nothing: rejected",
+          "Something else: rejected"
+        ],
+        "asks_first": false,
+        "choice": "Choice of b-load",
+        "decision": "b-load",
+        "removal": false,
+        "revised": false,
+        "status": "accepted",
+        "touches": [
+          {
+            "anchor": "src/store.rs::load",
+            "how": "code_changed",
+            "proof": false
+          }
+        ]
+      },
+      {
+        "alternatives": [
+          "Nothing: rejected",
+          "Something else: rejected"
+        ],
+        "asks_first": false,
+        "choice": "The revised choice of c-save",
+        "decision": "c-save",
+        "removal": false,
+        "revised": false,
+        "status": "proposed",
+        "touches": [
+          {
+            "anchor": "src/store.rs::save",
+            "how": "code_changed",
+            "proof": false
+          }
+        ]
+      },
+      {
+        "alternatives": [
+          "Nothing: rejected",
+          "Something else: rejected"
+        ],
+        "asks_first": false,
+        "choice": "Choice of f-gone",
+        "decision": "f-gone",
+        "removal": false,
+        "revised": false,
+        "status": "accepted",
+        "touches": [
+          {
+            "anchor": "src/store.rs::gone",
+            "cause": "neither side defines what it names",
+            "how": "unjudged",
+            "proof": false
+          }
+        ]
+      }
+    ],
+    "total": 3
+  }
+}

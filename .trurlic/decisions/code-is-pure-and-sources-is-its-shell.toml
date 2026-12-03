@@ -20,7 +20,7 @@ anchors = [
     { file = "src/purity/read.rs", symbol = "names_a_path" },
     { file = "src/purity/test_code.rs", symbol = "test_files" },
     { file = "src/purity/tests.rs", symbol = "each_path_to_the_outside_is_found_however_it_is_spelled" },
-    { file = "src/sources/reads.rs", symbol = "read_tree" },
+    { file = "src/sources/read/reads.rs", symbol = "read_tree" },
 ]
 
 [proof.rule]

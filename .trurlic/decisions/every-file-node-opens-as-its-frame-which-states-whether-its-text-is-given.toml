@@ -9,8 +9,8 @@ status = "accepted"
 origin = "the code tree is the directory tree"
 created = "2026-12-01T13:12:29.849743678Z"
 anchors = [
-    { file = "src/sources/frame.rs", symbol = "frame" },
-    { file = "src/sources/frame.rs", symbol = "frame_in" },
-    { file = "src/sources/text.rs", symbol = "is_text_given" },
-    { file = "src/sources/text.rs", symbol = "served_file" },
+    { file = "src/sources/map/frame.rs", symbol = "frame" },
+    { file = "src/sources/map/frame.rs", symbol = "frame_in" },
+    { file = "src/sources/read/text.rs", symbol = "is_text_given" },
+    { file = "src/sources/read/text.rs", symbol = "served_file" },
 ]

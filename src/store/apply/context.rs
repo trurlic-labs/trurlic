@@ -18,6 +18,9 @@ pub(super) struct Context<'b> {
     /// The `warn` matches of the op running now, each with the argument
     /// it is in.
     pub(super) hits: Vec<(String, Hit)>,
+    /// Whether the op running now leaves its decision as `[quality]
+    /// expect_proof` warns of ([`Bar::expects_proof`]).
+    pub(super) unproved: bool,
     /// The batch's warnings so far.
     pub(super) warnings: Vec<Warning>,
     /// The anchors the batch's repairs replaced so far.
@@ -41,6 +44,7 @@ impl<'b> Context<'b> {
             bar,
             scan,
             hits,
+            unproved: false,
             warnings: Vec::new(),
             repaired: Vec::new(),
             left: Vec::new(),

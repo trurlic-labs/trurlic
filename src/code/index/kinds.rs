@@ -63,7 +63,7 @@ pub(crate) enum DefinitionKind {
 
 impl DefinitionKind {
     /// Whether it is a function or a method, what a `()` suffix names.
-    pub(super) const fn is_function(self) -> bool {
+    pub(in crate::code) const fn is_function(self) -> bool {
         match self {
             Self::Function | Self::Method => true,
             Self::Module
@@ -162,10 +162,12 @@ pub(in crate::code) struct What {
     pub(in crate::code) visibility: Option<Visibility>,
     /// A trait impl's alone.
     pub(in crate::code) self_type: Option<SelfType>,
+    pub(in crate::code) test: TestMark,
 }
 
 impl What {
-    /// A definition of `kind` that is no trait impl.
+    /// A definition of `kind` that is no trait impl, and that nothing
+    /// marks a test.
     pub(in crate::code) const fn new(
         kind: DefinitionKind,
         role: Role,
@@ -176,6 +178,7 @@ impl What {
             role,
             visibility,
             self_type: None,
+            test: TestMark::NotTest,
         }
     }
 
@@ -187,8 +190,45 @@ impl What {
             role,
             visibility: None,
             self_type: Some(written),
+            test: TestMark::NotTest,
         }
     }
+}
+
+/// Whether a definition is itself a test, one a test runner runs, as far
+/// as its source lets a resolver say. It is apart from the [`Role`]: a
+/// helper of a test module is test code and no test. A resolver that
+/// cannot tell says why, so a reader never takes a guess for a fact.
+/// Ordered by how far the source makes it a test, the least first: of
+/// the definitions of one path in test code, the greatest judges a proof
+/// that names it.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord)]
+pub(crate) enum TestMark {
+    /// No test: a definition no runner runs (a type, a field, a
+    /// variable), or a Rust function under no attribute that could make
+    /// it one, since every Rust test is under one.
+    NotTest,
+    /// A function, a method or a class of a language other than Rust that
+    /// no form its query reads makes a test: its runners also find tests
+    /// in forms the index does not read, by names, settings or calls.
+    UnreadForm,
+    /// A Rust function under an attribute that rustc does not define and
+    /// whose path does not end in `test` (`#[rstest]`, `#[test_case(1)]`):
+    /// a macro the index does not expand, which may make it a test.
+    UnreadAttribute,
+    /// A test: a Rust function under an attribute whose path ends in
+    /// `test`, or a definition of kind [`DefinitionKind::Test`].
+    Test,
+}
+
+impl TestMark {
+    /// Every mark, in the order of their codes in a cache entry.
+    pub(in crate::code) const ALL: [Self; 4] = [
+        Self::NotTest,
+        Self::UnreadForm,
+        Self::UnreadAttribute,
+        Self::Test,
+    ];
 }
 
 /// How a Rust trait impl writes its self type, which no path of the index

@@ -1,12 +1,18 @@
-//! The judgement: each anchor of the decisions made a [`Finding`] from
-//! what it resolves to, with git asked or not, sorted by kind, decision and
-//! anchor.
+//! The judgement: each anchor of the decisions, and each test their
+//! proofs name, made a [`Finding`] from what it resolves to, with git asked
+//! or not, sorted by kind, decision, part and anchor. A test a proof names
+//! is judged as an anchor is, and then by what the index says of it: a
+//! test, no test, or what the index cannot tell.
 
-use crate::code::{Resolution, Target};
+use std::collections::BTreeSet;
+
+use crate::code::{Resolution, Role, Target, TestMark};
 use crate::store::{Anchor, Status};
 
-use super::finding::{Checked, Class, Finding, InTree, Kind, Unasked, Verdict};
-use super::trees::{Asked, Decisions, Here};
+use super::finding::{
+    Checked, Class, Finding, InTree, Kind, KindName, NotTest, Part, Unasked, Unread, Verdict,
+};
+use super::trees::{Asked, Decisions, Here, named};
 
 /// The files of its kind that define a name, at least, for an anchor whose
 /// symbol is that name alone, resolved through a suffix, to be weak.
@@ -26,10 +32,16 @@ pub(crate) fn findings<'s>(
         Some(match asked.holder(anchor) {
             // clone: a finding outlives the facts it is judged from.
             Some(worktree) => Checked::Pending(worktree.clone()),
-            None => Checked::Stale {
+            None => {
                 // clone: each finding owns its repair, which decisions share.
-                repair: asked.repairs.get(anchor).cloned(),
-            },
+                let repair = asked.repairs.get(anchor).cloned();
+                // clone: each finding unrepaired owns why, which all share.
+                let unrepaired = repair.is_none().then(|| asked.unrepaired.clone());
+                Checked::Stale {
+                    repair,
+                    unrepaired: unrepaired.flatten(),
+                }
+            }
         })
     })
 }
@@ -44,6 +56,19 @@ pub(crate) fn unasked<'s>(
     judged(decisions, here, |_, accepted| accepted.then_some(Unasked))
 }
 
+/// The decisions of `decisions` with an anchor or a test missing in the
+/// calling tree, each judged as a text never accepted is, whatever its
+/// status: what an accept of a proposed text refuses, a revision's
+/// included, whose missing anchor `check` calls stale. Git is not asked:
+/// code that another tree holds is not written here.
+pub(crate) fn planned<'s>(decisions: &Decisions<'s>, here: &Here<'s, '_>) -> BTreeSet<&'s str> {
+    let found = judged(decisions, here, |_, _| Some(InTree::Planned));
+    let planned = found
+        .into_iter()
+        .filter(|finding| finding.kind.name() == KindName::Planned);
+    planned.map(|finding| finding.decision).collect()
+}
+
 /// What an anchor of a decision of `status` that resolves to
 /// `resolution` is in the calling tree alone, as one file's anchors are
 /// read with git not asked: what it names, or its finding as [`unasked`]
@@ -52,16 +77,62 @@ pub(crate) fn in_tree<'r>(
     resolution: &'r Resolution,
     status: &Status,
 ) -> Result<&'r Target, Kind<InTree>> {
+    named_in_tree(resolution, Part::Anchor, status.ever_accepted())
+}
+
+/// What an anchor `part` names, judged as a decision ever accepted judges
+/// its anchors when `accepted`, that resolves to `resolution`, is in the
+/// calling tree alone, as [`in_tree`] reads an anchor, a test a proof
+/// names then held to being one.
+pub(crate) fn named_in_tree(
+    resolution: &Resolution,
+    part: Part,
+    accepted: bool,
+) -> Result<&Target, Kind<InTree>> {
     match Class::of(resolution) {
-        Class::Resolved(target) => Ok(target),
+        Class::Resolved(target) => match tested(part, target) {
+            Some(kind) => Err(kind),
+            None => Ok(target),
+        },
         Class::Missing(cause) => {
-            let verdict = match status.ever_accepted() {
+            let verdict = match accepted {
                 true => InTree::Unasked(Unasked),
                 false => InTree::Planned,
             };
             Err(Kind::Missing(cause, verdict))
         }
         Class::Settled(settled) => Err(settled.kind()),
+    }
+}
+
+/// What a resolved `part` that names `target` is beyond what it names:
+/// nothing for an anchor or a test; for a proof that names no test, or
+/// one the index cannot tell, the finding. A test lies in test code, so a
+/// path with a definition outside it is no test whatever its marks, and a
+/// `cfg` twin outside the tests is never hidden by a test twin. In test
+/// code the greatest mark of its definitions judges it, so a namesake
+/// that is no callable, a module or a constant, leaves a test a test.
+fn tested<V>(part: Part, target: &Target) -> Option<Kind<V>> {
+    let set = match (part, target) {
+        (Part::Anchor, _) => return None,
+        (Part::Proof, Target::Symbol(set)) => set,
+        // A test is named by its symbol: the read refuses a proof with
+        // none, and a symbol on a directory is malformed.
+        (Part::Proof, Target::File | Target::Directory) => return None,
+    };
+    let members = set.members();
+    let outside = members.iter().find(|member| member.role == Role::Code);
+    let judging = outside.or_else(|| members.iter().max_by_key(|member| member.test))?;
+    let not_test = NotTest {
+        kind: judging.kind,
+        role: judging.role,
+    };
+    match (judging.role, judging.test) {
+        (Role::Code, _) | (Role::Test, TestMark::NotTest) => Some(Kind::NotTest(not_test)),
+        (Role::Test, TestMark::Test) => None,
+        (Role::Test, mark @ (TestMark::UnreadForm | TestMark::UnreadAttribute)) => {
+            Some(Kind::Unverified(Unread::Test(mark)))
+        }
     }
 }
 
@@ -79,37 +150,43 @@ fn unresolved<V: Verdict>(
     }
 }
 
-/// The findings of `decisions`' anchors, a missing anchor judged by
-/// `missing` from whether its decision was ever accepted, sorted.
+/// The findings of `decisions`' anchors and of the tests their proofs
+/// name ([`named`]), a missing one judged by `missing` from whether it is
+/// judged as a decision ever accepted judges its anchors, sorted.
 fn judged<'s, V: Verdict>(
     decisions: &Decisions<'s>,
     here: &Here<'s, '_>,
     missing: impl Fn(&Anchor, bool) -> Option<V>,
 ) -> Vec<Finding<'s, V>> {
     let spread = here.facts.spread(here.resolutions.keys().copied());
-    let judge = |anchor: &Anchor, status: &Status| -> Option<Kind<V>> {
+    let judge = |part: Part, anchor: &Anchor, accepted: bool| -> Option<Kind<V>> {
         let resolution = here.resolutions.get(anchor)?;
-        if let Resolution::Resolved(_) = resolution {
+        if let Resolution::Resolved(target) = resolution {
+            if let Some(kind) = tested(part, target) {
+                return Some(kind);
+            }
             let files = *spread.get(anchor)?;
             return (files >= WEAK_FILES).then_some(Kind::Weak(files));
         }
-        unresolved(resolution, || missing(anchor, status.ever_accepted()))
+        unresolved(resolution, || missing(anchor, accepted))
     };
     let mut found: Vec<Finding<'s, V>> = decisions
         .iter()
         .flat_map(|&(name, decision)| {
             let judge = &judge;
-            decision.anchors.iter().filter_map(move |anchor| {
+            named(decision).filter_map(move |named| {
                 Some(Finding {
                     decision: name,
-                    anchor,
-                    kind: judge(anchor, &decision.status)?,
+                    part: named.part,
+                    anchor: named.anchor,
+                    kind: judge(named.part, named.anchor, named.accepted)?,
                 })
             })
         })
         .collect();
     found.sort_by(|a, b| {
-        (a.kind.name(), a.decision, a.anchor).cmp(&(b.kind.name(), b.decision, b.anchor))
+        let key = |f: &Finding<'s, V>| (f.kind.name(), f.decision, f.part, f.anchor);
+        key(a).cmp(&key(b))
     });
     found
 }

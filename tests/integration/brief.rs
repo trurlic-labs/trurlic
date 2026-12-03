@@ -27,8 +27,9 @@ const ACCEPTED: &str = "[accepted_text]\nchoice = \"The accepted choice\"\n\
 /// one rule of the order or carry one label: `rule` and `pending` ask
 /// first, `pending` with a revision the owner has not answered; `symbol`,
 /// which a rule holds, asks first too and reaches a symbol of the file;
-/// `file` reaches the file, proposed, `dir` its directory, a revision of
-/// an accepted decision; `elsewhere` reaches another file.
+/// `file`, which a test not yet written holds, reaches the file,
+/// proposed, `dir` its directory, a revision of an accepted decision;
+/// `elsewhere` reaches another file.
 fn project() -> Project {
     let project = Project::init();
     project.write("components/store.toml", "description = \"The store\"\n");
@@ -56,7 +57,8 @@ fn project() -> Project {
             "file",
             "store",
             "proposed",
-            "anchors = [{ file = \"src/store/load.rs\" }]\n",
+            "anchors = [{ file = \"src/store/load.rs\" }]\n\
+             proof = { test = { file = \"tests/load.rs\", symbol = \"loads\" } }\n",
         ),
         (
             "dir",

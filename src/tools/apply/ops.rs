@@ -9,9 +9,9 @@ use crate::store::limits::{
     MAX_CHOICE_BYTES, MAX_LIST_ITEMS, MAX_NAME_BYTES, MAX_RULE_ENTRIES, MAX_TEXT_FIELD_BYTES,
 };
 use crate::store::{
-    AddComponent, AnchorInput, Field, ListEdit, Merge, Op, OpKind, ProofInput, Record, Remove,
-    RemoveComponent, RemoveProof, Rename, Repair, RepairAnchors, Revise, ReviseComponent,
-    RuleInput,
+    AddComponent, AnchorInput, Field, ListEdit, Merge, MergeExpects, Op, OpKind, ProofInput,
+    Record, Remove, RemoveComponent, RemoveProof, Rename, Repair, RepairAnchors, Revise,
+    ReviseComponent, RuleInput, TestInput,
 };
 use crate::tools::spec::kinds::{Bool, List, Object, Text, Union, Variant};
 use crate::tools::spec::{Args, Fields, Kind};
@@ -132,8 +132,15 @@ fn revise(fields: &mut Fields<'_, '_>) -> Op {
             "Its new proof, replacing the one it holds.",
             &PROOF,
         ),
+        expects: fields.optional(Field::Expects.as_str(), EXPECTS, &CHOICE),
     })
 }
+
+/// What `expects` holds and what it refuses.
+const EXPECTS: &str = "Its `choice` as you read it in `brief` or its file, on a proposed \
+                       revision the proposed one, not `accepted_choice`: the op is refused as \
+                       `changed_since_read`, naming the change that last wrote its text, when \
+                       the decision held another choice as the batch began.";
 
 fn rename(fields: &mut Fields<'_, '_>) -> Rename {
     Rename {
@@ -150,7 +157,29 @@ fn merge(fields: &mut Fields<'_, '_>) -> Op {
             "The decision folded into it and removed.",
             &NAME,
         ),
+        expects: fields.optional(
+            Field::Expects.as_str(),
+            "The `choice` of each as you read it in `brief` or its file, on a proposed \
+             revision the proposed one: the op is refused as `changed_since_read`, naming the \
+             change that last wrote the text, when either held another choice as the batch \
+             began.",
+            &Object::<MergeExpects>::new(),
+        ),
     })
+}
+
+/// A merge's `expects` as a batch writes it.
+impl Args for MergeExpects {
+    fn declare(fields: &mut Fields<'_, '_>) -> Self {
+        Self {
+            survivor: fields.required(Field::Survivor.as_str(), "The survivor's choice.", &CHOICE),
+            absorbed: fields.required(
+                Field::Absorbed.as_str(),
+                "The absorbed decision's choice.",
+                &CHOICE,
+            ),
+        }
+    }
 }
 
 fn remove(fields: &mut Fields<'_, '_>) -> Op {
@@ -161,6 +190,7 @@ fn remove(fields: &mut Fields<'_, '_>) -> Op {
             "The decision each edge to the removed one points at instead.",
             &NAME,
         ),
+        expects: fields.optional(Field::Expects.as_str(), EXPECTS, &CHOICE),
     })
 }
 
@@ -251,7 +281,40 @@ impl Args for ProofInput {
         let about = "A rule over the code tree's edges: the non-test code of each node of \
                      `nodes`, judged alone, names outside itself only nodes at or under an \
                      entry of `names_only`.";
-        Self::Rule(fields.required("rule", about, &Object::<RuleInput>::new()))
+        let rule = fields.optional("rule", about, &Object::<RuleInput>::new());
+        let about = "A test of the project that holds the choice, named as an anchor names a \
+                     definition, its symbol required. Trurlic never runs it: it judges that \
+                     the symbol names a test, planned while it is not written.";
+        let test = fields.optional("test", about, &Object::<TestInput>::new());
+        fields.one_of(&["rule", "test"]);
+        match (rule, test) {
+            (_, Some(test)) => Self::Test(test),
+            // The schema walk reads neither; a parse with neither is
+            // refused by `one_of`.
+            (rule, None) => Self::Rule(rule.unwrap_or_default()),
+        }
+    }
+}
+
+/// A test as a batch names it: an anchor whose symbol is required.
+impl Args for TestInput {
+    fn declare(fields: &mut Fields<'_, '_>) -> Self {
+        Self {
+            file: fields.required(
+                "file",
+                "The test's file, relative to the project root, `/`-separated.",
+                &Text {
+                    max_bytes: MAX_ANCHOR_PATH_BYTES,
+                },
+            ),
+            symbol: fields.required(
+                "symbol",
+                "The test's `::`-separated path in its file.",
+                &Text {
+                    max_bytes: MAX_ANCHOR_SYMBOL_BYTES,
+                },
+            ),
+        }
     }
 }
 
@@ -337,12 +400,15 @@ mod tests {
                 "op": "revise", "name": "a", "component": "c", "choice": "C", "reason": "R",
                 "alternatives": ["x"], "remove_anchors": [{ "file": "f" }],
                 "add_depends_on": ["d"], "remove_depends_on": ["e"],
-                "proof": { "rule": { "nodes": ["n"] } },
+                "proof": { "rule": { "nodes": ["n"] } }, "expects": "B",
             },
             { "op": "remove_proof", "name": "a" },
             { "op": "rename", "name": "a", "to": "b" },
-            { "op": "merge", "survivor": "a", "absorbed": "b" },
-            { "op": "remove", "name": "a", "repoint_to": "b" },
+            {
+                "op": "merge", "survivor": "a", "absorbed": "b",
+                "expects": { "survivor": "A", "absorbed": "B" },
+            },
+            { "op": "remove", "name": "a", "repoint_to": "b", "expects": "A" },
             { "op": "add_component", "name": "c", "description": "D" },
             { "op": "revise_component", "name": "c", "description": "E" },
             { "op": "rename_component", "name": "c", "to": "e" },
@@ -387,6 +453,7 @@ mod tests {
                         nodes: strings(&["n"]),
                         ..RuleInput::default()
                     })),
+                    expects: Some("B".into()),
                 }),
                 Op::RemoveProof(RemoveProof { name: "a".into() }),
                 Op::Rename(Rename {
@@ -395,11 +462,16 @@ mod tests {
                 }),
                 Op::Merge(Merge {
                     survivor: "a".into(),
-                    absorbed: "b".into()
+                    absorbed: "b".into(),
+                    expects: Some(MergeExpects {
+                        survivor: "A".into(),
+                        absorbed: "B".into(),
+                    }),
                 }),
                 Op::Remove(Remove {
                     name: "a".into(),
-                    repoint_to: Some("b".into())
+                    repoint_to: Some("b".into()),
+                    expects: Some("A".into()),
                 }),
                 Op::AddComponent(AddComponent {
                     name: "c".into(),

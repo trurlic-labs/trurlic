@@ -1,0 +1,30 @@
+component = "tools"
+choice = "apply's result lists under collisions the accepted decisions a batch revised, the anchors it gave that a decision it did not give them holds spelled alike, and its likely duplicates"
+reason = "An agent records a design before it has read every decision on its code, so the write tells the caller what its batch now shares with the graph, in the graph the write left with the lock released. A shared anchor is one spelled alike, file and symbol both: a directory or a file that only reaches another anchor would name every decision of its area, which brief already lists, and decisions one batch anchors together are its own design, so neither collides. The anchors a batch gave a decision are the ones it holds at the batch's end and lacked as the batch began, a recorded decision having begun with none, so neither a revise of anchors alone, the commonest write, nor an anchor taken and put back reports a sharing that was already there; only a decision a record, a revise or a merge wrote counts, since a repair keeps its decision's scope. Of what a batch does to an accepted decision, the result lists each change the graph keeps a record of, each under a kind of its own: a revision of its text while it waits for the owner, and a remove or a merge whose removal waits for the owner, read from the op's own outcome; a decision never accepted goes at once and is none. Each is named and never quoted, since its file holds the accepted text. A shared anchor names at most three of the other decisions and counts the rest, and the three lists fill the room the result leaves, in that order and before the repairs, each counting the items it leaves out."
+alternatives = [
+    "Collide by reach, a directory or a file above another anchor: rejected because every new decision of an area would list every decision of it",
+    "Resolve each anchor to the symbol it names, so that two spellings of one symbol collide: rejected because it would put a read of the code tree into every write, which reads none now",
+    "Report every anchor of a decision the batch touched, or each anchor an op added: rejected because a revise of anchors would repeat sharings it did not make, and an anchor taken and put back would count as given",
+    "Quote the accepted choice of a revised decision: rejected because the result names nodes and never echoes texts, and the file holds it",
+    "Keep likely duplicates a list of their own: rejected because the agent reads what its batch collides with in one place",
+]
+status = "proposed"
+origin = "a removal or merge of an accepted decision among the collisions of a batch"
+created = "2026-12-03T10:42:05.212719431Z"
+anchors = [
+    { file = "src/store/apply/decision.rs", symbol = "tests::the_anchors_given_are_a_decisions_at_the_end_less_its_at_the_start" },
+    { file = "src/store/apply/edit.rs", symbol = "Edit::given_anchors" },
+    { file = "src/tools/apply/collisions.rs", symbol = "HOLDERS" },
+    { file = "src/tools/apply/collisions.rs", symbol = "accepted_changed" },
+    { file = "src/tools/apply/collisions.rs", symbol = "found" },
+    { file = "src/tools/apply/collisions.rs", symbol = "shared_anchors" },
+    { file = "src/tools/apply/collisions.rs", symbol = "tests::a_shared_anchor_is_held_equal_by_a_decision_the_batch_did_not_give_it" },
+    { file = "src/tools/apply/collisions.rs", symbol = "written" },
+    { file = "src/tools/apply/result.rs", symbol = "fit" },
+    { file = "tests/integration/apply.rs", symbol = "the_collisions_of_a_batch_match_golden_over_both_surfaces" },
+]
+depends_on = [
+    "a-revision-of-an-accepted-text-is-proposed-and-keeps-the-accepted-text",
+    "apply-warns-of-likely-duplicates-from-its-handler-within-the-room-left",
+    "the-removal-of-a-decision-ever-accepted-waits-for-the-owner-in-its-file",
+]

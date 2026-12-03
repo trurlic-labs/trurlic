@@ -489,12 +489,16 @@ mod tests {
         let tmp = TempDir::new().unwrap();
         let store = shared_store(tmp.path());
 
-        write_component(&store, "auth", &message("row 1")).unwrap();
-        write_component(&store, "billing", &message("row 2")).unwrap();
+        write_component(&store, "auth", &message("first change")).unwrap();
+        write_component(&store, "billing", &message("second change")).unwrap();
 
         assert_eq!(
             graph_log(&store),
-            ["fmt\n\nOrigin: row 2", "fmt\n\nOrigin: row 1", "init"]
+            [
+                "fmt\n\nOrigin: second change",
+                "fmt\n\nOrigin: first change",
+                "init"
+            ]
         );
         assert_eq!(changed_in(&store, "HEAD"), ["components/billing.toml"]);
         assert_eq!(changed_in(&store, "HEAD~1"), ["components/auth.toml"]);
@@ -504,7 +508,7 @@ mod tests {
                 &store,
                 &["log", "-1", "--format=%(trailers:key=Origin,valueonly)"]
             ),
-            "row 2\n\n"
+            "second change\n\n"
         );
     }
 
@@ -512,7 +516,7 @@ mod tests {
     fn hand_edits_are_one_commit_before_the_write_which_holds_only_its_own() {
         let tmp = TempDir::new().unwrap();
         let store = shared_store(tmp.path());
-        write_component(&store, "auth", &message("row 1")).unwrap();
+        write_component(&store, "auth", &message("first change")).unwrap();
         // Edited, added and deleted by hand, and a file that is no graph
         // file, which no commit takes.
         let project = fs::read_to_string(store.project_path()).unwrap();
@@ -529,10 +533,10 @@ mod tests {
         fs::remove_file(store.component_path("auth")).unwrap();
         fs::write(store.root().join("notes.md"), "mine").unwrap();
 
-        write_component(&store, "billing", &message("row 2")).unwrap();
+        write_component(&store, "billing", &message("second change")).unwrap();
 
         let log = graph_log(&store);
-        assert_eq!(log[..2], ["fmt\n\nOrigin: row 2", "hand edit"]);
+        assert_eq!(log[..2], ["fmt\n\nOrigin: second change", "hand edit"]);
         assert_eq!(changed_in(&store, "HEAD"), ["components/billing.toml"]);
         assert_eq!(
             changed_in(&store, "HEAD~1"),
@@ -550,7 +554,7 @@ mod tests {
         let tmp = TempDir::new().unwrap();
         let store = setup_store(tmp.path());
 
-        write_component(&store, "auth", &message("row 1")).unwrap();
+        write_component(&store, "auth", &message("first change")).unwrap();
 
         assert!(store.component_path("auth").is_file());
         assert!(!store.root().join(".git").exists());
@@ -564,7 +568,7 @@ mod tests {
         let lock = store.root().join(".git/index.lock");
         fs::write(&lock, "").unwrap();
 
-        let err = write_component(&store, "auth", &message("row 1")).unwrap_err();
+        let err = write_component(&store, "auth", &message("first change")).unwrap_err();
 
         assert!(
             matches!(&err, Error::GraphIndexLocked { lock: l } if *l == lock),
@@ -577,7 +581,7 @@ mod tests {
             [HistoryFinding::IndexLocked { lock: lock.clone() }]
         );
         fs::remove_file(&lock).unwrap();
-        write_component(&store, "auth", &message("row 1")).unwrap();
+        write_component(&store, "auth", &message("first change")).unwrap();
         assert_eq!(graph_log(&store).len(), 2);
     }
 
@@ -600,9 +604,9 @@ mod tests {
             }]
         );
 
-        write_component(&store, "auth", &message("row 1")).unwrap();
+        write_component(&store, "auth", &message("first change")).unwrap();
 
-        assert_eq!(graph_log(&store), ["fmt\n\nOrigin: row 1"]);
+        assert_eq!(graph_log(&store), ["fmt\n\nOrigin: first change"]);
         assert_eq!(
             changed_in(&store, "HEAD"),
             ["components/auth.toml", "decisions/d.toml", "project.toml"]

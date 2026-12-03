@@ -11,7 +11,7 @@ use std::time::Duration;
 
 use serde_json::json;
 
-use crate::harness::{GraphFiles, McpClient, Pause, Project, decision};
+use crate::harness::{ChildGuard, GraphFiles, McpClient, Pause, Project, decision};
 
 const FAILPOINT: &str = "TRURLIC_FAILPOINT";
 
@@ -168,8 +168,8 @@ fn every_stop_in_a_format_recovers_the_old_or_the_new_graph() {
 }
 
 /// A graph a batch changes in every way a commit can: `sign` renamed,
-/// with `rotate`'s edge to it rewritten, `old` removed and `auth`
-/// revised; the batch file beside it.
+/// with `rotate`'s edge to it rewritten, `old`, never accepted, removed
+/// and `auth` revised; the batch file beside it.
 fn graph_and_batch(project: &Project) {
     project.write("components/auth.toml", "description = \"Auth\"\n");
     project.write("decisions/sign.toml", &decision("auth", "Sign tokens", ""));
@@ -177,8 +177,9 @@ fn graph_and_batch(project: &Project) {
         "decisions/rotate.toml",
         &decision("auth", "Rotate keys", "depends_on = [\"sign\"]\n"),
     );
-    project.write("decisions/old.toml", &decision("auth", "An old rule", ""));
-    let batch = json!({ "origin": "row 7", "ops": [
+    let old = decision("auth", "An old rule", "").replace("accepted", "proposed");
+    project.write("decisions/old.toml", &old);
+    let batch = json!({ "origin": "signing keys", "ops": [
         { "op": "rename", "name": "sign", "to": "sign-tokens" },
         { "op": "remove", "name": "old" },
         { "op": "revise_component", "name": "auth", "description": "Sign-in" },
@@ -207,7 +208,7 @@ fn listed_component_and_batch(project: &Project) {
     );
     project.write("components/auth.toml", "description = \"Auth\"\n");
     project.write("decisions/sign.toml", &decision("auth", "Sign tokens", ""));
-    let batch = json!({ "origin": "row 7", "ops": [
+    let batch = json!({ "origin": "signing keys", "ops": [
         { "op": "rename_component", "name": "auth", "to": "identity" },
     ]});
     fs::write(project.path().join("batch.json"), batch.to_string()).unwrap();
@@ -311,29 +312,24 @@ fn status_during_a_staged_commit_waits_for_it() {
     let project = Project::init();
     hand_edits(&project);
     let pause = Pause::arm(&project, "commit.staged:1");
-    let mut writer = project
-        .command()
-        .arg("fmt")
-        .envs(pause.env())
-        .stdout(Stdio::null())
-        .spawn()
-        .unwrap();
+    let writer = ChildGuard::spawn(
+        project
+            .command()
+            .arg("fmt")
+            .envs(pause.env())
+            .stdout(Stdio::null()),
+    );
     pause.wait();
     let staged = temp_files(&project);
     assert!(!staged.is_empty());
 
-    let status = project
-        .command()
-        .arg("status")
-        .stdout(Stdio::piped())
-        .spawn()
-        .unwrap();
+    let status = ChildGuard::spawn(project.command().arg("status").stdout(Stdio::piped()));
     // Several lock polls, well inside the lock timeout.
     thread::sleep(Duration::from_millis(500));
     assert_eq!(temp_files(&project), staged);
     pause.resume();
 
-    let output = status.wait_with_output().unwrap();
+    let output = status.wait_with_output();
     assert!(output.status.success(), "{}", output.status);
     let stdout = String::from_utf8_lossy(&output.stdout);
     assert!(stdout.contains("components: 2"), "{stdout}");
@@ -341,7 +337,7 @@ fn status_during_a_staged_commit_waits_for_it() {
         !stdout.contains("canonical"),
         "the whole commit is read: {stdout}"
     );
-    assert!(writer.wait().unwrap().success());
+    assert!(writer.wait_with_output().status.success());
     assert_recovers(&project);
 }
 

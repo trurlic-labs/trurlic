@@ -1,7 +1,9 @@
+mod accept;
 mod apply;
 mod brief;
 mod check;
 mod fmt;
+mod hook;
 mod init;
 mod install;
 mod map;
@@ -12,17 +14,19 @@ mod serve;
 mod status;
 mod ui;
 
+pub(crate) use accept::accept;
 pub(crate) use apply::apply;
 pub(crate) use brief::{BriefFlags, brief};
 pub(crate) use check::{check, check_decision};
 pub(crate) use fmt::fmt;
+pub(crate) use hook::pre_commit;
 pub(crate) use init::init;
 #[cfg(test)]
 pub(crate) use install::code_spans;
 pub(crate) use install::{InstallError, InstructionFile, Scope, install, uninstall};
 pub(crate) use map::{MapUnit, map};
 pub(crate) use migrate::migrate;
-pub(crate) use review::{review, review_staged};
+pub(crate) use review::{ReviewFlags, ReviewFormat, review};
 pub(crate) use serve::serve;
 pub(crate) use status::{StatusFlags, status};
 pub(crate) use ui::{DEFAULT_PORT, ui};

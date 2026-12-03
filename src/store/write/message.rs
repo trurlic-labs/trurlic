@@ -16,16 +16,19 @@ pub(crate) enum Tool {
     Fmt,
     Migrate,
     Apply,
+    /// The owner's answers, the one write that accepts a decision.
+    Accept,
 }
 
 impl Tool {
     #[must_use]
-    const fn as_str(self) -> &'static str {
+    pub(super) const fn as_str(self) -> &'static str {
         match self {
             Self::Init => "init",
             Self::Fmt => "fmt",
             Self::Migrate => "migrate",
             Self::Apply => "apply",
+            Self::Accept => "accept",
         }
     }
 }

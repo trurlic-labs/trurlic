@@ -11,7 +11,7 @@ use std::path::{Path, PathBuf};
 use std::process::ExitStatus;
 
 use crate::store::{
-    FormatVersion, PathFault, Placement, PlacementDoubt, Refusal, StorePathFault, TimestampError,
+    FormatVersion, Placement, PlacementDoubt, Refusal, StorePathFault, TimestampError,
 };
 
 pub(crate) type Result<T> = std::result::Result<T, Error>;
@@ -200,6 +200,23 @@ pub enum Error {
     #[error("`git {args}` printed more than {max} bytes, the most a git command's output is read")]
     GitOutputTooLarge { args: String, max: u64 },
 
+    /// A patch of a change held more than `max` of `what`, the most one
+    /// read keeps, so it was read no further.
+    #[error(
+        "the change holds more than {max} {what}, the most one read of its lines keeps; review it in parts, naming paths: `trurlic review -- <path>...`"
+    )]
+    GitDiffTooLarge { what: &'static str, max: usize },
+
+    /// `GIT_INDEX_FILE` names an index that is not the work tree's own nor
+    /// one beside it, as a hook's is: a read of what is staged would judge
+    /// a commit other than the one being made.
+    #[error(
+        "GIT_INDEX_FILE names {}, an index outside {}, where the index of the commit being made lies; unset it, or commit with the work tree's own index",
+        index.display(),
+        beside.display()
+    )]
+    IndexFileElsewhere { index: PathBuf, beside: PathBuf },
+
     /// A symlink named `.trurlic` that leads to nothing: its target is
     /// gone, or the links loop.
     #[error(
@@ -331,17 +348,57 @@ pub enum Error {
     #[error("{0} consistency error(s) found")]
     CheckFailed(usize),
 
-    /// `trurlic review` where no git work tree holds the code root `dir`.
+    /// The commit gate blocks and found `0` lines that refuse the commit.
     #[error(
-        "trurlic review reads the change from git, and no git work tree holds {}; \
+        "the commit is refused, as `[hooks] commit = \"block\"` in project.toml asks: {0} of the \
+         lines above refuse it; `trurlic review --staged` shows the decisions it touches and \
+         `trurlic check` the repairs, and `git commit --no-verify` commits it unchecked"
+    )]
+    CommitRefused(usize),
+
+    /// The commit gate was run on an index that holds these paths in the
+    /// stages of a merge, which no commit holds.
+    #[error(
+        "the index holds {} unmerged, which no commit holds; resolve each and stage it",
+        .0.join(", ")
+    )]
+    IndexUnmerged(Vec<String>),
+
+    /// The commit gate blocks and could not judge the staged commit.
+    #[error(
+        "the commit is refused, as `[hooks] commit = \"block\"` in project.toml asks, since the \
+         commit could not be checked: {0}; `git commit --no-verify` commits it unchecked"
+    )]
+    CommitUnchecked(Box<Error>),
+
+    /// A graph file a load was handed as bytes, `file` from the graph's
+    /// root, that does not read as its kind: the bytes of a side of a
+    /// change, which name no file on disk.
+    #[error("`{file}` does not read as its kind: {message}")]
+    OverlayUnread { file: String, message: String },
+
+    /// A graph file of a change's side after that does not read as its
+    /// kind, the side and the file named: the commit gate judges no commit
+    /// whose graph it cannot read.
+    #[error("{0}")]
+    GraphSideUnread(String),
+
+    /// A revision of the project's repository that names no commit.
+    #[error("`{revision}` names no commit of the project's repository")]
+    UnknownRevision { revision: String },
+
+    /// A revision of the shared graph's own repository that names no
+    /// commit.
+    #[error("`{revision}` names no commit of the graph's own history")]
+    UnknownGraphRevision { revision: String },
+
+    /// A review where no git work tree holds the code root `dir`.
+    #[error(
+        "a review reads the change from git, and no git work tree holds {}; \
          run it in the project's work tree",
         dir.display()
     )]
     ReviewOutsideGit { dir: PathBuf },
-
-    /// A path `trurlic review` was given that an anchor could not name.
-    #[error("`{path}`: a path to review is spelled as an anchor's `file`, and {fault}")]
-    ReviewPath { path: String, fault: PathFault },
 
     /// Another server holds the port `trurlic ui` was to bind.
     #[error("port {port} of 127.0.0.1 is in use; give another with `trurlic ui --port <n>`")]

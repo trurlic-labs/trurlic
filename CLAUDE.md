@@ -15,13 +15,15 @@ store      → git                         graph files: schema, canonical form, 
                                          by a name another process could replace, a file outside
                                          the graph replaced by stage and rename
 tools      → store, lint, sources,       the tools, known to no surface: specs (schema = parser),
-             budget, discovery           `brief`, `apply`, `status`, `map` (listed by no MCP
-                                         client), registry, result cap; `check`'s verdict, a
-                                         result no tool returns
-mcp        → tools, budget               JSON-RPC stdio server: protocol, client, envelope, `tools/list`
-commands   → store, tools, mcp (serve),  init, apply, status, map, brief, check, fmt, migrate,
-             git, discovery, budget,     install, serve, ui, review
-             review, sources
+             review, budget, discovery   `brief`, `apply`, `accept`, `status`, `review`, `map`
+                                         (listed by no MCP client), registry, result cap; the
+                                         owner a tool asks, a seam each surface fills; `check`'s
+                                         verdict, a result no tool returns; the commit gate
+mcp        → tools, budget               JSON-RPC stdio server: protocol, client, envelope,
+                                         `tools/list`, the owner's forms (elicitation)
+commands   → store, tools, mcp (serve),  init, apply, accept, status, map, brief, check, fmt,
+             git, discovery, budget,     migrate, install, serve, ui, review, the hook
+             sources                     `pre-commit` runs
 cli        → commands, store, tools      clap definitions and dispatch
 discovery  → store, git                  graph and code root from the calling directory
 lint       → store, code                 pure findings over the graph that refuse nothing: likely
@@ -29,21 +31,28 @@ lint       → store, code                 pure findings over the graph that ref
                                          decisions with file anchors only, anchor findings and
                                          their repairs, what the decisions' rules find and
                                          which rule governs; the severity `check` gives each
-review     → store, code                 pure: the decisions a change touched and how, from its
-                                         changed paths and the code of both sides
-sources    → code, lint, store, git      code-root walk, bounded reads, index cache, other worktrees,
-                                         the anchor findings of `check` and `status`, one decision's
-                                         anchors as the calling tree reads them, a level of the
-                                         code tree, a file's frame and a search for `map`, the
-                                         code of both sides of a change, the rules judged for
-                                         `check` and `status` from the anchors' read
+review     → store, code                 pure: what a change did to the decisions, from its changed
+                                         paths, its graph's two sides and the code of both sides:
+                                         the decisions touched and how, those nearby and depending,
+                                         the interdiff, the changed definitions no anchor covers
+sources    → code, lint, review, store,  the shell, in parts one way: code-root walk, bounded reads,
+             git                         index cache, git's blobs (`read/`); the anchor findings of
+                                         `check` and `status`, in other worktrees and history too,
+                                         their repairs, the rules judged for `check` and `status`
+                                         from the anchors' read (`anchors/`); a level of the code
+                                         tree, a file's frame, a search and one decision's anchors
+                                         as the calling tree reads them (`map/`); a change's facts,
+                                         graph sides and code of both sides, the rules and the
+                                         coverage judged on its side after, and for a commit in
+                                         the code tree of the staged side (`diff/`)
 code       → store (types)               pure code index: its values (`index/`), resolvers (`parse/`,
                                          `lexical/`) and the one reader of Rust paths, facts over a
                                          whole tree (`facts/`): places, crates, imports, a level
                                          and a node's address, a file's frame, a search,
                                          what a path names and a rule over the edges judged
 git        → —                           `git` as a child process; `git::graph` = the graph's own repo
-budget     → —                           a tool call's byte limits, fitting output into a byte budget
+budget     → —                           a tool call's and a form's byte limits, fitting output
+                                         into a byte budget
 error      → store (types)               `Error`, `Result`
 console    → —                           `out!` (stdout), `diag!` (stderr)
 failpoint  → console                     the named sites a test aborts, pauses, fails or panics at
@@ -51,9 +60,10 @@ failpoint  → console                     the named sites a test aborts, pauses
 bench      → mcp, store, sources,        what `benches/` drive (`bench` feature, `bench.rs`)
              code, lint
 purity     → code (tests only)           what a module's non-test code may name: `code`'s and `lint`'s
-                                         allow lists, the order of `code`'s and `store`'s parts, every
-                                         module's arrow and re-exports (`lib.rs`), read through `code`'s
-                                         one reader of Rust paths; the macros non-test code may define
+                                         allow lists, the order of `code`'s, `sources`' and `store`'s
+                                         parts, every module's arrow and re-exports (`lib.rs`), read
+                                         through `code`'s one reader of Rust paths; the macros
+                                         non-test code may define
 ```
 
 `error` is used by every module but `code`, `lint`, `review`, `budget`, `failpoint` and `bench`; `console` by `store`, `tools`, `mcp`, `commands`, `cli`, `sources` and `failpoint`.
@@ -66,48 +76,55 @@ purity     → code (tests only)           what a module's non-test code may nam
 | Text rules / write-only quality bar | `store/model/text.rs` / `store/quality/` |
 | Canonical serializer (the only one) | `store/format/canonical.rs` |
 | The one write: ops, cascades, undo | `store/apply/` |
+| A remove or merge and the `[removal]` that waits for the owner / the owner's answers, the one write that accepts / the key of the text answered | `store/apply/removal.rs` / `store/apply/answer.rs` / `store/format/key.rs` |
 | Commit, journal, recovery | `store/write/commit.rs`, `journal.rs`, `recovery.rs` |
-| Shared-graph history | `store/write/history.rs`, `git/graph/` |
+| The lock / the order its waiters take it in, a ticket each | `store/write/lock.rs` / `store/write/waiters.rs` |
+| Shared-graph history / its past as a review reads it: since a commit, of an origin, after the last accept | `store/write/history.rs`, `git/graph/` / `store/write/past.rs` (`GraphRange`), `git/graph/log.rs` |
 | Format version check / migration registry / carrying one out | `store/format/standing.rs` / `store/format/migration/` / `store/write/migrate.rs` |
 | Size and count limits | `store/model/limits.rs` |
-| A file's read by a name another process could replace, judged on its handle (all but `git`'s `info/attributes` and `apply`'s batch file): no FIFO waited on, and for the page's text no symlink followed at its name (`libc`'s flags on Unix) | `store/format/regular.rs` |
+| A file's read by a name another process could replace, judged on its handle (all but `git`'s `info/attributes` and `apply`'s batch file): no FIFO waited on, and for the page's text and the lock file no symlink followed at its name (`libc`'s flags on Unix) | `store/format/regular.rs` |
 | A decision's proof: its forms and their read / which proof governs / the path grammar an anchor and a rule entry share | `store/model/proof.rs` / `Decision::proofs` in `store/model/schema.rs` / `store/model/path.rs` |
-| `[ownership] ask_first` / whether a decision asks the owner first | `store/model/ownership.rs` / `store/graph/ownership.rs` |
+| `[ownership] ask_first` / whether a decision asks the owner first / what of a decision waits for the owner | `store/model/ownership.rs` / `store/graph/ownership.rs` / `store/graph/waiting.rs` |
 | Tool specs (schema = parser) | `tools/spec/` |
 | Refusal JSON, result fitting | `tools/result.rs`, `tools/truncate.rs` |
-| Tool registry / its MCP listing and result envelope | `tools/registry.rs` / `mcp/listing.rs`, `mcp/envelope.rs` |
-| The decisions on a set of paths, in the order a brief lists them / `brief`'s arguments, labels and pages | `store/graph/query.rs` (`decisions_on`), `Anchor::reach` in `store/model/schema.rs` / `tools/brief/` |
-| The code tree a level at a time: its nodes and a node's address / a level's files, sums, edges and anchors / its values with the decisions, what a node is / `map`'s pages and `trurlic map --json` | `code/facts/tree.rs` / `code/facts/level.rs` / `sources/level.rs`, `roles.rs` / `tools/map/`, `commands/map.rs` |
-| A decision as a list of a node or a file shows it / the decisions at and under a node | `sources/listed.rs` / `tools/map/decisions.rs` |
-| A file's frame: its definitions and impls by name / where anchors lie in its lines / its values with the decisions / its pages | `code/facts/frame.rs` / `code/facts/coverage.rs` / `sources/frame.rs` / `tools/map/frame.rs` |
-| A search of the tree's paths: the one rank / the query / its pages | `code/facts/search.rs` / `sources/search.rs` / `tools/map/search.rs` |
+| `accept`: the owner as a surface reaches them / the questions and their forms / the asking and the one write / the form as an MCP client gets it / on a terminal / the answers a surface gives as data, the page's | `tools/accept/owner.rs` / `tools/accept/question.rs`, `form.rs` / `tools/accept/answer.rs` / `mcp/form.rs` / `commands/accept.rs` / `tools/accept/given.rs` |
+| Tool registry (`brief`, `apply`, `accept`, `status`, `review`) / its MCP listing and result envelope | `tools/registry.rs` / `mcp/listing.rs`, `mcp/envelope.rs` |
+| The decisions on a set of paths, in the order a brief lists them / `brief`'s arguments, labels and pages | `store/graph/query.rs` (`decisions_on`), `Anchor::reach` in `store/model/anchor.rs` / `tools/brief/` |
+| The code tree a level at a time: its nodes and a node's address / a level's files, sums, edges and anchors / its values with the decisions, what a node is / `map`'s pages and `trurlic map --json` | `code/facts/tree.rs` / `code/facts/level.rs` / `sources/map/level.rs`, `roles.rs` / `tools/map/`, `commands/map.rs` |
+| A decision as a list of a node or a file shows it / the decisions at and under a node | `sources/map/listed.rs` / `tools/map/decisions.rs` |
+| A file's frame: its definitions and impls by name / where anchors lie in its lines / its values with the decisions / its pages | `code/facts/frame.rs` / `code/facts/coverage.rs` / `sources/map/frame.rs` / `tools/map/frame.rs` |
+| A search of the tree's paths: the one rank / the query / its pages | `code/facts/search.rs` / `sources/map/search.rs` / `tools/map/search.rs` |
 | Placement vs git (`check`) | `commands/placement.rs` |
-| A review of a change: what git says changed / the code of both sides / which decisions it touched / the report | `git/diff.rs` / `sources/sides.rs` / `review/` / `commands/review.rs` |
-| The protocol `install` writes: its one text / the skill and the marker / the instruction file's block / the MCP entry / the profile, the skill file and the user scope's order | `commands/install/protocol.md` / `commands/install/protocol.rs` / `commands/install/block.rs` / `commands/install/claude.rs` / `commands/install/user.rs` |
-| The UI's server (`trurlic ui`): HTTP, routes / the change stamp, a file's text / the page's files | `commands/ui/` / `tools/stamp.rs`, `tools/text.rs`, `sources/text.rs` / `ui/` |
+| A change of a range, the index or the work tree against a base, by default where the branch forked: its facts, one plumbing diff, the settings pinned / its output read as git prints it, its bounds / what a side holds in place of the disk / the change gathered, its graph's two sides and its side after judged / the side before's code / what it did to the decisions (touched, nearby, dependents, interdiff, accepted changes, coverage) / the `review` tool, its sections and pages, an accepted change's restore / its twin's text | `git/diff.rs` (`DiffFacts`, `Base`, `PINNED`) / `git/patch.rs` (`MAX_DIFF_FILES`, `MAX_DIFF_HUNKS`) / `git/held.rs`, `sources/diff/held.rs` / `sources/diff/change.rs` / `sources/diff/sides.rs` / `review/` (`accepted.rs`) / `tools/review/` (`items.rs`) / `commands/review/` |
+| A held side: the index a `pre-commit` hook names, where the disk cannot stand for the index or a commit / a held side's walk, the staged one a commit is judged in | `git/held.rs` / `sources/diff/held.rs` (`side_facts`), `sources/read/reads.rs` (`Reads::stage`) |
+| The commit gate: what it judges of the staged side and what refuses / `check`'s verdict of a side, judged as `check` judges the tree / `[hooks] commit` / the hidden `trurlic hook pre-commit`, its output and exit / the hooks `install --git-hook` writes and where git runs them | `tools/gate.rs` / `commit_verdict` in `tools/check/verdict.rs`, `ChangeSources::checked` in `sources/diff/change.rs` / `store/model/hooks.rs` / `commands/hook.rs` / `commands/install/hook.rs`, `git::hooks_dir` in `git/layout.rs`, `replace_program` in `store/write/durable.rs` |
+| The protocol `install` writes: its one text, and the design skill's / the skills and the marker / the instruction file's block / the MCP entry / the profile, the skill files and the user scope's order | `commands/install/protocol.md`, `design.md` / `commands/install/protocol.rs` / `commands/install/block.rs` / `commands/install/claude.rs` / `commands/install/user.rs` |
+| The UI's server (`trurlic ui`): HTTP, routes, the token of its printed address that every request for the graph proves, and the one `POST`, the owner's answers / the change stamp, a file's text / the page's files, the marks in `ui/answers.js` and `ui/logic/marks.js` | `commands/ui/` / `tools/stamp.rs`, `tools/text.rs`, `sources/read/text.rs` / `ui/` |
 | The page: a module per place and per shared piece, its stylesheet / its pure logic, checked without the DOM / its routes' JSON types and their generator / its unit tests | `ui/*.js`, `ui/page.css` / `ui/logic/` / `ui/types/routes.d.ts`, `ui/tools/types.js` / `ui/test/` |
 | `check`'s verdict, gathered once, its repair prompt / its JSON pages / one decision's anchor findings (`--decision`) / one order of items paged from a position | `tools/check/verdict.rs` / `tools/check/page.rs` / `tools/check/decision.rs` / `tools/paging.rs` |
 | Index work budgets / cache encoding | `code/index/work.rs` / `code/index/encoding/` |
 | Rust tokens no span hash holds (rustfmt's commas and braces) | `code/parse/rust/silent.rs` |
-| What the walk passes over: dot names, tool-filled and marked directories, symlinks; a file named as a private key | `sources/walk.rs` |
-| The threads files are indexed on (pool, stack, bytes at once) | `sources/indexer.rs` |
+| What the walk passes over: dot names, tool-filled and marked directories, symlinks; a file named as a private key | `sources/read/walk.rs` |
+| The threads files are indexed on (pool, stack, bytes at once) | `sources/read/indexer.rs` |
 | The tree-sitter runtime and the patch that bounds a parse | `vendor/tree-sitter/`, `vendor/tree-sitter-0.27.2-bounds.patch` |
 | Likely duplicates (scoring, pair index) / which `status` call compares them | `lint/duplicates/` / `tools/status/lint/pairs.rs` |
-| Anchor findings: kinds and verdicts / gathering / `status` section | `lint/anchors/finding.rs`, `lint/anchors/judge.rs`, `lint/anchors/trees.rs` / `sources/findings.rs`, `sources/worktrees.rs` / `tools/status/anchors.rs` |
-| Anchor repairs: rules / git's renames and history / the op / `apply`'s read | `lint/anchors/repair.rs` / `sources/repair/`, `git/renames.rs` / `store/apply/repair.rs` / `tools/apply/repairs.rs` |
+| A batch's collisions in `apply`'s result: accepted decisions revised, shared anchors, likely duplicates / the anchors the batch gave each decision, its end's less its start's | `tools/apply/collisions.rs` / `Applied::given` in `store/apply/applied.rs`, `Edit::given_anchors` in `store/apply/edit.rs` |
+| Anchor findings: kinds and verdicts / gathering / `status` section | `lint/anchors/finding.rs`, `lint/anchors/judge.rs`, `lint/anchors/trees.rs` / `sources/anchors/findings.rs`, `sources/anchors/worktrees.rs` / `tools/status/anchors.rs` |
+| A test as a decision's proof: each definition's test mark, per language / the anchors and the proof's test a decision names, judged alike / `[quality] expect_proof` | `code/index/kinds.rs` (`TestMark`), `code/parse/language/row.rs` (`Language::test_mark`), `code/parse/rust/marks.rs` / `lint/anchors/trees.rs` (`named`), `lint/anchors/judge.rs` / `Bar::expects_proof` in `store/quality/bar.rs`, `lint/quality.rs` (`unproved`), `store/apply/warning.rs` |
+| Anchor repairs: rules / git's renames and history / the op / `apply`'s read | `lint/anchors/repair.rs` / `sources/anchors/repair/`, `git/renames.rs` / `store/apply/repair.rs` / `tools/apply/repairs.rs` |
 | Quality findings, the `status` lint section | `lint/quality.rs`, `store/quality/audit.rs`, `tools/status/lint/` |
-| The owner's queue of proposed decisions, its order and pages (`status` section `queue`) / one decision whole (`decision`) and its anchors in this tree | `tools/status/queue.rs` / `tools/status/decision.rs`, `sources/anchored.rs` |
+| The owner's queue of proposed decisions, its order and pages (`status` section `queue`) / one decision whole (`decision`) and its anchors in this tree | `tools/status/queue.rs` / `tools/status/decision.rs`, `sources/map/anchored.rs` |
 | A `[quality]` pattern's engine, its caches, the bytes it charges / what compiling it folds | `store/quality/pattern.rs` / `store/quality/folding.rs` |
 | A language beyond Rust: grammar, query, test places, pre-parse bounds | `code/parse/language/row.rs`, `code/parse/language/<name>.scm`, `code/parse/language/<name>.rs` |
-| C and C++ macros blanked before the parse: the per-file pass / the sets / the headers gathered and the passes cached | `code/parse/language/c_family/define.rs`, `blank.rs` / `c_family/set.rs` / `sources/reads.rs`, `sources/lexical.rs` |
+| C and C++ macros blanked before the parse: the per-file pass / the sets / the headers gathered and the passes cached | `code/parse/language/c_family/define.rs`, `blank.rs` / `c_family/set.rs` / `sources/read/reads.rs`, `sources/read/lexical.rs` |
 | Span-hash units and hashing | `code/parse/units/` |
 | The one reader of Rust paths / a file's paths into and out of its crate in its index, what leads each, where a child module's name may be bound anew and what each block and item binds / their resolution, each path's target, the modules by directory and by target, and what each module's holders define and bind / the reading of a path's first name, once, in rustc's order, what globs bring it and what the file of a module several files hold sees / the links a level's edges are made of | `code/parse/rust/reading.rs`, `paths.rs` / `code/parse/rust/imports.rs`, `leads.rs`, `rebinding.rs`, `locals.rs`, `code/index/import.rs` / `code/facts/imports.rs`, `modules.rs`, `held.rs` / `code/facts/reading.rs`, `globs.rs`, `twins.rs` / `code/facts/links.rs` |
 | A rule over the edges of the code tree: what each file's code names, a manifest's dependencies and names into other crates included / the crates a name may lead out with / the files each rule reads, once a tree / the pure judge and its judgment | `code/facts/names.rs` / `code/facts/packages.rs` / `code/facts/judge.rs` / `code/facts/rule.rs` |
-| The rules the decisions hold: each judged, which governs, the severity of a finding / judged in the code tree of the walk, for `check` from its anchors' read / `check`'s rule items / the `rules` section, its pages, its text / the fix prompt of a broken decision / what the rules that bind find, as `map` shows it: broken decisions, entries that name no node, forbidden names on a level's edges and at either end, undecided nodes | `lint/rules.rs`, `lint/severity.rs` / `sources/findings.rs` (`checked_tree`, `tree_rules`) / `tools/check/rules.rs` / `tools/status/rules.rs`, `commands/status/rules.rs` / `tools/status/fix.rs` / `sources/ruled.rs`, `sources/level.rs` |
-| A section paged by decision (the queue, the rules) / an item's texts cut to fit a page | `tools/status/part.rs` (`Listed::page`) / `tools/paging.rs` (`cut_to_fit`) |
+| The rules the decisions hold: each judged, which governs, the severity of a finding / judged in the code tree of the walk, for `check` from its anchors' read / `check`'s rule items / the `rules` section, its pages, its text / the fix prompt of a broken decision / what the rules that bind find, as `map` shows it: broken decisions, entries that name no node, forbidden names on a level's edges and at either end, undecided nodes | `lint/rules.rs`, `lint/severity.rs` / `sources/anchors/findings.rs` (`checked_tree`, `tree_rules`) / `tools/check/rules.rs` / `tools/status/rules.rs`, `commands/status/rules.rs` / `tools/status/fix.rs` / `sources/map/ruled.rs`, `sources/map/level.rs` |
+| A section's parts, cut at one level or paged by decision (the queue, the rules) / an item's texts cut to fit a page | `tools/part.rs` (`Sizes`, `Listed::page`) / `tools/paging.rs` (`cut_to_fit`) |
 | What a Cargo manifest states, in a TOML index / read by | `code/index/manifest.rs` / `code/lexical/manifest.rs` |
 | The `mod` walk / a file's place / the crates, their edges and standing / the code tree / a node's roles | `code/facts/walk.rs` / `places.rs` / `crate_graph.rs` / `tree.rs` / `node.rs` |
-| A Rust doc's first paragraph / a file's line count, and where a read takes it | `code/parse/rust/docs.rs` / `code/index/span.rs` (`line_count`), `sources/source.rs` |
+| A Rust doc's first paragraph / a file's line count, and where a read takes it | `code/parse/rust/docs.rs` / `code/index/span.rs` (`line_count`), `sources/read/source.rs` |
 | Query contract / general resolver | `code/parse/query/` / `code/parse/general/` |
 | Failpoint sites | `failpoint.rs` |
 | The module map as the graph's rules, a decision an arrow or an order / the test that holds the rules over `src/` equal to the tables `MAP`, `PARTS` and `LAYERS`, which `purity` reads / the test that seeds an import each rule refuses | `.trurlic/decisions/` / `lib.rs` (`the_graph_s_rules_are_the_module_map_and_the_orders_of_its_parts`) / `lib.rs` (`an_import_a_rule_forbids_seeded_into_this_tree_breaks_that_rule_alone_at_its_line`) |
@@ -125,7 +142,7 @@ purity     → code (tests only)           what a module's non-test code may nam
 9. A load fails only on an unreadable file; everything else is a validation issue (`check` fails, reads still answer).
 10. Every tool result fits 24 KiB (`budget::MAX_TOOL_RESULT_BYTES`) as valid JSON; cuts are named in `truncated`. Every refusal is an `isError` result `{"error": {"kind", ...}}`; JSON-RPC errors only for malformed messages, unknown methods/tools, panics.
 11. A panic in a request is answered, `-32603` by the MCP server and 500 by the UI's, and the server keeps serving (`panic = "unwind"`, one `catch_unwind` per request, in `mcp::Server::answer` and in `commands/ui`'s `serve`).
-12. Every module's non-test code names only what its arrow of the module map reaches and re-exports nothing of another module, `code` and `lint` only what their allow lists hold; it defines no `macro_rules!` but those `purity` lists, each with its reason (`purity/`, read by the tests of `lib.rs`, `code`, `lint` and `store`; `purity/mod.rs` states what they cannot see). Each arrow, and the orders of `store`'s parts and of `code`'s layers, is also a decision whose rule `check` judges, and a test of `lib.rs` holds those rules equal to the tables `MAP` (`lib.rs`), `PARTS` (`store`) and `LAYERS` (`code`), which `purity` reads. `code`'s cache (`.state/symbols/`) is never authoritative; a bad entry is a miss.
+12. Every module's non-test code names only what its arrow of the module map reaches and re-exports nothing of another module, `code` and `lint` only what their allow lists hold; it defines no `macro_rules!` but those `purity` lists, each with its reason (`purity/`, read by the tests of `lib.rs`, `code`, `lint`, `sources` and `store`; `purity/mod.rs` states what they cannot see). Each arrow, and the orders of `store`'s and `sources`' parts and of `code`'s layers, is also a decision whose rule `check` judges, and a test of `lib.rs` holds those rules equal to the tables `MAP` (`lib.rs`), `PARTS` (`store`, `sources`) and `LAYERS` (`code`), which `purity` reads. `code`'s cache (`.state/symbols/`) is never authoritative; a bad entry is a miss.
 13. A change to what an index holds raises `code::INDEX_FORMAT` (the fingerprint test says when).
 14. The store asks git nothing about the project's repository; `commands` gathers those facts and passes them as data.
 15. Every dependency justified; no runtime proc macros.
@@ -136,7 +153,7 @@ purity     → code (tests only)           what a module's non-test code may nam
 
 - The protocol is the block at the end of this file, written by `trurlic install claude-code --project` and held to the binary's by a test.
 - Design tasks: every choice, not only one that asks first, is put to the owner first as a question with options and a recommendation; record each one agreed.
-- The owner accepts a choice made in this conversation by saying so; its file is then edited to `status = "accepted"` (no `accepted_via`).
+- The owner accepts a decision through `accept` alone: the MCP tool's form, `trurlic accept` in a terminal, or the page `trurlic ui` serves; no agent edits a `status`.
 
 ### Testing
 
@@ -180,15 +197,17 @@ This project records its architecture decisions in `.trurlic/`, one TOML file pe
 
 - Record a choice that shapes a contract, such as an interface, a file or wire format, a boundary between modules or a rule other code relies on, with the alternatives it rejected and why. Never record a small implementation choice.
 - A ruling that something stays as it is, with its reason, is a decision too; its rejected alternative is the change that was refused.
+- Where a test of the project holds the choice, name it as the decision's proof, `proof = {test = {file, symbol}}`; trurlic checks that it names a test and never runs it. Where neither a test nor a rule can hold the choice, say so in its reason.
 - Every change of a decision's text is one batch through `apply`, the MCP tool or `trurlic apply <file>`, with an origin that names the change in words. A decision your change makes wrong or stale is revised, renamed or removed in the same batch.
 - A decision that `brief` marks as asking first is an architecture choice. Put it to the owner as a question with its options and your recommendation before you build on it, and record the answer.
-- Only the owner accepts a decision. Set `status = "accepted"` in a decision's file only for a choice the owner made in the conversation.
+- Only the owner accepts a decision, through `accept`: call it with the decisions' names, or with the origin of your change, and the owner answers each form it shows. Without a form in your client it is refused: ask the owner to run `trurlic accept --origin <origin>` in a terminal. Never set `status = "accepted"` in a decision's file yourself.
+- An alternative the owner prefers comes back from `accept` with a prompt: revise the decision to it through `apply`, then put it to the owner again.
 
 ### Before your last message
 
 Every agent that changed a file does this before it reports, a delegated agent too:
 
-1. Run `trurlic review`, or `trurlic review --staged` for the staged change; it lists the decisions your change touched.
+1. Run `trurlic review`. It reviews your work tree against where its branch forked from the main work tree's `HEAD`, your commits included; in the main work tree it reviews against `HEAD`, so pass `--base` there. It lists the decisions your change touched, the rules it breaks and the anchors it leaves stale; `trurlic review --staged` reviews what the index stages.
 2. Make the change follow each decision listed, or revise that decision through `apply`.
 3. Run `trurlic check` until it passes. It checks the decisions, and no build, lint or test command of the project stands in for it.
 

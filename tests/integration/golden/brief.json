@@ -57,6 +57,7 @@
         "choice": "The choice of file",
         "component": "store",
         "decision": "file",
+        "held_by": "test",
         "matched": {
           "anchor": "src/store/load.rs",
           "path": "src/store/load.rs"
@@ -158,6 +159,7 @@
         "choice": "The choice of file",
         "component": "store",
         "decision": "file",
+        "held_by": "test",
         "matched": {
           "anchor": "src/store/load.rs",
           "path": "src/store/load.rs"
@@ -237,6 +239,7 @@
         "choice": "The choice of file",
         "component": "store",
         "decision": "file",
+        "held_by": "test",
         "origin": "the change of file",
         "revised": false,
         "status": "proposed"

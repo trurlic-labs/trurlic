@@ -17,7 +17,7 @@ use super::reexports::{self, Reexport};
 use super::silent;
 use crate::code::index::{
     DefinitionKind, FileIndex, IndexFault, Lines, ModuleFile, Role, ScopeId, ScopeTree, Segment,
-    SelfType, Visibility, What,
+    SelfType, TestMark, Visibility, What,
 };
 use crate::code::parse::parser::{self, text_of};
 use crate::code::parse::tree_index::TreeIndex;
@@ -119,6 +119,7 @@ impl Walk<'_> {
             start: root.start_byte(),
             marks: Marks {
                 role: Role::Code,
+                test: TestMark::NotTest,
                 macro_export: false,
                 path: None,
             },
@@ -196,18 +197,21 @@ impl Walk<'_> {
             .scopes
             .enter(context.scope, vec![Segment::of_rust(name)])?;
         if name != "_" {
-            let what = What::new(kind, context.role, context.within.visibility(own));
+            let test = if kind.is_function() {
+                visit.marks.test
+            } else {
+                TestMark::NotTest
+            };
+            let what = What {
+                test,
+                ..What::new(kind, context.role, context.within.visibility(own))
+            };
             let doc = docs::first_paragraph(&visit.attached, body, self.text);
             self.build
                 .define(scope, visit.start..node.end_byte(), what, doc)?;
         }
-        match (item == Item::Module, body) {
-            (true, None) => self.add_module_file(scope, context.role, visit)?,
-            (true, Some(_)) => {
-                self.regions.add_module(node.start_byte(), scope);
-                self.module_scopes.insert(scope);
-            }
-            (false, _) => {}
+        if item == Item::Module {
+            self.add_module(scope, context.role, visit, body)?;
         }
         Ok(Context {
             scope: Some(scope),
@@ -270,15 +274,22 @@ impl Walk<'_> {
         held
     }
 
-    /// Add `scope`, of a `mod name;` that `visit` declares with `role`,
-    /// as a module whose items are in a file of its own: the file a
-    /// `#[path = ".."]` names, if one does.
-    fn add_module_file(
+    /// Add `scope`, of a module that `visit` declares with `role`: a module
+    /// of this file where it has a `body`, else (`mod name;`) one whose
+    /// items are in a file of its own, the file a `#[path = ".."]` names
+    /// if one does.
+    fn add_module(
         &mut self,
         scope: ScopeId,
         role: Role,
         visit: &Visit<'_>,
+        body: Option<Node<'_>>,
     ) -> Result<(), IndexFault> {
+        if body.is_some() {
+            self.regions.add_module(visit.node.start_byte(), scope);
+            self.module_scopes.insert(scope);
+            return Ok(());
+        }
         let path = visit
             .marks
             .path
@@ -367,6 +378,7 @@ impl Leading<'_> {
             start,
             marks: Marks {
                 role,
+                test: TestMark::NotTest,
                 macro_export: false,
                 path: None,
             },

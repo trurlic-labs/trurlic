@@ -48,6 +48,28 @@ pub fn assert_golden(name: &str, actual: &str) {
     }
 }
 
+/// `text` with each run of 12 or more lowercase hex digits, a commit's
+/// name whole or cut short, as `<commit>`: a commit's name holds the time
+/// it was made.
+pub fn redacted(text: &str) -> String {
+    let mut out = String::new();
+    let mut run = String::new();
+    for c in text.chars().chain(std::iter::once(' ')) {
+        if c.is_ascii_hexdigit() && !c.is_ascii_uppercase() {
+            run.push(c);
+            continue;
+        }
+        match run.len() >= 12 {
+            true => out.push_str("<commit>"),
+            false => out.push_str(&run),
+        }
+        run.clear();
+        out.push(c);
+    }
+    out.pop();
+    out
+}
+
 fn first_difference(expected: &str, actual: &str) -> usize {
     let mismatch = expected
         .lines()

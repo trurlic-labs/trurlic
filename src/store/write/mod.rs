@@ -15,13 +15,16 @@ mod journal;
 mod lock;
 mod message;
 mod migrate;
+mod past;
 mod recovery;
+mod waiters;
 
 pub(crate) use access::Writer;
 pub(in crate::store) use commit::PendingWrite;
-pub(crate) use durable::{replace_file, sync_dir};
+pub(crate) use durable::{replace_file, replace_program, sync_dir};
 #[cfg(any(test, feature = "bench"))]
 pub(in crate::store) use history::History;
 pub(crate) use history::HistoryFinding;
 pub(super) use lock::StoreLock;
 pub(in crate::store) use message::{CommitMessage, Tool};
+pub(crate) use past::GraphRange;

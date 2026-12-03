@@ -45,13 +45,20 @@ const REVISED: &str = "[accepted_text]\nchoice = \"The accepted choice\"\n\
 /// Six proposed decisions, each ranked after the one before by one rule of
 /// the order, every rule before it tied and the rule after it pointing the
 /// other way, and two accepted ones: `a` asks first, `b` is a revision;
-/// `c` has a dependent; `e` is older than `d`; `d` and `f` differ by name
-/// alone.
+/// `c` has a dependent, and a test not yet written holds it; `e` is older
+/// than `d`; `d` and `f` differ by name alone.
 fn ranked_once() -> Project {
     review(&[
         ("a", "project", "proposed", NEW, "change one", ""),
         ("b", "store", "proposed", NEW, "change two", REVISED),
-        ("c", "store", "proposed", NEW, "change one", ""),
+        (
+            "c",
+            "store",
+            "proposed",
+            NEW,
+            "change one",
+            "proof = { test = { file = \"tests/c.rs\", symbol = \"holds\" } }\n",
+        ),
         ("d", "store", "proposed", NEW, "change two", ""),
         ("e", "store", "proposed", OLD, "", ""),
         ("f", "store", "proposed", NEW, "", ""),
@@ -76,6 +83,67 @@ fn the_queue_ranks_each_decision_by_one_rule_of_its_order() {
 
     assert_golden("status_queue.txt", &text);
     assert_golden("status_queue.json", &json);
+}
+
+/// The removal of `rule`, which asks first, and of `user`, which does
+/// not, each wait in the queue with the key of the text it shows and the
+/// change that proposed it: `rule` governs until the owner answers, `user`
+/// stopped at once, and the counts say what waits of the accepted ones.
+#[test]
+fn a_removal_of_an_accepted_decision_waits_in_the_queue_with_its_key() {
+    let project = ranked_once();
+    let batch = serde_json::json!({ "origin": "retire two", "ops": [
+        { "op": "remove", "name": "rule" },
+        { "op": "remove", "name": "user" },
+    ]});
+    let output = project.apply(&batch, &["--json"]);
+    assert!(output.status.success(), "{output:?}");
+
+    let json = trurlic_ok(project.path(), &["status", "--section", "queue", "--json"]);
+    let report: Value = serde_json::from_str(&json).unwrap();
+    let whole = |name: &str| {
+        let args = ["status", "--section", "decision", "--name", name, "--json"];
+        let json: Value = serde_json::from_str(&trurlic_ok(project.path(), &args)).unwrap();
+        json["decision"].clone()
+    };
+
+    let items = report["queue"]["items"].as_array().unwrap();
+    let removals: Vec<(&str, bool, &str)> = items
+        .iter()
+        .filter(|item| item.get("removal").is_some())
+        .map(|item| {
+            let name = item["decision"].as_str().unwrap();
+            (
+                name,
+                item["asks_first"].as_bool().unwrap(),
+                item["origin"].as_str().unwrap(),
+            )
+        })
+        .collect();
+    assert_eq!(
+        removals,
+        [("rule", true, "retire two"), ("user", false, "retire two")]
+    );
+    let counts = &report["counts"];
+    assert_eq!(
+        (
+            counts["queue"]["removals"].clone(),
+            counts["queue"]["accepted"].clone()
+        ),
+        (2.into(), 0.into())
+    );
+    assert_eq!(counts["accepted_changes"]["removed"], 2);
+    let (rule, user) = (whole("rule"), whole("user"));
+    assert_eq!(
+        (rule["governs"].clone(), user["governs"].clone()),
+        (true.into(), false.into())
+    );
+    assert_eq!(user["removal"]["origin"], "retire two");
+    let keyed = items
+        .iter()
+        .find(|item| item["decision"] == "user")
+        .unwrap();
+    assert_eq!(keyed["key"], user["key"]);
 }
 
 /// The JSON of `trurlic status --section queue` in `dir`, from `from`.
@@ -249,30 +317,34 @@ fn a_queued_decision_larger_than_a_page_is_listed_cut_and_the_walk_passes_it() {
     );
 }
 
+/// What waits is a proposed decision, or an accepted one whose removal or
+/// merge waits.
 #[test]
-fn on_this_repository_the_queue_lists_every_proposed_decision_once() {
+fn on_this_repository_the_queue_lists_every_waiting_decision_once() {
     let root = Path::new(env!("CARGO_MANIFEST_DIR"));
-    let mut proposed: Vec<String> = std::fs::read_dir(root.join(".trurlic/decisions"))
+    let mut waiting: Vec<String> = std::fs::read_dir(root.join(".trurlic/decisions"))
         .unwrap()
         .map(|entry| entry.unwrap().path())
         .filter(|path| {
             let text = std::fs::read_to_string(path).unwrap();
-            text.lines().any(|line| line == "status = \"proposed\"")
+            text.lines()
+                .any(|line| line == "status = \"proposed\"" || line == "[removal]")
         })
         .map(|path| path.file_stem().unwrap().to_str().unwrap().to_owned())
         .collect();
-    proposed.sort();
+    waiting.sort();
 
     let mut listed = walk(root);
 
     listed.sort();
-    assert_eq!(listed, proposed);
+    assert_eq!(listed, waiting);
 }
 
 /// A revision of an accepted decision that added one alternative and
 /// dropped one and ordered its rule's nodes, depending on `base` and
 /// depended on by `user`, with a resolved, an unresolved and an ambiguous
-/// anchor, and `twin`, of the same text, its likely duplicate.
+/// anchor, and `twin`, of the same text, its likely duplicate; and `base`,
+/// accepted, which a test of `src/lib.rs` holds.
 fn revised_whole() -> Project {
     const REVISION: &str = "alternatives = [\"Kept: rejected\", \"Added: rejected\"]\n\
         depends_on = [\"base\"]\n\
@@ -285,7 +357,14 @@ fn revised_whole() -> Project {
         alternatives = [\"Kept: rejected\", \"Dropped: rejected\"]\n\
         proof = { rule = { nodes = [\"src/b\", \"src/a\"], names_only = [\"src/lib.rs\"] } }\n";
     let project = review(&[
-        ("base", "store", "accepted", OLD, "", ""),
+        (
+            "base",
+            "store",
+            "accepted",
+            OLD,
+            "",
+            "proof = { test = { file = \"src/lib.rs\", symbol = \"tests::holds\" } }\n",
+        ),
         (
             "user",
             "store",
@@ -298,7 +377,8 @@ fn revised_whole() -> Project {
     ]);
     project.source(
         "src/lib.rs",
-        "pub fn alpha() {}\nmod a {\n    fn same() {}\n}\nmod b {\n    fn same() {}\n}\n",
+        "pub fn alpha() {}\nmod a {\n    fn same() {}\n}\nmod b {\n    fn same() {}\n}\n\
+         #[cfg(test)]\nmod tests {\n    #[test]\n    fn holds() {}\n}\n",
     );
     let rule = format!(
         "component = \"store\"\nchoice = \"Choice of twin\"\nreason = \"Reason of twin\"\n\

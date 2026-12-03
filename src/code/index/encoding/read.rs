@@ -7,7 +7,7 @@ use crate::code::index::import::{
     Before, Binds, FirstStep, Import, ImportKind, Lead, LocalBinding, LocalBound, PathStep,
     ReadFrom,
 };
-use crate::code::index::kinds::{DefinitionKind, Role, SelfType, Visibility};
+use crate::code::index::kinds::{DefinitionKind, Role, SelfType, TestMark, Visibility};
 use crate::code::index::manifest::{
     Dependency, DependencyKind, DependencySource, Manifest, Package, Workspace, WorkspaceDependency,
 };
@@ -163,8 +163,14 @@ impl<'b> Reader<'b> {
         Some((span, SpanHash::from_bytes(hash)))
     }
 
-    fn kind(&mut self) -> Option<DefinitionKind> {
-        DefinitionKind::ALL.get(usize::from(self.byte()?)).copied()
+    /// A definition's kind and test mark, from the one byte
+    /// [`test_mark_code`](super::codes::test_mark_code) shares with the
+    /// kind's code.
+    fn kind(&mut self) -> Option<(DefinitionKind, TestMark)> {
+        let byte = self.byte()?;
+        let kind = DefinitionKind::ALL.get(usize::from(byte & 0b1_1111))?;
+        let mark = TestMark::ALL.get(usize::from(byte >> 5))?;
+        Some((*kind, *mark))
     }
 
     fn index(&mut self) -> Option<FileIndex> {
@@ -483,7 +489,7 @@ impl<'b> Reader<'b> {
         let mut definitions: Vec<Definition> = Vec::with_capacity(count);
         for _ in 0..count {
             let scope = ScopeId::of(self.number()?).filter(|id| id.at() < scopes)?;
-            let kind = self.kind()?;
+            let (kind, test) = self.kind()?;
             let marks = self.byte()?;
             let role = role_of(marks & 1)?;
             let visibility = match (marks >> 1) & 0b111 {
@@ -506,6 +512,7 @@ impl<'b> Reader<'b> {
                 visibility,
                 doc,
                 self_type,
+                test,
             });
         }
         Some(definitions)

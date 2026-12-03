@@ -20,7 +20,7 @@
 
 use std::collections::BTreeMap;
 
-use crate::lint::anchors::{Checked, Kind, Repair};
+use crate::lint::anchors::{self, Checked, Kind, Repair};
 use crate::sources::{self, Seen};
 use crate::tools::result::ToolError;
 use crate::tools::spec::output::Str;
@@ -113,10 +113,11 @@ fn shown(store: &Store, state: &ProjectState) -> (BTreeMap<Anchor, Anchor>, Seen
 
 /// The stale anchors left, stated against `state`, the graph the write left
 /// under its lock: each decision ever accepted that holds an anchor of
-/// `unrepaired`, the tree showing no repair of it, or of `refused`, the
-/// store not writing its repair, under its name there, by decision, then
-/// anchor. An anchor whose repair the store left in several decisions
-/// carries the cause of the first.
+/// `unrepaired`, or whose governing proof names one as its test, the tree
+/// showing no repair of it, or of `refused`, the store not writing its
+/// repair, under its name there, by decision, then anchor. An anchor whose
+/// repair the store left in several decisions carries the cause of the
+/// first.
 pub(super) fn left(
     state: &ProjectState,
     mut unrepaired: Unrepaired,
@@ -137,7 +138,9 @@ pub(super) fn left(
         .iter()
         .filter(|(_, decision)| decision.status.ever_accepted())
         .flat_map(|(name, decision)| {
-            decision.anchors.iter().filter_map(move |anchor| {
+            let named = anchors::named(decision).filter(|named| named.accepted);
+            named.filter_map(move |named| {
+                let anchor = named.anchor;
                 Some(Left {
                     // clone: the result outlives the graph it names.
                     decision: name.clone(),

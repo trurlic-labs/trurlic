@@ -17,4 +17,4 @@ mod verdict;
 pub(crate) use args::{CheckArgs, DecisionArgs};
 pub(crate) use decision::{DecisionCheck, decision_check};
 pub(crate) use page::{CheckPage, page};
-pub(crate) use verdict::{Verdict, verdict};
+pub(crate) use verdict::{Verdict, commit_verdict, verdict};

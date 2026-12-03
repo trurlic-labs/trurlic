@@ -4,6 +4,7 @@
 
 use crate::Result;
 use crate::console::out;
+use crate::store::visible;
 use crate::tools::{JudgmentItem, Report, RuleCounts, RulesItem};
 
 use super::{omitted, read_on};
@@ -36,8 +37,8 @@ pub(super) fn rules(report: &Report, origin: Option<&str>) -> Result<()> {
 
 /// One decision that holds a rule: what its governing rule finds, then
 /// what a revision's rule finds.
-pub(super) fn ruled(item: &RulesItem) -> Result<()> {
-    let decision = &item.decision;
+pub(in crate::commands) fn ruled(item: &RulesItem) -> Result<()> {
+    let decision = visible(&item.decision);
     if let Some(governing) = &item.governing {
         judged(&format!("`{decision}`"), governing)?;
     }
@@ -59,17 +60,17 @@ fn judged(label: &str, judged: &JudgmentItem) -> Result<()> {
     for offence in &judged.offences {
         out!(
             "    `{}:{}` names `{}`, outside what `{}` may name",
-            offence.file,
+            visible(&offence.file),
             offence.line,
-            offence.named,
-            offence.node
+            visible(&offence.named),
+            visible(&offence.node)
         )?;
     }
     for entry in &judged.unknown_nodes {
-        out!("    `{entry}` is no node of the code tree")?;
+        out!("    `{}` is no node of the code tree", visible(entry))?;
     }
     for count in &judged.undecided {
-        out!("    unknown: {} `{}`", count.count, count.cause)?;
+        out!("    unknown: {} `{}`", count.count, visible(count.cause))?;
     }
     match judged.omitted {
         0 => Ok(()),

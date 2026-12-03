@@ -17,7 +17,7 @@ use std::ops::Range;
 
 use crate::code::index::{
     Definition, DefinitionKind, FileIndex, IndexFault, LEXICAL_WORK_PER_BYTE, Lines, MIN_WORK,
-    Role, ScopeId, ScopeTree, SpanHash, Work, name_segments,
+    Role, ScopeId, ScopeTree, SpanHash, TestMark, Work, name_segments,
 };
 
 struct Lexical<'t> {
@@ -69,6 +69,7 @@ impl<'t> Lexical<'t> {
             visibility: None,
             doc: None,
             self_type: None,
+            test: TestMark::NotTest,
         };
         self.scopes.admit_definition(&definition)?;
         self.definitions.push(definition);

@@ -54,6 +54,12 @@ fn moved_and_renamed() -> Project {
             &anchors("{ file = \"src/old.rs\", symbol = \"kept\" }, { file = \"src/old.rs\" }"),
         ),
     );
+    // No decision asks first: a listed repair of one that does is refused.
+    let header = project.read("project.toml");
+    project.write(
+        "project.toml",
+        &format!("{header}\n[ownership]\nask_first = []\n"),
+    );
     project.run_ok(&["fmt"]);
     git(project.path(), &["add", "--all"]);
     git(project.path(), &["commit", "--quiet", "-m", "code"]);
@@ -732,8 +738,11 @@ fn every_repair_leaves_a_repair_a_quality_pattern_refuses() {
         ],
     );
     let header = project.read("project.toml");
+    // A listed repair of a decision that asks first is refused before the
+    // pattern is judged.
     let table = "[quality]\n\n[[quality.patterns]]\npattern = '^src/legacy/'\n\
-                 fields = [\"anchors\"]\nlevel = \"refuse\"\nmessage = \"No legacy code.\"\n";
+                 fields = [\"anchors\"]\nlevel = \"refuse\"\nmessage = \"No legacy code.\"\n\
+                 \n[ownership]\nask_first = []\n";
     project.write("project.toml", &format!("{header}\n{table}"));
     let (mut client, _) = McpClient::connect(&project);
     let listed = json!({ "origin": "repair", "ops": [{ "op": "repair_anchors", "repairs": [{
@@ -821,24 +830,24 @@ fn a_move_is_judged_where_the_code_left_and_kept_however_edited_since() {
 /// run after it read the repairs and before it takes the write lock.
 #[cfg(feature = "failpoints")]
 fn every_repair_paused(project: &Project, meanwhile: impl FnOnce()) -> Value {
-    use crate::harness::Pause;
+    use crate::harness::{ChildGuard, Pause};
 
     let pause = Pause::arm(project, "apply.repairs_read:1");
     let file = project.path().join("batch.json");
     std::fs::write(&file, every_repair().to_string()).unwrap();
-    let running = project
-        .command()
-        .arg("apply")
-        .arg(&file)
-        .arg("--json")
-        .envs(pause.env())
-        .stdout(std::process::Stdio::piped())
-        .spawn()
-        .unwrap();
+    let running = ChildGuard::spawn(
+        project
+            .command()
+            .arg("apply")
+            .arg(&file)
+            .arg("--json")
+            .envs(pause.env())
+            .stdout(std::process::Stdio::piped()),
+    );
     pause.wait();
     meanwhile();
     pause.resume();
-    let output = running.wait_with_output().unwrap();
+    let output = running.wait_with_output();
     serde_json::from_slice(&output.stdout).unwrap()
 }
 
@@ -1006,7 +1015,7 @@ impl Recorder {
             count(&|call| call.contains(" log ") && call.contains("--full-history")),
             count(&|call| call.contains(" log ") && !call.contains("--full-history")),
             count(&|call| {
-                call.contains(" status --porcelain=v2 ") || call.contains("rev-parse --show-prefix")
+                call.contains(" diff-index ") || call.contains("rev-parse --git-path index")
             }),
             count(&|call| call.contains(" cat-file ")),
             count(&|call| call.contains("rev-parse --verify HEAD")),
@@ -1073,6 +1082,38 @@ fn the_history_is_read_by_at_most_eight_git_processes() {
     let (failed, read) = walk_fails_beside_a_move_not_committed();
     assert_eq!(read, [1, 1, 2, 4, 0]);
     assert!(failed.contains("repair: `src/b.rs::foo`"), "{failed}");
+    let gone = failed.lines().find(|line| line.contains("`src/gone.rs`"));
+    let why = "no repair is offered, as git's history went unread: ";
+    assert!(gone.is_some_and(|line| line.contains(why)), "{failed}");
+}
+
+/// A read of what is not committed that git fails leaves every stale
+/// anchor unrepaired, a rename a commit made among them, each saying why:
+/// without that read a rename or a loss on disk would read as none.
+#[cfg(unix)]
+#[test]
+fn a_failed_read_of_what_is_not_committed_repairs_nothing() {
+    let project = package();
+    project.source("src/old_a.rs", OLD);
+    let anchors = "anchors = [{ file = \"src/old_a.rs\" }]\n";
+    project.write("decisions/d.toml", &decision("project", "Rule d", anchors));
+    project.run_ok(&["fmt"]);
+    git(project.path(), &["add", "--all"]);
+    git(project.path(), &["commit", "--quiet", "-m", "code"]);
+    git(project.path(), &["mv", "src/old_a.rs", "src/new_a.rs"]);
+    git(project.path(), &["commit", "--quiet", "-m", "rename"]);
+    let fails = "case \" $* \" in *\" diff-index \"*) exit 1 ;; esac";
+
+    let read = Recorder::new().check(&project);
+    let failed = Recorder::then(fails).check(&project);
+
+    let stderr = |output: std::process::Output| String::from_utf8(output.stderr).unwrap();
+    let (read, failed) = (stderr(read), stderr(failed));
+    assert!(read.contains("repair: `src/new_a.rs`"), "{read}");
+    assert!(!failed.contains("; repair: "), "{failed}");
+    let why = "nothing is at its path; no repair is offered, as git's history went unread: ";
+    let line = failed.lines().find(|line| line.contains("`src/old_a.rs`"));
+    assert!(line.is_some_and(|line| line.contains(why)), "{failed}");
 }
 
 /// `check`'s stderr and git processes when the walk, asked for a file a

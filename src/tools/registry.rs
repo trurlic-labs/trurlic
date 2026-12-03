@@ -2,13 +2,15 @@
 //! looks a call up here by name and calls the tool it finds; a name not
 //! here is no tool.
 
+use super::accept::ACCEPT;
 use super::apply::APPLY;
 use super::brief::BRIEF;
+use super::review::REVIEW;
 use super::spec::Tool;
 use super::status::STATUS;
 
 /// Every tool, in the order a surface lists them.
-pub(crate) static TOOLS: [&dyn Tool; 3] = [&BRIEF, &APPLY, &STATUS];
+pub(crate) static TOOLS: [&dyn Tool; 5] = [&BRIEF, &APPLY, &ACCEPT, &STATUS, &REVIEW];
 
 /// The tool listed under `name`, if one is.
 pub(crate) fn listed(name: &str) -> Option<&'static dyn Tool> {

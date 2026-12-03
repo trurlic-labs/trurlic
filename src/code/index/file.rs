@@ -8,7 +8,7 @@
 use std::fmt;
 
 use super::import::{Before, FirstStep, Import, LocalBinding, PathStep};
-use super::kinds::{DefinitionKind, Role, SelfType, Visibility};
+use super::kinds::{DefinitionKind, Role, SelfType, TestMark, Visibility};
 use super::manifest::Manifest;
 use super::scope::{MAX_NESTING, Scope, ScopeId};
 use super::span::{Span, SpanHash};
@@ -152,6 +152,8 @@ pub(crate) struct Definition {
     /// How a Rust trait impl writes its self type; `None` for every other
     /// definition. No part of its path, so no anchor names it.
     pub(in crate::code) self_type: Option<SelfType>,
+    /// Whether it is itself a test, apart from `role`.
+    pub(in crate::code) test: TestMark,
 }
 
 /// The first paragraph of a doc as the Rust resolver reads it

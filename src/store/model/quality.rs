@@ -26,6 +26,10 @@ pub(crate) struct Quality {
     /// A batch that records a decision or gives a revise a choice, reason
     /// or alternatives names an `origin`.
     pub(crate) require_origin: bool,
+    /// A decision anchored at a symbol and held by no proof is warned of:
+    /// in the result of the `apply` op that leaves it so, and in the lint
+    /// section of `status`. Never a refusal.
+    pub(crate) expect_proof: bool,
     /// The project's own rules, in the order a refusal numbers them.
     pub(crate) patterns: Vec<Pattern>,
 }
@@ -125,6 +129,8 @@ struct QualityFields {
     #[serde(default)]
     require_origin: bool,
     #[serde(default)]
+    expect_proof: bool,
+    #[serde(default)]
     patterns: Vec<Pattern>,
 }
 
@@ -209,37 +215,8 @@ impl TryFrom<QualityFields> for Quality {
     type Error = ConfigFault;
 
     fn try_from(fields: QualityFields) -> Result<Self, ConfigFault> {
-        let maxima = [
-            ("reason_words.max", fields.reason_words.max),
-            ("alternatives_max", fields.alternatives_max),
-            ("alternative_words_max", fields.alternative_words_max),
-            ("anchors_max", fields.anchors_max),
-        ];
-        if let Some((key, _)) = maxima.into_iter().find(|(_, max)| *max == Some(0)) {
-            return Err(ConfigFault::ZeroMax { key });
-        }
-        if let WordRange {
-            min: Some(min),
-            max: Some(max),
-        } = fields.reason_words
-            && min > max
-        {
-            return Err(ConfigFault::MinOverMax { min, max });
-        }
-        let count = fields.patterns.len();
-        if count > MAX_QUALITY_PATTERNS {
-            return Err(ConfigFault::TooManyPatterns { count });
-        }
-        for (index, pattern) in fields.patterns.iter().enumerate() {
-            pattern_fault(index, pattern).map_or(Ok(()), Err)?;
-        }
-        let warned = fields
-            .patterns
-            .iter()
-            .filter(|pattern| pattern.level == Level::Warn);
-        let bytes = warned.map(|pattern| escaped_len(&pattern.message)).sum();
-        if bytes > MAX_WARN_MESSAGES_BYTES {
-            return Err(ConfigFault::WarnMessagesTooLong { bytes });
+        if let Some(fault) = limits_fault(&fields).or_else(|| patterns_fault(&fields.patterns)) {
+            return Err(fault);
         }
         Ok(Self {
             reason_words: fields.reason_words,
@@ -247,9 +224,49 @@ impl TryFrom<QualityFields> for Quality {
             alternative_words_max: fields.alternative_words_max,
             anchors_max: fields.anchors_max,
             require_origin: fields.require_origin,
+            expect_proof: fields.expect_proof,
             patterns: fields.patterns,
         })
     }
+}
+
+/// The first limit of `fields` no write could meet: a maximum of 0, or a
+/// minimum of reason words over the maximum.
+fn limits_fault(fields: &QualityFields) -> Option<ConfigFault> {
+    let maxima = [
+        ("reason_words.max", fields.reason_words.max),
+        ("alternatives_max", fields.alternatives_max),
+        ("alternative_words_max", fields.alternative_words_max),
+        ("anchors_max", fields.anchors_max),
+    ];
+    if let Some((key, _)) = maxima.into_iter().find(|(_, max)| *max == Some(0)) {
+        return Some(ConfigFault::ZeroMax { key });
+    }
+    match fields.reason_words {
+        WordRange {
+            min: Some(min),
+            max: Some(max),
+        } if min > max => Some(ConfigFault::MinOverMax { min, max }),
+        WordRange { .. } => None,
+    }
+}
+
+/// The first fault of `patterns`: too many, one out of bounds, or the
+/// messages of the `warn` patterns past their bound together.
+fn patterns_fault(patterns: &[Pattern]) -> Option<ConfigFault> {
+    let count = patterns.len();
+    if count > MAX_QUALITY_PATTERNS {
+        return Some(ConfigFault::TooManyPatterns { count });
+    }
+    let mut each = patterns.iter().enumerate();
+    if let Some(fault) = each.find_map(|(index, pattern)| pattern_fault(index, pattern)) {
+        return Some(fault);
+    }
+    let warned = patterns
+        .iter()
+        .filter(|pattern| pattern.level == Level::Warn);
+    let bytes = warned.map(|pattern| escaped_len(&pattern.message)).sum();
+    (bytes > MAX_WARN_MESSAGES_BYTES).then_some(ConfigFault::WarnMessagesTooLong { bytes })
 }
 
 /// Bytes of `message` in a JSON string: each `"` and `\\` escaped. The
@@ -294,7 +311,7 @@ mod tests {
         let full = quality(&format!(
             "reason_words = {{ min = 2, max = 9 }}\nalternatives_max = 3\n\
              alternative_words_max = 30\nanchors_max = 8\nrequire_origin = true\n\
-             [[patterns]]\n{PATTERN}"
+             expect_proof = true\n[[patterns]]\n{PATTERN}"
         ))
         .unwrap();
         assert_eq!(
@@ -312,7 +329,7 @@ mod tests {
             ),
             (Some(3), Some(30), Some(8))
         );
-        assert!(full.require_origin);
+        assert!(full.require_origin && full.expect_proof);
         assert_eq!(full.patterns[0].fields, [DecisionField::Choice].into());
         assert_eq!(full.patterns[0].level, Level::Warn);
         assert!(!full.is_default());

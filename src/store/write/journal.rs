@@ -485,7 +485,7 @@ remove = ["decisions/use-jwt.toml"]
 
 [history.message]
 tool = "apply"
-origin = "row 1"
+origin = "first change"
 
 [[history.blob]]
 path = "components/auth.toml"
@@ -649,7 +649,7 @@ id = "89abcdef0123456789abcdef0123456789abcdef"
     }
 
     fn traced() -> CommitMessage {
-        CommitMessage::new(Tool::Fmt, Some("plan row 7".into())).unwrap()
+        CommitMessage::new(Tool::Fmt, Some("the signing plan".into())).unwrap()
     }
 
     /// A write of the component `auth` to a shared store, stopped with its
@@ -683,7 +683,10 @@ id = "89abcdef0123456789abcdef0123456789abcdef"
         store.load_state().unwrap();
 
         assert!(!store.has_journal().unwrap());
-        assert_eq!(graph_log(&store), ["fmt\n\nOrigin: plan row 7", "init"]);
+        assert_eq!(
+            graph_log(&store),
+            ["fmt\n\nOrigin: the signing plan", "init"]
+        );
     }
 
     /// The commit landed before the stop, and was reworded, packed and
@@ -761,7 +764,7 @@ id = "89abcdef0123456789abcdef0123456789abcdef"
 
         store.load_state().unwrap();
 
-        assert_eq!(graph_log(&store), ["fmt\n\nOrigin: plan row 7"]);
+        assert_eq!(graph_log(&store), ["fmt\n\nOrigin: the signing plan"]);
         assert_eq!(
             changed_in(&store, "HEAD"),
             ["components/auth.toml", "project.toml"]

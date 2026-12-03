@@ -12,15 +12,24 @@
 //! out of the grammar, its name on several paths, or no definition of it
 //! on either side. A file anchor is touched by any change of its path, and
 //! a directory anchor by any changed path under it but the graph's own
-//! files. A decision is touched through any of its anchors, and listed in
-//! the order of [`Reached::rank`] by its nearest touched anchor, so a
-//! symbol it touched leads a file and a directory.
+//! files. The test a decision's proof names, the governing proof's and a
+//! revision's, is judged as a symbol anchor is, so a change to the code
+//! that holds a decision lists it with its proof marked. A changed path
+//! that is a submodule on a side, whose files no side reads, reaches every
+//! anchor and test at or under it, each unjudged with that cause.
+//!
+//! A decision is touched through any of its anchors and listed in the
+//! order of [`Reached::rank`] by its nearest touched anchor. One whose code
+//! the change touched, a symbol's or a proof's, judged or not, is touched;
+//! one reached through file and directory anchors alone is nearby, as any
+//! edit of a file or below a directory reaches it. A decision the change
+//! itself recorded is neither: the change wrote it for this code.
 
-use std::collections::BTreeMap;
+use std::collections::{BTreeMap, BTreeSet};
 use std::ops::Bound;
 
 use crate::code::{Resolution, Sides, Target};
-use crate::store::{Anchor, Reach, Reached};
+use crate::store::{Anchor, Decision, ProjectState, Proof, Reach, Reached};
 
 /// How a changed path differs between the two sides.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -87,11 +96,115 @@ pub(crate) enum How {
     Directory(usize),
 }
 
-/// One anchor a change touched, and how.
+/// One anchor a change touched, and how: one of the decision's anchors,
+/// or the test its proof names.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub(crate) struct Touch<'s> {
     pub(crate) anchor: &'s Anchor,
     pub(crate) how: How,
+    pub(crate) proof: bool,
+}
+
+impl Touch<'_> {
+    /// Whether it touched the code the anchor names, judged or not, and
+    /// not only its file or a path under its directory.
+    pub(crate) const fn on_code(&self) -> bool {
+        matches!(self.how, How::Code(_) | How::Unjudged(_))
+    }
+}
+
+/// The decisions a change touched, by their code, and those near it, by
+/// their files and directories alone, each in the order of
+/// [`Reached::rank`].
+#[derive(Debug, Clone, Default)]
+pub(crate) struct Touches<'s> {
+    pub(crate) touched: Vec<Touched<'s>>,
+    pub(crate) nearby: Vec<Touched<'s>>,
+}
+
+/// The decisions of `state` with an anchor, or a test their proof names,
+/// that reaches a path of `paths`, or that lies under one of them that
+/// `submodules` holds, each by the nearest, in the order of
+/// [`Reached::rank`]: those a change at `paths` may touch.
+pub(crate) fn candidates<'s>(
+    state: &'s ProjectState,
+    paths: &'s [String],
+    submodules: &BTreeSet<&str>,
+) -> Vec<Reached<'s>> {
+    let mut reached = state.decisions_on(paths);
+    let on: BTreeSet<&str> = reached.iter().map(|reached| reached.name).collect();
+    let rest = state
+        .decisions
+        .iter()
+        .filter(|(name, _)| !on.contains(name.as_str()));
+    let submodules: Vec<&'s str> = paths
+        .iter()
+        .map(String::as_str)
+        .filter(|path| submodules.contains(path))
+        .collect();
+    reached.extend(rest.filter_map(|(name, decision)| {
+        let nearest = paths.iter().flat_map(|path| {
+            let tests = proof_tests(decision);
+            tests.filter_map(move |anchor| Some((anchor.reach(path)?, path.as_str(), anchor)))
+        });
+        let under = decision.anchors.iter().chain(proof_tests(decision));
+        let under = under.filter_map(|anchor| {
+            let path = submodules
+                .iter()
+                .find(|path| is_under(anchor.file(), path))?;
+            Some((anchor.reach(anchor.file())?, *path, anchor))
+        });
+        let (reach, path, anchor) = nearest.chain(under).min()?;
+        Some(Reached {
+            name,
+            decision,
+            asks_first: state.asks_first(decision),
+            anchor,
+            path,
+            reach,
+        })
+    }));
+    reached.sort_by_key(Reached::rank);
+    reached
+}
+
+/// The changed paths of `changed` that are a submodule on a side, whose
+/// files no side reads: what [`candidates`] reaches the anchors under.
+pub(crate) fn submodules(changed: &BTreeMap<String, Change>) -> BTreeSet<&str> {
+    let submodules = changed
+        .iter()
+        .filter(|(_, change)| change.unread == Some(Unread::Submodule));
+    submodules.map(|(path, _)| path.as_str()).collect()
+}
+
+/// The changed paths of `changed` whose code a symbol of `candidates`
+/// names, or a test their proofs name: the files a review reads on both
+/// sides.
+pub(crate) fn code_paths<'s>(
+    candidates: &[Reached<'s>],
+    changed: &BTreeMap<String, Change>,
+) -> BTreeSet<&'s str> {
+    let named = candidates.iter().flat_map(|reached| {
+        let decision = reached.decision;
+        let symbols = decision
+            .anchors
+            .iter()
+            .filter(|anchor| anchor.symbol().is_some());
+        symbols.chain(proof_tests(decision))
+    });
+    let named = named.map(Anchor::file);
+    named.filter(|file| changed.contains_key(*file)).collect()
+}
+
+/// The tests the proofs of `decision` name, the governing one's and a
+/// revision's.
+fn proof_tests(decision: &Decision) -> impl Iterator<Item = &Anchor> {
+    let proofs = decision.proofs();
+    let proofs = [proofs.governing, proofs.proposed].into_iter().flatten();
+    proofs.filter_map(|proof| match proof {
+        Proof::Test(test) => Some(test.anchor()),
+        Proof::Rule(_) => None,
+    })
 }
 
 /// A decision a change touched: as its nearest touched anchor reaches a
@@ -102,22 +215,31 @@ pub(crate) struct Touched<'s> {
     pub(crate) touches: Vec<Touch<'s>>,
 }
 
-/// Of `candidates`, the decisions with an anchor that reaches a path of
-/// `changed`, those the change touched, judged on `sides`, the code of its
-/// changed paths that a symbol anchor names, in the order of
-/// [`Reached::rank`].
+/// Of `candidates`, but those named in `recorded`, the decisions with an
+/// anchor or a proof's test that reaches a path of `changed`, those the
+/// change touched, judged on `sides`, the code of its changed paths that a
+/// symbol or a test names, split by whether it touched their code.
 pub(crate) fn touched<'s>(
     candidates: &[Reached<'s>],
     changed: &'s BTreeMap<String, Change>,
     sides: &Sides,
-) -> Vec<Touched<'s>> {
-    let mut touched: Vec<Touched<'s>> = candidates
+    recorded: &BTreeSet<&str>,
+) -> Touches<'s> {
+    let mut found: Vec<Touched<'s>> = candidates
         .iter()
+        .filter(|reached| !recorded.contains(reached.name))
         .filter_map(|reached| judged(reached, changed, sides))
         .collect();
-    touched.sort_by_key(|touched| touched.reached.rank());
-    touched
+    found.sort_by_key(|touched| touched.reached.rank());
+    let (touched, nearby) = found
+        .into_iter()
+        .partition(|touched| touched.touches.iter().any(Touch::on_code));
+    Touches { touched, nearby }
 }
+
+/// How near a touched anchor is, the order a decision is reached by: its
+/// reach, its path, the anchor, and whether it is a proof's test.
+type Nearness<'s> = (Reach, &'s str, &'s Anchor, bool);
 
 /// `reached` with every anchor the change touched, reached by the nearest
 /// of them; `None` when it touched none.
@@ -126,17 +248,21 @@ fn judged<'s>(
     changed: &'s BTreeMap<String, Change>,
     sides: &Sides,
 ) -> Option<Touched<'s>> {
-    let mut found: Vec<((Reach, &'s str, &'s Anchor), How)> = reached
-        .decision
-        .anchors
-        .iter()
-        .filter_map(|anchor| {
-            let (how, reach, path) = touch(anchor, changed, sides)?;
-            Some(((reach, path, anchor), how))
+    let decision = reached.decision;
+    let anchors = decision.anchors.iter().map(|anchor| (anchor, false));
+    let tests: BTreeSet<&Anchor> = proof_tests(decision).collect();
+    let mut found: Vec<(Nearness<'s>, How)> = anchors
+        .chain(tests.into_iter().map(|anchor| (anchor, true)))
+        .filter_map(|(anchor, proof)| {
+            let (how, reach, path) = match proof {
+                true => proof_touch(anchor, changed, sides)?,
+                false => touch(anchor, changed, sides)?,
+            };
+            Some(((reach, path, anchor, proof), how))
         })
         .collect();
     found.sort_by_key(|(nearness, _)| *nearness);
-    let &((reach, path, anchor), _) = found.first()?;
+    let &((reach, path, anchor, _), _) = found.first()?;
     let reached = Reached {
         anchor,
         path,
@@ -145,21 +271,48 @@ fn judged<'s>(
     };
     let touches = found
         .into_iter()
-        .map(|((.., anchor), how)| Touch { anchor, how });
+        .map(|((.., anchor, proof), how)| Touch { anchor, how, proof });
     Some(Touched {
         reached,
         touches: touches.collect(),
     })
 }
 
+/// Whether `file` lies under the directory `path`.
+fn is_under(file: &str, path: &str) -> bool {
+    file.strip_prefix(path)
+        .is_some_and(|rest| rest.starts_with('/'))
+}
+
+/// The nearest changed path above `anchor`'s file that the change holds
+/// as a submodule on a side, whose files no side reads; the touch of the
+/// anchor there, unjudged with that cause.
+fn in_submodule<'s>(
+    anchor: &Anchor,
+    changed: &'s BTreeMap<String, Change>,
+) -> Option<(How, Reach, &'s str)> {
+    let file = anchor.file();
+    let above = file.match_indices('/').rev().map(|(at, _)| &file[..at]);
+    let mut submodules = above.filter_map(|directory| {
+        let (path, change) = changed.get_key_value(directory)?;
+        (change.unread == Some(Unread::Submodule)).then_some(path.as_str())
+    });
+    let path = submodules.next()?;
+    let how = How::Unjudged(Unjudged::Path(Unread::Submodule));
+    Some((how, anchor.reach(file)?, path))
+}
+
 /// How the change touched `anchor`, with the reach and the changed path
 /// of the touch: its own path when it changed, else the nearest changed
-/// path under it.
+/// path under it, else a submodule above it.
 fn touch<'s>(
     anchor: &Anchor,
     changed: &'s BTreeMap<String, Change>,
     sides: &Sides,
 ) -> Option<(How, Reach, &'s str)> {
+    if let Some(touch) = in_submodule(anchor, changed) {
+        return Some(touch);
+    }
     let file = anchor.file();
     let from = (Bound::Included(file), Bound::Unbounded);
     let at_or_under = changed
@@ -184,6 +337,20 @@ fn touch<'s>(
     }
     let (reach, path) = nearest?;
     Some((How::Directory(under), reach, path))
+}
+
+/// How the change touched the test `anchor` names, a proof's, as a symbol
+/// anchor on its file: only an edit of its file reaches it.
+fn proof_touch<'s>(
+    anchor: &Anchor,
+    changed: &'s BTreeMap<String, Change>,
+    sides: &Sides,
+) -> Option<(How, Reach, &'s str)> {
+    if let Some(touch) = in_submodule(anchor, changed) {
+        return Some(touch);
+    }
+    let (path, change) = changed.get_key_value(anchor.file())?;
+    Some((code_touch(anchor, change, sides)?, Reach::Symbol, path))
 }
 
 /// How `change` of its file touched the code `anchor`'s symbol names on
@@ -283,9 +450,12 @@ mod tests {
         sides: &Sides,
     ) -> Vec<(String, Vec<How>)> {
         let paths: Vec<String> = changed.keys().cloned().collect();
-        let candidates = state.decisions_on(&paths);
-        touched(&candidates, changed, sides)
+        let candidates = candidates(state, &paths, &submodules(changed));
+        let found = touched(&candidates, changed, sides, &BTreeSet::new());
+        found
+            .touched
             .into_iter()
+            .chain(found.nearby)
             .map(|t| {
                 let hows = t.touches.into_iter().map(|touch| touch.how).collect();
                 (t.reached.name.to_owned(), hows)
@@ -370,6 +540,26 @@ mod tests {
         assert_eq!(found, [("blob".to_owned(), vec![how])]);
     }
 
+    /// A symbol that names definitions of several paths on a side is
+    /// touched by a change of its file, its code unjudged with that cause,
+    /// never judged absent.
+    #[test]
+    fn an_ambiguous_symbol_is_unjudged_not_absent() {
+        let mut state = empty_state();
+        anchored_at(&mut state, "on-new", "store", &["src/a.rs::new"]);
+        let code =
+            "struct A;\nstruct B;\nimpl A {\n    fn new() {}\n}\nimpl B {\n    fn new() {}\n}\n";
+        let sides = Sides {
+            before: facts(&[("src/a.rs", code)], &[]),
+            after: facts(&[("src/a.rs", &format!("{code}\nfn more() {{}}\n"))], &[]),
+        };
+
+        let found = judged(&state, &modified("src/a.rs"), &sides);
+
+        let how = How::Unjudged(Unjudged::Resolution(Resolution::Ambiguous(2)));
+        assert_eq!(found, [("on-new".to_owned(), vec![how])]);
+    }
+
     /// A symbol neither side defines, as one a macro expands to, is
     /// touched by a change of its file, with the cause; so is one on a
     /// path read on no side, whatever the code holds.
@@ -412,6 +602,37 @@ mod tests {
                     "kept".to_owned(),
                     vec![How::Unjudged(Unjudged::Path(Unread::Link))]
                 ),
+            ]
+        );
+    }
+
+    /// A submodule bumped reaches each anchor at or under it, a symbol's and
+    /// a file's, unjudged as its files are read on no side; a path beside
+    /// it of a like name is not under it.
+    #[test]
+    fn a_submodule_changed_reaches_every_anchor_under_it_unjudged() {
+        let mut state = empty_state();
+        anchored_at(&mut state, "symbol", "store", &["sub/lib.rs::s"]);
+        anchored_at(&mut state, "file", "store", &["sub/lib.rs"]);
+        anchored_at(&mut state, "beside", "store", &["subway/lib.rs"]);
+        let bumped = Change {
+            unread: Some(Unread::Submodule),
+            ..change(Edit::Modified)
+        };
+        let changed = BTreeMap::from([("sub".to_owned(), bumped)]);
+        let none = Sides {
+            before: facts(&[], &[]),
+            after: facts(&[], &[]),
+        };
+
+        let found = judged(&state, &changed, &none);
+
+        let unjudged = || vec![How::Unjudged(Unjudged::Path(Unread::Submodule))];
+        assert_eq!(
+            found,
+            [
+                ("symbol".to_owned(), unjudged()),
+                ("file".to_owned(), unjudged())
             ]
         );
     }
@@ -481,9 +702,11 @@ mod tests {
         let candidates = state.decisions_on(&paths);
         let changed = modified("src/a.rs");
         let sides = sides(&after);
-        let found = touched(&candidates, &changed, &sides);
+        let found = touched(&candidates, &changed, &sides, &BTreeSet::new());
 
+        assert!(found.touched.is_empty());
         let ranked: Vec<(&str, Reach)> = found
+            .nearby
             .iter()
             .map(|t| (t.reached.name, t.reached.reach))
             .collect();
@@ -496,5 +719,73 @@ mod tests {
                 ("a-dir", directory)
             ]
         );
+    }
+
+    /// An edit of the test a decision's proof names lists the decision as
+    /// touched, its proof marked, though no anchor of it reaches the file;
+    /// an edit of the file elsewhere leaves it alone.
+    #[test]
+    fn an_edit_of_a_proof_s_test_touches_its_decision() {
+        let mut state = empty_state();
+        anchored_at(&mut state, "held", "store", &["src/b.rs"]);
+        let test = crate::store::TestInput {
+            file: "src/a.rs".into(),
+            symbol: "edited".into(),
+        };
+        let proof = Proof::try_from(crate::store::ProofInput::Test(test)).unwrap();
+        state.decisions.get_mut("held").unwrap().proof = Some(proof);
+        let edited = BEFORE.replace("    2", "    3");
+        let elsewhere = BEFORE.replace("    1", "    0");
+
+        let touches = |after: &str| {
+            let paths = vec!["src/a.rs".to_owned()];
+            let candidates = candidates(&state, &paths, &BTreeSet::new());
+            let changed = modified("src/a.rs");
+            let found = touched(&candidates, &changed, &sides(after), &BTreeSet::new());
+            let touched = found.touched.iter();
+            let touched = touched.map(|t| (t.reached.name.to_owned(), t.touches.clone()));
+            touched
+                .map(|(name, touches)| {
+                    let touches = touches.into_iter().map(|t| (t.how, t.proof));
+                    (name, touches.collect::<Vec<_>>())
+                })
+                .collect::<Vec<_>>()
+        };
+
+        assert_eq!(
+            touches(&edited),
+            [(
+                "held".to_owned(),
+                vec![(How::Code(CodeEdit::Changed), true)]
+            )]
+        );
+        assert_eq!(touches(&elsewhere), []);
+    }
+
+    /// A decision reached through its file or directory alone is nearby,
+    /// one whose symbol's code changed is touched, and one the change
+    /// recorded is neither.
+    #[test]
+    fn a_file_or_directory_reach_is_nearby_and_a_recorded_decision_is_left_out() {
+        let mut state = empty_state();
+        anchored_at(&mut state, "code", "store", &["src/a.rs::edited"]);
+        anchored_at(&mut state, "file", "store", &["src/a.rs"]);
+        anchored_at(&mut state, "new", "store", &["src/a.rs::edited"]);
+        let after = BEFORE.replace("    2", "    3");
+        let paths = vec!["src/a.rs".to_owned()];
+        let candidates = candidates(&state, &paths, &BTreeSet::new());
+        let changed = modified("src/a.rs");
+
+        let found = touched(
+            &candidates,
+            &changed,
+            &sides(&after),
+            &BTreeSet::from(["new"]),
+        );
+
+        let touched: Vec<&str> = found.touched.iter().map(|t| t.reached.name).collect();
+        let nearby: Vec<&str> = found.nearby.iter().map(|t| t.reached.name).collect();
+        assert_eq!(touched, ["code"]);
+        assert_eq!(nearby, ["file"]);
     }
 }

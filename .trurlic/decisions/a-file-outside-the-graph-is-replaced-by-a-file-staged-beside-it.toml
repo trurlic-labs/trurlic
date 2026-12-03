@@ -1,16 +1,17 @@
 component = "store"
-choice = "A file outside the graph that install writes is staged beside it as a dot file, flushed, renamed over it and its directory flushed, by replace_file"
-reason = "install writes a skill into Claude Code's profile and a block into a project's instruction file, files a reader may open at any moment, and a crash or a full disk during the write would leave half a protocol or cut the owner's text. replace_file stages the bytes in the target's own directory, since a rename is atomic only within one file system and .state/tmp/ may lie on another, under a dot name carrying the process id and a counter, created with create_new so no leftover is reused. It flushes them, gives the staged file the permissions of the regular file it replaces, renames it over the target and flushes the directory; a failure removes the staged file. It shares the staging and the rename with Store::stage, so the crate has one way to put bytes in place durably. A symlink at the target is replaced, never followed, and install refuses one before it writes."
+choice = "A file outside the graph that install writes is staged beside it as a dot file, flushed, renamed over it and its directory flushed, by replace_file, and by replace_program for a git hook"
+reason = "install writes a skill into Claude Code's profile, a block into a project's instruction file and the repository's git hooks, files a reader or git may open at any moment, and a crash or a full disk during the write would leave half a protocol, cut the owner's text or leave a hook git cannot run. replace_file stages the bytes in the target's own directory, since a rename is atomic only within one file system and .state/tmp/ may lie on another, under a dot name carrying the process id and a counter, created with create_new so no leftover is reused. It flushes them, gives the staged file the permissions of the regular file it replaces, renames it over the target and flushes the directory; a failure removes the staged file. replace_program does the same and, before the rename, lets whoever may read the staged file run it, so git never finds the hook there and not executable. It shares the staging and the rename with Store::stage, so the crate has one way to put bytes in place durably. A symlink at the target is replaced, never followed, and install refuses one before it writes."
 alternatives = [
     "fs::write in place: rejected because a crash or a full disk leaves the file cut, and the owner's lines in it lost",
     "A writer of its own in commands: rejected because it would copy the store's staging, flush and rename, a second holder of one rule",
     "tempfile's NamedTempFile::persist: rejected because tempfile is a test dependency only, and a runtime dependency would do nothing the store's code does not",
 ]
 status = "proposed"
-origin = "install writes the protocol"
+origin = "the commit gate: a pre-commit hook that judges the staged side by the decisions"
 created = "2026-12-02T10:12:01.160946546Z"
 anchors = [
     { file = "src/store/write/durable.rs", symbol = "replace_file" },
+    { file = "src/store/write/durable.rs", symbol = "replace_program" },
     { file = "src/store/write/durable.rs", symbol = "stage_at" },
 ]
 depends_on = [

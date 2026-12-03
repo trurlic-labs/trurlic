@@ -20,7 +20,8 @@
             "not_resolving": true,
             "repair": "src/other.rs::moved",
             "severity": "error"
-          }
+          },
+          "part": "anchor"
         },
         {
           "anchor": "src/lib.rs::only_here",
@@ -30,7 +31,8 @@
             "kind": "pending",
             "not_resolving": false,
             "severity": "note"
-          }
+          },
+          "part": "anchor"
         }
       ],
       "decision": "mixed-rule",
@@ -60,7 +62,8 @@
             "kind": "stale",
             "not_resolving": true,
             "severity": "error"
-          }
+          },
+          "part": "anchor"
         }
       ],
       "decision": "other-rule",

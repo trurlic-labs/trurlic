@@ -60,6 +60,14 @@ thiserror = "2"
 # (pure Rust, no C/OpenSSL dependency)
 blake3 = "1"
 
+# The token `trurlic ui` makes at its start (src/commands/ui/mod.rs): 16
+# bytes from the system's random source by one call on every platform,
+# `getrandom` or `/dev/urandom` on Unix, `ProcessPrng` on Windows, which std
+# does not expose and a call of our own would need `unsafe` for. `std`
+# alone, for the `io::Error` a failed read becomes. In the lock file
+# already, through tempfile in the tests.
+getrandom = { version = "0.4.3", features = ["std"] }
+
 # Parallel file I/O for load_state
 rayon = "1"
 

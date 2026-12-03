@@ -1,0 +1,26 @@
+component = "commands"
+choice = "The page keeps what a command said in memory until the stamp moves or a reload; the owner's marks in local storage under the graph the server names until sent, those the queue no longer holds dropped"
+reason = "The files on disk are the one record, and every command reads them at its call. A fact kept across loads of the page could disagree with them and still be shown as current. So a reload reads every fact again, and a move of the stamp drops what memory holds. A mark is no fact but the owner's answer not yet sent, and it holds the key of the text it was chosen for, so it is kept across a reload and across the opening of the address a restart of the server prints. Local storage is per origin, and the origin is the port, which every project's server takes in turn: so the marks are kept under the name the server gives the page of the graph it serves, a digest of the graph's canonical directory, nothing secret, and a page of another graph reads none of them and cannot send them into a tree the owner did not answer in. Each read of the queue drops a mark whose decision and key it no longer holds, gone, answered or changed, so the marks counted are those drawn. A send drops the marks it sent alone, so one chosen while it waited stays. Where the browser refuses storage, the marks hold for the load."
+alternatives = [
+    "The last results kept in local storage: rejected because a fact kept across loads could disagree with the files on disk",
+    "The marks in memory alone: rejected because opening the address a restart of the server prints would drop every answer chosen and not yet sent, and the key each holds already refuses one whose text changed",
+    "The marks under one key for every graph: rejected because every project's server shares the port's origin, so a mark made in one tree would show in another and a send would write there",
+    "A stale mark kept until it is sent and refused: rejected because the count would then hold marks the page draws nowhere",
+]
+status = "proposed"
+origin = "the page opened only by the address trurlic ui prints"
+created = "2026-12-01T03:50:32.923230660Z"
+anchors = [
+    { file = "src/commands/ui/response.rs", symbol = "GRAPH_SLOT" },
+    { file = "src/commands/ui/route.rs", symbol = "graph_of" },
+    { file = "ui/answers.js", symbol = "graphKey" },
+    { file = "ui/answers.js", symbol = "keepQueued" },
+    { file = "ui/api.js", symbol = "forget" },
+    { file = "ui/logic/marks.js", symbol = "queued" },
+    { file = "ui/logic/marks.js", symbol = "restored" },
+    { file = "ui/logic/marks.js", symbol = "unsent" },
+]
+
+[proof.test]
+file = "src/commands/ui/route.rs"
+symbol = "tests::a_graph_is_named_alike_from_its_tree_and_apart_from_another"

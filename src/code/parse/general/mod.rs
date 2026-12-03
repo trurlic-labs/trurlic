@@ -18,7 +18,7 @@ use super::language::Language;
 use super::parser;
 use super::tree_index::TreeIndex;
 use super::units::Leaves;
-use crate::code::index::{FileIndex, IndexFault, Lines, ScopeTree};
+use crate::code::index::{FileIndex, IndexFault, Lines, ScopeTree, What};
 
 use walk::collect;
 
@@ -75,11 +75,15 @@ pub(in crate::code) fn index(
     let mut build = TreeIndex::new(text, lines, leaves, scopes);
     for definition in placed {
         let span = definition.span;
+        let what = What {
+            test: language.test_mark(definition.what.kind),
+            ..definition.what
+        };
         build.define_units(
             definition.scope,
             &(span.start..span.end),
             units.between(span.first, span.last),
-            definition.what,
+            what,
         )?;
     }
     Ok(build.finish())

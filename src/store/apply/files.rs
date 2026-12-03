@@ -67,13 +67,13 @@ impl Writer<'_> {
         let (decision, component) = (Store::decision_path, Store::component_path);
         files.add(
             &before.decisions,
-            &state.decisions,
+            |name| state.decision_file(name),
             decision,
             NodeFile::Decision,
         )?;
         files.add(
             &before.components,
-            &state.components,
+            |name| state.components.get(name),
             component,
             NodeFile::Component,
         )?;
@@ -117,19 +117,19 @@ struct Files<'f, 'n> {
 
 impl Files<'_, '_> {
     /// Add the writes and removals that take the nodes of one kind from
-    /// `before` to `now`, each node's file at `path` and, in a refusal,
-    /// named by `file`: a node whose value is as it was is not written. A
-    /// canonical text over the cap a load reads refuses the batch, naming
-    /// the op that last changed the node.
-    fn add<T: Canonical + DeserializeOwned + PartialEq>(
+    /// `before` to what `now` finds by name, each node's file at `path`
+    /// and, in a refusal, named by `file`: a node whose value is as it was
+    /// is not written. A canonical text over the cap a load reads refuses
+    /// the batch, naming the op that last changed the node.
+    fn add<'s, T: Canonical + DeserializeOwned + PartialEq + 's>(
         &mut self,
         before: &BTreeMap<String, Option<T>>,
-        now: &BTreeMap<String, T>,
+        now: impl Fn(&str) -> Option<&'s T>,
         path: fn(&Store, &str) -> PathBuf,
         file: fn(String) -> NodeFile,
     ) -> Result<()> {
         for (name, old) in before {
-            match now.get(name) {
+            match now(name) {
                 Some(new) if old.as_ref() != Some(new) => {
                     let write = self.store.prepare_write(&path(self.store, name), new);
                     let write = write.map_err(|error| self.too_large(error, name, file))?;

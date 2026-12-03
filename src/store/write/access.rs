@@ -20,10 +20,10 @@ use super::history::History;
 use super::journal::{PendingHistory, Replayed};
 use super::lock::StoreLock;
 use super::message::{CommitMessage, Tool};
-use crate::store::format::Store;
+use crate::store::format::{Overlay, Store};
 use crate::store::graph::NodeFile;
 use crate::store::graph::ProjectState;
-use crate::store::model::{Placement, Project};
+use crate::store::model::{CommitGate, Placement, Project};
 use crate::store::quality::PreparedBar;
 
 impl Store {
@@ -31,8 +31,16 @@ impl Store {
     /// or under the exclusive lock when an interrupted write must be
     /// finished first.
     pub fn load_state(&self) -> Result<ProjectState> {
+        self.load_state_overlaid(&Overlay::new())
+    }
+
+    /// The graph as [`load_state`](Self::load_state) reads it, but for the
+    /// node files `overlay` gives the bytes of, or says are absent: the
+    /// graph of another side of a change, the index's or a commit's, whose
+    /// bytes the caller read. `project.toml` is the disk's.
+    pub(crate) fn load_state_overlaid(&self, overlay: &Overlay) -> Result<ProjectState> {
         self.read(|project, bytes| {
-            let state = self.read_graph(project, &bytes)?;
+            let state = self.read_graph(project, &bytes, overlay)?;
             failpoint::panic(Site::Loaded);
             Ok(state)
         })
@@ -42,6 +50,13 @@ impl Store {
     /// `[quality]`, none of its nodes.
     fn load_project(&self) -> Result<Project> {
         self.read(|project, _| Ok(project))
+    }
+
+    /// What the commit gate does, as the disk's `project.toml` states it,
+    /// read as [`load_project`](Self::load_project) reads it: the one
+    /// file a gate must read to know whether a failure refuses the commit.
+    pub(crate) fn commit_gate(&self) -> Result<CommitGate> {
+        Ok(self.load_project()?.hooks.commit)
     }
 
     /// The bar of the `[quality]` the store holds now, compiled holding no
@@ -58,7 +73,7 @@ impl Store {
     pub fn begin_write(&self) -> Result<Writer<'_>> {
         let lock = self.lock()?;
         let (project, bytes) = self.recover_current(&lock, PendingHistory::Fail)?;
-        let state = self.read_graph(project, &bytes)?;
+        let state = self.read_graph(project, &bytes, &Overlay::new())?;
         failpoint::panic(Site::Loaded);
         Ok(Writer {
             store: self,
@@ -186,8 +201,7 @@ impl Writer<'_> {
                 .map(|component| store.prepare_write(&path, component))
                 .transpose(),
             NodeFile::Decision(name) => state
-                .decisions
-                .get(name)
+                .decision_file(name)
                 .map(|decision| store.prepare_write(&path, decision))
                 .transpose(),
         }

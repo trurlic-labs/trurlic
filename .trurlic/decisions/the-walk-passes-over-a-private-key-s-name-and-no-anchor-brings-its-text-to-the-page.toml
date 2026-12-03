@@ -10,11 +10,11 @@ status = "proposed"
 origin = "key files are never served"
 created = "2026-12-01T07:33:07.905162510Z"
 anchors = [
-    { file = "src/sources/walk.rs", symbol = "KEY_EXTENSIONS" },
-    { file = "src/sources/walk.rs", symbol = "KEY_NAMES" },
-    { file = "src/sources/walk.rs", symbol = "is_private_key" },
-    { file = "src/sources/walk.rs", symbol = "tests::a_private_keys_name_in_any_case_is_no_walked_place_wherever_it_lies" },
-    { file = "src/sources/walk.rs", symbol = "tests::a_source_under_a_directory_named_as_a_key_is_walked" },
+    { file = "src/sources/read/walk.rs", symbol = "KEY_EXTENSIONS" },
+    { file = "src/sources/read/walk.rs", symbol = "KEY_NAMES" },
+    { file = "src/sources/read/walk.rs", symbol = "is_private_key" },
+    { file = "src/sources/read/walk.rs", symbol = "tests::a_private_keys_name_in_any_case_is_no_walked_place_wherever_it_lies" },
+    { file = "src/sources/read/walk.rs", symbol = "tests::a_source_under_a_directory_named_as_a_key_is_walked" },
     { file = "tests/integration/ui.rs", symbol = "an_anchored_private_key_is_refused_as_a_place_the_walk_does_not_reach" },
 ]
 depends_on = [

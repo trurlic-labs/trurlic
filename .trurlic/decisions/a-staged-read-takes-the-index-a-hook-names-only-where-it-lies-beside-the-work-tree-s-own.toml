@@ -1,0 +1,26 @@
+component = "git"
+choice = "A read of what is staged takes the index GIT_INDEX_FILE names, made absolute, where it exists beside the work tree's own; a missing one leaves the own, and one elsewhere is refused"
+reason = "Inside a pre-commit hook, git commit -a and git commit <path> write the commit's index apart from the work tree's own and name it in GIT_INDEX_FILE. A staged review or the commit gate must judge that index, or an edit the commit takes is missed and one it leaves out is judged. The variable is read once a read, made absolute against the process's directory, which is the hook's, and taken where the file exists and its directory, symlinks followed, is the directory of the index rev-parse --git-path index names, as git puts the index of a commit it makes there. A name where no file is leaves the work tree's own index. An existing index elsewhere is refused (IndexFileElsewhere), naming the variable: git commit with such an index commits its tree, and a gate must never judge another one silently."
+alternatives = [
+    "Pass GIT_INDEX_FILE through whatever it names: rejected because a variable a caller left set would point the read at another repository's index",
+    "Ignore an index named elsewhere and read the work tree's own: rejected because a commit made with that index would be judged on another tree with no notice",
+    "Read a missing index as git does, as an empty one: rejected because an empty tree breaks no rule and touches no decision, so every commit would pass",
+    "A flag of trurlic's own naming the index: rejected because the hook would have to forward what git already sets, and a hook that did not would judge another commit silently",
+    "Judge the work tree's own index in a hook: rejected because git commit -a stages the unstaged edits only into the commit's index, so the gate would judge a commit other than the one being made",
+]
+status = "proposed"
+origin = "each fact of the staged read and the commit's rules stated in one decision, the page's change anchored on its reads, and the tests that hold three decisions named as their proofs"
+created = "2026-12-03T10:39:49.881593166Z"
+anchors = [
+    { file = "src/git/held.rs", symbol = "hook_index" },
+    { file = "src/git/held.rs", symbol = "named_index" },
+    { file = "tests/integration/review.rs", symbol = "an_index_named_outside_the_git_directory_is_refused" },
+    { file = "tests/integration/review.rs", symbol = "inside_a_hook_the_staged_review_reads_the_commit_being_made" },
+]
+depends_on = [
+    "every-git-invocation-clears-the-variables-that-redirect-git",
+]
+
+[proof.test]
+file = "src/git/held.rs"
+symbol = "tests::a_hook_s_index_is_read_where_it_lies_beside_the_work_tree_s_own"

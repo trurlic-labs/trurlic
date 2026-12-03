@@ -28,6 +28,7 @@ pub(crate) struct Bar {
     alternative_words_max: Option<usize>,
     anchors_max: Option<usize>,
     require_origin: bool,
+    expect_proof: bool,
     pub(super) patterns: Vec<Compiled>,
 }
 
@@ -65,8 +66,25 @@ impl Bar {
             alternative_words_max: quality.alternative_words_max,
             anchors_max: quality.anchors_max,
             require_origin: quality.require_origin,
+            expect_proof: quality.expect_proof,
             patterns: Vec::new(),
         }
+    }
+
+    /// Whether `[quality] expect_proof` warns of `decision`: it is set, and
+    /// the decision is anchored at a symbol and no proof governs it or is
+    /// proposed ([`Decision::proofs`]).
+    /// A warning, never a refusal: a decision a test or a rule cannot hold
+    /// says why in its reason.
+    #[must_use]
+    pub(crate) fn expects_proof(&self, decision: &Decision) -> bool {
+        let at_symbol = decision
+            .anchors
+            .iter()
+            .any(|anchor| anchor.symbol().is_some());
+        let proofs = decision.proofs();
+        let unproved = proofs.governing.is_none() && proofs.proposed.is_none();
+        self.expect_proof && at_symbol && unproved
     }
 
     /// What one write's patterns may read and build: an empty cache for

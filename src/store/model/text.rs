@@ -19,8 +19,10 @@
 //! while the reads still answer. A write is refused for one in each field
 //! it writes (`store::quality`). An anchor's `file` and `symbol` meet the
 //! character rule as part of their type (`schema::Anchor`), whose faults a
-//! load refuses, and a `[quality]` message as part of `Quality`.
+//! load refuses, and a `[quality]` message as part of `Quality`. A
+//! terminal is shown such a character as its code point ([`visible`]).
 
+use std::borrow::Cow;
 use std::fmt;
 
 use super::limits::{
@@ -176,6 +178,31 @@ pub(super) fn hidden_character(text: &str) -> Option<(char, usize)> {
         .map(|(at, found)| (found, at))
 }
 
+/// `text` as a terminal may print it: each character no text may hold, a
+/// control, a bidirectional control or a zero-width one, shown as its
+/// code point, `<U+001B>`, so a path or a text of the graph cannot move
+/// the cursor, set the title or reorder the line it is on.
+pub(crate) fn visible(text: &str) -> Cow<'_, str> {
+    if hidden_character(text).is_none() {
+        return Cow::Borrowed(text);
+    }
+    let mut shown = String::with_capacity(text.len() + 8);
+    for found in text.chars() {
+        match character_class(found) {
+            Some(_) => shown.push_str(&format!("<U+{:04X}>", u32::from(found))),
+            None => shown.push(found),
+        }
+    }
+    Cow::Owned(shown)
+}
+
+/// `text` of many lines as a terminal may print it: each line [`visible`],
+/// the line breaks kept.
+pub(crate) fn visible_lines(text: &str) -> String {
+    let lines: Vec<_> = text.split('\n').map(visible).collect();
+    lines.join("\n")
+}
+
 fn find_character(lines: &Lines, text: &str) -> Option<TextFault> {
     text.char_indices()
         .find_map(|(at, found)| match (lines, found) {
@@ -273,6 +300,17 @@ mod tests {
     use super::*;
 
     const REASON: &str = "Tokens are verified without a session store";
+
+    /// An escape sequence, a bidirectional override and a zero-width
+    /// character are each shown as their code point, the text around them
+    /// as it is; a text with none is borrowed whole.
+    #[test]
+    fn a_hidden_character_is_shown_as_its_code_point() {
+        let shown = visible("src/\u{1b}]0;owned\u{7}a\u{202e}b\u{200b}.rs é");
+
+        assert_eq!(shown, "src/<U+001B>]0;owned<U+0007>a<U+202E>b<U+200B>.rs é");
+        assert!(matches!(visible("src/lib.rs é"), Cow::Borrowed(_)));
+    }
 
     #[test]
     fn a_plain_choice_and_a_multi_line_reason_pass() {

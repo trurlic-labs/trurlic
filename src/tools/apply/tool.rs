@@ -10,7 +10,7 @@ use crate::tools::spec::kinds::Text;
 use crate::tools::spec::tool::{Access, Destructive, Outcome, ToolSpec};
 use crate::tools::spec::{Args, Fields};
 
-use super::duplicates;
+use super::collisions;
 use super::ops::OPS;
 use super::repairs::{self, Unrepaired};
 use super::result::{self, Answer};
@@ -39,17 +39,18 @@ description), rename_component (rewrites its decisions and `ask_first`), remove_
 each `trurlic check` shows that the bar admits, in every decision ever accepted holding the \
 stale anchor; listed with those left).\n\
 Refused too: a revise that changes nothing, an edge to a missing node or itself, a \
-depends_on cycle. A revise of the text (choice, reason, alternatives, proof) or a \
+depends_on cycle, a revise, merge or remove whose `expects` is not the choice held as the \
+batch began (`changed_since_read`). A revise of the text (choice, reason, alternatives, proof) or a \
 remove_proof takes the batch's `origin`, or none, and of an accepted decision proposes the \
 new text, keeping the accepted one (its proof governing) until the owner answers; revising \
 back accepts it. A repair leaves the status alone.\n\
-A proof is a rule over the code tree's edges; a decision it holds asks the owner first. A \
-rule reads every `cfg` branch, each target apart, and judges no file no resolver reads; what \
-else it reads and misses is in `status`'s description.\n\
+A proof is a rule over the code tree's edges, which makes a decision ask the owner first, or a \
+test, `{test: {file, symbol}}`, judged as an anchor and never run. What a rule reads and \
+misses is in `status`'s description.\n\
 Quality: each field an op changes meets the built-in bar (a one-line choice of at most 200 \
 bytes, a real reason, an alternative and an anchor at least, no hidden character), then \
-`[quality]`; a `warn` pattern or a likely duplicate only warns. The result names each op's \
-node and changed fields, never texts.";
+`[quality]`; a `warn` pattern only warns. The result names each op's node and changed fields, \
+never texts, and its `collisions`.";
 
 /// The arguments of `apply`: what a batch file holds too, each op with no
 /// `repairs` given the map the tree shows before the write, the code each
@@ -113,10 +114,10 @@ fn apply(mut writer: Writer<'_>, arguments: ApplyArgs) -> Outcome<Answer> {
     let batch = Batch { ops, origin };
     let applied = writer.apply(batch, &bar)?;
     let left = repairs::left(writer.state(), unrepaired, &applied.left);
-    // The warnings read the graph the write left, the lock released.
+    // The collisions read the graph the write left, the lock released.
     let state = writer.into_state();
-    let warned = duplicates::warned(&applied.ops, &state);
-    Ok(result::fit(applied, warned, left))
+    let found = collisions::found(&applied.ops, &applied.given, &state);
+    Ok(result::fit(applied, found, left))
 }
 
 #[cfg(test)]

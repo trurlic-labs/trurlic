@@ -1,46 +1,47 @@
-Review of the working tree against HEAD: 3 changed paths, 7 decisions touched.
+Review of the working tree against HEAD: 3 changed paths, 5 decisions touched.
 
-c-save (proposed revision, origin "rework"; asks the owner first)
+c-save (proposed revision, origin "rework", on trust; asks the owner first)
   touched: `src/store.rs::save`, its code changed
   standing choice: The accepted choice
   proposed choice: Choice of c-save
   rejected: Nothing: rejected
   rejected: Something else: rejected
 
-e-file (accepted, held by a rule; asks the owner first)
-  touched: `app/view.py`, the file changed
-  choice: Choice of e-file
-  rejected: Nothing: rejected
-  rejected: Something else: rejected
-
-a-rule (accepted; asks the owner first)
-  touched: `app`, 1 changed path under it
-  choice: Choice of a-rule
-  rejected: Nothing: rejected
-  rejected: Something else: rejected
-
-b-load (accepted)
+b-load (accepted, held by a test)
   touched: `src/store.rs::load`, its code changed
   touched: `src`, 2 changed paths under it
   choice: Choice of b-load
   rejected: Nothing: rejected
   rejected: Something else: rejected
 
-d-parse (proposed revision)
+d-parse (proposed revision, on trust)
   touched: `app/view.py::parse`, its code changed
   choice: Choice of d-parse
   replaces the accepted choice: The accepted choice
   rejected: Nothing: rejected
   rejected: Something else: rejected
 
-f-gone (accepted)
+f-gone (accepted, on trust)
   touched: `src/store.rs::gone`, its file changed and its code cannot be judged: neither side defines what it names
   choice: Choice of f-gone
   rejected: Nothing: rejected
   rejected: Something else: rejected
 
-g-new (proposed)
+g-new (proposed, on trust)
   touched: `src/new.rs::fresh`, its definition was added
   choice: Choice of g-new
   rejected: Nothing: rejected
   rejected: Something else: rejected
+
+rules broken or undecided in the side after:
+  undecided `e-file` (warning)
+    unknown: 1 `unread_language`
+
+anchor findings on the changed paths:
+  f-gone `src/store.rs::gone`: stale (its file defines nothing its symbol names)
+
+nearby, reached by a file or a directory anchor alone:
+  e-file (accepted, held by a rule; asks the owner first): Choice of e-file
+  a-rule (accepted, on trust; asks the owner first): Choice of a-rule
+
+queue: 3 waiting for the owner (1 asking first, 2 revisions, 0 removals); trurlic status --section queue lists it

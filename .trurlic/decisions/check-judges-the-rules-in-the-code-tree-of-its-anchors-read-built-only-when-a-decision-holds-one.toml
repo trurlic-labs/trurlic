@@ -7,14 +7,14 @@ alternatives = [
     "A node of every anchored path: rejected because another decision's anchor on an empty directory would make it a node and silence an accepted rule's unknown_node error",
 ]
 status = "proposed"
-origin = "a rule over the edges of the code tree as a decision's proof"
+origin = "each fact of the staged read and the commit's rules stated in one decision, the page's change anchored on its reads, and the tests that hold three decisions named as their proofs"
 created = "2026-12-02T16:51:39.511894250Z"
 anchors = [
     { file = "src/code/facts/rule.rs", symbol = "a_path_only_an_anchor_names_is_no_node_a_rule_judges_or_allows" },
     { file = "src/code/facts/tree.rs", symbol = "CodeTree::of_rules" },
-    { file = "src/sources/findings.rs", symbol = "anchor_findings" },
-    { file = "src/sources/findings.rs", symbol = "checked_tree" },
-    { file = "src/sources/findings.rs", symbol = "tree_rules" },
+    { file = "src/sources/anchors/findings.rs", symbol = "anchor_findings" },
+    { file = "src/sources/anchors/findings.rs", symbol = "checked_tree" },
+    { file = "src/sources/anchors/findings.rs", symbol = "tree_rules" },
     { file = "tests/integration/rules.rs", symbol = "an_anchor_on_an_empty_directory_does_not_make_it_a_node_a_rule_can_name" },
 ]
 depends_on = [

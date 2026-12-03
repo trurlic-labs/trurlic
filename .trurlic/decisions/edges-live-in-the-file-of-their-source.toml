@@ -1,14 +1,13 @@
 component = "store"
-choice = "The one edge, depends_on, lives in the file of the decision that depends; A constrains B is written as B depends_on A"
-reason = """
-With no index, an edge must live in a node file, and its source's file is the one place it has: a decision states what it depends on, as it states its component. constrains stated the dependency of depends_on from the other end, so it is folded into it: the decision held by a rule depends on that rule, and the edge sits in the file of the decision that relies on it. A new decision's edges are in its own new file, and an edge added to an existing set is one line of a sorted list, so two branches that add edges merge (tests/integration/git_merge.rs). An edge to no decision is an issue check reports, not a load failure.
-"""
+choice = "A decision's edges live in its own file: depends_on, and the merge_into or repoint_to of its waiting removal; A constrains B is written as B depends_on A"
+reason = "With no index, an edge must live in a node file, and its source's file is the one place it has: a decision states what it depends on, as it states its component. constrains stated the dependency of depends_on from the other end, so it is folded into it: the decision held by a rule depends on that rule, and the edge sits in the file of the decision that relies on it. A waiting removal names the decision a merge goes into or a remove points its dependents at, in its [removal] table: an edge of the file it sits in, validated, followed through a rename and counted as an edge in to its target, as depends_on is. A new decision's edges are in its own new file, and an edge added to an existing set is one line of a sorted list, so two branches that add edges merge (tests/integration/git_merge.rs). An edge to no decision is an issue check reports, not a load failure."
 alternatives = [
     "Edges in an index file: rejected because every write touches it and branches conflict on it",
     "An edge in the files of both endpoints: rejected because two copies can disagree, and adding an edge would touch a file the change is not about",
     "Keep constrains as its own edge kind: rejected because it states depends_on from the other end, so every walk and the cycle check would handle two kinds for one relation",
 ]
 status = "proposed"
+origin = "accept, the tool that puts what waits to the owner in a session and on a terminal"
 created = "2026-11-24T01:00:00Z"
 anchors = [
     { file = "src/store/graph/validate.rs", symbol = "ProjectState::check_edge" },

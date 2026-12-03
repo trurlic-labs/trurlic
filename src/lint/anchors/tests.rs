@@ -1,10 +1,13 @@
-use super::finding::{Broken, Missing, Unread};
+use super::finding::{Broken, Missing, NotTest, Unread};
 use super::testing::decision;
 use super::*;
 use crate::code::testing::facts;
-use crate::code::{CodeFacts, Entry, FileFault, FileKind, ReadFault, Resolution};
+use crate::code::{
+    CodeFacts, DefinitionKind, Entry, FileFault, FileKind, ReadFault, Resolution, Role,
+};
 use crate::lint::Severity;
-use crate::store::{Decision, Status, StatusName};
+use crate::store::testing::test_proof;
+use crate::store::{AcceptedText, Decision, Status, StatusName};
 
 /// The findings of `decisions` as `check` prints them, after its label,
 /// with git asked and `elsewhere` the other worktrees it gave, or, with
@@ -425,7 +428,8 @@ fn findings_sort_by_kind_then_decision_then_anchor() {
     assert_eq!(asked, ["x.rs"]);
 }
 
-/// `check` fails on a stale, a malformed and an ambiguous anchor, warns
+/// `check` fails on a stale, a malformed and an ambiguous anchor and on a
+/// proof that names no test, warns
 /// of an unverified or a weak one and notes a pending or a planned one.
 #[test]
 fn each_kind_has_its_severity() {
@@ -434,11 +438,22 @@ fn each_kind_has_its_severity() {
         path: "/w".into(),
         branch: None,
     };
-    let kinds: [Kind<Checked>; 7] = [
-        Kind::Missing(missing(), Checked::Stale { repair: None }),
+    let not_test = NotTest {
+        kind: DefinitionKind::Function,
+        role: Role::Test,
+    };
+    let kinds: [Kind<Checked>; 8] = [
+        Kind::Missing(
+            missing(),
+            Checked::Stale {
+                repair: None,
+                unrepaired: None,
+            },
+        ),
         Kind::Malformed(Broken(Resolution::SymbolOnDirectory)),
+        Kind::NotTest(not_test),
         Kind::Ambiguous(2),
-        Kind::Unverified(Unread(Resolution::NoResolver)),
+        Kind::Unverified(Unread::File(Resolution::NoResolver)),
         Kind::Weak(10),
         Kind::Missing(missing(), Checked::Pending(worktree)),
         Kind::Missing(missing(), Checked::Planned),
@@ -447,6 +462,7 @@ fn each_kind_has_its_severity() {
     assert_eq!(
         severities,
         [
+            Severity::Error,
             Severity::Error,
             Severity::Error,
             Severity::Error,
@@ -474,9 +490,195 @@ fn a_kind_check_fails_on_or_unresolved_counts_as_not_resolving() {
             KindName::Stale,
             KindName::Unresolved,
             KindName::Malformed,
+            KindName::NotTest,
             KindName::Ambiguous
         ]
     );
+}
+
+/// A test module beside a helper, and a function under a macro the index
+/// does not expand.
+const TESTED: &str = "#[cfg(test)]\nmod tests {\n    fn helper() {}\n    #[test]\n    fn holds() {}\n    \
+                      #[rstest]\n    fn cases() {}\n}\n";
+
+/// Production code: a function under an attribute the index does not
+/// expand, and a test whose `cfg` twin outside the tests holds its path.
+const PRODUCTION: &str = "#[tracing::instrument]\npub fn traced() {}\n#[cfg(test)]\n#[test]\n\
+                          fn twin() {}\n#[cfg(not(test))]\nfn twin() {}\n";
+
+/// C++ test code: a Qt Test slot, a test by a form the index does not
+/// read, beside a googletest case, which it reads.
+const QT_AND_GOOGLETEST: &str = "class TestQString : public QObject {\n    Q_OBJECT\nprivate slots:\n    void toUpper();\n};\nvoid TestQString::toUpper() {}\nTEST(Shelf, Opens) {}\n";
+
+/// Test code where a test shares its path with a namesake that is no
+/// callable, a module.
+const NAMESAKES: &str =
+    "#[cfg(test)]\nmod tests {\n    mod roundtrip {}\n    #[test]\n    fn roundtrip() {}\n}\n";
+
+/// A decision anchored at `tests.rs::tests::helper`, `status`, whose proof
+/// names `proof`, the test the owner accepted `accepted` when given.
+fn proved(status: StatusName, proof: &str, accepted: Option<&str>) -> Decision {
+    let mut proved = decision(&["tests.rs::tests::helper"], status);
+    let (file, symbol) = proof.split_once("::").unwrap();
+    proved.proof = Some(test_proof(file, symbol));
+    if let Some(accepted) = accepted {
+        let (file, symbol) = accepted.split_once("::").unwrap();
+        proved.status = Status::Proposed {
+            accepted_text: Some(AcceptedText {
+                choice: proved.choice.clone(),
+                reason: proved.reason.clone(),
+                alternatives: Vec::new(),
+                via: None,
+                proof: Some(test_proof(file, symbol)),
+            }),
+        };
+    }
+    proved
+}
+
+/// A test a proof names is judged as an anchor, then held to being a
+/// test: a test is no finding, a helper of a test module is `not_test`
+/// whatever the status, which an anchor naming it never is, and so is a
+/// definition outside test code whatever its mark (under an attribute the
+/// index does not expand, a `cfg` twin of a test, a Python function),
+/// while in test code a namesake that is no callable (a module, a nested
+/// function, a variable) leaves a test as its own mark judges it;
+/// one not yet
+/// written is planned on a decision never accepted and stale on one ever
+/// accepted; one the index cannot tell is unverified; and a revision's
+/// own test is planned while the accepted one governs.
+#[test]
+fn a_test_a_proof_names_is_judged_as_an_anchor_and_held_to_being_a_test() {
+    let here = facts(
+        &[
+            ("tests.rs", TESTED),
+            ("test_a.py", "def test_opens(): pass\n"),
+            ("app.py", "def helper(): pass\n"),
+            ("src.rs", PRODUCTION),
+            ("named.rs", NAMESAKES),
+            (
+                "a.test.ts",
+                "describe(\"a\", () => { function opens() {} it(\"opens\", () => {}); });\n",
+            ),
+            ("test_b.py", "test_v2 = 1\ndef test_v2(): pass\n"),
+            ("tests/qstring_test.cpp", QT_AND_GOOGLETEST),
+            ("shelf.cpp", "void helper() {}\n"),
+        ],
+        &[],
+    );
+    let decisions = [
+        (
+            "held",
+            proved(StatusName::Accepted, "tests.rs::tests::holds", None),
+        ),
+        (
+            "helper",
+            proved(StatusName::Proposed, "tests.rs::tests::helper", None),
+        ),
+        (
+            "planned",
+            proved(StatusName::Proposed, "tests.rs::tests::later", None),
+        ),
+        (
+            "stale",
+            proved(StatusName::Accepted, "tests.rs::tests::later", None),
+        ),
+        (
+            "cases",
+            proved(StatusName::Accepted, "tests.rs::tests::cases", None),
+        ),
+        (
+            "python",
+            proved(StatusName::Accepted, "test_a.py::test_opens", None),
+        ),
+        ("app", proved(StatusName::Accepted, "app.py::helper", None)),
+        (
+            "traced",
+            proved(StatusName::Accepted, "src.rs::traced", None),
+        ),
+        ("twin", proved(StatusName::Accepted, "src.rs::twin", None)),
+        (
+            "module",
+            proved(StatusName::Accepted, "named.rs::tests::roundtrip", None),
+        ),
+        (
+            "ts",
+            proved(StatusName::Accepted, "a.test.ts::a::opens", None),
+        ),
+        (
+            "pyvar",
+            proved(StatusName::Accepted, "test_b.py::test_v2", None),
+        ),
+        (
+            "qt",
+            proved(
+                StatusName::Accepted,
+                "tests/qstring_test.cpp::TestQString::toUpper",
+                None,
+            ),
+        ),
+        (
+            "gtest",
+            proved(
+                StatusName::Accepted,
+                "tests/qstring_test.cpp::Shelf::Opens",
+                None,
+            ),
+        ),
+        (
+            "cpp",
+            proved(StatusName::Accepted, "shelf.cpp::helper", None),
+        ),
+        (
+            "revised",
+            proved(
+                StatusName::Proposed,
+                "tests.rs::tests::later",
+                Some("tests.rs::tests::holds"),
+            ),
+        ),
+    ];
+
+    let found = judged(&decisions, &here, ASKED);
+
+    assert_eq!(
+        found,
+        [
+            "proof `tests.rs::tests::later` of `stale` is stale: its file defines nothing its \
+             symbol names",
+            "proof `app.py::helper` of `app` is not_test: it names a function outside test code, \
+             where no test lies",
+            "proof `shelf.cpp::helper` of `cpp` is not_test: it names a function outside test \
+             code, where no test lies",
+            "proof `tests.rs::tests::helper` of `helper` is not_test: it names a function of \
+             test code that is no test itself",
+            "proof `src.rs::traced` of `traced` is not_test: it names a function outside test \
+             code, where no test lies",
+            "proof `src.rs::twin` of `twin` is not_test: it names a function outside test code, \
+             where no test lies",
+            "proof `tests.rs::tests::cases` of `cases` is unverified: it is under an attribute \
+             the index does not expand, so whether it is a test is not verified",
+            "proof `test_a.py::test_opens` of `python` is unverified: its language has forms of \
+             a test the index does not read, so whether it is a test is not verified",
+            "proof `test_b.py::test_v2` of `pyvar` is unverified: its language has forms of a \
+             test the index does not read, so whether it is a test is not verified",
+            "proof `tests/qstring_test.cpp::TestQString::toUpper` of `qt` is unverified: its \
+             language has forms of a test the index does not read, so whether it is a test is \
+             not verified",
+            "proof `tests.rs::tests::later` of `planned` is planned: its file defines nothing \
+             its symbol names",
+            "proof `tests.rs::tests::later` of `revised` is planned: its file defines nothing \
+             its symbol names",
+        ]
+    );
+    let named: Vec<(&str, &Decision)> = decisions.iter().map(|(n, d)| (*n, d)).collect();
+    let here = Here::of(&named, &here);
+    let asked: Vec<String> = here
+        .unresolved(&named)
+        .iter()
+        .map(ToString::to_string)
+        .collect();
+    assert_eq!(asked, ["tests.rs::tests::later"]);
 }
 
 /// A proposed revision of an accepted decision has all its anchors judged
@@ -538,4 +740,30 @@ fn a_file_no_walk_took_is_not_counted_for_weak() {
     let all = facts(&walked, &[]);
     let one = [("d", decision(&["src/lib.rs::run"], StatusName::Accepted))];
     assert_eq!(judged(&one, &all, ASKED).len(), 1);
+}
+
+/// The test a proof names is weak as an anchor is: one plain name that
+/// ten test files define, so a reader cannot tell which test holds it.
+#[test]
+fn a_test_a_proof_names_by_one_name_ten_files_define_is_weak() {
+    let test = "#[cfg(test)]\nmod tests {\n    #[test]\n    fn holds() {}\n}\n";
+    // `tests.rs`, which the decision is anchored in, defines it too.
+    let mut files: Vec<(String, &str)> = (1..WEAK_FILES)
+        .map(|n| (format!("tests/t{n}.rs"), test))
+        .collect();
+    files.push(("tests.rs".to_owned(), TESTED));
+    let borrowed: Vec<(&str, &str)> = files.iter().map(|(p, t)| (p.as_str(), *t)).collect();
+    let here = facts(&borrowed, &[]);
+    let decisions = [(
+        "d",
+        proved(StatusName::Accepted, "tests/t1.rs::holds", None),
+    )];
+
+    assert_eq!(
+        judged(&decisions, &here, ASKED),
+        [format!(
+            "proof `tests/t1.rs::holds` of `d` is weak: its symbol is one name, defined in \
+             {WEAK_FILES} files of its kind"
+        )]
+    );
 }

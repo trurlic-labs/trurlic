@@ -262,6 +262,7 @@ fn plan_decision(
         anchors,
         depends_on: BTreeSet::new(),
         proof: None,
+        removal: None,
     }
 }
 

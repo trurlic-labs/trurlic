@@ -1,13 +1,18 @@
-// Asking the server. Every answer is one of three: a command's result
-// (200), a command's refusal (422, `{"error": {"kind", "message"}}`), or
-// a failure: the one line of text the server writes for any other status,
-// the network's error, or a body cut off or not JSON. At most
-// `MAX_IN_FLIGHT` requests are in flight at once, under the server's eight
-// connections. A result is kept until the change stamp moves, `forget`
-// dropping them, and one asked before the stamp moved is not kept after;
-// `check`'s, whole or of one decision, which a place reads again each time
-// it opens, and the stamp's own are never kept. A failure says whether a later answer may cure it:
-// no server, or every connection of the server taken (503).
+// Asking the server, and sending it the owner's answers. Every answer is
+// one of three: a command's result (200), a refusal (422, a command's;
+// 403, the server's own, the token's among them; for the answers also
+// 400, the server's own: each `{"error": {"kind", "message"}}`), or a
+// failure: the one line of text the server writes for any other status,
+// the network's error, or a body cut off or not JSON. Every request
+// carries the token the document was served with, by which alone the
+// server answers anything of the graph, and which a page of another origin
+// cannot read. At most `MAX_IN_FLIGHT` requests are in flight at once,
+// under the server's eight connections. A result is kept until the change
+// stamp moves, `forget` dropping them, and one asked before the stamp
+// moved is not kept after; `check`'s, whole or of one decision, which a
+// place reads again each time it opens, and the stamp's own are never
+// kept. A failure says whether a later answer may cure it: no server, or
+// every connection of the server taken (503).
 
 /** @import { Routes } from './types/routes.js' */
 
@@ -19,6 +24,22 @@ const MAX_IN_FLIGHT = 4;
 
 /** The routes whose results are never kept. */
 const UNKEPT = new Set(['/api/check', '/api/check/decision', '/api/stamp']);
+
+/**
+ * The headers of every request: the answer it reads, and the token the
+ * document was served with, empty where it holds none.
+ * @returns {Record<string, string>}
+ */
+function headers() {
+  const token = document.querySelector('meta[name="trurlic-token"]')?.getAttribute('content') ?? '';
+  return { Accept: 'application/json', 'X-Trurlic-Token': token };
+}
+
+/** The statuses whose body is a refusal of a route: the server's own, and a command's. */
+const REFUSED = [403, 422];
+
+/** The statuses whose body is a refusal of the answers: the server's own, and a command's. */
+const ANSWERS_REFUSED = [400, 403, 422];
 
 /** @import { Refusal, Stop } from './logic/query.js' */
 
@@ -100,23 +121,40 @@ export async function ask(path, query) {
   }
   const born = generation;
   await slot();
-  const answer = await fetched(path, at).finally(release);
+  const answer = await fetched(path, at, { headers: headers() }, REFUSED).finally(release);
   if (answer.kind === 'result' && !UNKEPT.has(path) && born === generation) kept.set(at, answer.result);
   return answer;
 }
 
 /**
- * The answer the server gives at `at`, a target of `path`.
+ * The answer to the owner's answers `body`; never kept, never a throw.
+ * @param {Routes['/api/accept']['query']} body
+ * @returns {Promise<Answer<'/api/accept'>>}
+ */
+export async function send(body) {
+  await slot();
+  return fetched('/api/accept', '/api/accept', {
+    method: 'POST',
+    headers: { ...headers(), 'Content-Type': 'application/json' },
+    body: JSON.stringify(body),
+  }, ANSWERS_REFUSED).finally(release);
+}
+
+/**
+ * The answer the server gives at `at`, a target of `path`, asked with
+ * `init`, a body of a status of `refusing` a refusal.
  * @template {keyof Routes} P
  * @param {P} path
  * @param {string} at
+ * @param {RequestInit} init
+ * @param {number[]} refusing
  * @returns {Promise<Answer<P>>}
  */
-async function fetched(path, at) {
+async function fetched(path, at, init, refusing) {
   /** @type {Response} */
   let response;
   try {
-    response = await fetch(at, { headers: { Accept: 'application/json' } });
+    response = await fetch(at, init);
   } catch {
     return { kind: 'failure', message: 'The server does not answer: is `trurlic ui` still running?', curable: true };
   }
@@ -127,7 +165,7 @@ async function fetched(path, at) {
   } catch {
     return { kind: 'failure', message: `${response.status} for ${path} was cut off`, curable: false };
   }
-  if (response.status !== 200 && response.status !== 422) return { kind: 'failure', message: `${response.status}: ${text}`, curable: response.status === 503 };
+  if (response.status !== 200 && !refusing.includes(response.status)) return { kind: 'failure', message: `${response.status}: ${text}`, curable: response.status === 503 };
   /** @type {unknown} */
   let body;
   try {
@@ -135,7 +173,7 @@ async function fetched(path, at) {
   } catch {
     return { kind: 'failure', message: `${response.status} for ${path} is not JSON`, curable: false };
   }
-  // The server answers 200 with the route's result and 422 with a refusal, as the schemas it pins state.
+  // The server answers 200 with the route's result and each other status read here with a refusal, as the schemas it pins state.
   if (response.status === 200) return { kind: 'result', result: /** @type {Routes[P]['result']} */ (body) };
   return { kind: 'refusal', refusal: /** @type {{ error: Refusal }} */ (body).error };
 }

@@ -15,7 +15,8 @@ use crate::code::index::span::{Span, SpanHash};
 use crate::code::index::symbol::Segment;
 
 use super::codes::{
-    dependency_kind_code, doc_code, kind_code, role_code, self_type_code, visibility_code,
+    dependency_kind_code, doc_code, kind_code, role_code, self_type_code, test_mark_code,
+    visibility_code,
 };
 use super::room::{DEPTH_BYTES, block};
 
@@ -328,11 +329,13 @@ impl<S: Sink> Writer<S> {
     }
 
     /// A definition, its span written as one byte when it is `previous`.
-    /// Its marks hold its role in bit 0, its visibility in bits 1 to 3 and
-    /// its doc's code in bits 4 and 5.
+    /// Its kind's byte holds its test mark in bits 5 and 6 above the
+    /// kind's code; its marks hold its role in bit 0, its visibility in
+    /// bits 1 to 3, its doc's code in bits 4 and 5 and its self type's in
+    /// bits 6 and 7.
     fn definition(&mut self, definition: &Definition, previous: Option<Span>) {
         self.number(definition.scope.at());
-        self.byte(kind_code(definition.kind));
+        self.byte(kind_code(definition.kind) | test_mark_code(definition.test) << 5);
         let doc = definition.doc.as_ref();
         self.byte(
             role_code(definition.role)

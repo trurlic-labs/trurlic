@@ -9,7 +9,7 @@ use crate::{Error, Result};
 
 use crate::store::format::Store;
 use crate::store::model::{COMPONENTS_DIR, DECISIONS_DIR, FORMAT_VERSION, STORE_DIR};
-use crate::store::model::{Ownership, Quality};
+use crate::store::model::{Hooks, Ownership, Quality};
 use crate::store::model::{Placement, Project};
 
 impl Store {
@@ -54,6 +54,7 @@ impl Store {
             placement,
             quality: Quality::default(),
             ownership: Ownership::default(),
+            hooks: Hooks::default(),
         };
         self.write_atomic(&lock, &self.project_path(), &project)?;
         if placement == Placement::Shared {

@@ -11,6 +11,7 @@ use serde_json::{Map, Value};
 
 use crate::Result;
 use crate::console::out;
+use crate::store::{Removal, RemovalKind, visible};
 use crate::tools::{
     AnchorCounts, Cut, LintItem, OriginCount, PairCounts, Part, PatternCounts, QualityCounts,
     QueueCounts, QueueItem, Report, STATUS, ToolError,
@@ -18,6 +19,7 @@ use crate::tools::{
 
 use super::{Format, answer};
 use decision::whole;
+pub(super) use rules::ruled;
 use rules::rules;
 
 /// The arguments of `status` that `trurlic status` takes as flags.
@@ -64,12 +66,21 @@ fn print(report: &Report, origin: Option<&str>) -> Result<()> {
     out!("components: {}", counts.components)?;
     let under = origin.map_or_else(String::new, |origin| format!(" under `{origin}`"));
     let (all, wide, proposed) = (counts.decisions, counts.project_wide, counts.proposed);
-    let (by_rule, on_trust) = (counts.by_rule, counts.on_trust);
+    let (by_rule, by_test, on_trust) = (counts.by_rule, counts.by_test, counts.on_trust);
     out!(
         "decisions{under}: {all} ({wide} project-wide, {proposed} proposed; {by_rule} held by a \
-         rule, {on_trust} on trust)"
+         rule, {by_test} by a test, {on_trust} on trust)"
     )?;
     out!("edges: {}", counts.edges)?;
+    let changes = &counts.accepted_changes;
+    if changes.revised + changes.removed + changes.merged > 0 {
+        out!(
+            "accepted, waiting for the owner{under}: {} revised, {} removed, {} merged",
+            changes.revised,
+            changes.removed,
+            changes.merged
+        )?;
+    }
     quality(&report.quality)?;
     if counts.non_canonical > 0 {
         out!("not in canonical form: {}", counts.non_canonical)?;
@@ -85,12 +96,12 @@ fn print(report: &Report, origin: Option<&str>) -> Result<()> {
     if let Some(issues) = report.issues.as_ref().filter(|issues| issues.total > 0) {
         out!("issues: {}", issues.total)?;
         for issue in &issues.items {
-            out!("  {}", issue.message)?;
+            out!("  {}", visible(&issue.message))?;
         }
         omitted(issues)?;
     }
     for finding in report.history.iter().flat_map(|history| &history.items) {
-        out!("history: {}", finding.message)?;
+        out!("history: {}", visible(&finding.message))?;
     }
     lint(report)?;
     alone(report, origin)
@@ -118,14 +129,14 @@ fn queue(report: &Report, origin: Option<&str>) -> Result<()> {
         accepted,
         asks_first,
         revised,
+        removals,
         origins,
         next,
     } = counts;
     out!(
-        "queue: {} proposed ({asks_first} ask first, {revised} revised); {accepted} of {} \
-         decision(s) accepted",
+        "queue: {} waiting ({asks_first} ask first, {revised} revised, {removals} removal(s)); \
+         {accepted} accepted with nothing waiting",
         section.total,
-        report.counts.decisions
     )?;
     for item in &section.items {
         queued(item)?;
@@ -150,38 +161,55 @@ pub(super) fn read_on(section: &str, origin: Option<&str>, next: Option<&str>) -
     out!("  `trurlic status --section {section}{under} --from {next}` lists on from `{next}`")
 }
 
-/// One decision of the queue: its flags, name, component, when it was
-/// recorded, how many depend on it and its origin, then its choice, and beside a
-/// revision the accepted choice.
+/// One item of the queue: its flags, name, component, when it was
+/// recorded, how many depend on it and its origin, then its choice, beside
+/// a revision the accepted choice and beside a removal what it does, then
+/// the key the owner's answer names.
 fn queued(item: &QueueItem) -> Result<()> {
-    let flag = match (item.asks_first, item.revised) {
-        (true, true) => "ask first, revised",
-        (true, false) => "ask first",
-        (false, true) => "revised",
-        (false, false) => "proposed",
+    let change = match (&item.removal, item.revised) {
+        (Some(_), _) => "removal",
+        (None, true) => "revised",
+        (None, false) => "proposed",
     };
-    let origin = item
-        .origin
-        .as_ref()
-        .map_or_else(String::new, |origin| format!(", origin `{origin}`"));
+    let flag = match item.asks_first {
+        true => format!("ask first, {change}"),
+        false => change.to_owned(),
+    };
+    let origin = item.origin.as_ref().map_or_else(String::new, |origin| {
+        format!(", origin `{}`", visible(origin))
+    });
     out!(
         "  {flag} `{}` ({}, {}, {} dependent(s){origin}): {}",
         item.decision,
         item.component,
         item.created,
         item.dependent_count,
-        item.choice
+        visible(&item.choice)
     )?;
-    match &item.accepted_choice {
-        Some(accepted) => out!("    accepted: {accepted}"),
-        None => Ok(()),
+    if let Some(accepted) = &item.accepted_choice {
+        out!("    accepted: {}", visible(accepted))?;
+    }
+    if let Some(removal) = &item.removal {
+        out!("    {}", removal_text(removal))?;
+    }
+    out!("    key {}", item.key)
+}
+
+/// What a removal that waits for the owner does, in words.
+pub(super) fn removal_text(removal: &Removal) -> String {
+    match &removal.kind {
+        RemovalKind::Merge { into } => format!("removal: merge into `{into}`"),
+        RemovalKind::Remove {
+            repoint_to: Some(heir),
+        } => format!("removal: remove, its dependents pointed at `{heir}`"),
+        RemovalKind::Remove { repoint_to: None } => "removal: remove".to_owned(),
     }
 }
 
 /// An origin and how many of the queue it holds.
 fn origin_count(count: &OriginCount) -> String {
     match &count.origin {
-        Some(origin) => format!("`{origin}` {}", count.proposed),
+        Some(origin) => format!("`{}` {}", visible(origin), count.proposed),
         None => format!("no origin {}", count.proposed),
     }
 }
@@ -198,17 +226,19 @@ fn anchors(report: &Report) -> Result<()> {
         malformed,
         ambiguous,
         unverified,
+        not_test,
         weak,
     } = counts;
     out!(
-        "anchors: {unresolved} unresolved, {malformed} malformed, {ambiguous} ambiguous, \
-         {unverified} unverified, {weak} weak"
+        "anchors: {unresolved} unresolved, {malformed} malformed, {not_test} not a test, \
+         {ambiguous} ambiguous, {unverified} unverified, {weak} weak"
     )?;
     for item in &section.items {
         let (kind, anchor, decision) = (item.finding.kind.as_str(), &item.anchor, &item.decision);
+        let part = if item.is_proof() { "proof " } else { "" };
         out!(
-            "  {kind}: `{anchor}` of `{decision}`: {}",
-            item.finding.cause
+            "  {kind}: {part}`{anchor}` of `{decision}`: {}",
+            visible(&item.finding.cause)
         )?;
     }
     omitted(section)
@@ -234,10 +264,12 @@ fn lint(report: &Report) -> Result<()> {
         |count| format!("{count} likely duplicate pair(s)"),
     );
     out!(
-        "lint: {} ({duplicates}, {} quality finding(s), {} decision(s) with only file anchors)",
+        "lint: {} ({duplicates}, {} quality finding(s), {} decision(s) with only file anchors, \
+         {} anchored at a symbol with no proof)",
         lint.total,
         counts.quality,
-        counts.file_anchors_only
+        counts.file_anchors_only,
+        counts.expect_proof
     )?;
     for item in &lint.items {
         out!("  {}", finding(item))?;
@@ -275,6 +307,9 @@ fn finding(item: &LintItem) -> String {
             format!(
                 "`{decision}`: only file anchors, none naming the part of its file it constrains"
             )
+        }
+        LintItem::ExpectProof { decision } => {
+            format!("`{decision}`: anchored at a symbol, and no proof holds it (`expect_proof`)")
         }
     }
 }
@@ -358,7 +393,7 @@ fn quality(counts: &QualityCounts) -> Result<()> {
         return out!("quality: the built-in rules");
     }
     out!(
-        "quality: {limits} limit(s), {refusing} refusing and {warning} warning pattern(s) in \
+        "quality: {limits} limit(s), {refusing} refusing pattern(s) and {warning} warning(s) in \
          [quality]"
     )
 }

@@ -5,8 +5,10 @@
 //! it builds from defaults is dropped); walked over a call's arguments, it
 //! reads them. A field cannot be read without being declared; each bounded
 //! kind holds its limit as a field, so no declaration can leave one out;
-//! and a key the declaration does not read is refused. A refusal names the
-//! field by its path, `ops[2].name`.
+//! and a key the declaration does not read is refused. Optional fields of
+//! which exactly one is given are declared so ([`Fields::one_of`]), the
+//! schema stating it and the parse refusing any other count. A refusal
+//! names the field by its path, `ops[2].name`.
 
 use serde_json::{Map, Value};
 
@@ -106,6 +108,29 @@ impl Fields<'_, '_> {
         kind: &K,
     ) -> Option<K::Out> {
         self.field(name, description, kind, Presence::Optional)
+    }
+
+    /// Exactly one of `names`, fields declared optional, is given: the
+    /// schema states it, and the parse refuses the object, at its own path,
+    /// with none of them or several.
+    pub(in crate::tools) fn one_of(&mut self, names: &'static [&'static str]) {
+        match &mut self.walk {
+            Walk::Schema(walk) => {
+                let each = names.iter().map(|&name| {
+                    let mut required = Map::new();
+                    required.insert("required".into(), Value::Array(vec![name.into()]));
+                    Value::Object(required)
+                });
+                walk.one_of = each.collect();
+            }
+            Walk::Parse(walk) => {
+                let given = names.iter().filter(|&&name| walk.object.contains_key(name));
+                if walk.fault.is_none() && given.count() != 1 {
+                    let fault = Fault::NotOneKeyOf(names.to_vec());
+                    walk.fault = Some(InvalidArgument::new(self.at, fault));
+                }
+            }
+        }
     }
 
     fn field<K: Kind>(
@@ -228,5 +253,46 @@ mod tests {
         );
         let refused = parse::<Empty>(json!({ "x": 1 }).as_object().unwrap(), At::Root);
         assert_eq!(refused.unwrap_err().field, "x");
+    }
+
+    /// One of two optional fields: the schema's `oneOf`, and a parse that
+    /// takes either and refuses both or neither at the object's path.
+    #[test]
+    fn exactly_one_of_two_fields_is_stated_and_read() {
+        #[derive(Debug, PartialEq, Eq)]
+        struct Either {
+            a: Option<bool>,
+            b: Option<bool>,
+        }
+        impl Args for Either {
+            fn declare(fields: &mut Fields<'_, '_>) -> Self {
+                let a = fields.optional("a", "A.", &crate::tools::spec::kinds::Bool);
+                let b = fields.optional("b", "B.", &crate::tools::spec::kinds::Bool);
+                fields.one_of(&["a", "b"]);
+                Self { a, b }
+            }
+        }
+        let schema = Value::Object(input_schema::<Either>());
+        assert_eq!(
+            schema["oneOf"],
+            json!([{ "required": ["a"] }, { "required": ["b"] }])
+        );
+        let at = At::Field(&At::Root, "proof");
+        let read = |value: Value| parse::<Either>(value.as_object().unwrap(), at);
+
+        let one = read(json!({ "b": true })).unwrap();
+
+        assert_eq!(
+            one,
+            Either {
+                a: None,
+                b: Some(true)
+            }
+        );
+        for refused in [json!({}), json!({ "a": true, "b": false })] {
+            let fault = read(refused).unwrap_err();
+            assert_eq!(fault.field, "proof");
+            assert_eq!(fault.fault, Fault::NotOneKeyOf(vec!["a", "b"]));
+        }
     }
 }

@@ -9,13 +9,17 @@
 //! verdict, and the change stamp ([`stamp`]); and a file's text by a
 //! window of lines ([`text`]), a tool no MCP client lists.
 
+mod accept;
 mod apply;
 mod brief;
 pub(crate) mod check;
+mod gate;
 mod map;
 mod paging;
+mod part;
 mod registry;
 mod result;
+mod review;
 mod spec;
 mod stamp;
 mod status;
@@ -24,18 +28,28 @@ pub(crate) mod testing;
 mod text;
 mod truncate;
 
-pub(crate) use apply::{APPLY, Answer, Duplicates};
+pub(crate) use accept::{
+    ACCEPT, Accepted, Done, Form, GivenArgs, Owner, Reply, Unasked, Via, given,
+};
+#[cfg(test)]
+pub(crate) use accept::{Choice, FormAnswer};
+pub(crate) use apply::{APPLY, AcceptedChange, Answer, Change, Duplicates, SharedAnchor};
 pub(crate) use brief::{BRIEF, depth_names};
+pub(crate) use gate::gate;
 pub(crate) use map::{DECISIONS, FRAME, MAP, SEARCH};
 pub(crate) use registry::{TOOLS, listed};
 pub(crate) use result::{ResultKind, ToolError, ToolResult};
+pub(crate) use review::{
+    AcceptedItem, DependentItem, FileItem, HunkItem, REVIEW, ReviewReport, ReviewSummary,
+    RevisionItem, TouchItem, TouchedItem, UncoveredItem, full_review, review_sections,
+};
 #[cfg(test)]
 pub(crate) use spec::result_schema;
 pub(crate) use spec::{Destructive, Output, Tool, input_schema, parsed, to_value};
 pub(crate) use stamp::{GitFacts, Stamp, StampArgs, stamp};
 pub(crate) use status::{
-    AcceptedText, AnchorCounts, Cut, JudgmentItem, LintItem, OriginCount, PAIRS_MORE, PairCounts,
-    Part, PatternCounts, QualityCounts, QueueCounts, QueueItem, Report, RuleCounts, RulesItem,
-    STATUS, StatedProof, WholeDecision, section_names,
+    AcceptedText, AnchorCounts, AnchorItem, Cut, JudgmentItem, LintItem, OriginCount, PAIRS_MORE,
+    PairCounts, Part, PatternCounts, QualityCounts, QueueCounts, QueueItem, Report, RuleCounts,
+    RulesItem, STATUS, StatedProof, WholeDecision, section_names,
 };
 pub(crate) use text::TEXT;

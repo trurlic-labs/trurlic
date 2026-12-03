@@ -1,0 +1,21 @@
+component = "tools"
+choice = "accept asks each decision that asks first, each revision and each removal alone, first; an origin's other proposals share a form within MAX_FORM_BYTES, cut into chunks of whole items"
+reason = "The owner answers an architecture choice, a change of a text already accepted and a retirement one at a time, with its choice, alternatives, reason and accepted choice in view; a change's local proposals are many and alike, so under origin they come as a list, one line each with its name, what holds it (rule, test or on trust, so accepting on trust is seen) and its choice, answered accept all, reject all or each alone. Each form alone shows the choice as the recommended answer, the first nine alternatives as options, saying how many more the file holds, the first 600 bytes of the reason and what holds it; a removal is confirmed or kept; a decision with an anchor or proof planned offers no accept. Named one by one, every decision is asked alone. The forms follow the queue's order. MAX_FORM_BYTES, 16 KiB in budget, bounds the text of every form by construction: a decision asked keeps the limits of its texts, so a form alone at every limit, nine alternatives of 1,000 bytes among them, stays under it, and a form of several grows by whole items while it fits, a longer list cut into consecutive whole items."
+alternatives = [
+    "One form per decision always: rejected because a change of thirty local proposals would ask thirty times what one answer covers",
+    "Every decision of an origin in one form: rejected because an architecture choice would be accepted with the rest by one answer, unseen",
+    "8 KiB a form: rejected because thirty worst-case proposals would need two forms",
+    "Bound the form by its JSON request: rejected because the form in tools is in no surface's words, and each surface's frame adds a fixed few hundred bytes",
+]
+status = "proposed"
+origin = "the owner's answers judged against the graph as loaded, marks kept under the graph they answer, the texts made true"
+created = "2026-12-03T12:06:03.987023458Z"
+anchors = [
+    { file = "src/budget.rs", symbol = "MAX_FORM_BYTES" },
+    { file = "src/tools/accept/form.rs", symbol = "MAX_FORM_ALTERNATIVES" },
+    { file = "src/tools/accept/form.rs", symbol = "forms" },
+    { file = "src/tools/accept/question.rs", symbol = "questions" },
+]
+depends_on = [
+    "accept-asks-the-owner-through-one-seam-each-surface-fills",
+]

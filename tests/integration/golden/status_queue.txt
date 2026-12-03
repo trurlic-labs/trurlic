@@ -1,14 +1,21 @@
 project: review (tracked)
 components: 1
-decisions: 8 (2 project-wide, 6 proposed; 0 held by a rule, 8 on trust)
+decisions: 8 (2 project-wide, 6 proposed; 0 held by a rule, 1 by a test, 7 on trust)
 edges: 1
+accepted, waiting for the owner: 1 revised, 0 removed, 0 merged
 quality: the built-in rules
-queue: 6 proposed (1 ask first, 1 revised); 2 of 8 decision(s) accepted
-  ask first `a` (project, 2026-06-01T00:00:00Z, 0 dependent(s), origin `change one`): Choice of a
+queue: 6 waiting (1 ask first, 1 revised, 0 removal(s)); 2 accepted with nothing waiting
+  ask first, proposed `a` (project, 2026-06-01T00:00:00Z, 0 dependent(s), origin `change one`): Choice of a
+    key 21ed326a6a3c1a9ef907d83123bdfd81
   revised `b` (store, 2026-06-01T00:00:00Z, 0 dependent(s), origin `change two`): Choice of b
     accepted: The accepted choice
+    key c5d9bdea7e85f88be54c9e09398c920c
   proposed `c` (store, 2026-06-01T00:00:00Z, 1 dependent(s), origin `change one`): Choice of c
+    key 022d2444ae44a0ba18ac706ad151b7d6
   proposed `e` (store, 2026-01-01T00:00:00Z, 0 dependent(s)): Choice of e
+    key 60afd627fbea9ac72b084c29584910c9
   proposed `d` (store, 2026-06-01T00:00:00Z, 0 dependent(s), origin `change two`): Choice of d
+    key cb546441350b5f843a44e2f3ec4abfd5
   proposed `f` (store, 2026-06-01T00:00:00Z, 0 dependent(s)): Choice of f
+    key 80cccad777f5a8d76f5e6edba2fad4fe
   by origin: no origin 2, `change one` 2, `change two` 2

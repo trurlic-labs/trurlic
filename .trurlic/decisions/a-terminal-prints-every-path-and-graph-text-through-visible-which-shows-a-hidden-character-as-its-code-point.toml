@@ -1,0 +1,26 @@
+component = "commands"
+choice = "A terminal twin prints every path and every text of the graph through store::visible, which shows each character no text may hold as <U+XXXX>"
+reason = "A path is named by whoever wrote the file and a decision's text by whoever wrote the graph, so reviewing a contributor's range or answering accept's forms would print their bytes to the owner's terminal: an escape sequence moves the cursor, sets the title or hides a line, and a bidirectional override reorders what the owner reads. visible shows each character the store's character class refuses in a text, a control, a bidirectional control or a zero-width one, as its code point, so the terminal and validation share one set and no second table is kept. A line break is such a character, so a text of many lines is printed a line at a time. Every text twin prints through it, status, check, fmt, review and accept, and so does the error a command fails with; a test drives each with a hostile path and text and finds no character a terminal obeys. console owns no store type, so each print wraps its text."
+alternatives = [
+    "A table of the terminal's own: rejected because two sets of hidden characters would drift, and one the store refuses in a text could reach the terminal from a path",
+    "Strip the characters: rejected because a path shown without them names another file, and the owner would not learn the text holds them",
+]
+status = "proposed"
+origin = "every text twin and a command's error print paths and graph text through visible"
+created = "2026-12-03T14:56:32.662207905Z"
+anchors = [
+    { file = "src/cli/entry.rs", symbol = "report" },
+    { file = "src/commands/accept.rs", symbol = "lines" },
+    { file = "src/commands/review/mod.rs", symbol = "print" },
+    { file = "src/store/model/text.rs", symbol = "tests::a_hidden_character_is_shown_as_its_code_point" },
+    { file = "src/store/model/text.rs", symbol = "visible" },
+    { file = "src/store/model/text.rs", symbol = "visible_lines" },
+    { file = "tests/integration/review.rs", symbol = "the_text_shows_a_hidden_character_of_a_path_or_a_decision_as_its_code_point" },
+]
+depends_on = [
+    "every-name-the-page-shows-passes-visible-which-shows-a-hidden-or-reordering-character-as-its-code-point",
+]
+
+[proof.test]
+file = "tests/integration/output.rs"
+symbol = "no_text_twin_prints_a_character_a_terminal_obeys"

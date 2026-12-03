@@ -9,6 +9,7 @@
 //! moved.
 
 mod canonical;
+mod key;
 mod layout;
 mod load;
 pub(in crate::store) mod migration;
@@ -18,14 +19,15 @@ mod standing;
 #[cfg(test)]
 pub(in crate::store) use canonical::is_canonical;
 pub(in crate::store) use canonical::{Canonical, canonical};
+pub(crate) use key::TextKey;
 pub use layout::Store;
 pub(crate) use layout::StorePathFault;
-#[cfg(test)]
 pub(in crate::store) use load::list_toml_stems;
+pub(crate) use load::{Overlay, parse_decision};
 pub(in crate::store) use load::{read_dir_if_present, read_table};
 pub(crate) use migration::PlacementDoubt;
 pub(crate) use migration::{
     Fact, Loss, MigrationReport, PatternRecord, PlacementBasis, PlacementSource,
 };
-pub(crate) use regular::{ReadFailure, read_regular, read_regular_nofollow};
+pub(crate) use regular::{ReadFailure, open_nofollow, read_regular, read_regular_nofollow};
 pub(in crate::store) use standing::{Standing, standing};

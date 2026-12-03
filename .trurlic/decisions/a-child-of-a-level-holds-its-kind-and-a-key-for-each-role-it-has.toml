@@ -10,9 +10,9 @@ status = "accepted"
 origin = "the rule on the page"
 created = "2026-11-28T00:39:42.663158794Z"
 anchors = [
-    { file = "src/sources/level.rs", symbol = "Child" },
-    { file = "src/sources/roles.rs", symbol = "CrateRole" },
-    { file = "src/sources/roles.rs", symbol = "Roles" },
-    { file = "src/sources/roles.rs", symbol = "roles" },
+    { file = "src/sources/map/level.rs", symbol = "Child" },
+    { file = "src/sources/map/roles.rs", symbol = "CrateRole" },
+    { file = "src/sources/map/roles.rs", symbol = "Roles" },
+    { file = "src/sources/map/roles.rs", symbol = "roles" },
     { file = "src/tools/map/child.rs", symbol = "declare_roles" },
 ]

@@ -12,7 +12,7 @@ status = "proposed"
 origin = "check for one decision"
 created = "2026-12-01T08:39:30.752733166Z"
 anchors = [
-    { file = "src/cli.rs", symbol = "ToolCommand::Check" },
+    { file = "src/cli/tool.rs", symbol = "ToolCommand::Check" },
     { file = "src/commands/check.rs", symbol = "check_decision" },
     { file = "src/tools/check/args.rs", symbol = "DecisionArgs" },
     { file = "src/tools/check/decision.rs", symbol = "DecisionCheck" },

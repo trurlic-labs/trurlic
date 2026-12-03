@@ -3,15 +3,16 @@
 //! names once for them all: which rule of a decision
 //! governs, what each finds and how `check` reports it.
 //!
-//! The rule that governs a decision is [`Decision::proofs`]'s; a revision
-//! of an accepted decision that proposes another rule has that one judged
-//! apart. What the governing rule of a decision ever accepted finds binds:
+//! The rule that governs a decision is [`Decision::proofs`]'s, where the
+//! proof that governs is a rule; a revision of an accepted decision that
+//! proposes another rule has that one judged apart. A test as a proof is
+//! no rule: it is judged as an anchor is (`anchors`). What the governing rule of a decision ever accepted finds binds:
 //! a name that breaks it and an entry that names no node are errors, its
 //! undecided names a warning. Everything a rule of a decision never
 //! accepted finds, and everything a revision's rule finds, is a note.
 
 use crate::code::{Judge, RuleEntries};
-use crate::store::{Decision, Proof};
+use crate::store::{Decision, EdgeRule, Proof};
 
 use super::Severity;
 use super::anchors::Decisions;
@@ -175,8 +176,14 @@ pub(crate) fn judged<'s>(
         let binds = binds(decision);
         DecisionRules {
             decision: name,
-            governing: proofs.governing.map(|proof| judgment(judge, proof, binds)),
-            revision: proofs.proposed.map(|proof| judgment(judge, proof, false)),
+            governing: proofs
+                .governing
+                .and_then(Proof::rule)
+                .map(|rule| judgment(judge, rule, binds)),
+            revision: proofs
+                .proposed
+                .and_then(Proof::rule)
+                .map(|rule| judgment(judge, rule, false)),
         }
     });
     judged.collect()
@@ -191,8 +198,8 @@ pub(crate) fn binding<'s>(
 ) -> Vec<(&'s str, RuleJudgment)> {
     let governing = decisions.iter().filter(|(_, decision)| binds(decision));
     let governing = governing.filter_map(|&(name, decision)| {
-        let proof = decision.proofs().governing?;
-        Some((name, judgment(judge, proof, true)))
+        let rule = decision.proofs().governing?.rule()?;
+        Some((name, judgment(judge, rule, true)))
     });
     governing.collect()
 }
@@ -205,13 +212,12 @@ pub(crate) fn binds(decision: &Decision) -> bool {
 
 /// Whether `decision` holds a rule to judge, governing or proposed.
 pub(crate) fn holds_rule(decision: &Decision) -> bool {
-    decision.proofs().held().next().is_some()
+    decision.proofs().held().any(|proof| proof.rule().is_some())
 }
 
-/// What `proof` finds in the tree of `judge`; `binds` when it governs a
+/// What `rule` finds in the tree of `judge`; `binds` when it governs a
 /// decision ever accepted.
-fn judgment(judge: &mut Judge<'_, '_>, proof: &Proof, binds: bool) -> RuleJudgment {
-    let Proof::Rule(rule) = proof;
+fn judgment(judge: &mut Judge<'_, '_>, rule: &EdgeRule, binds: bool) -> RuleJudgment {
     let nodes: Vec<&str> = rule.nodes().collect();
     let names_only: Vec<&str> = rule.names_only().collect();
     let judged = judge.judge(&RuleEntries {

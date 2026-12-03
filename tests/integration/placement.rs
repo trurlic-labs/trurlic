@@ -276,7 +276,8 @@ fn a_symbol_only_the_branch_defines_is_pending_on_its_branch() {
                 .cloned()
         };
         let unresolved = json!({
-            "decision": "branch-rule", "anchor": "src/lib.rs::only_here", "finding": {
+            "decision": "branch-rule", "part": "anchor", "anchor": "src/lib.rs::only_here",
+            "finding": {
                 "kind": "unresolved", "not_resolving": true,
                 "cause": "its file defines nothing its symbol names in this tree",
             },
@@ -1122,33 +1123,36 @@ fn concurrent_batches_from_every_tree_each_land_as_one_commit() {
     const BATCHES: usize = 6;
     let trees = Trees::shared();
     let before = graph_log(&trees.graph());
-    let writers: Vec<_> = [
-        ("main", &trees.main),
-        ("linked", &trees.linked),
-        ("clone", &trees.clone),
-    ]
-    .into_iter()
-    .map(|(tree, dir)| {
-        let dir = dir.clone();
-        std::thread::spawn(move || {
-            let (mut client, _) = McpClient::connect_in(&dir, &[], json!({}));
-            for batch in 0..BATCHES {
-                let name = format!("{tree}-{batch}");
-                client.call_tool(
-                    "apply",
-                    json!({ "origin": name, "ops": [
-                        record(&name, "auth", &format!("Rule {name}")),
-                    ]}),
-                );
-            }
-            client
-        })
-    })
-    .collect();
-    let mut clients: Vec<McpClient> = writers
+    // A scope joins every writer before a panic leaves it, so none still
+    // writes in a tree the fixture removes.
+    let mut clients: Vec<McpClient> = std::thread::scope(|scope| {
+        let writers: Vec<_> = [
+            ("main", &trees.main),
+            ("linked", &trees.linked),
+            ("clone", &trees.clone),
+        ]
         .into_iter()
-        .map(|writer| writer.join().unwrap())
+        .map(|(tree, dir)| {
+            scope.spawn(move || {
+                let (mut client, _) = McpClient::connect_in(dir, &[], json!({}));
+                for batch in 0..BATCHES {
+                    let name = format!("{tree}-{batch}");
+                    client.call_tool(
+                        "apply",
+                        json!({ "origin": name, "ops": [
+                            record(&name, "auth", &format!("Rule {name}")),
+                        ]}),
+                    );
+                }
+                client
+            })
+        })
         .collect();
+        writers
+            .into_iter()
+            .map(|writer| writer.join().unwrap())
+            .collect()
+    });
 
     for client in &mut clients {
         let status = client.call_tool("status", json!({}));
@@ -1163,6 +1167,96 @@ fn concurrent_batches_from_every_tree_each_land_as_one_commit() {
     assert_eq!(origins.len(), 3 * BATCHES, "{log:?}");
     assert_eq!(log[3 * BATCHES..], before[..]);
     trurlic_ok(&trees.linked, &["check"]);
+}
+
+// -- many sessions on one graph ---------------------------------------------
+
+/// Sessions in two linked worktrees of one shared graph revise one decision
+/// from the same read.
+#[cfg(feature = "failpoints")]
+#[test]
+fn a_revision_from_a_read_another_session_changed_is_refused_in_linked_worktrees() {
+    let trees = Trees::shared();
+    let second = trees.root.join("second");
+    git(
+        &trees.main,
+        &["worktree", "add", "--quiet", "-b", "second", "../second"],
+    );
+
+    revise_from_one_read(&trees, &trees.linked, &second);
+}
+
+/// Sessions in two copies outside git, each reaching the shared graph
+/// through a `.trurlic` symlink, revise one decision from the same read.
+#[cfg(feature = "failpoints")]
+#[test]
+fn a_revision_from_a_read_another_session_changed_is_refused_in_symlinked_copies() {
+    let trees = Trees::shared();
+    let copies = ["copy-a", "copy-b"].map(|copy| trees.root.join(copy));
+    for copy in &copies {
+        fs::create_dir_all(copy.join("src")).unwrap();
+        fs::copy(trees.main.join("src/lib.rs"), copy.join("src/lib.rs")).unwrap();
+        symlink(Path::new("../main/.trurlic"), &copy.join(".trurlic"));
+    }
+
+    revise_from_one_read(&trees, &copies[0], &copies[1]);
+}
+
+/// Two sessions, servers started in `slow` and in `fast`, read
+/// `sign-tokens` alike, then each revises it stating the choice read in
+/// `expects`. The slow one is paused after its read of the tree, before it
+/// takes the write lock, while the fast one commits; resumed, it is refused
+/// as `changed_since_read`, naming the fast one's origin, and writes
+/// nothing.
+#[cfg(feature = "failpoints")]
+fn revise_from_one_read(trees: &Trees, slow: &Path, fast: &Path) {
+    use crate::harness::Pause;
+
+    let pause = Pause::arm_in(&trees.root, "apply.repairs_read:1");
+    let (mut paused, _) = McpClient::connect_in(slow, &pause.env(), json!({}));
+    let (mut other, _) = McpClient::connect_in(fast, &[], json!({}));
+    let [slow_read, fast_read] = [&mut paused, &mut other].map(|session| {
+        let brief = session.call_tool("brief", json!({ "component": "auth" }));
+        brief["decisions"][0]["choice"].as_str().unwrap().to_owned()
+    });
+    let before = graph_log(&trees.graph()).len();
+
+    // A scope joins the paused session before a panic leaves it, so its
+    // server never outlives the trees.
+    let refusal = std::thread::scope(|scope| {
+        let waiting =
+            scope.spawn(move || paused.call_tool_refusal("apply", revision("slow", &slow_read)));
+        pause.wait();
+        other.call_tool("apply", revision("fast", &fast_read));
+        pause.resume();
+        waiting.join().unwrap()
+    });
+
+    assert_eq!(
+        (&refusal["rule"], &refusal["field"]),
+        (&json!("changed_since_read"), &json!("ops[0].expects")),
+        "{refusal}"
+    );
+    let message = refusal["message"].as_str().unwrap();
+    assert!(message.contains("`the fast session`"), "{message}");
+    let brief = other.call_tool("brief", json!({ "component": "auth" }));
+    assert_eq!(
+        brief["decisions"][0]["choice"],
+        "Sign tokens as the fast session chose"
+    );
+    let log = graph_log(&trees.graph());
+    assert_eq!(log.len(), before + 1, "{log:?}");
+    assert_eq!(log[0], "apply\n\nOrigin: the fast session");
+}
+
+/// A batch of the session `session` that revises `sign-tokens`, expecting
+/// the choice `read`.
+#[cfg(feature = "failpoints")]
+fn revision(session: &str, read: &str) -> serde_json::Value {
+    json!({ "origin": format!("the {session} session"), "ops": [{
+        "op": "revise", "name": "sign-tokens", "expects": read,
+        "choice": format!("Sign tokens as the {session} session chose"),
+    }]})
 }
 
 // -- one lock for every tree of one graph -----------------------------------
@@ -1186,47 +1280,40 @@ fn writers_in_every_tree_of_one_graph_take_one_lock() {
     use std::process::Stdio;
     use std::time::Duration;
 
-    use crate::harness::Pause;
+    use crate::harness::{ChildGuard, Pause};
 
     let trees = Trees::shared();
     non_canonical(&trees);
     let pause = Pause::arm_in(&trees.root, "commit.staged:1");
-    let holder = trurlic(&trees.main)
-        .arg("fmt")
-        .envs(pause.env())
-        .stdout(Stdio::piped())
-        .spawn()
-        .unwrap();
+    // Each writer is a guard declared after the fixture, so a failed
+    // assertion kills it before the fixture's directory goes.
+    let holder = ChildGuard::spawn(
+        trurlic(&trees.main)
+            .arg("fmt")
+            .envs(pause.env())
+            .stdout(Stdio::piped()),
+    );
     pause.wait();
     let mut waiting: Vec<_> = [&trees.linked, &trees.clone]
         .into_iter()
-        .map(|tree| {
-            trurlic(tree)
-                .arg("fmt")
-                .stdout(Stdio::piped())
-                .spawn()
-                .unwrap()
-        })
+        .map(|tree| ChildGuard::spawn(trurlic(tree).arg("fmt").stdout(Stdio::piped())))
         .collect();
 
     // Several lock polls, well inside the lock timeout.
     std::thread::sleep(Duration::from_millis(500));
     for writer in &mut waiting {
-        assert!(
-            writer.try_wait().unwrap().is_none(),
-            "a writer did not wait"
-        );
+        assert!(writer.try_wait().is_none(), "a writer did not wait");
     }
     pause.resume();
 
-    let first = holder.wait_with_output().unwrap();
+    let first = holder.wait_with_output();
     assert!(first.status.success(), "{first:?}");
     assert_eq!(
         String::from_utf8(first.stdout).unwrap(),
         "formatted components/auth.toml\n"
     );
     for writer in waiting {
-        let output = writer.wait_with_output().unwrap();
+        let output = writer.wait_with_output();
         assert!(output.status.success(), "{output:?}");
         assert_eq!(
             String::from_utf8(output.stdout).unwrap(),

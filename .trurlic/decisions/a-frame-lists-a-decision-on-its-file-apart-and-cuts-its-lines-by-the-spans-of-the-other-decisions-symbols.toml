@@ -14,5 +14,5 @@ anchors = [
     { file = "src/code/facts/coverage.rs", symbol = "CodeTree::coverage" },
     { file = "src/code/facts/coverage.rs", symbol = "ranges" },
     { file = "src/lint/anchors/judge.rs", symbol = "in_tree" },
-    { file = "src/sources/frame.rs", symbol = "frame_in" },
+    { file = "src/sources/map/frame.rs", symbol = "frame_in" },
 ]

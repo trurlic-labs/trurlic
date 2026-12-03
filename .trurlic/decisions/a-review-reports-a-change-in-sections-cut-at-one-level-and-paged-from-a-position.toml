@@ -1,0 +1,28 @@
+component = "tools"
+choice = "review reports a change in sections within 24 KiB: touched and accepted decisions first within half, the rest at one level, a section alone paged from a position, every item with --json --full"
+reason = "The report is read by the agent that made the change, so it lists what binds first: the accepted decisions the change changed, then, as a brief does, the decisions touched in Reached::rank order by the nearest touched anchor, each with its marks, how each anchor was touched and its rejected alternatives, since a review is where an agent learns it built one. Every item is made to fit a page alone: its lists shortened from their ends with a count of what was left out in omitted, then its longest texts cut, so a page holds it unless what no cut shortens passes the page alone. A call with no section serves the touched and the accepted decisions first within FIRST_SHARE, half the budget, each touched one cut to MAX_TOUCHED_BYTES so the first is listed whatever else the change holds; the other sections share the rest at one level of bytes, the rule status's sections are cut by, and each part names the section call that lists the rest. A section alone is paged by paging::page_from, the crate's one loop, which names in next the first item it leaves out and in too_large one no page holds, so a walk lists each item once. trurlic review prints the same result as text; --json --full prints every item unfitted for a renderer. A review reports and refuses nothing it finds; it fails only when it cannot run: outside git as not_in_git, past the diff's bounds as change_too_large, and on an argument it refuses as invalid_argument, a revision that names no commit among them."
+alternatives = [
+    "Exit non-zero when a decision is touched: rejected because touching a decision is the normal case of a change, and the commit gate is where a change is refused",
+    "Order by path then name: rejected because a project rule that asks first would sort behind narrow ones and could fall past the budget",
+    "Every section at one level, the touched ones among them: rejected because a decision touched larger than its share then showed no touched decision at all, and the touched decisions are what a review is for",
+    "A paging loop of the review's own: rejected because it hid an item larger than a page where the crate's paging counts it in too_large",
+]
+status = "proposed"
+origin = "four decisions of the review and the page's queries held to the code: an ambiguous symbol, a page's bound, a refused argument, a merge and a rename read, a route's table"
+created = "2026-12-02T10:13:36.271761279Z"
+anchors = [
+    { file = "src/commands/review/mod.rs", symbol = "print" },
+    { file = "src/tools/paging.rs", symbol = "page_from" },
+    { file = "src/tools/paging.rs", symbol = "shortened" },
+    { file = "src/tools/review/fit.rs", symbol = "FIRST_SHARE" },
+    { file = "src/tools/review/fit.rs", symbol = "MAX_TOUCHED_BYTES" },
+    { file = "src/tools/review/fit.rs", symbol = "served_first" },
+    { file = "src/tools/review/report.rs", symbol = "Report" },
+    { file = "tests/integration/review.rs", symbol = "every_section_of_a_tracked_change_matches_golden" },
+    { file = "tests/integration/review.rs", symbol = "the_full_report_holds_every_item_the_fitted_one_cuts" },
+    { file = "tests/integration/review_graph.rs", symbol = "every_section_of_a_shared_change_matches_golden" },
+]
+depends_on = [
+    "a-brief-labels-a-decision-by-its-status-its-revision-and-whether-it-asks-first",
+    "a-brief-lists-the-decisions-that-ask-first-then-by-reach-then-by-name",
+]

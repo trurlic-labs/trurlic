@@ -18,6 +18,13 @@ pub(crate) const MAX_REQUEST_BYTES: usize = 10 * 1024 * 1024;
 /// 24 KiB of JSON or prose stays under the warning.
 pub(crate) const MAX_TOOL_RESULT_BYTES: usize = 24 * 1024;
 
+/// Bytes of the text of one form put to the owner: its message and its
+/// choices' titles and values. Neither MCP revision the server speaks nor
+/// Claude Code states a limit, and a tall form scrolls; this one holds
+/// thirty proposals at the longest name and choice, a person reads it,
+/// and a live client renders it, which the owner checks.
+pub(crate) const MAX_FORM_BYTES: usize = 16 * 1024;
+
 /// A part of an output that can shrink.
 pub(crate) trait Shrinkable {
     /// Bytes of the whole part.

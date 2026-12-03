@@ -12,7 +12,7 @@ status = "proposed"
 origin = "install writes the protocol"
 created = "2026-06-15T09:47:24.656812573Z"
 anchors = [
-    { file = "src/cli.rs", symbol = "report" },
+    { file = "src/cli/entry.rs", symbol = "report" },
     { file = "src/commands/apply.rs", symbol = "apply" },
     { file = "src/commands/install/mod.rs", symbol = "InstallError" },
     { file = "src/error.rs", symbol = "Error" },

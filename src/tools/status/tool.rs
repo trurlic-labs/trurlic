@@ -17,11 +17,11 @@ use super::fit::{Items, fill, frame};
 use super::history::history_item;
 use super::issues::issue_item;
 use super::lint::{self, Patterns};
-use super::part::Listed;
 use super::queue::queue;
 use super::report::Report;
 use super::rules::rules;
 use super::section::{SECTIONS, Section};
+use crate::tools::part::Listed;
 
 pub(crate) static STATUS: ToolSpec<StatusArgs, Report> = ToolSpec {
     name: "status",
@@ -31,29 +31,30 @@ pub(crate) static STATUS: ToolSpec<StatusArgs, Report> = ToolSpec {
     access: Access::Read(status),
 };
 
-const DESCRIPTION: &str = "The decision graph at a glance: its counts, the `[quality]` rules (counted), its validation \
-issues, what a shared graph's history lacks, the decisions of each component, and `lint`: \
-each rule of the quality bar a stored decision breaks, the decisions with only file anchors, \
-and the best pairs of likely duplicate decisions (TF-IDF cosine 0.5 or more), counted by \
-kind. The call judges the bar's limits and compares no pair. `section: \"lint\"` also \
-compares the pairs within a work bound (`counts.lint.pairs` counts them) and judges the \
-bar's patterns, `warn` ones too, by decision name within a byte bound \
-(`counts.lint.patterns.next`: the first unread, where `from` reads on, comparing no pair). A \
-list past the budget gives `omitted` and `more`, where the rest is; `section` gives one \
+const DESCRIPTION: &str = "The decision graph at a glance: its counts, the `[quality]` rules (counted), its \
+validation issues, what a shared graph's history lacks, the decisions of each component, \
+and `lint`: each rule of the quality bar a stored decision breaks, the decisions with only \
+file anchors, and the best pairs of likely duplicate decisions, counted by kind. The call \
+judges the bar's limits and compares no pair. `section: \"lint\"` also compares the pairs \
+within a work bound (`counts.lint.pairs`) and judges the bar's patterns, `warn` ones too, \
+by decision name within a byte bound (`counts.lint.patterns.next`: where `from` reads on). \
+A list past the budget gives `omitted` and `more`, where the rest is; `section` gives one \
 section the whole budget. `origin` narrows counts and findings to its decisions. `section: \
 \"anchors\"` alone reads the code tree: the anchors unresolved here (stale or pending; see \
-`trurlic check`), malformed, ambiguous, unverified (a file no resolver reads) or weak (a \
-bare name ten or more files define). `section: \"queue\"` alone: the proposed decisions in \
-the owner's order, totals by flag and origin, paged by `from`. `section: \"rules\"` alone \
-reads the code tree: each decision a rule holds, the result of its governing rule and apart \
-a revised one (`broken`, by offending name; `unknown_node`; `undecided`, by cause; `held`) \
-and its `check` severity, paged by `from`. A rule reads each `cfg` branch and target apart, \
-no file no resolver reads. It misses macro output, `self`/`super` in `macro_rules!`, 2015 \
-paths, methods, fields, the target-to-library link and registry crates; reads a value a \
-`use` binds outside the crate or file as a type, falsely held where a glob or outer scope \
-binds it as one; and reads past an outside glob or a block macro's `use`: either may break, \
-never hold. `section: \"decision\"` with `name`: that decision whole with its edges, anchors \
-and likely duplicates; `truncated` names each cut past the budget, the file holding all.";
+`trurlic check`), malformed, not_test (a proof's test is none), ambiguous, unverified (an \
+unread file or test) or weak (a bare name ten or more files define), each with its `part`, \
+`anchor` or `proof`. `section: \"queue\"` alone: the proposed decisions in the owner's \
+order, totals by flag and origin, paged by `from`. `section: \"rules\"` alone reads the \
+code tree: each decision a rule holds, the result of its governing rule and apart a \
+revised one (`broken`, by offending name; `unknown_node`; `undecided`, by cause; `held`) \
+and its `check` severity, paged by `from`. A rule reads each `cfg` branch and target \
+apart, no file no resolver reads. It misses macro output, `self`/`super` in \
+`macro_rules!`, 2015 paths, methods, fields, the target-to-library link and registry \
+crates; reads a value a `use` binds outside the crate or file as a type, falsely held \
+where a glob or outer scope binds it as one; and reads past an outside glob or a block \
+macro's `use`: either may break, never hold. `section: \"decision\"` with `name`: that \
+decision whole with its edges, anchors and likely duplicates; `truncated` names each cut \
+past the budget, the file holding all.";
 
 /// The arguments of `status`, and the flags of `trurlic status`.
 #[derive(Debug)]

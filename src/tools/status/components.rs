@@ -69,7 +69,7 @@ mod tests {
             state.components.insert(name.into(), sample_component());
         }
         let mut recorded = sample_decision("auth");
-        recorded.origin = Some("row 1".into());
+        recorded.origin = Some("first change".into());
         recorded.status = Status::Proposed {
             accepted_text: None,
         };
@@ -88,8 +88,8 @@ mod tests {
             rows(None),
             [("auth".into(), 2, 1), ("billing".into(), 0, 0)]
         );
-        assert_eq!(rows(Some("row 1")), [("auth".into(), 1, 1)]);
-        let counts = counts(&state, Some("row 1"), 0);
+        assert_eq!(rows(Some("first change")), [("auth".into(), 1, 1)]);
+        let counts = counts(&state, Some("first change"), 0);
         assert_eq!((counts.decisions, counts.proposed), (1, 1));
     }
 }

@@ -71,6 +71,10 @@ impl Agent {
         self.profile().join("skills/trurlic-protocol/SKILL.md")
     }
 
+    fn design_skill(&self) -> PathBuf {
+        self.profile().join("skills/trurlic-design/SKILL.md")
+    }
+
     fn entry(&self) -> PathBuf {
         self.profile().join(".claude.json")
     }
@@ -173,6 +177,10 @@ fn install_claude_code_registers_the_entry_and_writes_the_skill() {
         "install_skill.md",
         &fs::read_to_string(agent.skill()).unwrap(),
     );
+    assert_golden(
+        "install_design_skill.md",
+        &fs::read_to_string(agent.design_skill()).unwrap(),
+    );
 }
 
 #[test]
@@ -204,23 +212,25 @@ fn without_claude_config_dir_the_skill_is_written_under_home() {
     assert!(skill.is_file());
 }
 
+/// A file of the owner's at either skill's path refuses install and
+/// remove before any skill is written or removed.
 #[test]
 fn a_skill_file_of_the_owner_s_is_refused_and_nothing_is_written() {
-    let agent = Agent::new();
-    fs::create_dir_all(agent.skill().parent().unwrap()).unwrap();
-    fs::write(agent.skill(), "---\nname: trurlic-protocol\n---\nmine\n").unwrap();
-    let before = snapshot(&agent.profile());
+    for skill in [Agent::skill, Agent::design_skill] {
+        let agent = Agent::new();
+        let mine = skill(&agent);
+        fs::create_dir_all(mine.parent().unwrap()).unwrap();
+        fs::write(&mine, "---\nname: mine\n---\nmine\n").unwrap();
+        let before = snapshot(&agent.profile());
 
-    let stderr = agent.install_refused(&["claude-code"]);
+        for args in [&["claude-code"][..], &["claude-code", "--remove"]] {
+            let stderr = agent.install_refused(args);
 
-    assert!(
-        stderr.contains(&format!(
-            "{}: a file install did not write",
-            agent.skill().display()
-        )),
-        "{stderr}"
-    );
-    assert_eq!(snapshot(&agent.profile()), before);
+            let named = format!("{}: a file install did not write", mine.display());
+            assert!(stderr.contains(&named), "{args:?}: {stderr}");
+            assert_eq!(snapshot(&agent.profile()), before, "{args:?}");
+        }
+    }
 }
 
 /// What puts an entry at the skill's path.

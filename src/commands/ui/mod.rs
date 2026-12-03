@@ -1,7 +1,15 @@
 //! `trurlic ui`: a server on the loopback interface of the page and the
-//! JSON it renders, for a browser on this machine. HTTP/1.1 written over
-//! `std::net`: one request a connection, `GET` alone, no body, each
-//! response closing its connection.
+//! JSON it renders, for a browser on this machine, and of the one `POST`
+//! that carries the owner's answers. HTTP/1.1 written over `std::net`: one
+//! request a connection, each response closing its connection.
+//!
+//! At its start the server makes a token of [`TOKEN_BYTES`] random bytes,
+//! held in memory alone and printed once, in the address that opens the
+//! page, and answers nothing of the graph to a request that does not prove
+//! it (`request.rs`): neither a page of another origin nor a process of
+//! another account of this machine reads or writes the graph through it
+//! without that address, and a page from before a restart is told to open
+//! the address printed anew.
 //!
 //! The server holds the directory it was started in and no graph: every
 //! request finds the store from there and loads what it reads, as a tool
@@ -24,7 +32,7 @@ mod response;
 mod route;
 
 use std::any::Any;
-use std::io::ErrorKind;
+use std::io::{self, ErrorKind};
 use std::net::{Ipv4Addr, TcpListener, TcpStream};
 use std::panic::{self, AssertUnwindSafe};
 use std::path::Path;
@@ -36,7 +44,9 @@ use std::time::Duration;
 use crate::console::{diag, out};
 use crate::{Error, Result};
 
-use request::{Refused, read_head};
+use request::{
+    ANSWERS_PATH, MAX_ANSWERS_BODY_BYTES, Refused, Request, Server, read_body, read_head,
+};
 use response::{Response, Status};
 
 /// The port `trurlic ui` binds when given none: a fixed one, so the
@@ -53,10 +63,16 @@ const MAX_CONNECTIONS: usize = 8;
 /// spin a core. Short enough that a page asking again finds it serving.
 const ACCEPT_BACKOFF: Duration = Duration::from_millis(100);
 
-/// `trurlic ui`: print the server's address, then serve on 127.0.0.1 at
-/// `port`, 0 for one the system picks, until the process is stopped.
-/// Refused, naming the port, when another server holds it.
+/// The random bytes of the server's token: 128 bits, which no client
+/// guesses.
+const TOKEN_BYTES: usize = 16;
+
+/// `trurlic ui`: print the address that opens the page, its token in it,
+/// then serve on 127.0.0.1 at `port`, 0 for one the system picks, until
+/// the process is stopped. Refused, naming the port, when another server
+/// holds it, and when the system gives no random bytes for its token.
 pub(crate) fn ui(cwd: &Path, port: u16) -> Result<()> {
+    let token: Arc<str> = token()?.into();
     let listener =
         TcpListener::bind((Ipv4Addr::LOCALHOST, port)).map_err(|source| match source.kind() {
             ErrorKind::AddrInUse => Error::PortInUse { port },
@@ -70,14 +86,22 @@ pub(crate) fn ui(cwd: &Path, port: u16) -> Result<()> {
         .local_addr()
         .map_err(Error::system("read the bound address"))?
         .port();
-    out!("http://127.0.0.1:{port}/")?;
+    let launch = Server {
+        port,
+        token: &token,
+    };
+    out!("{}", launch.launch_address())?;
     let live = Arc::new(AtomicUsize::new(0));
     let mut failing = false;
     for stream in listener.incoming() {
         match stream {
             Ok(stream) => {
                 failing = false;
-                accept(stream, cwd, port, &live);
+                let shared = Shared {
+                    port,
+                    token: Arc::clone(&token),
+                };
+                accept(stream, cwd, shared, &live);
             }
             Err(e) => {
                 if !failing {
@@ -91,10 +115,28 @@ pub(crate) fn ui(cwd: &Path, port: u16) -> Result<()> {
     Ok(())
 }
 
+/// The server's token: [`TOKEN_BYTES`] read from the system's random
+/// source by `getrandom`, the same call on every platform, in lowercase
+/// hexadecimal.
+fn token() -> Result<String> {
+    let mut bytes = [0; TOKEN_BYTES];
+    getrandom::fill(&mut bytes)
+        .map_err(io::Error::from)
+        .map_err(Error::system("read random bytes for the server's token"))?;
+    Ok(bytes.iter().map(|byte| format!("{byte:02x}")).collect())
+}
+
+/// What every connection is served with: the port the server is bound to
+/// and its token.
+struct Shared {
+    port: u16,
+    token: Arc<str>,
+}
+
 /// Serve `stream` on a thread of its own, or answer it 503 when
 /// [`MAX_CONNECTIONS`] are served already. `live` counts them; only this
 /// loop adds to it.
-fn accept(mut stream: TcpStream, cwd: &Path, port: u16, live: &Arc<AtomicUsize>) {
+fn accept(mut stream: TcpStream, cwd: &Path, server: Shared, live: &Arc<AtomicUsize>) {
     if live.load(Ordering::Acquire) >= MAX_CONNECTIONS {
         let message = format!("the server serves {MAX_CONNECTIONS} connections at once");
         // A write that fails leaves the client to see the connection close.
@@ -106,7 +148,7 @@ fn accept(mut stream: TcpStream, cwd: &Path, port: u16, live: &Arc<AtomicUsize>)
     let cwd = cwd.to_path_buf();
     let spawned = thread::Builder::new().spawn(move || {
         let _held = held;
-        serve(stream, &cwd, port);
+        serve(stream, &cwd, &server);
     });
     if let Err(e) = spawned {
         diag!("trurlic: a connection was not served: no thread started: {e}");
@@ -124,34 +166,86 @@ impl Drop for Held {
 }
 
 /// Read the request on `stream` and answer it, a panic included; a
-/// request [`read_head`] drops is closed with no answer.
-fn serve(mut stream: TcpStream, cwd: &Path, port: u16) {
-    let Some(head) = read_head(&mut stream) else {
+/// request [`read_head`] or [`read_body`] drops is closed with no answer.
+fn serve(mut stream: TcpStream, cwd: &Path, shared: &Shared) {
+    let Some(incoming) = read_head(&mut stream) else {
         return;
     };
-    let response = panic::catch_unwind(AssertUnwindSafe(|| respond(&head, cwd, port)))
-        .unwrap_or_else(|payload| Response::text(Status::InternalError, panicked(&*payload)));
+    let server = Server {
+        port: shared.port,
+        token: &shared.token,
+    };
+    let response = panic::catch_unwind(AssertUnwindSafe(|| {
+        let request = match request::parse(&incoming.head, server) {
+            Ok(request) => request,
+            Err(refused) => return Some(refusal(refused, server.port)),
+        };
+        Some(match request {
+            Request::Get { path, query } => route::answer(cwd, &path, &query, server),
+            Request::Unproven { path } => {
+                route::file(&path).unwrap_or_else(|| refusal(Refused::Token, server.port))
+            }
+            Request::Answers { length } => {
+                let body = read_body(&mut stream, incoming, length)?;
+                route::answers(cwd, &body)
+            }
+        })
+    }));
+    let response = match response {
+        Ok(Some(response)) => response,
+        // The body did not arrive whole by the request's deadline.
+        Ok(None) => return,
+        Err(payload) => Response::text(Status::InternalError, panicked(&*payload)),
+    };
     // A write that fails is a client gone or stalled past the bound: the
     // connection is closed, and no one is left to tell.
     let _ = response.write(&mut stream);
 }
 
-/// The response to the request `head` holds.
-fn respond(head: &[u8], cwd: &Path, port: u16) -> Response {
-    match request::parse(head, port) {
-        Ok(request) => route::answer(cwd, &request),
-        Err(Refused::Malformed(fault)) => Response::text(Status::BadRequest, fault.to_string()),
-        Err(Refused::Host) => Response::text(
+/// The response to a request [`request::parse`] refused, or that proved no
+/// token, from a server bound to `port`: the JSON of a refusal for a 403
+/// and for what the answers alone are refused for, text for the rest. The
+/// refusal of the token is one text for every path and names nothing of
+/// the project.
+fn refusal(refused: Refused, port: u16) -> Response {
+    match refused {
+        Refused::Malformed(fault) => Response::text(Status::BadRequest, fault.to_string()),
+        Refused::Host => Response::refusal(
             Status::Forbidden,
-            format!("`Host` must be 127.0.0.1:{port} or localhost:{port}"),
+            "host",
+            &format!("`Host` must be 127.0.0.1:{port} or localhost:{port}"),
         ),
-        Err(Refused::CrossSite) => Response::text(
+        Refused::CrossSite => Response::refusal(
             Status::Forbidden,
-            "the server answers no request another site sent".into(),
+            "cross_site",
+            "the server answers no request another site sent",
         ),
-        Err(Refused::Method) => Response::text(
+        Refused::Method => Response::text(
             Status::MethodNotAllowed,
-            "the server answers GET alone".into(),
+            format!("the server answers GET, and POST at `{ANSWERS_PATH}` alone"),
+        ),
+        Refused::PostOnly => Response::not_allowed_but_post(format!(
+            "`{ANSWERS_PATH}` takes the owner's answers by POST alone"
+        )),
+        Refused::Origin => Response::refusal(
+            Status::Forbidden,
+            "origin",
+            "the answers are taken from the page this server serves alone: its `Origin` is \
+             `http://` and the `Host` it names",
+        ),
+        Refused::Token => Response::refusal(
+            Status::Forbidden,
+            "token",
+            "the server answers only the page opened by the address `trurlic ui` printed, \
+             which a restart changes: open the address it printed last",
+        ),
+        Refused::Body => Response::refusal(
+            Status::BadRequest,
+            "body",
+            &format!(
+                "the answers are a JSON body of at most {MAX_ANSWERS_BODY_BYTES} bytes, by \
+                 `Content-Length`, with `Content-Type: application/json`"
+            ),
         ),
     }
 }

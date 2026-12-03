@@ -10,10 +10,10 @@ status = "proposed"
 origin = "install writes the protocol"
 created = "2026-12-02T10:12:01.160946546Z"
 anchors = [
-    { file = "src/cli.rs", symbol = "tests::every_command_the_protocol_names_parses" },
+    { file = "src/cli/entry.rs", symbol = "tests::every_command_the_protocol_names_parses" },
     { file = "src/commands/install/protocol.md" },
     { file = "src/commands/install/protocol.rs", symbol = "PROTOCOL" },
+    { file = "src/commands/install/protocol.rs", symbol = "Skill::file" },
     { file = "src/commands/install/protocol.rs", symbol = "block_lines" },
-    { file = "src/commands/install/protocol.rs", symbol = "skill" },
-    { file = "src/commands/install/protocol.rs", symbol = "tests::every_bare_word_the_protocol_quotes_is_a_listed_tool" },
+    { file = "src/commands/install/protocol.rs", symbol = "tests::every_bare_word_a_skill_quotes_is_a_listed_tool" },
 ]

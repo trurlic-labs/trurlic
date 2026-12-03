@@ -11,8 +11,8 @@ status = "proposed"
 origin = "trurlic ui: the server of the owner's page"
 created = "2026-11-30T23:48:56.030839609Z"
 anchors = [
-    { file = "src/sources/text.rs", symbol = "served_bytes" },
-    { file = "src/sources/walk.rs", symbol = "is_walked_place" },
+    { file = "src/sources/read/text.rs", symbol = "served_bytes" },
+    { file = "src/sources/read/walk.rs", symbol = "is_walked_place" },
     { file = "src/store/format/regular.rs", symbol = "read_regular_nofollow" },
     { file = "src/tools/text.rs", symbol = "window" },
     { file = "tests/integration/ui.rs", symbol = "a_file_s_text_is_given_by_window_and_a_file_the_walk_skips_or_outside_the_root_is_refused" },

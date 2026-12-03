@@ -10,11 +10,13 @@
 //!
 //! The session is [`server`], a `tools/call` request [`call`], what a
 //! request is answered with [`reply`]; the wire is [`protocol`], the
-//! client on its other end [`peer`], a tool's listing and result envelope
-//! [`listing`] and [`envelope`].
+//! client on its other end [`peer`], the owner a tool asks through it a
+//! [`form`], a tool's listing and result envelope [`listing`] and
+//! [`envelope`].
 
 mod call;
 mod envelope;
+mod form;
 mod listing;
 mod peer;
 mod protocol;

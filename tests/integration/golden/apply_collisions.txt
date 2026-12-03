@@ -1,0 +1,14 @@
+exit status: Some(0)
+--- stdout
+recorded `verify-tokens`
+revised `sign-tokens`: choice, now proposed
+recorded `rotate-keys-weekly`
+removed `log-access`
+merged `expire-sessions` into `sign-tokens`
+5 file(s) written, 0 removed
+--- stderr
+warning: `sign-tokens` was accepted: its revised text waits for the owner's answer
+warning: `log-access` was accepted: its removal waits for the owner's answer
+warning: `expire-sessions` was accepted: its merge waits for the owner's answer
+warning: `verify-tokens` shares `src/auth.rs::sign` with `sign-tokens`
+warning: `rotate-keys-weekly` is a likely duplicate of `rotate-keys` (1.000000)

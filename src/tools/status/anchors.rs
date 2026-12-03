@@ -13,19 +13,24 @@
 //! An anchor finding has one shape in every result that gives one, this
 //! section's, `check`'s, a decision's anchors and a frame's: an
 //! [`AnchorFinding`], declared here, under the key `finding`, a list's
-//! item ([`AnchorItem`]) holding it beside its decision and anchor.
+//! item ([`AnchorItem`]) holding it beside its decision, its part (one of
+//! the decision's anchors, or the test its proof names) and its anchor.
 
 use crate::lint::Severity;
-use crate::lint::anchors::{AnchorFinding, Finding, Kind, KindName, Unasked, Verdict, WEAK_FILES};
+use crate::lint::anchors::{
+    AnchorFinding, Finding, Kind, KindName, Part, Unasked, Verdict, WEAK_FILES,
+};
 use crate::sources;
 use crate::store::{ProjectState, Store};
 use crate::tools::spec::output::{Bool, Count, Nested, Str, Tag};
 use crate::tools::spec::{Output, Shown};
 
-/// One finding: its decision, its anchor as `file::symbol`, and the
-/// finding, its severity `S` ([`AnchorFinding`]).
+/// One finding: its decision, the part of it that names the anchor, its
+/// anchor as `file::symbol`, and the finding, its severity `S`
+/// ([`AnchorFinding`]).
 pub(crate) struct AnchorItem<S> {
     pub(crate) decision: String,
+    pub(crate) part: Part,
     pub(crate) anchor: String,
     pub(crate) finding: AnchorFinding<S>,
 }
@@ -38,6 +43,7 @@ pub(crate) struct AnchorCounts {
     pub(crate) malformed: usize,
     pub(crate) ambiguous: usize,
     pub(crate) unverified: usize,
+    pub(crate) not_test: usize,
     pub(crate) weak: usize,
 }
 
@@ -50,6 +56,7 @@ impl AnchorCounts {
                 Kind::Malformed(_) => &mut counts.malformed,
                 Kind::Ambiguous(_) => &mut counts.ambiguous,
                 Kind::Unverified(_) => &mut counts.unverified,
+                Kind::NotTest(_) => &mut counts.not_test,
                 Kind::Weak(_) => &mut counts.weak,
             };
             *count += 1;
@@ -78,10 +85,16 @@ pub(super) fn anchor_section(
 }
 
 impl<S> AnchorItem<S> {
+    /// Whether it is the test a proof names, not one of the anchors.
+    pub(crate) fn is_proof(&self) -> bool {
+        self.part == Part::Proof
+    }
+
     /// `finding` as a result lists it, its severity `severity`.
     pub(in crate::tools) fn of<V: Verdict>(finding: &Finding<'_, V>, severity: S) -> Self {
         Self {
             decision: finding.decision.to_owned(),
+            part: finding.part,
             anchor: finding.anchor.to_string(),
             finding: AnchorFinding::of(&finding.kind, severity),
         }
@@ -113,8 +126,11 @@ const _: () = assert!(WEAK_FILES == 10, "the `kind` description names 10 files")
 const KINDS: &str = "`stale`: it names nothing in this tree and no other worktree holds it, on \
      a decision ever accepted; `unresolved`: the same where git was not asked, so stale or \
      pending, which only `trurlic check` tells apart; `malformed`: a symbol out of the grammar \
-     or on a directory; `ambiguous`: its symbol names definitions of several paths; \
-     `unverified`: its file is of a kind no resolver reads or cannot be indexed; `weak`: its \
+     or on a directory; `not_test`: named by a proof, it names a definition outside test code, \
+     or only ones in it that are no test, a helper of a test module among them; `ambiguous`: its symbol names definitions of \
+     several paths; `unverified`: its file is of a kind no resolver reads or cannot be indexed, \
+     or, named by a proof, its language has forms of a test the index does not read or an \
+     attribute the index does not expand is on it; `weak`: its \
      symbol is one name, not the whole path of what it names, that 10 or more files of its \
      kind define; `pending`: it names nothing here and another worktree holds what it names; \
      `planned`: it names nothing here, on a decision never accepted. `stale` and `pending` \
@@ -136,8 +152,8 @@ impl<S: Judgement> Output for AnchorFinding<S> {
         fields.required("cause", cause, &Str, |finding| &finding.cause);
         let not_resolving = "Whether the anchor counts as not resolving in this tree, as a \
                              `map` list counts it: a kind `trurlic check` fails on, `stale`, \
-                             `malformed` or `ambiguous`, or `unresolved`, which it finds stale \
-                             or pending. A `pending` one resolves in another worktree; an \
+                             `malformed`, `not_test` or `ambiguous`, or `unresolved`, which it \
+                             finds stale or pending. A `pending` one resolves in another worktree; an \
                              `unverified`, `weak` or `planned` one is no fault of the anchor.";
         fields.required("not_resolving", not_resolving, &Bool, |finding| {
             if finding.kind.is_not_resolving() {
@@ -146,8 +162,8 @@ impl<S: Judgement> Output for AnchorFinding<S> {
                 &false
             }
         });
-        let severity = "Where git was asked, `trurlic check`: `error` for `stale`, `malformed` \
-                        and `ambiguous`, which fail it; `warning` for `unverified` and `weak`; \
+        let severity = "Where git was asked, `trurlic check`: `error` for `stale`, \
+                        `malformed`, `not_test` and `ambiguous`, which fail it; `warning` for `unverified` and `weak`; \
                         `note` for `pending` and `planned`.";
         fields.optional("severity", severity, &SEVERITY, |finding| {
             finding.severity.severity()
@@ -161,6 +177,14 @@ impl<S: Judgement> Output for AnchorFinding<S> {
 impl<S: Judgement> Output for AnchorItem<S> {
     fn declare(fields: &mut Shown<'_, Self>) {
         fields.required("decision", "The decision.", &Str, |item| &item.decision);
+        let part = "Which part of the decision names it: `anchor`, one of its anchors, or \
+                    `proof`, the test its proof names, judged as an anchor is, the one a \
+                    revision proposes as a decision never accepted's.";
+        let parts = Tag {
+            all: &Part::ALL,
+            name: Part::as_str,
+        };
+        fields.required("part", part, &parts, |item| &item.part);
         let anchor = "The anchor, `file` or `file::symbol`.";
         fields.required("anchor", anchor, &Str, |item| &item.anchor);
         let kind = Nested::<AnchorFinding<S>>::new();
@@ -177,6 +201,8 @@ impl Output for AnchorCounts {
         fields.required("unverified", "Unverified anchors.", &Count, |c| {
             &c.unverified
         });
+        let not_test = "Tests named by a proof that name no test.";
+        fields.required("not_test", not_test, &Count, |c| &c.not_test);
         fields.required("weak", "Weak anchors.", &Count, |c| &c.weak);
     }
 }

@@ -1,0 +1,33 @@
+component = "commands"
+choice = "install --git-hook writes pre-commit and pre-merge-commit, marked POSIX sh scripts that run the hidden trurlic hook pre-commit through PATH and, without trurlic there, print one line and pass"
+reason = "The hook holds no logic, so a new build serves every clone and worktree at once. git rev-parse --git-path hooks names the directory git runs them from: core.hooksPath, a relative one from the work tree's top, and a linked worktree's or a .git file's common directory. git merge runs pre-merge-commit, not pre-commit, before a merge commit it makes itself, so both are written, with one text; a plain rebase or cherry-pick runs neither. Each carries HOOK_MARKER in its first lines: a second install writes nothing that is current, --remove takes away only its own, and a hook without the marker refuses both, kept untouched, the refusal naming the line the owner's hook can run. replace_program stages the file executable before its rename. A clone without trurlic must still commit, so the script prints why the commit is unchecked and exits 0. The subcommand is hidden: it is the hook's interface, not the owner's."
+alternatives = [
+    "The installing binary's absolute path in the hook: rejected because a rebuilt or moved binary would break every commit, and a worktree's install would pin another worktree's build",
+    "Rename the owner's hook aside and chain to it: rejected because install would rewrite a file of the owner's, and --remove would need a record of it to put it back",
+    "pre-commit alone: rejected because a merge git commits itself would pass unjudged",
+    "A public command such as check --staged: rejected because its output and exit codes would become a contract scripts rely on, where the hook is its one caller",
+    "Refuse the commit where trurlic is missing or gives no verdict: rejected because a clone without the tool, or with a build older than the gate, could not commit at all, and --no-verify would become the habit",
+]
+status = "proposed"
+origin = "the commit gate in a graph below the work tree's top and in several graphs, a refusal by its status alone, and what refuses said exactly"
+created = "2026-12-03T14:16:48.159652734Z"
+anchors = [
+    { file = "src/cli/entry.rs", symbol = "HookCommand" },
+    { file = "src/commands/install/hook.rs", symbol = "HOOKS" },
+    { file = "src/commands/install/hook.rs", symbol = "hook_text" },
+    { file = "src/commands/install/hook.rs", symbol = "install" },
+    { file = "src/commands/install/hook.rs", symbol = "read_hooks" },
+    { file = "src/commands/install/hook.rs", symbol = "uninstall" },
+    { file = "src/git/layout.rs", symbol = "hooks_dir" },
+    { file = "src/store/write/durable.rs", symbol = "replace_program" },
+    { file = "tests/integration/hook.rs", symbol = "a_merge_git_commits_itself_is_judged_on_its_result" },
+    { file = "tests/integration/hook.rs", symbol = "install_refuses_a_hook_of_the_owner_s_and_prints_the_line_to_add" },
+]
+depends_on = [
+    "a-file-install-writes-carries-a-marker-and-any-other-file-there-is-refused",
+    "the-commit-gate-is-check-s-verdict-of-the-staged-side-and-the-pending-changes-it-touches",
+]
+
+[proof.test]
+file = "tests/integration/hook.rs"
+symbol = "without_trurlic_on_path_the_hook_says_so_and_lets_the_commit_through"

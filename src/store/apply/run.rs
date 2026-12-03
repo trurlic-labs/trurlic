@@ -9,7 +9,7 @@ use super::context::Context;
 use super::edit::Edit;
 use super::ops::{Batch, Op};
 use super::refusal::{OpAt, Rule, refused};
-use super::{component, decision, repair, warning};
+use super::{component, decision, removal, repair, warning};
 use crate::Result;
 use crate::store::model::{DecisionField, TextField};
 use crate::store::quality::{Bar, Hit, PreparedBar, Scan};
@@ -40,7 +40,8 @@ impl Writer<'_> {
         let mut scan = bar.scan();
         let hits = origin_hits(&batch, bar, &mut scan)?;
         let mut context = Context::new(batch.origin.as_deref(), bar, scan, hits)?;
-        let more_origin_warnings = warning::report(None, &mut context.hits, &mut context.warnings);
+        let more_origin_warnings =
+            warning::report(None, false, &mut context.hits, &mut context.warnings);
         let mut edit = Edit::new(&mut self.state);
         let (done, named) = match run(&mut edit, batch.ops, &mut context) {
             Ok(ran) => ran,
@@ -49,6 +50,7 @@ impl Writer<'_> {
                 return Err(refusal);
             }
         };
+        let given = edit.given_anchors();
         let (before, last_op) = edit.finish();
         let changed_by = |name: &str| last_op.get(name).and_then(|&op| named.get(op));
         let (written, removed) = self.land(before, &changed_by, &message)?;
@@ -56,6 +58,7 @@ impl Writer<'_> {
             ops: done,
             repaired: context.repaired,
             left: context.left,
+            given,
             patterns: warning::notes(&context.warnings, bar),
             warnings: context.warnings,
             more_origin_warnings,
@@ -102,8 +105,9 @@ fn run(
         };
         match apply_op(edit, op, context) {
             Ok(mut outcome) => {
+                let unproved = std::mem::take(&mut context.unproved);
                 let (hits, warnings) = (&mut context.hits, &mut context.warnings);
-                outcome.more_warnings = warning::report(Some(index), hits, warnings);
+                outcome.more_warnings = warning::report(Some(index), unproved, hits, warnings);
                 done.push(outcome);
             }
             Err(Fault {
@@ -138,8 +142,8 @@ fn apply_op(
         Op::Revise(op) => decision::revise(edit, op, context),
         Op::RemoveProof(op) => decision::remove_proof(edit, op, context),
         Op::Rename(op) => decision::rename(edit, op),
-        Op::Merge(op) => decision::merge(edit, op, context),
-        Op::Remove(op) => decision::remove(edit, op),
+        Op::Merge(op) => removal::merge(edit, op, context),
+        Op::Remove(op) => removal::remove(edit, op, context),
         Op::AddComponent(op) => component::add(edit, op),
         Op::ReviseComponent(op) => component::revise(edit, op),
         Op::RenameComponent(op) => component::rename(edit, op),

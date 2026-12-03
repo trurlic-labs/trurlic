@@ -21,9 +21,18 @@
 //! of what it names, which [`WEAK_FILES`] or more files of its kind define,
 //! is weak. A symbol that names one path's definitions of several kinds, a
 //! field and its getter, is no finding: the index makes them one place on
-//! purpose. Findings sort by kind, the most severe first, then by decision
-//! and anchor. A stale anchor carries its repair when the tree and git's
-//! history show one ([`repair`]).
+//! purpose. Findings sort by kind, the most severe first, then by decision,
+//! part and anchor. A stale anchor carries its repair when the tree and
+//! git's history show one ([`repair`]).
+//!
+//! A test a decision's proof names is judged as one of its anchors is, the
+//! test of a proof a revision proposes as a decision never accepted's,
+//! planned until the owner accepts it. Resolved, it is held to what the
+//! index says of it: a test is no finding, a definition outside test code,
+//! or only ones in it that are no test, is [`NotTest`](finding::NotTest)
+//! whatever the status, and
+//! functions of a language with forms of a test the index does not read,
+//! or under an attribute it does not expand, are unverified.
 
 mod finding;
 mod judge;
@@ -31,12 +40,12 @@ pub(crate) mod repair;
 mod trees;
 
 pub(crate) use finding::{
-    AnchorFinding, Checked, Finding, FindingLine, Kind, KindName, Repair, Unasked, Verdict,
+    AnchorFinding, Checked, Finding, FindingLine, Kind, KindName, Part, Repair, Unasked, Verdict,
     Worktree,
 };
-pub(crate) use judge::{WEAK_FILES, findings, in_tree, unasked};
+pub(crate) use judge::{WEAK_FILES, findings, in_tree, named_in_tree, planned, unasked};
 pub(crate) use repair::{Prior, Renames};
-pub(crate) use trees::{Asked, Decisions, Elsewhere, Here};
+pub(crate) use trees::{Asked, Decisions, Elsewhere, Here, Named, named};
 
 #[cfg(test)]
 mod testing;

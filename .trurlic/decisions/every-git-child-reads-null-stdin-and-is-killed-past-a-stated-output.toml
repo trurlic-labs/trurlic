@@ -1,13 +1,13 @@
 component = "git"
-choice = "Every git child reads null stdin unless given input, is read to at most MAX_OUTPUT_BYTES, killed past them or when its reader stops, and always reaped, with no deadline"
-reason = "trurlic serve reads JSON-RPC on its stdin, so a git child that inherited it could take requests: each child gets a null stdin, or the input its caller writes from a thread of its own. A git, or any program named git on PATH, can print without end; its stdout is read through a bound of MAX_OUTPUT_BYTES and one byte more, and past it the child is killed and the call fails with Error::GitOutputTooLarge, which names the bound. A child read as it prints (git::process::streamed) is killed when its reader stops before the end, which is no failure, since the reader has what it needs; one read to its end must exit with status 0. git::process::Running kills and reaps the child when dropped, so an early return or a panic in the reader leaves no zombie and no child blocked on a pipe. The stderr keeps its first MAX_STDERR_BYTES for the error message and drains the rest, so a command that warns at length neither fills memory nor blocks on a full pipe. No deadline bounds the wait: a git that never returns is the user's environment, as a file system that never returns is, and a deadline would make what a call answers depend on the machine's load."
+choice = "Every git child reads null stdin unless given input, holds at most MAX_OUTPUT_BYTES of its output, is killed past them or when its reader stops, and is always reaped, with no deadline"
+reason = "trurlic serve reads JSON-RPC on its stdin, so a git child that inherited it could take requests: each child gets a null stdin, or the input its caller writes from a thread of its own. A git, or any program named git on PATH, can print without end; its stdout is read through a bound of MAX_OUTPUT_BYTES and one byte more, and past it the child is killed and the call fails with Error::GitOutputTooLarge, which names the bound. The bound is on what a read holds: a changed line a patch's reader reads past and never holds counts against no byte bound, only its hunk's count (git::patch::Source), so a deleted file of any size is read. A child read as it prints (git::process::streamed) is killed when its reader stops before the end, which is no failure, since the reader has what it needs; one read to its end must exit with status 0. git::process::Running kills and reaps the child when dropped, so an early return or a panic in the reader leaves no zombie and no child blocked on a pipe. The stderr keeps its first MAX_STDERR_BYTES for the error message and drains the rest, so a command that warns at length neither fills memory nor blocks on a full pipe. No deadline bounds the wait: a git that never returns is the user's environment, as a file system that never returns is, and a deadline would make what a call answers depend on the machine's load."
 alternatives = [
     "Read all a child prints, as wait_with_output does: rejected because a git printing without end grows memory with every byte it prints",
     "A wall-clock deadline per child: rejected because a loaded machine would then turn a slow correct answer into a failure, and a call's result would depend on the load",
     "Kill a child past a stderr bound too: rejected because a long list of warnings is no failure, and draining it keeps memory bounded without refusing the call",
 ]
 status = "proposed"
-origin = "anchor repair: one evidence path, bounded git"
+origin = "a patch's byte bound counts what its reader keeps, not the changed lines it reads past"
 created = "2026-11-26T11:10:13.206285053Z"
 anchors = [
     { file = "src/error.rs", symbol = "Error::GitOutputTooLarge" },
@@ -16,6 +16,7 @@ anchors = [
     { file = "src/git/process.rs", symbol = "finish" },
     { file = "src/git/process.rs", symbol = "kept" },
     { file = "src/git/process.rs", symbol = "streamed" },
+    { file = "src/git/process.rs", symbol = "tests::a_patch_is_bound_by_what_it_keeps_not_by_the_lines_it_reads_past" },
     { file = "src/git/process.rs", symbol = "tests::a_reader_that_stops_early_ends_the_child_without_a_failure" },
     { file = "src/git/process.rs", symbol = "tests::a_streamed_output_past_the_bound_is_cut_off_and_fails" },
     { file = "tests/integration/anchors.rs", symbol = "a_git_that_prints_without_end_is_cut_off_at_the_stated_bytes" },

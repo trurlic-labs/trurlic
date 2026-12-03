@@ -1,6 +1,7 @@
 //! What the UI's server answers for a request's path: a file of the page,
 //! or the JSON of a route, each from one closed table, and 404 for any
-//! other path.
+//! other path. A request that proved no token is answered with a file of
+//! the page other than the document alone.
 //!
 //! A route is a command's JSON for the same arguments, through the
 //! function its `--json` prints, or one of the two results the page alone
@@ -9,7 +10,9 @@
 //! route's input schema states, so the spec that parses a call's
 //! arguments parses them, and an unknown or malformed one is the
 //! command's own refusal. A result is answered 200, a refusal 422, each
-//! with the JSON `--json` prints.
+//! with the JSON `--json` prints. The owner's answers are the one route
+//! taken by `POST`, its body the arguments, written by the write every
+//! answer ends in, as given through the page.
 
 use std::path::Path;
 
@@ -19,13 +22,13 @@ use crate::discovery::discover;
 use crate::git::{self, DotGit};
 use crate::tools::check::{CheckArgs, DecisionArgs};
 use crate::tools::{
-    DECISIONS, FRAME, GitFacts, MAP, ResultKind, SEARCH, STATUS, Stamp, StampArgs, TEXT, Tool,
-    ToolError, ToolResult, input_schema, parsed, stamp,
+    DECISIONS, FRAME, GitFacts, GivenArgs, MAP, REVIEW, ResultKind, SEARCH, STATUS, Stamp,
+    StampArgs, TEXT, Tool, ToolError, ToolResult, Via, given, input_schema, parsed, stamp,
 };
 
 use super::super::check::{decision_json, json_page};
 use super::super::fitted;
-use super::request::Request;
+use super::request::{ANSWERS_PATH, DOCUMENT_PATH, Server};
 use super::response::{Response, Status};
 
 /// The type of the page's scripts, native ES modules.
@@ -35,9 +38,9 @@ const SCRIPT: &str = "text/javascript; charset=utf-8";
 /// files of `ui/` and of `ui/logic/`, compiled into the binary as they
 /// are, so nothing is read from disk for them and no build step stands
 /// between.
-const PAGE: [(&str, &str, &[u8]); 26] = [
+const PAGE: [(&str, &str, &[u8]); 30] = [
     (
-        "/",
+        DOCUMENT_PATH,
         "text/html; charset=utf-8",
         include_bytes!("../../../ui/index.html"),
     ),
@@ -46,7 +49,17 @@ const PAGE: [(&str, &str, &[u8]); 26] = [
         "text/css; charset=utf-8",
         include_bytes!("../../../ui/page.css"),
     ),
+    (
+        "/answers.js",
+        SCRIPT,
+        include_bytes!("../../../ui/answers.js"),
+    ),
     ("/api.js", SCRIPT, include_bytes!("../../../ui/api.js")),
+    (
+        "/change.js",
+        SCRIPT,
+        include_bytes!("../../../ui/change.js"),
+    ),
     (
         "/decision.js",
         SCRIPT,
@@ -86,6 +99,11 @@ const PAGE: [(&str, &str, &[u8]); 26] = [
         include_bytes!("../../../ui/logic/edges.js"),
     ),
     (
+        "/logic/fold.js",
+        SCRIPT,
+        include_bytes!("../../../ui/logic/fold.js"),
+    ),
+    (
         "/logic/layout.js",
         SCRIPT,
         include_bytes!("../../../ui/logic/layout.js"),
@@ -104,6 +122,11 @@ const PAGE: [(&str, &str, &[u8]); 26] = [
         "/logic/margin.js",
         SCRIPT,
         include_bytes!("../../../ui/logic/margin.js"),
+    ),
+    (
+        "/logic/marks.js",
+        SCRIPT,
+        include_bytes!("../../../ui/logic/marks.js"),
     ),
     (
         "/logic/names.js",
@@ -149,14 +172,19 @@ pub(super) enum Route {
     Frame,
     /// `trurlic map --search --json`.
     Search,
+    /// `trurlic review --json`: by default the work tree against where its
+    /// branch forked from the main work tree's.
+    Review,
     /// The change stamp.
     Stamp,
     /// A file's text by a window of lines.
     Text,
+    /// The owner's answers, by `POST`.
+    Accept,
 }
 
 impl Route {
-    pub(super) const ALL: [Self; 9] = [
+    pub(super) const ALL: [Self; 11] = [
         Self::Status,
         Self::Check,
         Self::CheckDecision,
@@ -164,8 +192,10 @@ impl Route {
         Self::Decisions,
         Self::Frame,
         Self::Search,
+        Self::Review,
         Self::Stamp,
         Self::Text,
+        Self::Accept,
     ];
 
     pub(super) const fn path(self) -> &'static str {
@@ -177,8 +207,10 @@ impl Route {
             Self::Decisions => "/api/map/decisions",
             Self::Frame => "/api/map/frame",
             Self::Search => "/api/map/search",
+            Self::Review => "/api/review",
             Self::Stamp => "/api/stamp",
             Self::Text => "/api/text",
+            Self::Accept => ANSWERS_PATH,
         }
     }
 
@@ -192,8 +224,10 @@ impl Route {
             Self::Decisions => Value::Object(DECISIONS.input_schema()),
             Self::Frame => Value::Object(FRAME.input_schema()),
             Self::Search => Value::Object(SEARCH.input_schema()),
+            Self::Review => Value::Object(REVIEW.input_schema()),
             Self::Stamp => Value::Object(input_schema::<StampArgs>()),
             Self::Text => Value::Object(TEXT.input_schema()),
+            Self::Accept => Value::Object(input_schema::<GivenArgs>()),
         }
     }
 
@@ -208,24 +242,92 @@ impl Route {
             Self::Decisions => fitted(&DECISIONS.run(cwd, arguments)),
             Self::Frame => fitted(&FRAME.run(cwd, arguments)),
             Self::Search => fitted(&SEARCH.run(cwd, arguments)),
+            Self::Review => fitted(&REVIEW.run(cwd, arguments)),
             Self::Stamp => fitted(&stamp_of(cwd, arguments)),
             Self::Text => fitted(&TEXT.run(cwd, arguments)),
+            Self::Accept => fitted(&given(cwd, arguments, Via::Ui)),
         }
     }
 }
 
-/// The answer to `request`, a `GET` the server read, found from `cwd`.
-pub(super) fn answer(cwd: &Path, request: &Request) -> Response {
-    let path = request.path.as_str();
-    if let Some((_, content_type, bytes)) = PAGE.iter().find(|(served, ..)| *served == path) {
-        return Response::file(content_type, bytes);
+/// The name the page keeps the owner's marks under: 32 hexadecimal digits
+/// of BLAKE3 over the canonical path of the graph found from `cwd`, or of
+/// `cwd` where none is found. Nothing secret, and the same for every
+/// server of one graph, so marks made for one graph are never read, or
+/// sent, by the page of another served on the same port.
+fn graph_of(cwd: &Path) -> String {
+    let dir = discover(cwd).map_or_else(|_| cwd.to_path_buf(), |store| store.root().to_path_buf());
+    let dir = dir.canonicalize().unwrap_or(dir);
+    let hash = blake3::hash(dir.as_os_str().as_encoded_bytes());
+    hash.as_bytes()[..GRAPH_NAME_BYTES]
+        .iter()
+        .map(|byte| format!("{byte:02x}"))
+        .collect()
+}
+
+/// The bytes of the hash that name a graph: 128 bits, as a key's.
+const GRAPH_NAME_BYTES: usize = 16;
+
+/// The file of the page at `path`, unless it is the document: what a
+/// request that proves no token is answered with, none of it the graph's.
+pub(super) fn file(path: &str) -> Option<Response> {
+    if path == DOCUMENT_PATH {
+        return None;
     }
-    let Some(route) = Route::ALL.into_iter().find(|route| route.path() == path) else {
+    let &(_, content_type, bytes) = PAGE.iter().find(|(served, ..)| *served == path)?;
+    Some(Response::file(content_type, bytes))
+}
+
+/// The answer to a `GET` of `path` with `query` that proved the token of
+/// `server`, found from `cwd`; the document is served with the token and
+/// the name of the graph it serves.
+pub(super) fn answer(
+    cwd: &Path,
+    path: &str,
+    query: &[(String, String)],
+    server: Server<'_>,
+) -> Response {
+    if let Some(&(served, content_type, bytes)) = PAGE.iter().find(|(served, ..)| *served == path) {
+        return match served {
+            DOCUMENT_PATH => Response::document(content_type, bytes, server, &graph_of(cwd)),
+            _ => Response::file(content_type, bytes),
+        };
+    }
+    // The answers are no `GET`'s, whatever reached here.
+    let mut routes = Route::ALL
+        .into_iter()
+        .filter(|&route| route != Route::Accept);
+    let Some(route) = routes.find(|route| route.path() == path) else {
         let message = format!("`{path}` is no route and no file of the page");
         return Response::text(Status::NotFound, message);
     };
-    let arguments = arguments(&request.query, &route.input_schema());
-    let (text, kind) = route.answer(cwd, &arguments).into_parts();
+    match arguments(query, &route.input_schema()) {
+        Ok(arguments) => json(route.answer(cwd, &arguments)),
+        Err(key) => {
+            let message = format!("the query gives `{key}` twice, which is no array");
+            Response::text(Status::BadRequest, message)
+        }
+    }
+}
+
+/// The answer to the owner's answers, `body` the JSON of their arguments,
+/// found from `cwd`.
+pub(super) fn answers(cwd: &Path, body: &[u8]) -> Response {
+    match serde_json::from_slice::<Value>(body) {
+        Ok(Value::Object(arguments)) => json(Route::Accept.answer(cwd, &arguments)),
+        // Any other text, or JSON that is no object.
+        _ => Response::refusal(
+            Status::BadRequest,
+            "body",
+            "the answers' body is a JSON object of their arguments",
+        ),
+    }
+}
+
+/// The response of a route's `result`: 200 with a result, 422 with a
+/// refusal.
+fn json(result: ToolResult) -> Response {
+    let (text, kind) = result.into_parts();
     let status = match kind {
         ResultKind::Structured(_) => Status::Ok,
         ResultKind::Refusal => Status::UnprocessableContent,
@@ -233,22 +335,45 @@ pub(super) fn answer(cwd: &Path, request: &Request) -> Response {
     Response::json(status, text)
 }
 
-/// The arguments `query` gives, each value a string but where `schema`
-/// declares an integer and the text is one: a value of another type is
-/// the spec's to refuse.
-fn arguments(query: &[(String, String)], schema: &Value) -> Map<String, Value> {
-    let typed = |(key, text): &(String, String)| {
+/// The arguments `query` gives, each typed as `schema` declares it: an
+/// integer or a boolean where the text is one, an array of the texts of
+/// every pair that names it, in order, and else the text; a value of
+/// another type is the spec's to refuse. `Err` names a key given twice
+/// that the schema declares no array.
+fn arguments<'q>(
+    query: &'q [(String, String)],
+    schema: &Value,
+) -> Result<Map<String, Value>, &'q str> {
+    let mut arguments = Map::new();
+    for (key, text) in query {
         let declared = schema
             .get("properties")
-            .and_then(|properties| properties.get(key));
-        let integer = declared.and_then(|field| field.get("type")) == Some(&Value::from("integer"));
-        let number = integer.then(|| text.parse::<u64>().ok()).flatten();
+            .and_then(|properties| properties.get(key))
+            .and_then(|field| field.get("type"))
+            .and_then(Value::as_str);
+        if declared != Some("array") && arguments.contains_key(key) {
+            return Err(key);
+        }
+        let value = match (declared, text.as_str()) {
+            (Some("integer"), _) => text
+                .parse::<u64>()
+                .map_or_else(|_| Value::from(text.as_str()), Value::from),
+            (Some("boolean"), "true") => Value::Bool(true),
+            (Some("boolean"), "false") => Value::Bool(false),
+            (Some("array"), _) => {
+                let mut items = match arguments.remove(key) {
+                    Some(Value::Array(items)) => items,
+                    Some(_) | None => Vec::new(),
+                };
+                items.push(Value::from(text.as_str()));
+                Value::Array(items)
+            }
+            _ => Value::from(text.as_str()),
+        };
         // clone: the arguments own their keys, the request keeps its query.
-        let value = number.map_or_else(|| Value::from(text.clone()), Value::from);
-        // clone: as the value, the key is the arguments' own.
-        (key.clone(), value)
-    };
-    query.iter().map(typed).collect()
+        arguments.insert(key.clone(), value);
+    }
+    Ok(arguments)
 }
 
 /// The change stamp of the graph found from `cwd` and of its project's
@@ -277,10 +402,55 @@ fn stamp_of(cwd: &Path, arguments: &Map<String, Value>) -> Result<Stamp, ToolErr
 
 #[cfg(test)]
 mod tests {
+    use std::fs;
+
+    use tempfile::TempDir;
+
+    use super::super::response::{GRAPH_SLOT, TOKEN_SLOT};
     use super::*;
+    use crate::store::testing::shared_store;
     use crate::tools::check::{CheckPage, DecisionCheck};
-    use crate::tools::result_schema;
     use crate::tools::testing::assert_golden;
+    use crate::tools::{Accepted, result_schema};
+
+    /// A query's booleans and integers are typed as the schema declares
+    /// them, and every pair of an array's key is one of its items, in
+    /// order; a text of another type stays text, for the spec to refuse.
+    #[test]
+    fn a_query_is_typed_as_the_route_s_schema_declares_each_argument() {
+        let query = [
+            ("staged", "true"),
+            ("paths", "src/a.rs"),
+            ("from_position", "3"),
+            ("paths", "src/b.rs"),
+            ("base", "HEAD~1"),
+        ];
+        let query: Vec<(String, String)> = query
+            .map(|(key, text)| (key.to_owned(), text.to_owned()))
+            .to_vec();
+
+        let typed = arguments_of(&query);
+
+        let expected = serde_json::json!({
+            "staged": true,
+            "paths": ["src/a.rs", "src/b.rs"],
+            "from_position": 3,
+            "base": "HEAD~1",
+        });
+        assert_eq!(Value::Object(typed), expected);
+        let odd = [("staged".to_owned(), "yes".to_owned())];
+        let odd = arguments_of(&odd);
+        assert_eq!(odd.get("staged"), Some(&Value::from("yes")));
+        let twice = [("base", "a"), ("base", "b")].map(|(k, t)| (k.to_owned(), t.to_owned()));
+        assert_eq!(
+            arguments(&twice, &Route::Review.input_schema()),
+            Err("base")
+        );
+    }
+
+    fn arguments_of(query: &[(String, String)]) -> Map<String, Value> {
+        arguments(query, &Route::Review.input_schema()).unwrap()
+    }
 
     /// The schemas of every route, by path: what the page's types are
     /// generated from, and the routes an integration test asks, each
@@ -298,8 +468,10 @@ mod tests {
                     Route::Decisions => DECISIONS.output_schema(),
                     Route::Frame => FRAME.output_schema(),
                     Route::Search => SEARCH.output_schema(),
+                    Route::Review => REVIEW.output_schema(),
                     Route::Stamp => result_schema::<Stamp>(),
                     Route::Text => TEXT.output_schema(),
+                    Route::Accept => result_schema::<Accepted>(),
                 });
                 let schemas = serde_json::json!({
                     "inputSchema": route.input_schema(),
@@ -433,6 +605,54 @@ mod tests {
         }
     }
 
+    /// The document holds the elements its token and its graph's name are
+    /// served in once each, and each is served in its own; no other file
+    /// holds them.
+    #[test]
+    fn the_document_is_served_with_the_token_and_the_graph_in_their_one_slots() {
+        let token = "0123456789abcdef0123456789abcdef";
+        for (path, _, bytes) in PAGE {
+            let text = std::str::from_utf8(bytes).unwrap();
+            for slot in [TOKEN_SLOT, GRAPH_SLOT] {
+                assert_eq!(
+                    text.matches(slot).count(),
+                    usize::from(path == "/"),
+                    "{path}"
+                );
+            }
+        }
+
+        let server = Server { port: 7000, token };
+        let document = answer(Path::new("."), "/", &[], server);
+
+        let text = String::from_utf8(document.body().to_vec()).unwrap();
+        assert!(text.contains(&format!(
+            "<meta name=\"trurlic-token\" content=\"{token}\">"
+        )));
+        let graph = graph_of(Path::new("."));
+        assert!(text.contains(&format!(
+            "<meta name=\"trurlic-graph\" content=\"{graph}\">"
+        )));
+    }
+
+    /// A graph is named alike from any directory of its project and apart
+    /// from another graph's, so marks follow the graph and not the port.
+    #[test]
+    fn a_graph_is_named_alike_from_its_tree_and_apart_from_another() {
+        let (one, other) = (TempDir::new().unwrap(), TempDir::new().unwrap());
+        for tmp in [&one, &other] {
+            shared_store(tmp.path());
+            fs::create_dir(tmp.path().join("src")).unwrap();
+        }
+
+        let named = graph_of(one.path());
+
+        assert_eq!(named.len(), 32);
+        assert!(named.bytes().all(|byte| byte.is_ascii_hexdigit()));
+        assert_eq!(graph_of(&one.path().join("src")), named);
+        assert_ne!(graph_of(other.path()), named);
+    }
+
     #[test]
     fn a_query_value_is_an_integer_where_the_schema_declares_one_and_the_text_is_one() {
         let schema = Route::Frame.input_schema();
@@ -440,8 +660,8 @@ mod tests {
             .map(|(key, value)| (key.to_owned(), value.to_owned()));
         let not_a_number = [("from_position".to_owned(), "three".to_owned())];
 
-        let typed = arguments(&query, &schema);
-        let untyped = arguments(&not_a_number, &schema);
+        let typed = arguments(&query, &schema).unwrap();
+        let untyped = arguments(&not_a_number, &schema).unwrap();
 
         assert_eq!(typed["file"], "12");
         assert_eq!(typed["from_position"], 3);

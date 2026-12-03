@@ -31,9 +31,9 @@ function addressOf(hit) {
  * @returns {string}
  */
 function hitHref(hit) {
-  if (hit.definition) return href({ place: 'file', file: hit.definition.file, line: hit.definition.first_line });
+  if (hit.definition) return href({ place: 'file', file: hit.definition.file, line: hit.definition.first_line, changes: false });
   const address = addressOf(hit);
-  return href(PLACE[hit.kind] === 'file' ? { place: 'file', file: address, line: null } : { place: 'system', node: address });
+  return href(PLACE[hit.kind] === 'file' ? { place: 'file', file: address, line: null, changes: false } : { place: 'system', node: address });
 }
 
 /** Open the dialog, its field focused. */

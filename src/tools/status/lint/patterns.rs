@@ -423,9 +423,9 @@ mod tests {
     /// first `room`: the decisions listed, what was omitted, and the counts.
     fn page_of(decisions: Vec<&'static str>, room: usize) -> (Vec<String>, usize, PatternCounts) {
         use crate::store::Level;
+        use crate::tools::part::{Listed, Part};
         use crate::tools::status::lint::finding::{LintItem, LintKind, QualityItem};
         use crate::tools::status::lint::gather::{LintCounts, LintItems, Page, fitted};
-        use crate::tools::status::part::{Listed, Part};
 
         let item = |decision: &str| {
             LintItem::Quality(QualityItem {
@@ -453,6 +453,7 @@ mod tests {
             pairs: None,
             quality: total,
             file_anchors_only: 0,
+            expect_proof: 0,
             patterns: None,
         };
         let fit = |_, listed: Listed<LintItem>| {
@@ -468,7 +469,9 @@ mod tests {
         let part = fitted(items, fit, Some(&mut counts));
         let listed = part.items.iter().map(|item| match item {
             LintItem::Quality(found) => found.decision.clone(),
-            LintItem::Duplicate { .. } | LintItem::FileAnchorsOnly { .. } => String::new(),
+            LintItem::Duplicate { .. }
+            | LintItem::FileAnchorsOnly { .. }
+            | LintItem::ExpectProof { .. } => String::new(),
         });
         (listed.collect(), part.omitted, counts.patterns.unwrap())
     }

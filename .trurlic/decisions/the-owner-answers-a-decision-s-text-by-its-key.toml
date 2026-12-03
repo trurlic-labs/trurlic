@@ -1,0 +1,24 @@
+component = "store"
+choice = "Every surface that shows a decision for the owner's answer gives its TextKey over its text and scope, and an answer carrying another key than the decision's under the lock is refused by name"
+reason = "The owner reads a decision, then answers, and another session may revise it in between; an answer must accept what the owner read and no other: the text and where it applies. ProjectState::text_key is 128 bits of BLAKE3 over the name, a NUL, and the canonical form the one serializer writes of what the owner judges: the component, which says whether it asks first, the text and proof of either form, the status, the accepted text, [removal] and the anchors; for a merge that waits with its decision still governing, the survivor's key too, since its text governs the absorbed decision's code once the owner confirms. A merge that stopped its decision folded it then, and its confirmation only deletes the file, so the survivor adds nothing; nor does a remove's heir, whose text governs its own code. It leaves out depends_on, origin and created, so an edge another session writes while the owner reads refuses no answer. An anchor repair between the read and the answer refuses that answer by name; a repair of the test a proof names changes the proof and so the key. The key is written as 32 lowercase hexadecimal digits. The write compares every answer's key once, under the exclusive lock, against the graph as loaded before any answer of the call is applied, so no write lands between the comparison and the commit, and no answer of the same call reads as a change."
+alternatives = [
+    "Send the whole text back with the answer: rejected because a reason runs to thousands of bytes, every answer would carry them, and the comparison would need the serializer's form anyway",
+    "A version number in each file: rejected because node files carry no version, and every write and hand edit would have to raise it",
+    "Leave the anchors out of the key: rejected because an agent could replace a proposal's anchors after the owner read it, and the accept would land on code the owner never saw",
+    "Key the edges too: rejected because an edge another session writes would refuse answers to a decision whose text and scope did not change",
+    "Key a waiting merge on its own text alone: rejected because the survivor could be revised between the read and the confirmation, which hands it the absorbed decision's code",
+]
+status = "proposed"
+origin = "the owner's answers judged against the graph as loaded, marks kept under the graph they answer, the texts made true"
+created = "2026-12-03T11:06:16.694983210Z"
+anchors = [
+    { file = "src/store/format/key.rs", symbol = "ProjectState::text_key" },
+    { file = "src/store/format/key.rs", symbol = "TextKey" },
+]
+depends_on = [
+    "one-serializer-writes-every-graph-file-and-no-node-type-derives-serialize",
+]
+
+[proof.test]
+file = "src/store/format/key.rs"
+symbol = "tests::the_key_follows_the_answered_text_and_scope_and_nothing_else"

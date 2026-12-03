@@ -1,5 +1,8 @@
 //! What a batch did: each op's outcome, the anchors its repairs replaced
-//! and left, its warnings, and how many files it wrote and removed.
+//! and left, the anchors it gave its decisions, its warnings, and how many
+//! files it wrote and removed.
+
+use std::collections::{BTreeMap, BTreeSet};
 
 use super::ops::{Field, OpKind};
 use super::refusal::Rule;
@@ -31,6 +34,11 @@ pub(crate) struct Applied {
     /// Each repair of an op with no `repairs` that the bar did not admit,
     /// in the order they were judged.
     pub(crate) left: Vec<LeftRepair>,
+    /// The anchors the batch gave each decision it gave one, by the
+    /// decision's name after the batch: those it holds after the batch and
+    /// lacked as the batch began. A decision the batch recorded began with
+    /// none.
+    pub(crate) given: BTreeMap<String, BTreeSet<Anchor>>,
 }
 
 /// An anchor a `repair_anchors` op replaced in a decision: `from` was held
@@ -69,6 +77,9 @@ pub(crate) struct Done {
     pub(crate) changed: Vec<Field>,
     /// The decision's status, when the op changed it.
     pub(crate) status: Option<StatusName>,
+    /// On a remove or merge of a decision the owner accepted once: how
+    /// its file, kept with `[removal]`, waits for the owner's answer.
+    pub(crate) removal: Option<Pending>,
     /// Files of other nodes the op rewrote: dependents repointed, a
     /// component's decisions renamed, the decisions a repair changed after
     /// its first.
@@ -87,8 +98,32 @@ impl Done {
             repoint_to: None,
             changed: Vec::new(),
             status: None,
+            removal: None,
             rewrote: 0,
             more_warnings: 0,
+        }
+    }
+}
+
+/// How a removal of a decision the owner accepted waits for the owner.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub(crate) enum Pending {
+    /// It asks the owner first: it governs, and nothing else changed,
+    /// until the owner confirms the removal.
+    Governs,
+    /// It stopped governing and the removal's effects ran; its file keeps
+    /// the text until the owner confirms or keeps it.
+    Stopped,
+}
+
+impl Pending {
+    pub(crate) const ALL: [Self; 2] = [Self::Governs, Self::Stopped];
+
+    #[must_use]
+    pub(crate) const fn as_str(self) -> &'static str {
+        match self {
+            Self::Governs => "governs",
+            Self::Stopped => "stopped",
         }
     }
 }

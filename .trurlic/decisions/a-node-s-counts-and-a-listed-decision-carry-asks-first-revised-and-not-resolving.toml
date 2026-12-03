@@ -12,9 +12,9 @@ origin = "the rule on the page"
 created = "2026-12-01T00:07:10.452627803Z"
 anchors = [
     { file = "src/lint/anchors/finding.rs", symbol = "KindName::is_not_resolving" },
-    { file = "src/sources/level.rs", symbol = "DecisionCounts" },
-    { file = "src/sources/listed.rs", symbol = "Marks" },
-    { file = "src/sources/listed.rs", symbol = "Marks::is_not_resolving" },
-    { file = "src/sources/listed.rs", symbol = "anchors_not_resolving" },
+    { file = "src/sources/map/level.rs", symbol = "DecisionCounts" },
+    { file = "src/sources/map/listed.rs", symbol = "Marks" },
+    { file = "src/sources/map/listed.rs", symbol = "Marks::is_not_resolving" },
+    { file = "src/sources/map/listed.rs", symbol = "anchors_not_resolving" },
     { file = "src/store/graph/query.rs", symbol = "Label::of" },
 ]

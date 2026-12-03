@@ -11,7 +11,7 @@ origin = "the components that ask the owner first"
 created = "2026-11-30T20:19:28.708040535Z"
 anchors = [
     { file = "src/store/format/canonical.rs", symbol = "Ownership::<Canonical>::emit" },
-    { file = "src/store/graph/validate.rs", symbol = "Issue::carried" },
+    { file = "src/store/graph/issue.rs", symbol = "Issue::carried" },
     { file = "src/store/model/ownership.rs", symbol = "Ownership::ask_first" },
 ]
 depends_on = [

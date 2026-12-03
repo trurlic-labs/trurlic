@@ -1,7 +1,7 @@
 //! The user scope of `install`, Claude Code's profile: the MCP entry,
-//! kept through the `claude` CLI, and the skill file. Both are judged
-//! before either is written or removed, the profile's directories are
-//! made only to write the skill, the skill is written before the entry is
+//! kept through the `claude` CLI, and the skill files. All are judged
+//! before any is written or removed, the profile's directories are made
+//! only to write a skill, the skills are written before the entry is
 //! added, and the entry is added only when the user scope holds none, so
 //! a refusal changes nothing and a failed write registers nothing.
 
@@ -14,7 +14,8 @@ use crate::console::out;
 use crate::store::replace_file;
 
 use super::claude::{Claude, Entry};
-use super::{InstallError, protocol, read};
+use super::protocol::{self, PROTOCOL_SKILL, SKILLS, Skill};
+use super::{InstallError, read};
 
 /// The client's file in a skill's directory.
 const SKILL_FILE: &str = "SKILL.md";
@@ -50,22 +51,21 @@ impl Profile {
         Ok(Self { home, dir })
     }
 
-    /// The skill's directory, `skills/trurlic-protocol/`.
-    fn skill_dir(&self) -> PathBuf {
-        self.dir.join("skills").join(protocol::SKILL_NAME)
+    /// The directory of `skill`, `skills/<name>/`.
+    fn skill_dir(&self, skill: &Skill) -> PathBuf {
+        self.dir.join("skills").join(skill.name)
     }
 
-    fn skill(&self) -> PathBuf {
-        self.skill_dir().join(SKILL_FILE)
+    fn skill(&self, skill: &Skill) -> PathBuf {
+        self.skill_dir(skill).join(SKILL_FILE)
     }
 }
 
-/// Write the skill, then register `binary serve` when the user scope
+/// Write the skills, then register `binary serve` when the user scope
 /// holds no entry; an entry of another command is refused first.
 pub(super) fn install(binary: &str) -> Result<(), InstallError> {
     let profile = Profile::find()?;
-    let skill = profile.skill();
-    let found = read_skill(&skill)?;
+    let found = read_skills(&profile)?;
     let claude = Claude::find(&profile.home).ok_or(InstallError::ClaudeCliNotFound)?;
     let entry = claude.entry(binary)?;
     if entry == Entry::Owners {
@@ -73,35 +73,41 @@ pub(super) fn install(binary: &str) -> Result<(), InstallError> {
             binary: binary.to_owned(),
         });
     }
-    let text = protocol::skill();
-    if found.as_deref() == Some(text.as_bytes()) {
-        out!("{}: current", skill.display())?;
-    } else {
-        let dir = profile.skill_dir();
-        fs::create_dir_all(&dir).map_err(Error::io(&dir))?;
-        replace_file(&dir, SKILL_FILE, text.as_bytes())?;
-        out!("{}: written", skill.display())?;
+    for (skill, found) in SKILLS.iter().zip(&found) {
+        write_skill(&profile, skill, found.as_deref())?;
     }
     if entry == Entry::This {
         return Ok(out!(
             "the MCP server trurlic is registered already: `{binary} serve`"
         )?);
     }
-    claude.register(binary, &skill)?;
+    claude.register(binary, &profile.skill(&PROTOCOL_SKILL))?;
     Ok(out!(
         "registered the MCP server trurlic with Claude Code at user scope: `{binary} serve`"
     )?)
 }
 
-/// Remove the entry when it is this binary's, then the skill. With no
-/// `claude` CLI the entry is not checked and the skill is removed alone.
+/// Write the file of `skill` unless `found`, its bytes, are current.
+fn write_skill(profile: &Profile, skill: &Skill, found: Option<&[u8]>) -> Result<(), InstallError> {
+    let path = profile.skill(skill);
+    let text = skill.file();
+    if found == Some(text.as_bytes()) {
+        return Ok(out!("{}: current", path.display())?);
+    }
+    let dir = profile.skill_dir(skill);
+    fs::create_dir_all(&dir).map_err(Error::io(&dir))?;
+    replace_file(&dir, SKILL_FILE, text.as_bytes())?;
+    Ok(out!("{}: written", path.display())?)
+}
+
+/// Remove the entry when it is this binary's, then the skills. With no
+/// `claude` CLI the entry is not checked and the skills are removed alone.
 pub(super) fn uninstall(binary: &str) -> Result<(), InstallError> {
     let profile = Profile::find()?;
-    let skill = profile.skill();
-    let found = read_skill(&skill)?;
+    let found = read_skills(&profile)?;
     let Some(claude) = Claude::find(&profile.home) else {
         out!("the MCP server trurlic is not checked: no `claude` CLI")?;
-        return remove_skill(&skill, found.is_some());
+        return remove_skills(&profile, &found);
     };
     match claude.entry(binary)? {
         Entry::This => {
@@ -115,7 +121,24 @@ pub(super) fn uninstall(binary: &str) -> Result<(), InstallError> {
         }
         Entry::Absent => out!("no MCP server trurlic at user scope to remove")?,
     }
-    remove_skill(&skill, found.is_some())
+    remove_skills(&profile, &found)
+}
+
+/// The bytes of each skill's file, in the order of [`SKILLS`], each
+/// judged before any is written or removed.
+fn read_skills(profile: &Profile) -> Result<Vec<Option<Vec<u8>>>, InstallError> {
+    let skills = SKILLS.iter();
+    skills
+        .map(|skill| read_skill(&profile.skill(skill)))
+        .collect()
+}
+
+/// Remove each skill's file that `found` says is there.
+fn remove_skills(profile: &Profile, found: &[Option<Vec<u8>>]) -> Result<(), InstallError> {
+    for (skill, found) in SKILLS.iter().zip(found) {
+        remove_skill(&profile.skill(skill), found.is_some())?;
+    }
+    Ok(())
 }
 
 /// The skill file's bytes, `None` when there is none, refused when the

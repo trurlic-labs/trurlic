@@ -1,0 +1,47 @@
+Review of the working tree against HEAD: 1 changed path, 4 decisions touched.
+The graph's history is read after <commit>.
+
+accepted decisions changed, waiting for the owner or deleted:
+  deleted deleted
+    accepted: Choice of deleted
+    held by commit <commit>
+    restore: git -C .trurlic restore --staged --worktree --source=<commit> -- decisions/deleted.toml
+  merged merged into kept (origin "work")
+    accepted: Choice of merged
+    restore: trurlic accept merged, answering reject
+  removed removed (origin "work")
+    accepted: Choice of removed
+    restore: trurlic accept removed, answering reject
+  revised revised (origin "work")
+    accepted: Choice of revised
+    proposed: The revised choice
+    restore: trurlic accept revised, answering reject
+
+kept (accepted, on trust; asks the owner first)
+  touched: `src/store.rs::load`, its code changed
+  choice: Choice of kept
+
+merged (accepted, on trust, removal proposed; asks the owner first)
+  touched: `src/store.rs::load`, its code changed
+  choice: Choice of merged
+
+removed (accepted, on trust, removal proposed; asks the owner first)
+  touched: `src/store.rs::load`, its code changed
+  choice: Choice of removed
+
+revised (proposed revision, origin "work", on trust; asks the owner first)
+  touched: `src/store.rs::load`, its code changed
+  standing choice: Choice of revised
+  proposed choice: The revised choice
+
+the decisions the change changed:
+  removed: deleted: Choice of deleted
+  merged (waiting for the owner): merged into kept (origin "work"): Choice of merged
+  added: recorded (origin "work"): A choice recorded since
+  removed (waiting for the owner): removed (origin "work"): Choice of removed
+  revised: revised (origin "work")
+    choice was: Choice of revised
+    choice now: The revised choice
+    changed: status
+
+queue: 4 waiting for the owner (4 asking first, 1 revision, 2 removals); trurlic status --section queue lists it

@@ -14,6 +14,6 @@ anchors = [
     { file = "src/store/graph/cycles.rs", symbol = "ProjectState::depends_on_cycles" },
     { file = "src/store/graph/cycles.rs", symbol = "Search" },
     { file = "src/store/graph/cycles.rs", symbol = "cycles" },
+    { file = "src/store/graph/issue.rs", symbol = "carry_members" },
     { file = "src/store/graph/validate.rs", symbol = "ProjectState::check_cycles" },
-    { file = "src/store/graph/validate.rs", symbol = "carry_members" },
 ]

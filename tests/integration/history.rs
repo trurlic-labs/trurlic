@@ -456,23 +456,23 @@ fn a_write_stopped_after_its_commit_point_is_committed_once_by_the_next_opener()
 #[cfg(feature = "failpoints")]
 #[test]
 fn a_history_commit_that_fails_is_made_by_the_next_writer() {
-    use crate::harness::Pause;
+    use crate::harness::{ChildGuard, Pause};
 
     let project = Project::shared();
     hand_edit(&project);
     let pause = Pause::arm(&project, "commit.placed:1");
-    let writer = project
-        .command()
-        .arg("fmt")
-        .envs(pause.env())
-        .stderr(std::process::Stdio::piped())
-        .spawn()
-        .unwrap();
+    let writer = ChildGuard::spawn(
+        project
+            .command()
+            .arg("fmt")
+            .envs(pause.env())
+            .stderr(std::process::Stdio::piped()),
+    );
     pause.wait();
     let lock = project.graph().join(".git/index.lock");
     fs::write(&lock, "").unwrap();
     pause.resume();
-    let writer = writer.wait_with_output().unwrap();
+    let writer = writer.wait_with_output();
     assert_eq!(writer.status.code(), Some(1), "{writer:?}");
     let stderr = String::from_utf8(writer.stderr).unwrap();
     assert!(stderr.contains("but not finished"), "{stderr}");
@@ -527,10 +527,15 @@ fn a_write_stopped_with_its_hand_edits_staged_leaves_them_to_the_next_write() {
 #[test]
 fn a_stopped_write_is_committed_as_it_was_and_removes_no_file_twice() {
     let project = Project::shared();
-    assert!(project.apply(&batch("row 1", "auth"), &[]).status.success());
+    assert!(
+        project
+            .apply(&batch("first change", "auth"), &[])
+            .status
+            .success()
+    );
     let removed = "decisions/auth-two.toml";
     let kept = project.read(removed);
-    let removals = serde_json::json!({ "origin": "row 2", "ops": [
+    let removals = serde_json::json!({ "origin": "second change", "ops": [
         { "op": "rename", "name": "auth-one", "to": "auth-first" },
         { "op": "remove", "name": "auth-two" },
     ]});
@@ -566,7 +571,10 @@ fn a_stopped_write_is_committed_as_it_was_and_removes_no_file_twice() {
     let log = graph_log(&project.graph());
     assert_eq!(
         log[..2],
-        ["apply\n\nOrigin: row 2", "apply\n\nOrigin: row 1"]
+        [
+            "apply\n\nOrigin: second change",
+            "apply\n\nOrigin: first change"
+        ]
     );
     assert_eq!(
         committed(&project, "HEAD", "decisions/auth-first.toml"),
@@ -643,7 +651,7 @@ fn each_apply_is_one_commit_with_its_origin() {
 fn a_stopped_batch_is_finished_by_the_next_opener_with_one_commit() {
     use crate::harness::trurlic_ok;
 
-    let removals = serde_json::json!({ "origin": "row 2", "ops": [
+    let removals = serde_json::json!({ "origin": "second change", "ops": [
         { "op": "rename", "name": "auth-one", "to": "auth-first" },
         { "op": "remove", "name": "auth-two" },
     ]});
@@ -658,7 +666,12 @@ fn a_stopped_batch_is_finished_by_the_next_opener_with_one_commit() {
         ("commit.finished:1", true),
     ] {
         let project = Project::shared();
-        assert!(project.apply(&batch("row 1", "auth"), &[]).status.success());
+        assert!(
+            project
+                .apply(&batch("first change", "auth"), &[])
+                .status
+                .success()
+        );
         let file = project.path().join("removals.json");
         fs::write(&file, removals.to_string()).unwrap();
         let output = project
@@ -677,8 +690,8 @@ fn a_stopped_batch_is_finished_by_the_next_opener_with_one_commit() {
         let log = graph_log(&project.graph());
         let names: Vec<String> = project.graph_files().into_keys().collect();
         if lands {
-            assert_eq!(log[0], "apply\n\nOrigin: row 2", "{spec}");
-            assert_eq!(log[1], "apply\n\nOrigin: row 1", "{spec}");
+            assert_eq!(log[0], "apply\n\nOrigin: second change", "{spec}");
+            assert_eq!(log[1], "apply\n\nOrigin: first change", "{spec}");
             assert_eq!(log.len(), 3, "{spec}: {log:?}");
             assert!(
                 names.contains(&"decisions/auth-first.toml".to_owned()),
@@ -706,7 +719,7 @@ fn a_stopped_batch_is_finished_by_the_next_opener_with_one_commit() {
 fn a_stopped_batch_that_writes_project_toml_lands_with_it_in_one_commit() {
     use crate::harness::trurlic_ok;
 
-    let rename = serde_json::json!({ "origin": "row 2", "ops": [
+    let rename = serde_json::json!({ "origin": "second change", "ops": [
         { "op": "rename_component", "name": "auth", "to": "identity" },
     ]});
     for (spec, lands) in [
@@ -718,7 +731,12 @@ fn a_stopped_batch_that_writes_project_toml_lands_with_it_in_one_commit() {
         ("commit.finished:1", true),
     ] {
         let project = Project::shared();
-        assert!(project.apply(&batch("row 1", "auth"), &[]).status.success());
+        assert!(
+            project
+                .apply(&batch("first change", "auth"), &[])
+                .status
+                .success()
+        );
         let settings = project.read("project.toml");
         project.write(
             "project.toml",
@@ -753,7 +771,7 @@ fn a_stopped_batch_that_writes_project_toml_lands_with_it_in_one_commit() {
             "{spec}"
         );
         let head = if lands {
-            "apply\n\nOrigin: row 2"
+            "apply\n\nOrigin: second change"
         } else {
             "hand edit"
         };

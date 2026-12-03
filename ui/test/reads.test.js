@@ -1,9 +1,9 @@
 import { deepEqual, equal } from 'node:assert/strict';
 import { test } from 'node:test';
 
-import { ask, stampAfter } from '../api.js';
+import { ask, send, stampAfter } from '../api.js';
 import { target } from '../logic/query.js';
-import { doorAt, href, parse, upFrom } from '../logic/route.js';
+import { doorAt, href, parse, upFrom, withoutQuery } from '../logic/route.js';
 import { signalOf, stateOf } from '../logic/state.js';
 import { afterLevel, afterPosition, afterQueue, afterRules, readAll } from '../pages.js';
 
@@ -12,10 +12,18 @@ import { afterLevel, afterPosition, afterQueue, afterRules, readAll } from '../p
 /** @import { Route } from '../logic/route.js' */
 /** @import { Stop } from '../logic/query.js' */
 
+// The page's document as the server serves it, its token in its one element.
+globalThis.document = /** @type {Document} */ (/** @type {unknown} */ ({ querySelector: () => ({ getAttribute: () => 'f00d' }) }));
+
 test('a target names its arguments by name, one absent left out, the text percent-encoded', () => {
   equal(target('/api/map', {}), '/api/map');
   equal(target('/api/status', { section: 'decision', name: 'a b&c' }), '/api/status?name=a%20b%26c&section=decision');
   equal(target('/api/text', { from_position: 40, file: 'src/a b.rs' }), '/api/text?file=src%2Fa%20b.rs&from_position=40');
+});
+
+test('an array is one pair an item in its order, and a boolean its word, as the server types them', () => {
+  equal(target('/api/review', { staged: true, paths: ['src/b.rs', 'src/a b.rs'] }),
+    '/api/review?paths=src%2Fb.rs&paths=src%2Fa%20b.rs&staged=true');
 });
 
 /**
@@ -24,10 +32,10 @@ test('a target names its arguments by name, one absent left out, the text percen
  * @returns {StatusResult}
  */
 function queuePage(next) {
-  const queue = { accepted: 0, asks_first: 0, revised: 0, origins: [] };
+  const queue = { accepted: 0, asks_first: 0, revised: 0, removals: 0, origins: [] };
   return {
     project: 'p', placement: 'tracked', quality: { limits: 0, refusing: 0, warning: 0 },
-    counts: { components: 0, decisions: 0, project_wide: 0, proposed: 0, by_rule: 0, on_trust: 0, edges: 0, issues: 0, non_canonical: 0, queue: next === undefined ? queue : { ...queue, next } },
+    counts: { components: 0, decisions: 0, project_wide: 0, proposed: 0, by_rule: 0, by_test: 0, on_trust: 0, edges: 0, accepted_changes: { revised: 0, removed: 0, merged: 0 }, issues: 0, non_canonical: 0, queue: next === undefined ? queue : { ...queue, next } },
   };
 }
 
@@ -149,17 +157,51 @@ test('no server and a server with every connection taken are failures a later an
   deepEqual(shape(await ask('/api/check', {})), { kind: 'failure', curable: true });
 });
 
+test('a route is asked and the answers posted with the document\'s token, and the server\'s refusal of the token is a refusal of each', async () => {
+  /** @type {Array<RequestInit | undefined>} */
+  const sent = [];
+  /** @param {number} status @param {string} body */
+  const answering = (status, body) => {
+    globalThis.fetch = async (_, init) => {
+      sent.push(init);
+      return new Response(body, { status });
+    };
+  };
+  const body = { answers: [{ name: 'a', key: '0'.repeat(32), answer: /** @type {const} */ ('accept') }] };
+  const token = { kind: 'token', message: 'open the address trurlic ui printed' };
+
+  answering(403, JSON.stringify({ error: token }));
+  deepEqual(await ask('/api/check', {}), { kind: 'refusal', refusal: token });
+  deepEqual(await send(body), { kind: 'refusal', refusal: token });
+  answering(405, 'GET alone');
+  equal((await send(body)).kind, 'failure');
+
+  const [asked, posted] = sent;
+  deepEqual(asked?.headers, { Accept: 'application/json', 'X-Trurlic-Token': 'f00d' });
+  equal(posted?.method, 'POST');
+  deepEqual(posted?.headers, { Accept: 'application/json', 'X-Trurlic-Token': 'f00d', 'Content-Type': 'application/json' });
+  equal(posted?.body, JSON.stringify(body));
+});
+
 /** A route of each place. @type {Record<Route['place'], Route>} */
 const ROUTES = {
   review: { place: 'review' },
   decision: { place: 'decision', name: 'a b%/c' },
   system: { place: 'system', node: null },
   decisions: { place: 'decisions', node: 'src/a b' },
-  file: { place: 'file', file: 'src/a b%.rs', line: 12 },
+  file: { place: 'file', file: 'src/a b%.rs', line: 12, changes: false },
 };
 
 test('every route is read back from its hash', () => {
-  for (const route of Object.values(ROUTES)) deepEqual(parse(href(route)), route);
+  /** @type {Route[]} */
+  const changes = [{ place: 'file', file: 'src/a.rs', line: 3, changes: true }, { place: 'file', file: 'src/a.rs', line: null, changes: true }];
+  for (const route of [...Object.values(ROUTES), ...changes]) deepEqual(parse(href(route)), route);
+});
+
+test('the address bar is left without the launch address\'s token, the place its hash names kept', () => {
+  equal(withoutQuery({ pathname: '/', search: '?token=0f', hash: '' }), '/');
+  equal(withoutQuery({ pathname: '/', search: '?token=0f', hash: '#/decision/a%20b' }), '/#/decision/a%20b');
+  equal(withoutQuery({ pathname: '/', search: '', hash: '#/review' }), null);
 });
 
 test('a hash of no place, a malformed escape or a decision or a file with no name is Review', () => {

@@ -23,36 +23,43 @@ mod quality;
 pub(crate) mod testing;
 mod write;
 
+pub(crate) use apply::Effect;
 pub(crate) use apply::{
-    AddComponent, AnchorInput, Applied, Batch, Done, Field, LeftRepair, ListEdit, Merge, Op,
-    OpKind, PatternNote, Record, Refusal, Remove, RemoveComponent, RemoveProof, Rename, Repair,
-    RepairAnchors, Repaired, Revise, ReviseComponent, Warning, WarningKind,
+    AddComponent, AnchorInput, Answer, Answered, Applied, Batch, Done, Field, LeftRepair, ListEdit,
+    Merge, MergeExpects, Op, OpKind, PatternNote, Pending, Record, Refusal, Remove,
+    RemoveComponent, RemoveProof, Rename, Repair, RepairAnchors, Repaired, Revise, ReviseComponent,
+    Unanswered, Verdict, Warning, WarningName,
 };
+#[cfg(test)]
+pub(crate) use apply::{WarnMatch, WarningKind};
 pub(crate) use cache::SymbolsKey;
 #[cfg(test)]
 pub(crate) use corpus::seeded;
 pub use format::Store;
+pub(crate) use format::TextKey;
 pub(crate) use format::{
     Fact, Loss, MigrationReport, PatternRecord, PlacementBasis, PlacementSource,
 };
+pub(crate) use format::{Overlay, parse_decision};
 pub(crate) use format::{PlacementDoubt, StorePathFault};
 pub(crate) use format::{ReadFailure, read_regular, read_regular_nofollow};
 pub use graph::ProjectState;
 pub(crate) use graph::{
     ASKS_FIRST, HELD_BY, Issue, IssueKind, Label, LinkedGraph, MainWorktree, PlacementFacts,
-    Reached, WorkTreeFacts, normalize_path,
+    Reached, Waiting, Waits, WorkTreeFacts, normalize_path, text_faulty,
 };
 pub(crate) use model::limits;
 pub(crate) use model::{
-    Anchor, Decision, FormatVersion, Level, PROJECT_COMPONENT, PROJECT_FILE, PathFault, Proof,
-    ProofInput, ProofKind, Quality, Reach, RuleInput, STORE_DIR, Status, StatusName, Timestamp,
-    TimestampError,
+    AcceptedVia, Anchor, CommitGate, DECISIONS_DIR, Decision, EdgeRule, FormatVersion, Level,
+    PROJECT_COMPONENT, PROJECT_FILE, PathFault, Proof, ProofInput, ProofKind, Quality, Reach,
+    Removal, RemovalKind, RuleInput, STORE_DIR, Status, StatusName, TestInput, Timestamp,
+    TimestampError, visible, visible_lines,
 };
 pub use model::{FORMAT_VERSION, Placement};
 pub(crate) use quality::Bar;
 pub(crate) use quality::{PreparedBar, QualityFault, Shortfall};
-pub(crate) use write::{HistoryFinding, Writer};
-pub(crate) use write::{replace_file, sync_dir};
+pub(crate) use write::{GraphRange, HistoryFinding, Writer};
+pub(crate) use write::{replace_file, replace_program, sync_dir};
 
 #[cfg(test)]
 pub(crate) use apply::{NodeKind, OpAt, Rule};

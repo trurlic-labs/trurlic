@@ -10,6 +10,6 @@ status = "proposed"
 origin = "the map command: a level of the code tree"
 created = "2026-11-28T00:39:42.663158794Z"
 anchors = [
-    { file = "src/sources/level.rs", symbol = "Level" },
-    { file = "src/sources/level.rs", symbol = "level" },
+    { file = "src/sources/map/level.rs", symbol = "Level" },
+    { file = "src/sources/map/level.rs", symbol = "level" },
 ]

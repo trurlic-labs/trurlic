@@ -62,13 +62,36 @@ fn stage_at(path: &Path, bytes: &[u8]) -> io::Result<()> {
 /// file keeps the permissions of a regular file it replaces; a symlink
 /// there is replaced, never followed. A failure names the file.
 pub(crate) fn replace_file(dir: &Path, name: &str, bytes: &[u8]) -> Result<()> {
+    replace(dir, name, bytes, Run::No)
+}
+
+/// [`replace_file`] for a program git runs, a hook: the new file is also
+/// executable by whoever may read it, before its rename, so git never
+/// finds it there and not executable.
+pub(crate) fn replace_program(dir: &Path, name: &str, bytes: &[u8]) -> Result<()> {
+    replace(dir, name, bytes, Run::Executable)
+}
+
+/// Whether a file [`replace`] puts in place is run as a program.
+#[derive(Debug, Clone, Copy)]
+enum Run {
+    No,
+    Executable,
+}
+
+fn replace(dir: &Path, name: &str, bytes: &[u8], run: Run) -> Result<()> {
     let target = dir.join(name);
     let staged = dir.join(format!(".{name}.{}", temp_name()));
-    let staging = stage_at(&staged, bytes).and_then(|()| match fs::symlink_metadata(&target) {
-        Ok(found) if found.is_file() => fs::set_permissions(&staged, found.permissions()),
-        // No regular file to replace: the new one has the process's mode.
-        Ok(_) | Err(_) => Ok(()),
-    });
+    let staging = stage_at(&staged, bytes)
+        .and_then(|()| match fs::symlink_metadata(&target) {
+            Ok(found) if found.is_file() => fs::set_permissions(&staged, found.permissions()),
+            // No regular file to replace: the new one has the process's mode.
+            Ok(_) | Err(_) => Ok(()),
+        })
+        .and_then(|()| match run {
+            Run::No => Ok(()),
+            Run::Executable => executable(&staged),
+        });
     if let Err(source) = staging {
         let _ = fs::remove_file(&staged);
         return Err(Error::Io {
@@ -78,6 +101,25 @@ pub(crate) fn replace_file(dir: &Path, name: &str, bytes: &[u8]) -> Result<()> {
     }
     place(&staged, &target)?;
     sync_dir(dir).map_err(Error::io(dir))
+}
+
+/// Let whoever may read the file at `path` run it, as `chmod +x` does
+/// under a umask that kept those read bits.
+#[cfg(unix)]
+fn executable(path: &Path) -> io::Result<()> {
+    use std::os::unix::fs::PermissionsExt;
+    let mode = fs::metadata(path)?.permissions().mode();
+    fs::set_permissions(
+        path,
+        fs::Permissions::from_mode(mode | ((mode & 0o444) >> 2)),
+    )
+}
+
+/// Windows runs no file by a permission bit; git for Windows runs a hook
+/// by its name.
+#[cfg(not(unix))]
+fn executable(_path: &Path) -> io::Result<()> {
+    Ok(())
 }
 
 /// Rename the file [`Store::stage`] wrote to `target`, removing it when the
@@ -163,5 +205,20 @@ mod tests {
             .map(|e| e.unwrap().file_name())
             .collect();
         assert_eq!(names, ["AGENTS.md"]);
+    }
+
+    #[cfg(unix)]
+    #[test]
+    fn a_program_is_executable_by_whoever_may_read_it() {
+        use std::os::unix::fs::PermissionsExt;
+        let tmp = TempDir::new().unwrap();
+        let target = tmp.path().join("pre-commit");
+        fs::write(&target, "old\n").unwrap();
+        fs::set_permissions(&target, fs::Permissions::from_mode(0o640)).unwrap();
+
+        replace_program(tmp.path(), "pre-commit", b"new\n").unwrap();
+
+        let mode = fs::metadata(&target).unwrap().permissions().mode() & 0o777;
+        assert_eq!(mode, 0o750);
     }
 }

@@ -45,7 +45,7 @@ pub(crate) fn head(dir: &Path) -> Result<String> {
 
 /// The commit `HEAD` names and the index of the worktree holding a
 /// directory, as [`head_and_index`] reads them.
-#[derive(Debug, PartialEq, Eq)]
+#[derive(Debug, Clone, PartialEq, Eq)]
 pub(crate) struct HeadAndIndex {
     /// `None` on a branch with no commit yet.
     pub(crate) head: Option<String>,

@@ -6,6 +6,8 @@
 //! after it. Every other part of the store depends on this one, never the
 //! other way.
 
+mod anchor;
+mod hooks;
 pub(crate) mod limits;
 mod name;
 mod ownership;
@@ -17,20 +19,22 @@ mod text;
 mod time;
 mod version;
 
+pub(crate) use anchor::{Anchor, AnchorFault, Reach, Test};
+pub(crate) use hooks::{CommitGate, Hooks};
 pub(crate) use name::NameFault;
 pub(in crate::store) use name::name_fault;
 pub(in crate::store) use ownership::Ownership;
 pub(crate) use path::PathFault;
 pub(in crate::store) use path::path_fault;
-pub(crate) use proof::{Proof, ProofFault, ProofInput, ProofKind, RuleInput};
+pub(crate) use proof::{EdgeRule, Proof, ProofFault, ProofInput, ProofKind, RuleInput, TestInput};
 pub(crate) use quality::{DecisionField, Level, Pattern, Quality, WordRange};
 pub(crate) use schema::{
-    AcceptedText, AcceptedVia, Anchor, AnchorFault, COMPONENTS_DIR, Component, DECISIONS_DIR,
-    Decision, PROJECT_COMPONENT, PROJECT_FILE, Project, Reach, STATE_DIR, STORE_DIR, Status,
+    AcceptedText, AcceptedVia, COMPONENTS_DIR, Component, DECISIONS_DIR, Decision,
+    PROJECT_COMPONENT, PROJECT_FILE, Project, Removal, RemovalKind, STATE_DIR, STORE_DIR, Status,
     StatusName,
 };
 pub use schema::{FORMAT_VERSION, Placement};
 pub(in crate::store) use text::fault;
-pub(crate) use text::{TextFault, TextField};
+pub(crate) use text::{TextFault, TextField, visible, visible_lines};
 pub(crate) use time::{Timestamp, TimestampError};
 pub(crate) use version::FormatVersion;

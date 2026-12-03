@@ -4,7 +4,7 @@ use serde_json::{Map, Value};
 
 use crate::console::{diag, out};
 use crate::discovery::discover;
-use crate::store::Store;
+use crate::store::{Store, visible_lines};
 use crate::tools::check::{self, CheckArgs, CheckPage, DecisionArgs, DecisionCheck, Verdict};
 use crate::tools::{ToolError, parsed};
 use crate::{Error, Result};
@@ -116,7 +116,7 @@ fn print(store: &Store, verdict: &Verdict) -> Result<()> {
         out!("{} is consistent", graph_name(store))?;
     }
     for (severity, line) in lines {
-        diag!("  {}: {line}", severity.as_str());
+        diag!("  {}: {}", severity.as_str(), visible_lines(&line));
     }
     Ok(())
 }

@@ -7,21 +7,32 @@
 // beyond anchors and the errors of rules, each list in its order; and the
 // anchors and rule entries that do not resolve. Last the queue in its
 // order, a decision in the section of the first mark it carries, the rest
-// by change, each row with what holds its decision. `check` is asked each
-// time the place opens, as other worktrees are no part of the change
-// stamp.
+// by change, each row with what holds its decision and the owner's mark
+// on it, a change's local proposals marked accepted together. Under the
+// revisions, each accepted decision taken away: one whose removal or
+// merge waits, with the survivor and whether it still governs, answered
+// on its Decision place, and one the change under review removed, merged
+// away or deleted, with the command that restores it, a decision both
+// read drawn once. Above all, what the answers last sent wrote. `check`
+// is asked each time the place opens, as other worktrees are no part of
+// the change stamp.
 
 /** @import { StatusResult, CheckResult } from './types/routes.js' */
 /** @import { View, Where } from './shell.js' */
 /** @import { State } from './logic/state.js' */
 /** @import { QueueItem as Item, RulesItem } from './pages.js' */
 /** @import { Pages } from './pages.js' */
+/** @import { ItemOf } from './change.js' */
+/** @import { Stop } from './logic/query.js' */
 
-import { h, promptBlock } from './dom.js';
-import { COUNTED, bareGlyph, findingOf, glyph, heldBy, marked, offence } from './glyph.js';
+import { keepQueued, lastAnswer, mark, markOf, ring } from './answers.js';
+import { acceptedChanges } from './change.js';
+import { copyButton, h, promptBlock } from './dom.js';
+import { COUNTED, bareGlyph, findingOf, glyph, heldBy, marked, offence, removalGlyph } from './glyph.js';
 import { visible } from './logic/names.js';
 import { href } from './logic/route.js';
 import { about } from './logic/rules.js';
+import { exhausted } from './logic/state.js';
 import { afterPosition, afterRules, readAll, readQueue } from './pages.js';
 import { cuts, stopped } from './shell.js';
 
@@ -44,29 +55,34 @@ const GRAPH_FAILING = 'graph errors fail check';
 export async function review() {
   /** @type {Where} */
   const where = { tab: 'review', crumbs: [{ label: 'Review' }] };
-  const [queue, check, rules] = await Promise.all([
-    readQueue(), readAll('/api/check', {}, afterPosition), readAll('/api/status', { section: 'rules' }, afterRules)]);
+  const [queue, check, rules, changed] = await Promise.all([
+    readQueue(), readAll('/api/check', {}, afterPosition), readAll('/api/status', { section: 'rules' }, afterRules), acceptedChanges()]);
   if (queue.kind !== 'result') return { where, node: h('div', { class: 'scroll' }, stopped(queue)), keys: [] };
+  keepQueued(queue.items);
   const { counts } = queue.results[0];
   if (!counts.queue) throw new Error('status gave its queue section with no queue counts');
   const { items } = queue;
   const failing = check.kind === 'result' ? check.results[0].counts : null;
+  const choices = new Map(items.map((item) => [item.decision, item.choice]));
   const node = h('div', { class: 'scroll', 'data-scroll': true },
     h('div', { class: 'home' },
       band(counts, counts.queue, failing),
+      lastAnswer((name) => choices.get(name)),
       cuts(queue.results),
       broken(rules),
       check.kind === 'result' ? [cuts(check.results), beyondAnchors(check.results), notResolving(check.results)] : section('unres', [stopped(check)]),
-      flagged(items.filter((item) => item.asks_first), 'ask'),
+      flagged(items.filter((item) => item.asks_first && !item.removal), 'ask'),
       flagged(items.filter((item) => item.revised && !item.asks_first), 'rev'),
-      byChange(items.filter((item) => !item.asks_first && !item.revised))));
+      gone(items.filter((item) => item.removal), changed),
+      byChange(items.filter((item) => !item.asks_first && !item.revised && !item.removal))));
   return { where, node, keys: [['1', 'review'], ['2', 'system']] };
 }
 
 /**
  * The band: the proposed decisions, a reading of the errors `check` fails
  * on and of each mark present; how many decisions of all the owner
- * accepted, and how many a rule holds against those nothing holds.
+ * accepted, how many a rule holds, and how many a test holds against
+ * those nothing holds.
  * @param {StatusResult['counts']} graph what `status` counts of the graph
  * @param {NonNullable<StatusResult['counts']['queue']>} counts
  * @param {CheckResult['counts'] | null} failing what `check` counts, `null` when it gave no result
@@ -90,7 +106,8 @@ function band(graph, counts, failing) {
       readings.length > 0 ? h('ul', { class: 'hchips' }, readings) : null),
     h('div', { class: 'hread' },
       reading(counts.accepted, 'accepted by you', `of ${graph.decisions}`, graph.decisions),
-      reading(graph.by_rule, 'held by a rule', `${graph.on_trust} on trust`, graph.decisions)));
+      reading(graph.by_rule, 'held by a rule', `of ${graph.decisions}`, graph.decisions),
+      reading(graph.by_test, 'held by a test', `${graph.on_trust} on trust`, graph.decisions)));
 }
 
 /**
@@ -256,16 +273,122 @@ function notResolving(pages) {
  */
 function row(item, state) {
   const choice = item.accepted_choice === undefined ? [item.choice] : marked(item.accepted_choice, item.choice);
+  const held = markOf(item.decision);
   return h('a', { class: 'ql', href: href({ place: 'decision', name: item.decision }) },
     glyph(state),
     h('span', { class: 'tx' }, h('span', { class: 'ch' }, choice)),
     h('span', { class: 'meta' },
+      held ? ring(held) : null,
       item.revised && state !== 'rev' ? glyph('rev') : null,
       heldBy(item.held_by),
       item.dependent_count > 0
         ? h('span', { class: 'deps', title: `${item.dependent_count} decisions depend on it` }, `\u2191${item.dependent_count}`)
         : null,
       h('span', { class: 'cp mono' }, visible(item.component))));
+}
+
+/**
+ * The accepted decisions taken away: each whose removal or merge waits
+ * in the queue, in its order, then each other the change under review
+ * removed, merged away or deleted; a decision both read is one row, with
+ * what each gives. Why the change is not read, when it is not; nothing
+ * when none is taken away.
+ * @param {Item[]} queued the queue's items whose removal waits
+ * @param {{ kind: 'result', items: Array<ItemOf<'accepted_changes'>>, results: Array<{ truncated?: Array<{ [key: string]: unknown }> }> } | Stop} changed
+ * @returns {HTMLElement | null}
+ */
+function gone(queued, changed) {
+  const reviewed = changed.kind === 'result' ? changed.items : [];
+  const rows = takenOf(queued, reviewed).map(takenRow);
+  const unread = changed.kind === 'result' ? null : stopped(changed);
+  if (rows.length === 0 && unread === null) return null;
+  return h('section', { class: 'sec rev' }, h('h2', { class: 'sh' }, GONE), unread,
+    changed.kind === 'result' ? cuts(changed.results) : null, rows.length > 0 ? h('div', { class: 'rows' }, rows) : null);
+}
+
+/** The head of the accepted decisions taken away. */
+const GONE = 'Removed, merged away or deleted';
+
+/**
+ * An accepted decision taken away, as one row draws it: its name, the
+ * choice the owner accepted, how it goes, the survivor of a merge or
+ * where a remove points what named it, whether it still governs where a
+ * removal waits, the change's origin and the command that restores it;
+ * and, where it waits in the queue, its item, which the owner answers.
+ * @typedef {{ decision: string, choice: string, change: 'removed' | 'merged' | 'deleted', into: string | undefined, heir: string | undefined, governs: boolean | undefined, origin: string | undefined, restore: string | undefined, answer: string | undefined, queued: Item | undefined }} Taken
+ */
+
+/**
+ * The decisions taken away that `queued`, the queue's items whose
+ * removal waits, and `reviewed`, the change's accepted changes, give, a
+ * name both give once.
+ * @param {Item[]} queued
+ * @param {Array<ItemOf<'accepted_changes'>>} reviewed
+ * @returns {Taken[]}
+ */
+function takenOf(queued, reviewed) {
+  const byName = new Map(reviewed.map((item) => [item.decision, item]));
+  /** @type {Taken[]} */
+  const waiting = queued.map((item) => {
+    const read = byName.get(item.decision);
+    const into = item.removal?.merge_into;
+    return {
+      decision: item.decision, choice: read?.accepted_choice ?? item.choice, change: into === undefined ? 'removed' : 'merged',
+      into, heir: item.removal?.repoint_to, governs: item.removal ? !item.removal.stopped : undefined,
+      origin: item.origin, restore: read?.restore, answer: read?.answer, queued: item,
+    };
+  });
+  const asked = new Set(queued.map((item) => item.decision));
+  /** @type {Taken[]} */
+  const rest = reviewed.flatMap((item) => {
+    if (asked.has(item.decision)) return [];
+    /** @param {'removed' | 'merged' | 'deleted'} change @returns {Taken[]} */
+    const one = (change) => [{
+      decision: item.decision, choice: item.accepted_choice, change,
+      into: change === 'merged' ? item.into : undefined, heir: change === 'removed' ? item.into : undefined,
+      governs: item.governs, origin: item.origin, restore: item.restore, answer: item.answer, queued: undefined,
+    }];
+    switch (item.change) {
+      case 'revised': return [];
+      case 'removed':
+      case 'merged':
+      case 'deleted': return one(item.change);
+      default: return exhausted(item.change);
+    }
+  });
+  return [...waiting, ...rest];
+}
+
+/** What each way of taking an accepted decision away is, in words. @type {Record<Taken['change'], string>} */
+const TAKEN = { removed: 'removed', merged: 'merged into', deleted: 'file deleted' };
+
+/**
+ * The row of a decision taken away: `D`, the choice the owner accepted
+ * struck, its name, how it goes and where, whether it still governs, the
+ * mark on it; a door to its Decision place where its removal waits there
+ * to be answered; and the restore to copy.
+ * @param {Taken} taken
+ * @returns {HTMLElement}
+ */
+function takenRow(taken) {
+  const { queued } = taken;
+  const held = markOf(taken.decision);
+  const line = [
+    removalGlyph(),
+    h('span', { class: 'tx' },
+      h('span', { class: 'ch' }, taken.choice),
+      h('span', { class: 'fd' }, h('s', { class: 'mono' }, visible(taken.decision)),
+        h('span', {}, TAKEN[taken.change], taken.into === undefined ? null : h('span', { class: 'mono' }, ` ${visible(taken.into)}`)),
+        taken.heir === undefined ? null : h('span', {}, 'what named it names ', h('span', { class: 'mono' }, visible(taken.heir))),
+        taken.governs === undefined ? null : h('span', {}, taken.governs ? 'governs until you answer' : 'no longer governs'))),
+    h('span', { class: 'meta' }, held ? ring(held) : null, queued?.asks_first ? glyph('ask') : null,
+      queued ? heldBy(queued.held_by) : null, taken.origin === undefined ? null : h('span', { class: 'cp' }, taken.origin))];
+  const restore = taken.restore === undefined ? null
+    : h('div', { class: 'grs' }, h('code', { class: 'mono' }, taken.restore),
+      taken.answer === undefined ? null : h('span', { class: 'quiet' }, `answering ${taken.answer}`), copyButton(taken.restore));
+  return h('div', { class: 'gone' },
+    queued ? h('a', { class: 'ql', href: href({ place: 'decision', name: taken.decision }) }, line) : h('div', { class: 'ql' }, line),
+    restore);
 }
 
 /**
@@ -281,7 +404,8 @@ function flagged(items, state) {
 
 /**
  * The rest of the queue by the change that last wrote it, each change in
- * the queue's order of its first decision.
+ * the queue's order of its first decision, its proposals marked accepted
+ * together by `Accept all`.
  * @param {Item[]} items
  * @returns {HTMLElement | null}
  */
@@ -290,8 +414,13 @@ function byChange(items) {
   /** @type {Map<string | undefined, Item[]>} */
   const changes = new Map();
   for (const item of items) changes.set(item.origin, [...(changes.get(item.origin) ?? []), item]);
+  /** @param {Item[]} grouped */
+  const acceptAll = (grouped) => h('button', {
+    type: 'button', class: 'abtn',
+    on: { click: () => { mark(...grouped.map((item) => ({ name: item.decision, key: item.key, choice: item.choice, mark: /** @type {const} */ ({ answer: 'accept' }) }))); } },
+  }, 'Accept all');
   const groups = [...changes].map(([origin, grouped]) => h('div', { class: 'chg' },
-    h('h3', { class: 'chh' }, origin ?? h('i', {}, 'written under no change')),
+    h('h3', { class: 'chh' }, origin ?? h('i', {}, 'written under no change'), origin === undefined ? null : acceptAll(grouped)),
     h('div', { class: 'rows' }, grouped.map((item) => row(item, 'prop')))));
   return section('prop', groups);
 }

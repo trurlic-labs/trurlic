@@ -56,7 +56,7 @@ pub(super) fn new_name(edit: &Edit<'_>, name: &str, field: Field) -> Result<(), 
     if let Some(fault) = name_fault(name) {
         return Err(Fault::at(field, Rule::Name(fault)));
     }
-    let holder = if edit.state().decisions.contains_key(name) {
+    let holder = if edit.state().decision_file(name).is_some() {
         NodeKind::Decision
     } else if edit.state().components.contains_key(name) {
         NodeKind::Component
@@ -153,8 +153,8 @@ pub(super) fn judged(changed: &[Field]) -> Vec<DecisionField> {
             Field::Anchors => Some(DecisionField::Anchors),
             // No rule of the bar reads these: the names an op gives, a
             // decision's component, edges and proof, a component's description, and
-            // the `add_*` and `remove_*` arguments and a repair's list, which
-            // no changed field is.
+            // the `add_*` and `remove_*` arguments, a repair's list and the
+            // choice an op expects, which no changed field is.
             Field::Name
             | Field::To
             | Field::Survivor
@@ -170,7 +170,8 @@ pub(super) fn judged(changed: &[Field]) -> Vec<DecisionField> {
             | Field::RemoveDependsOn
             | Field::Proof
             | Field::Description
-            | Field::Repairs => None,
+            | Field::Repairs
+            | Field::Expects => None,
         })
         .collect()
 }
@@ -317,7 +318,7 @@ mod tests {
     use crate::store::format::canonical;
     use crate::store::graph::NodeFile;
     use crate::store::limits::{MAX_QUALITY_PATTERNS, MAX_WRITE_PATTERN_BYTES};
-    use crate::store::model::{Anchor, ProofInput};
+    use crate::store::model::{Anchor, ProofInput, TestInput};
     use crate::store::testing::{
         OUTGROWS_ITS_CACHE, add, anchor, apply, apply_batch, batch, batch_under, coin_flips, files,
         graph, named, record, refused, revise, rule_input, sample_decision, write_node,
@@ -584,6 +585,57 @@ mod tests {
         apply(&store, expire(|_| {})).expect("a batch with an origin records");
     }
 
+    /// `expect_proof` warns once of each op that leaves its decision
+    /// anchored at a symbol with no proof, before the op's pattern
+    /// matches, and refuses nothing: a record held by a test, one anchored
+    /// at a file alone, and a rename after an op that warned draw none.
+    #[test]
+    fn expect_proof_warns_once_of_an_op_that_leaves_a_symbol_anchor_unproved() {
+        let tmp = TempDir::new().unwrap();
+        let table = "expect_proof = true\n[[quality.patterns]]\npattern = 'zz'\n\
+                     fields = [\"choice\"]\nlevel = \"warn\"\nmessage = \"No zz.\"";
+        let store = store_under(&tmp, Some(table));
+        let at_symbol = || vec![anchor("src/a.rs", Some("f"))];
+        let mut bare = record("bare", "auth");
+        (bare.choice, bare.anchors) = ("Choice zz".into(), at_symbol());
+        let mut tested = record("tested", "auth");
+        tested.anchors = at_symbol();
+        tested.proof = Some(ProofInput::Test(TestInput {
+            file: "tests/a.rs".into(),
+            symbol: "holds".into(),
+        }));
+        let mut filed = record("filed", "auth");
+        filed.anchors = vec![anchor("src/a.rs", None)];
+        let remove = RemoveProof {
+            name: "tested".into(),
+        };
+        let ops = [bare, tested, filed].map(Op::Record).into_iter();
+        let rename = Rename {
+            name: "bare".into(),
+            to: "renamed".into(),
+        };
+        let ops = ops
+            .chain([Op::RemoveProof(remove), Op::Rename(rename)])
+            .collect();
+
+        let applied = apply(&store, ops).unwrap();
+
+        let warned: Vec<(&str, WarningKind)> = applied
+            .warnings
+            .iter()
+            .map(|warning| (warning.field.as_str(), warning.kind))
+            .collect();
+        assert_eq!(
+            warned,
+            [
+                ("ops[0].proof", WarningKind::ExpectProof),
+                ("ops[3].proof", WarningKind::ExpectProof),
+            ]
+        );
+        let unlisted: Vec<usize> = applied.ops.iter().map(|done| done.more_warnings).collect();
+        assert_eq!(unlisted, [1, 0, 0, 0, 0]);
+    }
+
     /// A record whose every field holds `zz`, under one pattern for `zz` that
     /// reads `field` at `level`.
     fn under_pattern(tmp: &TempDir, field: &str, level: &str) -> (Store, Vec<Op>) {
@@ -616,7 +668,7 @@ mod tests {
         for (field, path, at) in cases {
             let tmp = TempDir::new().unwrap();
             let (store, ops) = under_pattern(&tmp, field, "refuse");
-            let err = apply_batch(&store, batch_under(Some("zz row"), ops)).unwrap_err();
+            let err = apply_batch(&store, batch_under(Some("zz signing keys"), ops)).unwrap_err();
             let Error::Refused(refusal) = err else {
                 panic!("{err}")
             };
@@ -627,18 +679,15 @@ mod tests {
 
             let tmp = TempDir::new().unwrap();
             let (store, ops) = under_pattern(&tmp, field, "warn");
-            let applied: Applied = apply_batch(&store, batch_under(Some("zz row"), ops)).unwrap();
+            let applied: Applied =
+                apply_batch(&store, batch_under(Some("zz signing keys"), ops)).unwrap();
             let [warning] = applied.warnings.as_slice() else {
                 panic!("{field}: {:?}", applied.warnings)
             };
+            let matched = WarnMatch { pattern: 0, at };
             assert_eq!(
-                (
-                    warning.field.as_str(),
-                    warning.kind,
-                    warning.pattern,
-                    warning.at
-                ),
-                (path, WarningKind::Pattern, 0, at)
+                (warning.field.as_str(), warning.kind),
+                (path, WarningKind::Pattern(matched))
             );
             assert_eq!(warning.op.is_some(), field != "origin");
             assert_eq!(
@@ -652,7 +701,11 @@ mod tests {
             let tmp = TempDir::new().unwrap();
             let (store, ops) = under_pattern(&tmp, field, "refuse");
             let clean = ops_without_zz_in(ops, field);
-            let origin = if field == "origin" { "row 7" } else { "zz row" };
+            let origin = if field == "origin" {
+                "signing keys"
+            } else {
+                "zz signing keys"
+            };
             apply_batch(&store, batch_under(Some(origin), clean))
                 .unwrap_or_else(|e| panic!("{field} matched another field: {e}"));
         }
@@ -727,35 +780,42 @@ mod tests {
         assert_eq!((rule, path.as_str()), ("anchor_required", "ops[0].anchors"));
     }
 
-    /// A merge is judged in the anchors it brings the survivor.
+    /// A merge is judged in the anchors it brings the survivor: at once
+    /// where it runs at once, in `auth`, and as its confirmation would
+    /// leave them where the absorbed decision governs until the owner
+    /// answers, project-wide.
     #[test]
     fn a_merge_that_takes_the_survivor_past_a_limit_is_refused() {
-        let tmp = TempDir::new().unwrap();
-        let store = store_under(&tmp, Some("anchors_max = 1"));
-        for (name, file) in [
-            ("one", "src/one.rs"),
-            ("two", "src/two.rs"),
-            ("same", "src/one.rs"),
-        ] {
-            let mut decision = sample_decision("auth");
-            decision.anchors = [Anchor::new(file.into(), None).unwrap()].into();
-            write_node(&store, &NodeFile::Decision(name.into()), &decision);
+        for component in ["auth", "project"] {
+            let tmp = TempDir::new().unwrap();
+            let store = store_under(&tmp, Some("anchors_max = 1"));
+            for (name, file) in [
+                ("one", "src/one.rs"),
+                ("two", "src/two.rs"),
+                ("same", "src/one.rs"),
+            ] {
+                let mut decision = sample_decision(component);
+                decision.anchors = [Anchor::new(file.into(), None).unwrap()].into();
+                write_node(&store, &NodeFile::Decision(name.into()), &decision);
+            }
+            let merge = |absorbed: &str| {
+                vec![Op::Merge(Merge {
+                    survivor: "one".into(),
+                    absorbed: absorbed.into(),
+                    expects: None,
+                })]
+            };
+
+            let (rule, path, message) = named(&refused(&store, merge("two")));
+
+            assert_eq!((rule, path.as_str()), ("anchors_max", "ops[0].anchors"));
+            assert!(
+                message.contains("2 anchors, over the maximum of 1"),
+                "{message}"
+            );
+            let same = apply(&store, merge("same"));
+            same.expect("a merge that adds no anchor is not judged on them");
         }
-        let merge = |absorbed: &str| {
-            vec![Op::Merge(Merge {
-                survivor: "one".into(),
-                absorbed: absorbed.into(),
-            })]
-        };
-
-        let (rule, path, message) = named(&refused(&store, merge("two")));
-
-        assert_eq!((rule, path.as_str()), ("anchors_max", "ops[0].anchors"));
-        assert!(
-            message.contains("2 anchors, over the maximum of 1"),
-            "{message}"
-        );
-        apply(&store, merge("same")).expect("a merge that adds no anchor is not judged on them");
     }
 
     /// The batch is refused before any op when a pattern does not compile,
@@ -819,14 +879,10 @@ mod tests {
             .warnings
             .iter()
             .map(|warning: &Warning| {
-                let Warning {
-                    op,
-                    field,
-                    pattern,
-                    at,
-                    ..
-                } = warning;
-                (*op, field.as_str(), *pattern, *at)
+                let WarningKind::Pattern(WarnMatch { pattern, at }) = warning.kind else {
+                    panic!("{warning:?}")
+                };
+                (warning.op, warning.field.as_str(), pattern, at)
             })
             .collect();
         assert_eq!(
@@ -935,6 +991,7 @@ mod tests {
                 vec![Op::Merge(Merge {
                     survivor: "audit".into(),
                     absorbed: "rotate".into(),
+                    expects: None,
                 })],
                 "ops[0].anchors",
             ),

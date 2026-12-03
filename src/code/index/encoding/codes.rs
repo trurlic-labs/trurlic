@@ -1,16 +1,25 @@
 //! The one-byte codes of an entry's closed sets: a definition's kind, its
-//! role, its visibility and a trait impl's self type, and a dependency's
-//! kind, each read back by its place in its set, and whether a doc is there
-//! and whole.
+//! test mark, its role, its visibility and a trait impl's self type, and a
+//! dependency's kind, each read back by its place in its set, and whether
+//! a doc is there and whole.
 
 use crate::code::index::file::Doc;
-use crate::code::index::kinds::{DefinitionKind, Role, SelfType, Visibility};
+use crate::code::index::kinds::{DefinitionKind, Role, SelfType, TestMark, Visibility};
 use crate::code::index::manifest::DependencyKind;
 
 /// A kind's code: its place in [`DefinitionKind::ALL`], by which a read
 /// takes it back.
 pub(super) fn kind_code(kind: DefinitionKind) -> u8 {
     place_in(&DefinitionKind::ALL, &kind)
+}
+
+/// A definition's kind byte holds its kind's code in five bits and its
+/// test mark's in the two above: every code of either fits in its bits.
+const _: () = assert!(DefinitionKind::ALL.len() <= 1 << 5 && TestMark::ALL.len() <= 1 << 2);
+
+/// A test mark's code: its place in [`TestMark::ALL`].
+pub(super) fn test_mark_code(mark: TestMark) -> u8 {
+    place_in(&TestMark::ALL, &mark)
 }
 
 /// A dependency kind's code: its place in [`DependencyKind::ALL`].

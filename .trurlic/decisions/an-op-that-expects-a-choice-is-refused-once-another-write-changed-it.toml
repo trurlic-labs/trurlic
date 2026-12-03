@@ -1,0 +1,24 @@
+component = "store"
+choice = "A revise, merge or remove giving expects, the choice its caller read (a merge: both), is refused as changed_since_read, naming the origin, when the decision held another as the batch began"
+reason = "Sessions that write one graph, every session of a shared graph or two in one work tree, could otherwise revise, merge or remove a decision from a read another session's write has since changed, and overwrite that change unseen. expects is the decision's choice as the TOML string's value, escapes resolved, as brief returns it: on a proposed revision the proposed choice, not accepted_choice. It is compared with the choice the decision held when the batch began, the node Writer::apply loaded under the exclusive lock (Edit::at_start), a rename earlier in the batch followed to the node it was: the caller read the graph before the batch, so the batch's own earlier ops refuse none of its later ones. The lock makes the comparison race-free: any other writer waits for it and then loads the graph this one committed, so no write lands between the comparison and the commit. A decision the batch recorded held no choice anyone read, so expects of it is refused as not_read. The check runs once the op's decisions exist and, for a merge, are two (merged), before the op's other rules, so a mismatch is named before a fault the caller would fix against text it did not read. A merge compares both choices, at expects.survivor and expects.absorbed: it drops the absorbed text and files the absorbed anchors under the survivor's answer. Only the choice is compared, the one line a caller acts on; a revision that keeps the choice and changes the reason passes. The refusal names the decision by its name when the batch began, which a caller reads again, and the origin it carried then, the change that last wrote its text, or none; a hand edit keeps the origin the file held. An op without expects writes over what it finds."
+alternatives = [
+    "Compare in the tool before the write lock is taken: rejected because another session's write could land between that comparison and the lock, the lost update the rule refuses",
+    "Compare with the graph the batch's earlier ops left: rejected because a batch that revises a decision and then removes or merges it would refuse itself at the later op, naming its own origin, though the caller's read was current",
+    "Compare a version number, a hash or the whole text read: rejected because node files carry no version or hash, and echoing every field would send back up to 50,000 bytes of reason where the one-line choice states the answer acted on",
+    "For a merge, compare the absorbed decision alone: rejected because a survivor whose choice changed since would take the absorbed anchors under an answer its caller never read",
+    "Compare the heir's choice of a remove with repoint_to: rejected because an edge names a decision and not its text, as a revise's add_depends_on checks nothing of its target; a merge differs because the survivor's answer takes the absorbed anchors under it",
+]
+status = "proposed"
+origin = "an op that states the choice it read is refused once another write changed it"
+created = "2026-12-03T09:59:33.897375789Z"
+anchors = [
+    { file = "src/store/apply/decision.rs", symbol = "check_read" },
+    { file = "src/store/apply/edit.rs", symbol = "Edit::at_start" },
+    { file = "src/store/apply/ops.rs", symbol = "MergeExpects" },
+    { file = "src/store/apply/removal.rs", symbol = "merged" },
+    { file = "src/store/apply/run.rs", symbol = "Writer::apply" },
+]
+depends_on = [
+    "a-revision-of-an-accepted-text-is-proposed-and-keeps-the-accepted-text",
+    "apply-is-the-one-write-a-batch-applied-in-order-all-or-none-in-one-commit",
+]

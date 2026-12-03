@@ -109,12 +109,23 @@ export function kbd(key) {
  * @returns {HTMLElement}
  */
 export function promptBlock(title, prompt, key) {
+  return h('section', { class: 'pblk' }, h('div', { class: 'pbh' }, h('h2', {}, title), copyButton(prompt, key)), h('pre', { class: 'prompt' }, prompt));
+}
+
+/**
+ * The button that copies `text`, saying whether the copy took, with the
+ * key that presses it where the place gives one.
+ * @param {string} text
+ * @param {string} [key]
+ * @returns {HTMLElement}
+ */
+export function copyButton(text, key) {
   const copy = h('button', { type: 'button', class: 'pcopy' }, 'Copy', key === undefined ? null : kbd(key));
   copy.addEventListener('click', () => {
-    navigator.clipboard.writeText(prompt).then(
+    navigator.clipboard.writeText(text).then(
       () => { copy.textContent = 'Copied'; },
       () => { copy.textContent = 'Not copied: select the text'; },
     );
   });
-  return h('section', { class: 'pblk' }, h('div', { class: 'pbh' }, h('h2', {}, title), copy), h('pre', { class: 'prompt' }, prompt));
+  return copy;
 }

@@ -1,7 +1,7 @@
 //! The graph a batch changes, in place, with the value each node it
 //! touched, and `project.toml` once changed, had when the batch began: what
-//! undoes a refused batch, what the commit writes, and the graph "no new
-//! errors" compares with.
+//! undoes a refused batch, what the commit writes, the graph "no new
+//! errors" compares with, and the choice an op's `expects` is compared with.
 
 use std::collections::{BTreeMap, BTreeSet};
 use std::mem;
@@ -9,7 +9,7 @@ use std::mem;
 use crate::store::graph::ProjectState;
 use crate::store::graph::cycles;
 use crate::store::graph::{Issue, carry_members, introduced};
-use crate::store::model::{Component, Decision, Ownership, PROJECT_FILE, Project};
+use crate::store::model::{Anchor, Component, Decision, Ownership, PROJECT_FILE, Project};
 
 /// The writer's graph while a batch applies to it.
 pub(super) struct Edit<'s> {
@@ -27,6 +27,11 @@ pub(super) struct Edit<'s> {
     /// The starting names whose starting node has left them: renamed,
     /// merged or removed.
     left: BTreeSet<String>,
+    /// Each decision the batch recorded or renamed, by the name it has now:
+    /// its name when the batch began, `None` for one the batch recorded. A
+    /// decision at a name with no entry began there. An entry at a name its
+    /// decision left stands until a record or a rename replaces it.
+    starts: BTreeMap<String, Option<String>>,
     /// The cycles of the graph the batch began with, by sorted members;
     /// found once, when an op first leaves a node in a cycle.
     start_cycles: Option<Vec<Vec<String>>>,
@@ -50,6 +55,7 @@ impl<'s> Edit<'s> {
             last_op: BTreeMap::new(),
             carried: BTreeMap::new(),
             left: BTreeSet::new(),
+            starts: BTreeMap::new(),
             start_cycles: None,
         }
     }
@@ -64,19 +70,24 @@ impl<'s> Edit<'s> {
         self.state
     }
 
+    /// The decision of the file `name`, governing or removed, to change in
+    /// a way that keeps where it is placed: its edges, its component's name.
     pub(super) fn decision_mut(&mut self, name: &str) -> Option<&mut Decision> {
         self.touch_decision(name);
-        self.state.decisions.get_mut(name)
+        self.state.decision_file_mut(name)
     }
 
+    /// Put `decision` at `name`, in the map [`ProjectState::governs`]
+    /// says.
     pub(super) fn put_decision(&mut self, name: String, decision: Decision) {
         self.touch_decision(&name);
-        self.state.decisions.insert(name, decision);
+        self.state.place(name, decision);
     }
 
+    /// Take the decision of the file `name`, governing or removed.
     pub(super) fn take_decision(&mut self, name: &str) -> Option<Decision> {
         self.touch_decision(name);
-        self.state.decisions.remove(name)
+        self.state.take(name)
     }
 
     pub(super) fn put_component(&mut self, name: String, component: Component) {
@@ -103,7 +114,7 @@ impl<'s> Edit<'s> {
     fn touch_decision(&mut self, name: &str) {
         if !self.before.decisions.contains_key(name) {
             // clone: the batch's first change of a node keeps its old value.
-            let old = self.state.decisions.get(name).cloned();
+            let old = self.state.decision_file(name).cloned();
             self.before.decisions.insert(name.to_owned(), old);
         }
         self.changed_by_this_op(name);
@@ -125,6 +136,57 @@ impl<'s> Edit<'s> {
                 self.last_op.insert(name.to_owned(), self.op);
             }
         }
+    }
+
+    /// The decision now named `name` as the batch began with it, with its
+    /// name then; `None` for one the batch recorded.
+    pub(super) fn at_start<'n>(&'n self, name: &'n str) -> Option<(&'n str, &'n Decision)> {
+        let start = match self.starts.get(name) {
+            Some(start) => start.as_deref()?,
+            None => name,
+        };
+        let decision = match self.before.decisions.get(start) {
+            Some(old) => old.as_ref(),
+            None => self.state.decisions.get(start),
+        };
+        decision.map(|decision| (start, decision))
+    }
+
+    /// The anchors each decision the batch touched holds now and lacked as
+    /// the batch began, by its name now, for each such decision that holds
+    /// one: a decision the batch recorded began with none.
+    pub(super) fn given_anchors(&self) -> BTreeMap<String, BTreeSet<Anchor>> {
+        let mut given = BTreeMap::new();
+        for name in self.before.decisions.keys() {
+            let Some(now) = self.state.decisions.get(name) else {
+                continue;
+            };
+            let start = self.at_start(name).map(|(_, decision)| &decision.anchors);
+            let lacked = |anchor: &&Anchor| start.is_none_or(|start| !start.contains(*anchor));
+            // clone: the graph keeps the anchors, and the result names them.
+            let new: BTreeSet<Anchor> = now.anchors.iter().filter(lacked).cloned().collect();
+            if !new.is_empty() {
+                // clone: the graph keys the node by its name, and the result names it.
+                given.insert(name.clone(), new);
+            }
+        }
+        given
+    }
+
+    /// Record that the decision `name` is one the batch recorded.
+    pub(super) fn recorded(&mut self, name: &str) {
+        self.starts.insert(name.to_owned(), None);
+    }
+
+    /// Record that the decision `from` goes on as `to`, renamed. Called
+    /// once the op has moved it.
+    pub(super) fn rename_decision(&mut self, from: &str, to: &str) {
+        let start = self
+            .starts
+            .remove(from)
+            .unwrap_or_else(|| Some(from.to_owned()));
+        self.starts.insert(to.to_owned(), start);
+        self.carry(from, to);
     }
 
     /// Record that the node `from` goes on as `to`: renamed, or merged
@@ -242,22 +304,25 @@ impl Before {
     }
 
     /// Exchange the values held here with the ones in `state`: twice is
-    /// no change.
+    /// no change. `project.toml` goes first: where a decision is placed
+    /// follows its `[ownership]`.
     fn swap(&mut self, state: &mut ProjectState) {
-        swap_nodes(&mut self.decisions, &mut state.decisions);
-        swap_nodes(&mut self.components, &mut state.components);
         if let Some(project) = &mut self.project {
             mem::swap(project, &mut state.project);
         }
-    }
-}
-
-fn swap_nodes<T>(held: &mut BTreeMap<String, Option<T>>, nodes: &mut BTreeMap<String, T>) {
-    for (name, value) in held {
-        let current = nodes.remove(name);
-        if let Some(old) = mem::replace(value, current) {
-            // clone: the map takes its own key back.
-            nodes.insert(name.clone(), old);
+        for (name, value) in &mut self.decisions {
+            let current = state.take(name);
+            if let Some(old) = mem::replace(value, current) {
+                // clone: the map takes its own key back.
+                state.place(name.clone(), old);
+            }
+        }
+        for (name, value) in &mut self.components {
+            let current = state.components.remove(name);
+            if let Some(old) = mem::replace(value, current) {
+                // clone: the map takes its own key back.
+                state.components.insert(name.clone(), old);
+            }
         }
     }
 }
@@ -269,7 +334,7 @@ mod tests {
     use crate::store::apply::*;
     use crate::store::graph::NodeFile;
     use crate::store::testing::{
-        add, apply, decision, graph, record, refused, rename, revise, write_node,
+        add, apply, decision, graph, proposed_graph, record, refused, rename, revise, write_node,
     };
     use crate::store::{IssueKind, Store};
 
@@ -339,7 +404,7 @@ mod tests {
     #[test]
     fn a_rename_or_a_merge_carries_the_issues_a_node_had() {
         let tmp = TempDir::new().unwrap();
-        let store = graph(tmp.path());
+        let store = proposed_graph(tmp.path());
         with_issues(&store);
         let issues = |store: &Store| -> Vec<(IssueKind, String)> {
             let state = store.load_state().unwrap();
@@ -358,6 +423,7 @@ mod tests {
         let merge = Merge {
             survivor: "rotate".into(),
             absorbed: "sign-tokens".into(),
+            expects: None,
         };
         apply(&store, vec![Op::Merge(merge)]).unwrap();
 
@@ -427,7 +493,7 @@ mod tests {
     #[test]
     fn a_cycle_the_graph_began_with_is_known_under_its_members_new_names() {
         let tmp = TempDir::new().unwrap();
-        let store = graph(tmp.path());
+        let store = proposed_graph(tmp.path());
         with_cycle(&store);
         let mut rotate = revise("rotate");
         rotate.depends_on = add(&["expire"]);
@@ -444,6 +510,7 @@ mod tests {
         let merge = Merge {
             survivor: "audit".into(),
             absorbed: "rotate".into(),
+            expects: None,
         };
         apply(&store, vec![Op::Merge(merge)]).unwrap();
 
@@ -465,7 +532,7 @@ mod tests {
     #[test]
     fn a_cycle_through_a_node_made_under_a_removed_members_name_is_new() {
         let tmp = TempDir::new().unwrap();
-        let store = graph(tmp.path());
+        let store = proposed_graph(tmp.path());
         with_cycle(&store);
         let mut again = record("sign", "auth");
         again.depends_on = vec!["audit".into()];
@@ -475,6 +542,7 @@ mod tests {
             Op::Remove(Remove {
                 name: "sign".into(),
                 repoint_to: Some("rotate".into()),
+                expects: None,
             }),
             Op::Record(again),
             Op::Rename(rename("sign", "signing")),

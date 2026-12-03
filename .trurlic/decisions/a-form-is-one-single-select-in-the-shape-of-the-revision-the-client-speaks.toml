@@ -1,0 +1,17 @@
+component = "mcp"
+choice = "An elicitation form is a flat object of one required string, answer, whose values are the form's choices: titled oneOf with a default under 2025-11-25, enum and enumNames under 2025-06-18"
+reason = "Both revisions the server speaks take a flat object of primitive properties for a form, and each has its single-select: 2025-11-25 a oneOf of const and title, with a default, and mode form; 2025-06-18 an enum with enumNames, no default and no mode. The negotiated revision is kept with the client's capabilities at initialize and read per request. One property carries every answer the form offers, accept, reject, option-n, accept-all, reject-all or each, so a batch of thirty proposals is one choice, not thirty fields. The reply accept names a value the form offered; decline and cancel are read as such; any other answer ends the asking as a lost line."
+alternatives = [
+    "A boolean field per decision: rejected because a batch form would carry thirty fields, and an alternative preferred has no boolean",
+    "A multi-select of the decisions to accept: rejected because 2025-06-18 has none, and the rest would be neither accepted nor rejected",
+]
+status = "proposed"
+origin = "accept, the tool that puts what waits to the owner in a session and on a terminal"
+created = "2026-12-03T12:06:03.987023458Z"
+anchors = [
+    { file = "src/mcp/form.rs", symbol = "request" },
+    { file = "src/mcp/server.rs", symbol = "Revision" },
+]
+depends_on = [
+    "the-server-s-own-request-waits-in-peer-request-with-no-timeout",
+]

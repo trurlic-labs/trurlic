@@ -1,13 +1,14 @@
 //! What an anchor finding says: the cause of a missing, malformed or
 //! unread anchor, the [`Kind`] of a finding with the verdict of the git it
 //! was or was not judged by, its severity, the [`Worktree`] a pending
-//! anchor names, and the [`Repair`] a stale anchor carries; and what a
-//! result keeps of it ([`AnchorFinding`]) and the line it prints
-//! ([`FindingLine`]).
+//! anchor names, and the [`Repair`] a stale anchor carries; the [`Part`] of
+//! the decision that holds the anchor, one of its anchors or the test its
+//! proof names; and what a result keeps of it ([`AnchorFinding`]) and the
+//! line it prints ([`FindingLine`]).
 
 use std::fmt;
 
-use crate::code::{Code, Resolution, Target};
+use crate::code::{Code, DefinitionKind, Resolution, Role, Target, TestMark};
 use crate::lint::Severity;
 use crate::store::Anchor;
 
@@ -32,9 +33,43 @@ pub(crate) struct Missing(pub(super) Resolution);
 pub(crate) struct Broken(pub(super) Resolution);
 
 /// Why trurlic cannot say what an anchor names: its symbol is on a kind of
-/// file no resolver reads, or on a file that cannot be read or indexed.
+/// file no resolver reads, or on a file that cannot be read or indexed;
+/// or, for a test a proof names, whether what it names is a test.
 #[derive(Debug, Clone, PartialEq, Eq)]
-pub(crate) struct Unread(pub(super) Resolution);
+pub(crate) enum Unread {
+    File(Resolution),
+    /// Its definitions are what the index cannot tell of a test: `0` is
+    /// [`TestMark::UnreadForm`] or [`TestMark::UnreadAttribute`].
+    Test(TestMark),
+}
+
+/// What a proof names that is no test: the kind of the definition that is
+/// none, and whether it is test code, a helper of a test module, or lies
+/// outside the tests.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub(crate) struct NotTest {
+    pub(crate) kind: DefinitionKind,
+    pub(crate) role: Role,
+}
+
+/// Which part of a decision names an anchor: one of its anchors, or the
+/// test its proof names, judged as an anchor is.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord)]
+pub(crate) enum Part {
+    Anchor,
+    Proof,
+}
+
+impl Part {
+    pub(crate) const ALL: [Self; 2] = [Self::Anchor, Self::Proof];
+
+    pub(crate) const fn as_str(self) -> &'static str {
+        match self {
+            Self::Anchor => "anchor",
+            Self::Proof => "proof",
+        }
+    }
+}
 
 /// A live worktree of the repository other than the calling tree.
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -76,7 +111,7 @@ impl<'r> Class<'r> {
                 Self::Settled(Settled::Broken(Broken(cause())))
             }
             Resolution::NoResolver | Resolution::Unindexable(_) => {
-                Self::Settled(Settled::Unread(Unread(cause())))
+                Self::Settled(Settled::Unread(Unread::File(cause())))
             }
             Resolution::Ambiguous(paths) => Self::Settled(Settled::Ambiguous(*paths)),
         }
@@ -108,7 +143,27 @@ impl fmt::Display for Broken {
 
 impl fmt::Display for Unread {
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
-        write!(f, "{}, so what it names is not verified", self.0)
+        match self {
+            Self::File(resolution) => write!(f, "{resolution}, so what it names is not verified"),
+            Self::Test(TestMark::UnreadAttribute) => f.write_str(
+                "it is under an attribute the index does not expand, so whether it is a test is \
+                 not verified",
+            ),
+            Self::Test(_) => f.write_str(
+                "its language has forms of a test the index does not read, so whether it is a \
+                 test is not verified",
+            ),
+        }
+    }
+}
+
+impl fmt::Display for NotTest {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        let kind = self.kind.name();
+        match self.role {
+            Role::Test => write!(f, "it names a {kind} of test code that is no test itself"),
+            Role::Code => write!(f, "it names a {kind} outside test code, where no test lies"),
+        }
     }
 }
 
@@ -120,8 +175,12 @@ pub(crate) enum Kind<V> {
     Missing(Missing, V),
     /// It can never resolve as spelled.
     Malformed(Broken),
-    /// Its file is one trurlic cannot read.
+    /// Its file is one trurlic cannot read, or, named by a proof, the
+    /// index cannot tell whether what it names is a test.
     Unverified(Unread),
+    /// Named by a proof, it names a definition outside test code, or only
+    /// ones in it that are no test.
+    NotTest(NotTest),
     /// Its symbol names definitions of this many paths, which a fuller
     /// spelling tells apart.
     Ambiguous(usize),
@@ -135,8 +194,12 @@ pub(crate) enum Kind<V> {
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub(crate) enum Checked {
     /// No other worktree holds it, on a decision ever accepted. `repair` is
-    /// what it is repaired as, when the tree and git's history show one.
-    Stale { repair: Option<Repair> },
+    /// what it is repaired as, when the tree and git's history show one;
+    /// `unrepaired`, without one, why a read of git's history failed.
+    Stale {
+        repair: Option<Repair>,
+        unrepaired: Option<String>,
+    },
     /// It names what `0` holds, on a decision ever accepted.
     Pending(Worktree),
     /// It is on a decision never accepted.
@@ -164,6 +227,7 @@ pub(crate) enum KindName {
     Stale,
     Unresolved,
     Malformed,
+    NotTest,
     Ambiguous,
     Unverified,
     Weak,
@@ -172,10 +236,11 @@ pub(crate) enum KindName {
 }
 
 impl KindName {
-    pub(crate) const ALL: [Self; 8] = [
+    pub(crate) const ALL: [Self; 9] = [
         Self::Stale,
         Self::Unresolved,
         Self::Malformed,
+        Self::NotTest,
         Self::Ambiguous,
         Self::Unverified,
         Self::Weak,
@@ -190,7 +255,9 @@ impl KindName {
     /// anchor.
     pub(crate) const fn is_not_resolving(self) -> bool {
         match self {
-            Self::Stale | Self::Unresolved | Self::Malformed | Self::Ambiguous => true,
+            Self::Stale | Self::Unresolved | Self::Malformed | Self::NotTest | Self::Ambiguous => {
+                true
+            }
             Self::Pending | Self::Unverified | Self::Weak | Self::Planned => false,
         }
     }
@@ -200,6 +267,7 @@ impl KindName {
             Self::Stale => "stale",
             Self::Unresolved => "unresolved",
             Self::Malformed => "malformed",
+            Self::NotTest => "not_test",
             Self::Ambiguous => "ambiguous",
             Self::Unverified => "unverified",
             Self::Weak => "weak",
@@ -234,7 +302,17 @@ impl Verdict for Checked {
 
     fn describe(&self, cause: &Missing, f: &mut fmt::Formatter<'_>) -> fmt::Result {
         match self {
-            Self::Planned | Self::Stale { .. } => fmt::Display::fmt(cause, f),
+            Self::Planned
+            | Self::Stale {
+                unrepaired: None, ..
+            } => fmt::Display::fmt(cause, f),
+            Self::Stale {
+                unrepaired: Some(why),
+                ..
+            } => write!(
+                f,
+                "{cause}; no repair is offered, as git's history went unread: {why}"
+            ),
             Self::Pending(worktree) => {
                 let path = &worktree.path;
                 write!(f, "{cause} here; it resolves in the worktree at {path}")?;
@@ -248,7 +326,7 @@ impl Verdict for Checked {
 
     fn repair(&self) -> Option<&Anchor> {
         match self {
-            Self::Stale { repair } => repair.as_ref().map(|repair| &repair.to),
+            Self::Stale { repair, .. } => repair.as_ref().map(|repair| &repair.to),
             Self::Pending(_) | Self::Planned => None,
         }
     }
@@ -286,6 +364,7 @@ impl<V: Verdict> Kind<V> {
             Self::Missing(_, verdict) => verdict.name(),
             Self::Malformed(_) => KindName::Malformed,
             Self::Unverified(_) => KindName::Unverified,
+            Self::NotTest(_) => KindName::NotTest,
             Self::Ambiguous(_) => KindName::Ambiguous,
             Self::Weak(_) => KindName::Weak,
         }
@@ -296,20 +375,25 @@ impl<V: Verdict> Kind<V> {
     pub(crate) fn repair(&self) -> Option<&Anchor> {
         match self {
             Self::Missing(_, verdict) => verdict.repair(),
-            Self::Malformed(_) | Self::Unverified(_) | Self::Ambiguous(_) | Self::Weak(_) => None,
+            Self::Malformed(_)
+            | Self::Unverified(_)
+            | Self::NotTest(_)
+            | Self::Ambiguous(_)
+            | Self::Weak(_) => None,
         }
     }
 }
 
 impl Kind<Checked> {
-    /// How `check` reports it: a stale, malformed or ambiguous anchor
-    /// fails it, an unverified or weak one is a warning, a pending or
-    /// planned one a note.
+    /// How `check` reports it: a stale, malformed or ambiguous anchor, and
+    /// a proof that names no test, fails it, an unverified or weak one is a
+    /// warning, a pending or planned one a note.
     pub(crate) const fn severity(&self) -> Severity {
         match self {
-            Self::Missing(_, Checked::Stale { .. }) | Self::Malformed(_) | Self::Ambiguous(_) => {
-                Severity::Error
-            }
+            Self::Missing(_, Checked::Stale { .. })
+            | Self::Malformed(_)
+            | Self::NotTest(_)
+            | Self::Ambiguous(_) => Severity::Error,
             Self::Unverified(_) | Self::Weak(_) => Severity::Warning,
             Self::Missing(_, Checked::Pending(_) | Checked::Planned) => Severity::Note,
         }
@@ -323,6 +407,7 @@ impl<V: Verdict> fmt::Display for Kind<V> {
             Self::Missing(cause, verdict) => verdict.describe(cause, f),
             Self::Malformed(cause) => cause.fmt(f),
             Self::Unverified(cause) => cause.fmt(f),
+            Self::NotTest(named) => named.fmt(f),
             Self::Ambiguous(paths) => write!(f, "its symbol names definitions of {paths} paths"),
             Self::Weak(files) => {
                 write!(
@@ -334,10 +419,12 @@ impl<V: Verdict> fmt::Display for Kind<V> {
     }
 }
 
-/// One anchor of one decision that does not plainly resolve.
+/// One anchor of one decision that does not plainly resolve, or one its
+/// proof names that is not plainly a test.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub(crate) struct Finding<'s, V> {
     pub(crate) decision: &'s str,
+    pub(crate) part: Part,
     pub(crate) anchor: &'s Anchor,
     pub(crate) kind: Kind<V>,
 }
@@ -346,6 +433,7 @@ impl<V: Verdict> fmt::Display for Finding<'_, V> {
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
         let line = FindingLine {
             decision: self.decision,
+            part: self.part,
             anchor: self.anchor,
             kind: self.kind.name(),
             cause: &self.kind,
@@ -384,6 +472,7 @@ impl<S> AnchorFinding<S> {
 /// that of a finding a result keeps as its fields.
 pub(crate) struct FindingLine<'l> {
     pub(crate) decision: &'l str,
+    pub(crate) part: Part,
     /// `file` or `file::symbol`.
     pub(crate) anchor: &'l dyn fmt::Display,
     pub(crate) kind: KindName,
@@ -394,10 +483,10 @@ pub(crate) struct FindingLine<'l> {
 impl fmt::Display for FindingLine<'_> {
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
         let (anchor, decision) = (self.anchor, self.decision);
-        let name = self.kind.as_str();
+        let (part, name) = (self.part.as_str(), self.kind.as_str());
         write!(
             f,
-            "anchor `{anchor}` of `{decision}` is {name}: {}",
+            "{part} `{anchor}` of `{decision}` is {name}: {}",
             self.cause
         )?;
         match self.repair {
