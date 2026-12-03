@@ -4,7 +4,8 @@ reason = "cli holds the clap definitions and their dispatch. It parses arguments
 alternatives = [
     "Let cli read git or the tree for a flag's default: rejected because the command line would then gather facts beside the commands, and a command a test runs would differ from one the shell runs",
 ]
-status = "proposed"
+status = "accepted"
+accepted_via = "cli"
 origin = "the command line's definitions and dispatch, a file a family of commands in the directory of its module"
 created = "2026-12-03T18:36:59.516982001Z"
 anchors = [
