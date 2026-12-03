@@ -1,7 +1,7 @@
 //! The graph a batch changes, in place, with the value each node it
 //! touched, and `project.toml` once changed, had when the batch began: what
-//! undoes a refused batch, what the commit writes, and the graph "no new
-//! errors" compares with.
+//! undoes a refused batch, what the commit writes, the graph "no new
+//! errors" compares with, and the choice an op's `expects` is compared with.
 
 use std::collections::{BTreeMap, BTreeSet};
 use std::mem;
@@ -27,6 +27,11 @@ pub(super) struct Edit<'s> {
     /// The starting names whose starting node has left them: renamed,
     /// merged or removed.
     left: BTreeSet<String>,
+    /// Each decision the batch recorded or renamed, by the name it has now:
+    /// its name when the batch began, `None` for one the batch recorded. A
+    /// decision at a name with no entry began there. An entry at a name its
+    /// decision left stands until a record or a rename replaces it.
+    starts: BTreeMap<String, Option<String>>,
     /// The cycles of the graph the batch began with, by sorted members;
     /// found once, when an op first leaves a node in a cycle.
     start_cycles: Option<Vec<Vec<String>>>,
@@ -50,6 +55,7 @@ impl<'s> Edit<'s> {
             last_op: BTreeMap::new(),
             carried: BTreeMap::new(),
             left: BTreeSet::new(),
+            starts: BTreeMap::new(),
             start_cycles: None,
         }
     }
@@ -125,6 +131,36 @@ impl<'s> Edit<'s> {
                 self.last_op.insert(name.to_owned(), self.op);
             }
         }
+    }
+
+    /// The decision now named `name` as the batch began with it, with its
+    /// name then; `None` for one the batch recorded.
+    pub(super) fn at_start<'n>(&'n self, name: &'n str) -> Option<(&'n str, &'n Decision)> {
+        let start = match self.starts.get(name) {
+            Some(start) => start.as_deref()?,
+            None => name,
+        };
+        let decision = match self.before.decisions.get(start) {
+            Some(old) => old.as_ref(),
+            None => self.state.decisions.get(start),
+        };
+        decision.map(|decision| (start, decision))
+    }
+
+    /// Record that the decision `name` is one the batch recorded.
+    pub(super) fn recorded(&mut self, name: &str) {
+        self.starts.insert(name.to_owned(), None);
+    }
+
+    /// Record that the decision `from` goes on as `to`, renamed. Called
+    /// once the op has moved it.
+    pub(super) fn rename_decision(&mut self, from: &str, to: &str) {
+        let start = self
+            .starts
+            .remove(from)
+            .unwrap_or_else(|| Some(from.to_owned()));
+        self.starts.insert(to.to_owned(), start);
+        self.carry(from, to);
     }
 
     /// Record that the node `from` goes on as `to`: renamed, or merged
@@ -358,6 +394,7 @@ mod tests {
         let merge = Merge {
             survivor: "rotate".into(),
             absorbed: "sign-tokens".into(),
+            expects: None,
         };
         apply(&store, vec![Op::Merge(merge)]).unwrap();
 
@@ -444,6 +481,7 @@ mod tests {
         let merge = Merge {
             survivor: "audit".into(),
             absorbed: "rotate".into(),
+            expects: None,
         };
         apply(&store, vec![Op::Merge(merge)]).unwrap();
 
@@ -475,6 +513,7 @@ mod tests {
             Op::Remove(Remove {
                 name: "sign".into(),
                 repoint_to: Some("rotate".into()),
+                expects: None,
             }),
             Op::Record(again),
             Op::Rename(rename("sign", "signing")),

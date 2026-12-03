@@ -39,7 +39,8 @@ description), rename_component (rewrites its decisions and `ask_first`), remove_
 each `trurlic check` shows that the bar admits, in every decision ever accepted holding the \
 stale anchor; listed with those left).\n\
 Refused too: a revise that changes nothing, an edge to a missing node or itself, a \
-depends_on cycle. A revise of the text (choice, reason, alternatives, proof) or a \
+depends_on cycle, a revise, merge or remove whose `expects` is not the choice held as the \
+batch began (`changed_since_read`). A revise of the text (choice, reason, alternatives, proof) or a \
 remove_proof takes the batch's `origin`, or none, and of an accepted decision proposes the \
 new text, keeping the accepted one (its proof governing) until the owner answers; revising \
 back accepts it. A repair leaves the status alone.\n\

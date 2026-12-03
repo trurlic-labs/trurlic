@@ -159,6 +159,10 @@ git -C .trurlic log --stat
 
 `trurlic fmt` commits what you edited by hand; `trurlic check` and `trurlic status` say when the history lacks a file or a stopped git left `.trurlic/.git/index.lock` behind. A shared graph needs `git` on `PATH`.
 
+Many sessions at once. Under `tracked` each worktree and clone writes its own copy of the graph: a revision travels on its branch with its code and is merged with it, and two revisions of one decision meet as a git merge of its file. Under `shared` every session writes the one graph, so the graph can run ahead of what is merged: a revision stands in the graph as soon as its session writes it, before its code reaches your branch. `brief` marks a revision of a decision you accepted as `revised`, with the `origin` that wrote it and the `accepted_choice`; it stays a proposal until you accept it, and where the decision asks you first the accepted text governs until then.
+
+Under either placement, sessions that write one graph (every session of a shared graph, or two in one work tree) write it one batch at a time, under its lock. A `revise`, `merge` or `remove` may state in `expects` the `choice` its session read, as `brief` or the decision's file gives it (on a proposed revision, the proposed choice, not `accepted_choice`; for a merge, `{"survivor", "absorbed"}`, both). When the decision held another choice as the batch began, the batch is refused as `changed_since_read`, naming the decision and the `origin` that last wrote its text; a decision the same batch recorded is refused as `not_read`. Only the choice is compared: a write over a reason or alternatives changed since is not refused, and an op without `expects` writes over what it finds.
+
 ## Install
 
 ```bash

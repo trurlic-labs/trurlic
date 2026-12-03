@@ -321,6 +321,7 @@ pub(super) fn revise(name: &str) -> Revise {
         anchors: ListEdit::keep(),
         depends_on: ListEdit::keep(),
         proof: None,
+        expects: None,
     }
 }
 

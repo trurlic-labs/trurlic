@@ -180,6 +180,8 @@ pub(crate) struct Revise {
     pub(crate) depends_on: ListEdit<String>,
     /// The new proof, replacing the one the decision holds.
     pub(crate) proof: Option<ProofInput>,
+    /// The choice the caller read, which the decision must still hold.
+    pub(crate) expects: Option<String>,
 }
 
 /// A decision's proof removed, which changes its text as a revise does.
@@ -220,6 +222,15 @@ pub(crate) struct Rename {
 pub(crate) struct Merge {
     pub(crate) survivor: String,
     pub(crate) absorbed: String,
+    pub(crate) expects: Option<MergeExpects>,
+}
+
+/// The choices a merge's caller read, which both decisions must still
+/// hold.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub(crate) struct MergeExpects {
+    pub(crate) survivor: String,
+    pub(crate) absorbed: String,
 }
 
 /// A decision removed; with `repoint_to`, each edge that pointed at it
@@ -228,6 +239,8 @@ pub(crate) struct Merge {
 pub(crate) struct Remove {
     pub(crate) name: String,
     pub(crate) repoint_to: Option<String>,
+    /// The choice the caller read, which the decision must still hold.
+    pub(crate) expects: Option<String>,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -293,6 +306,7 @@ pub(crate) enum Field {
     Proof,
     Description,
     Repairs,
+    Expects,
 }
 
 impl Field {
@@ -332,6 +346,7 @@ impl Field {
             Self::Proof => "proof",
             Self::Description => "description",
             Self::Repairs => "repairs",
+            Self::Expects => "expects",
         }
     }
 
@@ -360,7 +375,8 @@ impl Field {
             | Self::RemoveDependsOn
             | Self::Proof
             | Self::Description
-            | Self::Repairs => None,
+            | Self::Repairs
+            | Self::Expects => None,
         }
     }
 }

@@ -126,6 +126,18 @@ pub(crate) enum Rule {
     /// A merge whose absorbed decision is governed by a proof that does not
     /// govern the survivor, or proposes one the survivor does not hold.
     DropsProof,
+    /// The decision named `name` when the batch began held a choice other
+    /// than the one the op `expects`; `origin` names the change that had
+    /// last written its text.
+    ChangedSinceRead {
+        name: String,
+        origin: Option<String>,
+    },
+    /// The op `expects` a choice of `name`, a decision the batch recorded,
+    /// of which no choice was there to read.
+    NotRead {
+        name: String,
+    },
     /// A decision removed while others depend on it, by name.
     Dependents {
         names: Vec<String>,
@@ -194,6 +206,8 @@ impl Rule {
             Self::NoChange => "no_change",
             Self::SameNode => "same_node",
             Self::DropsProof => "drops_proof",
+            Self::ChangedSinceRead { .. } => "changed_since_read",
+            Self::NotRead { .. } => "not_read",
             Self::Dependents { .. } => "has_dependents",
             Self::InUse { .. } => "component_in_use",
             Self::AsksFirst => "component_asks_first",
@@ -238,6 +252,26 @@ impl fmt::Display for Rule {
                 "holds a proof the merge would drop: the proof that governs it must \
                  govern the survivor, which a revision of an accepted survivor does once \
                  the owner accepts it, and one it only proposes the survivor must hold",
+            ),
+            Self::ChangedSinceRead { name, origin } => {
+                write!(
+                    f,
+                    "the decision named `{name}` when the batch began held a choice other than `expects`"
+                )?;
+                match origin {
+                    Some(origin) => {
+                        write!(
+                            f,
+                            ", and its text was last written by the change `{origin}`"
+                        )?;
+                    }
+                    None => f.write_str(", and its text carries no origin")?,
+                }
+                f.write_str("; read it again and send the batch anew")
+            }
+            Self::NotRead { name } => write!(
+                f,
+                "names `{name}`, which the batch records, so no choice of it was read; drop `expects`"
             ),
             Self::Dependents { names } => write!(
                 f,

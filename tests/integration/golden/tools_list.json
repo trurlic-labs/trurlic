@@ -200,7 +200,7 @@
         "readOnlyHint": false,
         "title": "Apply"
       },
-      "description": "The one write: a batch of ops committed together, or refused whole. Ops apply in order: a component before its decisions, a decision before its dependents. A refusal names the first `op` at fault, its `field` and the `rule`.\nOps (`op` tag): record a decision (always `proposed`, with `origin`); revise any field, a list whole or by `add_*`/`remove_*` (never both for one list); remove_proof; rename (rewrites every edge to it); merge `absorbed` into `survivor` (its edges and anchors join, its text dropped; refused if a proof would be); remove (refused while decisions depend on it, unless `repoint_to` names their heir); add_component, revise_component (its description), rename_component (rewrites its decisions and `ask_first`), remove_component (refused while a decision or `ask_first` names it); repair_anchors (the `repairs` given, or each `trurlic check` shows that the bar admits, in every decision ever accepted holding the stale anchor; listed with those left).\nRefused too: a revise that changes nothing, an edge to a missing node or itself, a depends_on cycle. A revise of the text (choice, reason, alternatives, proof) or a remove_proof takes the batch's `origin`, or none, and of an accepted decision proposes the new text, keeping the accepted one (its proof governing) until the owner answers; revising back accepts it. A repair leaves the status alone.\nA proof is a rule over the code tree's edges; a decision it holds asks the owner first. A rule reads every `cfg` branch, each target apart, and judges no file no resolver reads; what else it reads and misses is in `status`'s description.\nQuality: each field an op changes meets the built-in bar (a one-line choice of at most 200 bytes, a real reason, an alternative and an anchor at least, no hidden character), then `[quality]`; a `warn` pattern or a likely duplicate only warns. The result names each op's node and changed fields, never texts.",
+      "description": "The one write: a batch of ops committed together, or refused whole. Ops apply in order: a component before its decisions, a decision before its dependents. A refusal names the first `op` at fault, its `field` and the `rule`.\nOps (`op` tag): record a decision (always `proposed`, with `origin`); revise any field, a list whole or by `add_*`/`remove_*` (never both for one list); remove_proof; rename (rewrites every edge to it); merge `absorbed` into `survivor` (its edges and anchors join, its text dropped; refused if a proof would be); remove (refused while decisions depend on it, unless `repoint_to` names their heir); add_component, revise_component (its description), rename_component (rewrites its decisions and `ask_first`), remove_component (refused while a decision or `ask_first` names it); repair_anchors (the `repairs` given, or each `trurlic check` shows that the bar admits, in every decision ever accepted holding the stale anchor; listed with those left).\nRefused too: a revise that changes nothing, an edge to a missing node or itself, a depends_on cycle, a revise, merge or remove whose `expects` is not the choice held as the batch began (`changed_since_read`). A revise of the text (choice, reason, alternatives, proof) or a remove_proof takes the batch's `origin`, or none, and of an accepted decision proposes the new text, keeping the accepted one (its proof governing) until the owner answers; revising back accepts it. A repair leaves the status alone.\nA proof is a rule over the code tree's edges; a decision it holds asks the owner first. A rule reads every `cfg` branch, each target apart, and judges no file no resolver reads; what else it reads and misses is in `status`'s description.\nQuality: each field an op changes meets the built-in bar (a one-line choice of at most 200 bytes, a real reason, an alternative and an anchor at least, no hidden character), then `[quality]`; a `warn` pattern or a likely duplicate only warns. The result names each op's node and changed fields, never texts.",
       "inputSchema": {
         "additionalProperties": false,
         "properties": {
@@ -427,6 +427,11 @@
                       "maxItems": 100,
                       "type": "array"
                     },
+                    "expects": {
+                      "description": "Its `choice` as you read it in `brief` or its file, on a proposed revision the proposed one, not `accepted_choice`: the op is refused as `changed_since_read`, naming the change that last wrote its text, when the decision held another choice as the batch began.",
+                      "maxLength": 200,
+                      "type": "string"
+                    },
                     "name": {
                       "description": "The decision.",
                       "maxLength": 128,
@@ -585,6 +590,27 @@
                       "maxLength": 128,
                       "type": "string"
                     },
+                    "expects": {
+                      "additionalProperties": false,
+                      "description": "The `choice` of each as you read it in `brief` or its file, on a proposed revision the proposed one: the op is refused as `changed_since_read`, naming the change that last wrote the text, when either held another choice as the batch began.",
+                      "properties": {
+                        "absorbed": {
+                          "description": "The absorbed decision's choice.",
+                          "maxLength": 200,
+                          "type": "string"
+                        },
+                        "survivor": {
+                          "description": "The survivor's choice.",
+                          "maxLength": 200,
+                          "type": "string"
+                        }
+                      },
+                      "required": [
+                        "survivor",
+                        "absorbed"
+                      ],
+                      "type": "object"
+                    },
                     "op": {
                       "const": "merge",
                       "type": "string"
@@ -605,6 +631,11 @@
                 {
                   "additionalProperties": false,
                   "properties": {
+                    "expects": {
+                      "description": "Its `choice` as you read it in `brief` or its file, on a proposed revision the proposed one, not `accepted_choice`: the op is refused as `changed_since_read`, naming the change that last wrote its text, when the decision held another choice as the batch began.",
+                      "maxLength": 200,
+                      "type": "string"
+                    },
                     "name": {
                       "description": "The decision.",
                       "maxLength": 128,

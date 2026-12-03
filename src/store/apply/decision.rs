@@ -51,6 +51,7 @@ pub(super) fn record(
     check::bar(batch, &decision, &DecisionField::IN_FILE_ORDER, &sources)?;
     // clone: the graph keys the node by its name, and the result names it.
     edit.put_decision(op.name.clone(), decision);
+    edit.recorded(&op.name);
     // A dangling edge a hand edit left can point at the new name.
     if gains_edges {
         closes_no_cycle(edit, &op.name, Field::DependsOn)?;
@@ -105,12 +106,17 @@ pub(super) fn revise(
     })
 }
 
-/// The decision `op` names with each field `op` gives, its names and
-/// lists checked, its status the old one; and the lists of `op` that bring
-/// elements into it, as the bar reads them.
+/// The decision `op` names, still holding the choice `op` expects, with
+/// each field `op` gives, its names and lists checked, its status the old
+/// one; and the lists of `op` that bring elements into it, as the bar
+/// reads them.
 fn revised(edit: &Edit<'_>, op: Revise) -> Result<(Decision, Sources), Fault> {
+    let held = existing(edit, &op.name, Field::Name)?;
+    if let Some(read) = &op.expects {
+        check_read(edit, &op.name, read, Field::Expects.as_str().to_owned())?;
+    }
     // clone: the revision is built beside the value it is judged against.
-    let mut after = existing(edit, &op.name, Field::Name)?.clone();
+    let mut after = held.clone();
     if let Some(component) = op.component
         && component != after.component
     {
@@ -189,7 +195,7 @@ pub(super) fn rename(edit: &mut Edit<'_>, op: Rename) -> Result<Done, Fault> {
         // clone: the graph keys the node by its name, and the result names it.
         edit.put_decision(op.to.clone(), decision);
     }
-    edit.carry(&op.name, &op.to);
+    edit.rename_decision(&op.name, &op.to);
     let rewrote = repoint_dependents(edit, &op.name, Some(&op.to));
     Ok(Done {
         to: Some(op.to),
@@ -207,11 +213,7 @@ pub(super) fn merge(
     op: Merge,
     batch: &mut Context<'_>,
 ) -> Result<Done, Fault> {
-    let survivor = existing(edit, &op.survivor, Field::Survivor)?;
-    if op.absorbed == op.survivor {
-        return Err(Fault::at(Field::Absorbed, Rule::SameNode));
-    }
-    let absorbed = existing(edit, &op.absorbed, Field::Absorbed)?;
+    let (survivor, absorbed) = merged(edit, &op)?;
     let (kept, held) = (absorbed.proofs(), survivor.proofs());
     let governs = kept
         .governing
@@ -249,8 +251,27 @@ pub(super) fn merge(
     })
 }
 
+/// The survivor and the absorbed decision of `op`: two decisions, each of
+/// which held the choice `op` expects of it when the batch began.
+fn merged<'e>(edit: &'e Edit<'_>, op: &Merge) -> Result<(&'e Decision, &'e Decision), Fault> {
+    let survivor = existing(edit, &op.survivor, Field::Survivor)?;
+    if op.absorbed == op.survivor {
+        return Err(Fault::at(Field::Absorbed, Rule::SameNode));
+    }
+    let absorbed = existing(edit, &op.absorbed, Field::Absorbed)?;
+    if let Some(read) = &op.expects {
+        let path = |field: Field| format!("{}.{}", Field::Expects.as_str(), field.as_str());
+        check_read(edit, &op.survivor, &read.survivor, path(Field::Survivor))?;
+        check_read(edit, &op.absorbed, &read.absorbed, path(Field::Absorbed))?;
+    }
+    Ok((survivor, absorbed))
+}
+
 pub(super) fn remove(edit: &mut Edit<'_>, op: Remove) -> Result<Done, Fault> {
     existing(edit, &op.name, Field::Name)?;
+    if let Some(read) = &op.expects {
+        check_read(edit, &op.name, read, Field::Expects.as_str().to_owned())?;
+    }
     match &op.repoint_to {
         Some(heir) if *heir == op.name => {
             return Err(Fault::at(Field::RepointTo, Rule::SameNode));
@@ -291,6 +312,29 @@ fn existing<'e>(edit: &'e Edit<'_>, name: &str, field: Field) -> Result<&'e Deci
             },
         )
     })
+}
+
+/// Refused at the argument `path` unless the decision now named `name`
+/// held `read`, the choice its caller read, when the batch began: as
+/// `not_read` for a decision the batch recorded, and as
+/// `changed_since_read`, naming its name and its origin then, for one that
+/// held another choice. The batch began on the graph the writer loaded under its
+/// exclusive lock, so no other write lands between this comparison and
+/// the batch's commit.
+fn check_read(edit: &Edit<'_>, name: &str, read: &str, path: String) -> Result<(), Fault> {
+    let Some((start, held)) = edit.at_start(name) else {
+        let name = name.to_owned();
+        return Err(Fault::named(path, Rule::NotRead { name }));
+    };
+    if held.choice == read {
+        return Ok(());
+    }
+    let rule = Rule::ChangedSinceRead {
+        name: start.to_owned(),
+        // clone: the refusal outlives the graph it was judged on.
+        origin: held.origin.clone(),
+    };
+    Err(Fault::named(path, rule))
 }
 
 /// `component` names the project or a component.
@@ -444,7 +488,7 @@ mod tests {
     use crate::store::model::{AcceptedText, AcceptedVia, Anchor, ProofInput, Status, StatusName};
     use crate::store::testing::{
         add, anchor, apply, apply_batch, batch_under, decision, graph, record, refused, rename,
-        revise, rule, rule_input, sample_decision, write_node,
+        revise, rule, rule_input, sample_component, sample_decision, write_node,
     };
     use crate::store::{Field, Store};
 
@@ -778,6 +822,7 @@ mod tests {
         let merge = Op::Merge(Merge {
             survivor: "sign".into(),
             absorbed: "rotate".into(),
+            expects: None,
         });
         let mut same = revise("sign");
         same.proof = proof_of(&["src/rotate"]);
@@ -833,6 +878,217 @@ mod tests {
             apply_batch(&store, batch_under(origin, vec![Op::Revise(op)])).unwrap();
 
             assert_eq!(decision(&store, "sign").origin.as_deref(), origin);
+        }
+    }
+
+    /// The graph of `graph`, each decision's choice `Choice of <name>`.
+    fn distinct(dir: &std::path::Path) -> Store {
+        let store = graph(dir);
+        for name in ["sign", "rotate", "audit"] {
+            let mut held = decision(&store, name);
+            held.choice = format!("Choice of {name}");
+            write_node(&store, &NodeFile::Decision(name.into()), &held);
+        }
+        store
+    }
+
+    /// A merge of `absorbed` into `survivor` that expects each choice of
+    /// [`distinct`].
+    fn merge_expecting(survivor: &str, absorbed: &str) -> Op {
+        Op::Merge(Merge {
+            survivor: survivor.into(),
+            absorbed: absorbed.into(),
+            expects: Some(MergeExpects {
+                survivor: format!("Choice of {survivor}"),
+                absorbed: format!("Choice of {absorbed}"),
+            }),
+        })
+    }
+
+    /// A remove of `name` that expects its choice of [`distinct`].
+    fn remove_expecting(name: &str) -> Op {
+        Op::Remove(Remove {
+            name: name.into(),
+            repoint_to: None,
+            expects: Some(format!("Choice of {name}")),
+        })
+    }
+
+    /// A revise of `name` to `choice` that expects its choice of
+    /// [`distinct`].
+    fn revise_expecting(name: &str, choice: &str) -> Op {
+        revise_reading(name, choice, &format!("Choice of {name}"))
+    }
+
+    /// A revise of `name` to `choice` that expects `read`.
+    fn revise_reading(name: &str, choice: &str, read: &str) -> Op {
+        let mut op = revise(name);
+        op.choice = Some(choice.into());
+        op.expects = Some(read.into());
+        Op::Revise(op)
+    }
+
+    /// `sign` revised by the change `rotation` after the caller read its
+    /// choice: each op that expects the choice read is refused at the
+    /// argument that gives it, before the op's other rules, naming `sign`,
+    /// its name when the batch began, and that origin.
+    #[test]
+    fn an_op_expecting_a_choice_another_write_changed_is_refused_naming_its_origin() {
+        let tmp = TempDir::new().unwrap();
+        let store = distinct(tmp.path());
+        let other = revise_expecting("sign", "Sign with Ed25519");
+        apply_batch(&store, batch_under(Some("rotation"), vec![other])).unwrap();
+        let renamed = revise_reading("signing", "Sign tokens", "Choice of sign");
+        let cases = [
+            (
+                vec![revise_expecting("sign", "Sign tokens")],
+                "ops[0].expects",
+            ),
+            (vec![remove_expecting("sign")], "ops[0].expects"),
+            (
+                vec![merge_expecting("sign", "audit")],
+                "ops[0].expects.survivor",
+            ),
+            (
+                vec![merge_expecting("audit", "sign")],
+                "ops[0].expects.absorbed",
+            ),
+            (
+                vec![Op::Rename(rename("sign", "signing")), renamed],
+                "ops[1].expects",
+            ),
+        ];
+
+        for (ops, path) in cases {
+            let refusal = refused(&store, ops);
+
+            assert_eq!(
+                (refusal.path(), refusal.rule),
+                (
+                    path.to_owned(),
+                    Rule::ChangedSinceRead {
+                        name: "sign".into(),
+                        origin: Some("rotation".into()),
+                    }
+                )
+            );
+        }
+    }
+
+    /// Each op's `expects` is the choice its decision holds, a merge's
+    /// each its own decision's, so each runs.
+    #[test]
+    fn an_op_expecting_the_choice_held_applies() {
+        let tmp = TempDir::new().unwrap();
+        let store = distinct(tmp.path());
+        let ops = vec![
+            revise_expecting("sign", "Sign with Ed25519"),
+            merge_expecting("audit", "rotate"),
+            remove_expecting("audit"),
+        ];
+
+        apply(&store, ops).unwrap();
+
+        let state = store.load_state().unwrap();
+        assert_eq!(state.decisions.keys().collect::<Vec<_>>(), ["sign"]);
+        assert_eq!(state.decisions["sign"].choice, "Sign with Ed25519");
+    }
+
+    /// `expects` is compared with the choice the batch began with, so the
+    /// batch's own revisions refuse none of its later ops, and a rename
+    /// earlier in the batch is followed to the decision it was.
+    #[test]
+    fn an_op_expects_the_choice_its_decision_held_when_the_batch_began() {
+        let tmp = TempDir::new().unwrap();
+        let store = distinct(tmp.path());
+        let ops = vec![
+            revise_expecting("sign", "Sign with Ed25519"),
+            Op::Rename(rename("sign", "signing")),
+            Op::Merge(Merge {
+                survivor: "signing".into(),
+                absorbed: "rotate".into(),
+                expects: Some(MergeExpects {
+                    survivor: "Choice of sign".into(),
+                    absorbed: "Choice of rotate".into(),
+                }),
+            }),
+            revise_expecting("audit", "Audit every write"),
+            remove_expecting("audit"),
+        ];
+
+        apply(&store, ops).unwrap();
+
+        let state = store.load_state().unwrap();
+        assert_eq!(state.decisions.keys().collect::<Vec<_>>(), ["signing"]);
+        assert_eq!(state.decisions["signing"].choice, "Sign with Ed25519");
+    }
+
+    /// A decision the batch recorded, under a new name or one another
+    /// decision left, and renamed since or not, holds no choice a caller
+    /// read.
+    #[test]
+    fn an_op_expecting_a_choice_of_a_decision_the_batch_recorded_is_refused() {
+        let tmp = TempDir::new().unwrap();
+        let store = distinct(tmp.path());
+        let read = |name: &str| revise_reading(name, "Another choice", "Choice of audit");
+        let cases = [
+            vec![Op::Record(record("new", "auth")), read("new")],
+            vec![
+                remove_expecting("audit"),
+                Op::Record(record("audit", "auth")),
+                read("audit"),
+            ],
+            vec![
+                remove_expecting("audit"),
+                Op::Record(record("audit", "auth")),
+                Op::Rename(rename("audit", "auditing")),
+                read("auditing"),
+            ],
+            vec![
+                Op::Rename(rename("audit", "auditing")),
+                Op::Record(record("audit", "auth")),
+                Op::Rename(rename("audit", "audit-two")),
+                read("audit-two"),
+            ],
+        ];
+
+        for ops in cases {
+            let last = ops.len() - 1;
+            let name = ops[last].target().to_owned();
+
+            let refusal = refused(&store, ops);
+
+            assert_eq!(
+                (refusal.path(), refusal.rule),
+                (format!("ops[{last}].expects"), Rule::NotRead { name })
+            );
+        }
+    }
+
+    /// A component of a decision's name, which a hand edit left, removed or
+    /// renamed before the decision's revise, leaves the decision one the
+    /// batch began with.
+    #[test]
+    fn a_component_op_on_a_decision_s_name_leaves_its_choice_read() {
+        let component_ops = [
+            Op::RemoveComponent(RemoveComponent {
+                name: "audit".into(),
+            }),
+            Op::RenameComponent(rename("audit", "auditing")),
+        ];
+        for op in component_ops {
+            let tmp = TempDir::new().unwrap();
+            let store = distinct(tmp.path());
+            let component = NodeFile::Component("audit".into());
+            write_node(&store, &component, &sample_component());
+
+            apply(
+                &store,
+                vec![op, revise_expecting("audit", "Audit every write")],
+            )
+            .unwrap();
+
+            assert_eq!(decision(&store, "audit").choice, "Audit every write");
         }
     }
 
@@ -897,6 +1153,7 @@ mod tests {
             vec![Op::Merge(Merge {
                 survivor: "sign".into(),
                 absorbed: "rotate".into(),
+                expects: None,
             })],
         )
         .unwrap();
@@ -930,6 +1187,7 @@ mod tests {
             vec![Op::Merge(Merge {
                 survivor: survivor.into(),
                 absorbed: absorbed.into(),
+                expects: None,
             })]
         };
         let refusal = refused(&store, merge("sign", "sign"));
@@ -965,6 +1223,7 @@ mod tests {
             vec![Op::Remove(Remove {
                 name: name.into(),
                 repoint_to: repoint_to.map(str::to_owned),
+                expects: None,
             })]
         };
 
@@ -1001,6 +1260,7 @@ mod tests {
             Op::Remove(Remove {
                 name: "billing-rule".into(),
                 repoint_to: Some("audit".into()),
+                expects: None,
             }),
         ];
         let refusal = refused(&store, ops);
@@ -1015,6 +1275,7 @@ mod tests {
             vec![Op::Remove(Remove {
                 name: "sign".into(),
                 repoint_to: Some("rotate".into()),
+                expects: None,
             })],
         )
         .unwrap();

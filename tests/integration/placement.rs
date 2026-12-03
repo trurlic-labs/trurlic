@@ -1165,6 +1165,92 @@ fn concurrent_batches_from_every_tree_each_land_as_one_commit() {
     trurlic_ok(&trees.linked, &["check"]);
 }
 
+// -- many sessions on one graph ---------------------------------------------
+
+/// Sessions in two linked worktrees of one shared graph revise one decision
+/// from the same read.
+#[cfg(feature = "failpoints")]
+#[test]
+fn a_revision_from_a_read_another_session_changed_is_refused_in_linked_worktrees() {
+    let trees = Trees::shared();
+    let second = trees.root.join("second");
+    git(
+        &trees.main,
+        &["worktree", "add", "--quiet", "-b", "second", "../second"],
+    );
+
+    revise_from_one_read(&trees, &trees.linked, &second);
+}
+
+/// Sessions in two copies outside git, each reaching the shared graph
+/// through a `.trurlic` symlink, revise one decision from the same read.
+#[cfg(feature = "failpoints")]
+#[test]
+fn a_revision_from_a_read_another_session_changed_is_refused_in_symlinked_copies() {
+    let trees = Trees::shared();
+    let copies = ["copy-a", "copy-b"].map(|copy| trees.root.join(copy));
+    for copy in &copies {
+        fs::create_dir_all(copy.join("src")).unwrap();
+        fs::copy(trees.main.join("src/lib.rs"), copy.join("src/lib.rs")).unwrap();
+        symlink(Path::new("../main/.trurlic"), &copy.join(".trurlic"));
+    }
+
+    revise_from_one_read(&trees, &copies[0], &copies[1]);
+}
+
+/// Two sessions, servers started in `slow` and in `fast`, read
+/// `sign-tokens` alike, then each revises it stating the choice read in
+/// `expects`. The slow one is paused after its read of the tree, before it
+/// takes the write lock, while the fast one commits; resumed, it is refused
+/// as `changed_since_read`, naming the fast one's origin, and writes
+/// nothing.
+#[cfg(feature = "failpoints")]
+fn revise_from_one_read(trees: &Trees, slow: &Path, fast: &Path) {
+    use crate::harness::Pause;
+
+    let pause = Pause::arm_in(&trees.root, "apply.repairs_read:1");
+    let (mut paused, _) = McpClient::connect_in(slow, &pause.env(), json!({}));
+    let (mut other, _) = McpClient::connect_in(fast, &[], json!({}));
+    let [slow_read, fast_read] = [&mut paused, &mut other].map(|session| {
+        let brief = session.call_tool("brief", json!({ "component": "auth" }));
+        brief["decisions"][0]["choice"].as_str().unwrap().to_owned()
+    });
+    let before = graph_log(&trees.graph()).len();
+
+    let waiting =
+        std::thread::spawn(move || paused.call_tool_refusal("apply", revision("slow", &slow_read)));
+    pause.wait();
+    other.call_tool("apply", revision("fast", &fast_read));
+    pause.resume();
+    let refusal = waiting.join().unwrap();
+
+    assert_eq!(
+        (&refusal["rule"], &refusal["field"]),
+        (&json!("changed_since_read"), &json!("ops[0].expects")),
+        "{refusal}"
+    );
+    let message = refusal["message"].as_str().unwrap();
+    assert!(message.contains("`the fast session`"), "{message}");
+    let brief = other.call_tool("brief", json!({ "component": "auth" }));
+    assert_eq!(
+        brief["decisions"][0]["choice"],
+        "Sign tokens as the fast session chose"
+    );
+    let log = graph_log(&trees.graph());
+    assert_eq!(log.len(), before + 1, "{log:?}");
+    assert_eq!(log[0], "apply\n\nOrigin: the fast session");
+}
+
+/// A batch of the session `session` that revises `sign-tokens`, expecting
+/// the choice `read`.
+#[cfg(feature = "failpoints")]
+fn revision(session: &str, read: &str) -> serde_json::Value {
+    json!({ "origin": format!("the {session} session"), "ops": [{
+        "op": "revise", "name": "sign-tokens", "expects": read,
+        "choice": format!("Sign tokens as the {session} session chose"),
+    }]})
+}
+
 // -- one lock for every tree of one graph -----------------------------------
 
 /// A hand edit `trurlic fmt` rewrites.

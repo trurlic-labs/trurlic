@@ -24,9 +24,9 @@ pub(crate) mod testing;
 mod write;
 
 pub(crate) use apply::{
-    AddComponent, AnchorInput, Applied, Batch, Done, Field, LeftRepair, ListEdit, Merge, Op,
-    OpKind, PatternNote, Record, Refusal, Remove, RemoveComponent, RemoveProof, Rename, Repair,
-    RepairAnchors, Repaired, Revise, ReviseComponent, Warning, WarningKind,
+    AddComponent, AnchorInput, Applied, Batch, Done, Field, LeftRepair, ListEdit, Merge,
+    MergeExpects, Op, OpKind, PatternNote, Record, Refusal, Remove, RemoveComponent, RemoveProof,
+    Rename, Repair, RepairAnchors, Repaired, Revise, ReviseComponent, Warning, WarningKind,
 };
 pub(crate) use cache::SymbolsKey;
 #[cfg(test)]

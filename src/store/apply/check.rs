@@ -153,8 +153,8 @@ pub(super) fn judged(changed: &[Field]) -> Vec<DecisionField> {
             Field::Anchors => Some(DecisionField::Anchors),
             // No rule of the bar reads these: the names an op gives, a
             // decision's component, edges and proof, a component's description, and
-            // the `add_*` and `remove_*` arguments and a repair's list, which
-            // no changed field is.
+            // the `add_*` and `remove_*` arguments, a repair's list and the
+            // choice an op expects, which no changed field is.
             Field::Name
             | Field::To
             | Field::Survivor
@@ -170,7 +170,8 @@ pub(super) fn judged(changed: &[Field]) -> Vec<DecisionField> {
             | Field::RemoveDependsOn
             | Field::Proof
             | Field::Description
-            | Field::Repairs => None,
+            | Field::Repairs
+            | Field::Expects => None,
         })
         .collect()
 }
@@ -745,6 +746,7 @@ mod tests {
             vec![Op::Merge(Merge {
                 survivor: "one".into(),
                 absorbed: absorbed.into(),
+                expects: None,
             })]
         };
 
@@ -935,6 +937,7 @@ mod tests {
                 vec![Op::Merge(Merge {
                     survivor: "audit".into(),
                     absorbed: "rotate".into(),
+                    expects: None,
                 })],
                 "ops[0].anchors",
             ),

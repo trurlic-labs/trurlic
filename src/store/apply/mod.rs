@@ -30,8 +30,8 @@ mod warning;
 
 pub(crate) use applied::{Applied, Done, LeftRepair, Repaired};
 pub(crate) use ops::{
-    AddComponent, AnchorInput, Batch, Field, ListEdit, Merge, Op, OpKind, Record, Remove,
-    RemoveComponent, RemoveProof, Rename, Repair, RepairAnchors, Revise, ReviseComponent,
+    AddComponent, AnchorInput, Batch, Field, ListEdit, Merge, MergeExpects, Op, OpKind, Record,
+    Remove, RemoveComponent, RemoveProof, Rename, Repair, RepairAnchors, Revise, ReviseComponent,
 };
 pub(crate) use refusal::Refusal;
 #[cfg(test)]
