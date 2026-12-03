@@ -38,8 +38,9 @@
 //! `diff-tree`, an `ls-tree` and a `diff-index`. Each then reads its blobs in at most two `cat-file` batches of two processes
 //! each, none where no blob is asked: the graph's and the index's or the
 //! commit's files first, the side before's code second. The work tree
-//! adds, only where an anchor is missing, `check`'s reads of the other
-//! worktrees and of git's history.
+//! and the index add, only where an anchor is missing, `check`'s reads of
+//! the other worktrees and of git's history: each is the side this
+//! worktree commits next, which a range's end is not.
 
 use std::collections::{BTreeMap, BTreeSet};
 use std::path::Path;
@@ -53,7 +54,7 @@ use crate::review::{self, Blank, Change, Coverage, Edit, GraphSides, Hunk, NewLi
 use crate::store::{GraphRange, ProjectState, Reached, STORE_DIR, Store};
 use crate::{Error, Result};
 
-use super::findings::{CheckedFindings, named, side_findings};
+use super::findings::{CheckedFindings, CheckedTree, checked_in, named, side_findings};
 use super::graph_files::{GraphFiles, placed, shared_sides, side_after};
 use super::held::side_facts;
 use super::reads::Reads;
@@ -117,10 +118,10 @@ pub(crate) struct ChangeSources {
     tracked: Option<Held>,
     blobs: Blobs,
     reads: Reads,
-    /// Whether the side after is the disk, where an anchor missing is
-    /// judged as `check` judges it, in the other worktrees and git's
-    /// history.
-    disk: bool,
+    /// Whether the side after is this worktree's, its disk or its index,
+    /// where an anchor missing is judged as `check` judges it, in the
+    /// other worktrees and git's history.
+    ours: bool,
 }
 
 /// The facts of the change `compare` makes at or under `paths` in the
@@ -173,7 +174,8 @@ pub(crate) fn change(
         held: staged,
         blobs,
         reads,
-        disk: matches!(compare, Compare::WorkTree { .. }),
+        // The work tree's disk and its index are this worktree's own.
+        ours: !matches!(compare, Compare::Range { .. }),
     };
     Ok((facts, sources))
 }
@@ -249,15 +251,30 @@ impl ChangeSources {
     }
 
     /// The anchor findings of `decisions` in `after`, the side after's
-    /// code, as `check` gives them: where that side is the disk, a missing
-    /// anchor is looked for in the other worktrees and git's history.
+    /// code, as `check` gives them: where that side is this worktree's, a
+    /// missing anchor is looked for in the other worktrees and git's
+    /// history.
     pub(crate) fn findings<'s>(
         &mut self,
         store: &Store,
         decisions: &Decisions<'s>,
         after: &CodeFacts,
     ) -> CheckedFindings<'s> {
-        side_findings(store, decisions, after, &mut self.reads, self.disk)
+        side_findings(store, decisions, after, &mut self.reads, self.ours)
+    }
+
+    /// Everything `check` reports of `after`, the side after's code, for
+    /// `state`'s decisions, each read in it as [`findings`](Self::findings)
+    /// reads one: what `check` would find were the side after the calling
+    /// tree. `after` holds every path the decisions anchor only where
+    /// [`sides`](Self::sides) was given them all.
+    pub(crate) fn checked<'s>(
+        &mut self,
+        store: &Store,
+        state: &'s ProjectState,
+        after: &CodeFacts,
+    ) -> CheckedTree<'s> {
+        checked_in(store, state, after, &mut self.reads, self.ours)
     }
 
     /// The blank lines of each file of `changes` the coverage counts, code

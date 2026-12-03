@@ -6,8 +6,9 @@
 //! element per line with a trailing comma, so two branches that each add
 //! an element at a different place merge without a conflict. A key at its
 //! default is left out, so one value has one spelling: an empty set or
-//! list, a rule's `ordered = false`, and `[ownership]` naming `project`
-//! alone, whose empty `ask_first` is the one empty list written. After the
+//! list, a rule's `ordered = false`, `[ownership]` naming `project`
+//! alone, whose empty `ask_first` is the one empty list written, and
+//! `[hooks]` that reports. After the
 //! decision's keys come `[removal]`, then a proof as a `[proof.rule]` or
 //! `[proof.test]` table, then `[accepted_text]`, whose own proof follows
 //! its keys. A string
@@ -24,7 +25,7 @@ use std::fmt::{self, Write};
 use crate::store::model::{
     AcceptedVia, Anchor, Component, Decision, Project, Proof, RemovalKind, Status,
 };
-use crate::store::model::{Ownership, Pattern, Quality, WordRange};
+use crate::store::model::{Hooks, Ownership, Pattern, Quality, WordRange};
 
 /// A file type with a canonical form.
 pub(crate) trait Canonical {
@@ -242,7 +243,19 @@ impl Canonical for Project {
         out.string("name", &self.name)?;
         out.string("placement", self.placement.as_str())?;
         self.quality.emit(out)?;
-        self.ownership.emit(out)
+        self.ownership.emit(out)?;
+        self.hooks.emit(out)
+    }
+}
+
+/// `[hooks]`, left out when it is the default, which reports.
+impl Canonical for Hooks {
+    fn emit<W: Write>(&self, out: &mut Emitter<W>) -> fmt::Result {
+        if self.is_default() {
+            return Ok(());
+        }
+        out.table("hooks")?;
+        out.string("commit", self.commit.as_str())
     }
 }
 
@@ -510,6 +523,7 @@ symbol = "a_rule_holds"
             placement: Placement::Shared,
             quality: Quality::default(),
             ownership: Ownership::default(),
+            hooks: Hooks::default(),
         };
         assert_eq!(
             toml::from_str::<Project>(&canonical(&project)).unwrap(),
@@ -543,6 +557,7 @@ symbol = "a_rule_holds"
             placement: Placement::Tracked,
             quality: Quality::default(),
             ownership: Ownership::default(),
+            hooks: Hooks::default(),
         };
         let header = HEADER;
         assert_eq!(canonical(&project), header);
@@ -586,6 +601,7 @@ symbol = "a_rule_holds"
             ownership: Ownership {
                 ask_first: names.iter().map(|&name| name.to_owned()).collect(),
             },
+            hooks: Hooks::default(),
         }
     }
 
@@ -634,6 +650,28 @@ symbol = "a_rule_holds"
         let written = canonical(&project);
 
         assert_eq!(written, format!("{HEADER}\n[ownership]\nask_first = []\n"));
+        assert_eq!(toml::from_str::<Project>(&written).unwrap(), project);
+    }
+
+    /// `[hooks]` that reports is left out, and one that blocks is written
+    /// after `[ownership]` and reads back.
+    #[test]
+    fn hooks_at_their_default_are_left_out_and_a_blocking_gate_is_written_last() {
+        use crate::store::model::CommitGate;
+
+        let mut project = project_asking_first(&["store"]);
+        let reporting = canonical(&project);
+        project.hooks.commit = CommitGate::Block;
+
+        let written = canonical(&project);
+
+        assert!(!reporting.contains("[hooks]"), "{reporting}");
+        assert_eq!(
+            written,
+            format!(
+                "{HEADER}\n[ownership]\nask_first = [\n    \"store\",\n]\n\n[hooks]\ncommit = \"block\"\n"
+            )
+        );
         assert_eq!(toml::from_str::<Project>(&written).unwrap(), project);
     }
 

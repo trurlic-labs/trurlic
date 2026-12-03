@@ -13,4 +13,5 @@ pub(crate) use report::{
     AcceptedItem, DependentItem, FileItem, Report as ReviewReport, RevisionItem,
     Summary as ReviewSummary, TouchItem, TouchedItem,
 };
+pub(super) use tool::accepted_items;
 pub(crate) use tool::{REVIEW, full_review, review_sections};

@@ -7,6 +7,7 @@
 //! other way.
 
 mod anchor;
+mod hooks;
 pub(crate) mod limits;
 mod name;
 mod ownership;
@@ -19,6 +20,7 @@ mod time;
 mod version;
 
 pub(crate) use anchor::{Anchor, AnchorFault, Reach, Test};
+pub(crate) use hooks::{CommitGate, Hooks};
 pub(crate) use name::NameFault;
 pub(in crate::store) use name::name_fault;
 pub(in crate::store) use ownership::Ownership;

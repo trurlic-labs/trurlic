@@ -18,12 +18,12 @@ tools      → store, lint, sources,       the tools, known to no surface: specs
              review, budget, discovery   `brief`, `apply`, `accept`, `status`, `review`, `map`
                                          (listed by no MCP client), registry, result cap; the
                                          owner a tool asks, a seam each surface fills; `check`'s
-                                         verdict, a result no tool returns
+                                         verdict, a result no tool returns; the commit gate
 mcp        → tools, budget               JSON-RPC stdio server: protocol, client, envelope,
                                          `tools/list`, the owner's forms (elicitation)
 commands   → store, tools, mcp (serve),  init, apply, accept, status, map, brief, check, fmt,
-             git, discovery, budget,     migrate, install, serve, ui, review
-             sources
+             git, discovery, budget,     migrate, install, serve, ui, review, the hook
+             sources                     `pre-commit` runs
 cli        → commands, store, tools      clap definitions and dispatch
 discovery  → store, git                  graph and code root from the calling directory
 lint       → store, code                 pure findings over the graph that refuse nothing: likely
@@ -92,7 +92,8 @@ purity     → code (tests only)           what a module's non-test code may nam
 | A search of the tree's paths: the one rank / the query / its pages | `code/facts/search.rs` / `sources/search.rs` / `tools/map/search.rs` |
 | Placement vs git (`check`) | `commands/placement.rs` |
 | A change of a range, the index or the work tree against a base, by default where the branch forked: its facts, one plumbing diff, the settings pinned / its output read as git prints it, its bounds / what a side holds in place of the disk / the change gathered, its graph's two sides and its side after judged / the side before's code / what it did to the decisions (touched, nearby, dependents, interdiff, accepted changes, coverage) / the `review` tool, its sections and pages, an accepted change's restore / its twin's text | `git/diff.rs` (`DiffFacts`, `Base`, `PINNED`) / `git/patch.rs` (`MAX_DIFF_FILES`, `MAX_DIFF_HUNKS`) / `git/held.rs`, `sources/held.rs` / `sources/change.rs` / `sources/sides.rs` / `review/` (`accepted.rs`) / `tools/review/` (`items.rs`) / `commands/review/` |
-| A held side: the index a `pre-commit` hook names, where the disk cannot stand for the index or a commit / a held side's walk | `git/held.rs` / `sources/held.rs` (`side_facts`), `sources/reads.rs` (`Reads::stage`) |
+| A held side: the index a `pre-commit` hook names, where the disk cannot stand for the index or a commit / a held side's walk, the staged one a commit is judged in | `git/held.rs` / `sources/held.rs` (`side_facts`), `sources/reads.rs` (`Reads::stage`) |
+| The commit gate: what it judges of the staged side and what refuses / `check`'s verdict of a side, judged as `check` judges the tree / `[hooks] commit` / the hidden `trurlic hook pre-commit`, its output and exit / the hooks `install --git-hook` writes and where git runs them | `tools/gate.rs` / `commit_verdict` in `tools/check/verdict.rs`, `ChangeSources::checked` in `sources/change.rs` / `store/model/hooks.rs` / `commands/hook.rs` / `commands/install/hook.rs`, `git::hooks_dir` in `git/layout.rs`, `replace_program` in `store/write/durable.rs` |
 | The protocol `install` writes: its one text, and the design skill's / the skills and the marker / the instruction file's block / the MCP entry / the profile, the skill files and the user scope's order | `commands/install/protocol.md`, `design.md` / `commands/install/protocol.rs` / `commands/install/block.rs` / `commands/install/claude.rs` / `commands/install/user.rs` |
 | The UI's server (`trurlic ui`): HTTP, routes, the token and the one `POST`, the owner's answers / the change stamp, a file's text / the page's files, the marks in `ui/answers.js` and `ui/logic/marks.js` | `commands/ui/` / `tools/stamp.rs`, `tools/text.rs`, `sources/text.rs` / `ui/` |
 | The page: a module per place and per shared piece, its stylesheet / its pure logic, checked without the DOM / its routes' JSON types and their generator / its unit tests | `ui/*.js`, `ui/page.css` / `ui/logic/` / `ui/types/routes.d.ts`, `ui/tools/types.js` / `ui/test/` |

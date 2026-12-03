@@ -348,11 +348,40 @@ pub enum Error {
     #[error("{0} consistency error(s) found")]
     CheckFailed(usize),
 
+    /// The commit gate blocks and found `0` lines that refuse the commit.
+    #[error(
+        "the commit is refused, as `[hooks] commit = \"block\"` in project.toml asks: {0} of the \
+         lines above refuse it; `trurlic review --staged` shows the decisions it touches and \
+         `trurlic check` the repairs, and `git commit --no-verify` commits it unchecked"
+    )]
+    CommitRefused(usize),
+
+    /// The commit gate was run on an index that holds these paths in the
+    /// stages of a merge, which no commit holds.
+    #[error(
+        "the index holds {} unmerged, which no commit holds; resolve each and stage it",
+        .0.join(", ")
+    )]
+    IndexUnmerged(Vec<String>),
+
+    /// The commit gate blocks and could not judge the staged commit.
+    #[error(
+        "the commit is refused, as `[hooks] commit = \"block\"` in project.toml asks, since the \
+         commit could not be checked: {0}; `git commit --no-verify` commits it unchecked"
+    )]
+    CommitUnchecked(Box<Error>),
+
     /// A graph file a load was handed as bytes, `file` from the graph's
     /// root, that does not read as its kind: the bytes of a side of a
     /// change, which name no file on disk.
     #[error("`{file}` does not read as its kind: {message}")]
     OverlayUnread { file: String, message: String },
+
+    /// A graph file of a change's side after that does not read as its
+    /// kind, the side and the file named: the commit gate judges no commit
+    /// whose graph it cannot read.
+    #[error("{0}")]
+    GraphSideUnread(String),
 
     /// A revision of the project's repository that names no commit.
     #[error("`{revision}` names no commit of the project's repository")]

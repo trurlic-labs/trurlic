@@ -104,9 +104,11 @@ src/commands/apply.rs: . src > commands::apply
 src/commands/brief.rs: . src > commands::brief
 src/commands/check.rs: . src > commands::check
 src/commands/fmt.rs: . src > commands::fmt
+src/commands/hook.rs: . src > commands::hook
 src/commands/init.rs: . src > commands::init
 src/commands/install/block.rs: . src > commands::install::block
 src/commands/install/claude.rs: . src > commands::install::claude
+src/commands/install/hook.rs: . src > commands::install::hook
 src/commands/install/mod.rs: . src > commands::install
 src/commands/install/protocol.rs: . src > commands::install::protocol
 src/commands/install/user.rs: . src > commands::install::user
@@ -266,6 +268,7 @@ src/store/graph/state.rs: . src > store::graph::state
 src/store/graph/validate.rs: . src > store::graph::validate
 src/store/mod.rs: . src > store
 src/store/model/anchor.rs: . src > store::model::anchor
+src/store/model/hooks.rs: . src > store::model::hooks
 src/store/model/limits.rs: . src > store::model::limits
 src/store/model/mod.rs: . src > store::model
 src/store/model/name.rs: . src > store::model::name
@@ -320,6 +323,7 @@ src/tools/check/mod.rs: . src > tools::check
 src/tools/check/page.rs: . src > tools::check::page
 src/tools/check/rules.rs: . src > tools::check::rules
 src/tools/check/verdict.rs: . src > tools::check::verdict
+src/tools/gate.rs: . src > tools::gate
 src/tools/map/child.rs: . src > tools::map::child
 src/tools/map/decisions.rs: . src > tools::map::decisions
 src/tools/map/frame.rs: . src > tools::map::frame
@@ -382,6 +386,7 @@ tests/integration/git_merge.rs: . tests/integration > git_merge
 tests/integration/golden.rs: . tests/integration > golden
 tests/integration/harness.rs: . tests/integration > harness
 tests/integration/history.rs: . tests/integration > history
+tests/integration/hook.rs: . tests/integration > hook
 tests/integration/install.rs: . tests/integration > install
 tests/integration/invalid_graph.rs: . tests/integration > invalid_graph
 tests/integration/lint.rs: . tests/integration > lint

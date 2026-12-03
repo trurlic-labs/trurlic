@@ -64,7 +64,9 @@ pub(crate) use anchored::{
     TestReadings, anchor_readings,
 };
 pub(crate) use change::{ChangeFacts, ChangeSources, Compare, Written, change, judged_side};
-pub(crate) use findings::{checked_findings, checked_tree, planned, tree_findings, tree_rules};
+pub(crate) use findings::{
+    CheckedTree, checked_findings, checked_tree, planned, tree_findings, tree_rules,
+};
 pub(crate) use frame::{
     AnchoredDecision, DEFINITION_KINDS, FileDefinition, Frame, ImplBlock, Impls, IndexState,
     LineRange, UnspannedAnchor, VISIBILITIES, frame,

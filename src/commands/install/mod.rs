@@ -2,13 +2,15 @@
 //! agent, one scope a call. At user scope, for Claude Code, the MCP entry
 //! through the `claude` CLI and the skills `trurlic-protocol` and
 //! `trurlic-design` as files of the profile; at project scope, the protocol's block in the project's
-//! instruction file. A file `install` writes says so in its first lines,
+//! instruction file; with `--git-hook`, the git hooks that run the commit
+//! gate. A file `install` writes says so in its first lines,
 //! so `--remove` deletes exactly that and no manifest is kept; a file or
 //! an entry of the owner's where `install` would write is refused, never
 //! replaced. A second run writes nothing that is current.
 
 mod block;
 mod claude;
+mod hook;
 mod protocol;
 mod user;
 
@@ -36,6 +38,9 @@ pub(crate) enum Scope {
     /// The protocol's block in the instruction file of the project the
     /// call is made in.
     Project(InstructionFile),
+    /// The git hooks that run the commit gate, where git runs the hooks of
+    /// the work tree the call is made in.
+    GitHook,
 }
 
 /// The instruction file of a project that holds the protocol's block.
@@ -183,6 +188,42 @@ pub(crate) enum InstallError {
         ends: Vec<usize>,
     },
 
+    /// `install --git-hook` where no git work tree holds the code root.
+    #[error(
+        "{}: no git work tree holds it, so there is no git hook to write; run install in the \
+         project's work tree",
+        .0.display()
+    )]
+    HookOutsideGit(PathBuf),
+
+    /// A hook `install` did not write is where it writes one; `line` is
+    /// what the owner's hook runs to judge the commit.
+    #[error(
+        "{}: a hook install did not write, since none of its first lines is install's marker; \
+         install replaces no hook of yours, so add the line `{line}` to it where it runs, or \
+         move it away and run install again",
+        path.display()
+    )]
+    HookOwned { path: PathBuf, line: String },
+
+    /// The code root's path from the top of its work tree holds a byte the
+    /// hook's shell script could read otherwise.
+    #[error(
+        "{}: the graph's directory from the top of the work tree holds a character other than a \
+         letter, a digit or . _ - + @ /, which the git hook would have to quote; install writes \
+         no path a shell could misread, so move the graph or name the hook's line by hand",
+        .0.display()
+    )]
+    HookDirUnquotable(PathBuf),
+
+    /// No regular file is where `install --git-hook` writes a hook.
+    #[error(
+        "{}: not a regular file (a symlink, a directory, a FIFO, a device or a socket), \
+         which install neither follows nor replaces; move it away and run install again",
+        .0.display()
+    )]
+    HookNotAFile(PathBuf),
+
     /// Locating the binary or a file, reading or writing one, starting
     /// `claude` or writing to stdout failed; the error names the file or
     /// the call.
@@ -196,6 +237,7 @@ pub(crate) fn install(cwd: &Path, scope: Scope) -> Result<(), InstallError> {
     match scope {
         Scope::User => user::install(&binary()?),
         Scope::Project(file) => write_block(&code_root(cwd)?, file),
+        Scope::GitHook => hook::install(&code_root(cwd)?),
     }
 }
 
@@ -204,6 +246,7 @@ pub(crate) fn uninstall(cwd: &Path, scope: Scope) -> Result<(), InstallError> {
     match scope {
         Scope::User => user::uninstall(&binary()?),
         Scope::Project(file) => remove_block(&code_root(cwd)?, file),
+        Scope::GitHook => hook::uninstall(&code_root(cwd)?),
     }
 }
 

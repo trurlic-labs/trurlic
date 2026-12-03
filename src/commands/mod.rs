@@ -3,6 +3,7 @@ mod apply;
 mod brief;
 mod check;
 mod fmt;
+mod hook;
 mod init;
 mod install;
 mod map;
@@ -18,6 +19,7 @@ pub(crate) use apply::apply;
 pub(crate) use brief::{BriefFlags, brief};
 pub(crate) use check::{check, check_decision};
 pub(crate) use fmt::fmt;
+pub(crate) use hook::pre_commit;
 pub(crate) use init::init;
 #[cfg(test)]
 pub(crate) use install::code_spans;

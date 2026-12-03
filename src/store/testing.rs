@@ -12,7 +12,7 @@ use crate::store::apply::{
 use crate::store::format::{Canonical, canonical};
 use crate::store::graph::{NodeFile, ProjectState};
 use crate::store::model::{
-    Anchor, COMPONENTS_DIR, Component, DECISIONS_DIR, Decision, FORMAT_VERSION, Ownership,
+    Anchor, COMPONENTS_DIR, Component, DECISIONS_DIR, Decision, FORMAT_VERSION, Hooks, Ownership,
     PROJECT_COMPONENT, PROJECT_FILE, Placement, Project, Proof, ProofInput, Quality, RuleInput,
     STATE_DIR, STORE_DIR, Status, TestInput, Timestamp,
 };
@@ -188,6 +188,7 @@ pub(crate) fn empty_state() -> ProjectState {
         placement: Placement::Tracked,
         quality: Quality::default(),
         ownership: Ownership::default(),
+        hooks: Hooks::default(),
     };
     ProjectState::new(project, BTreeMap::new(), BTreeMap::new(), Vec::new())
 }

@@ -43,8 +43,8 @@ pub(crate) use diff::{Base, Compared, DiffFacts, Mode, PathChange, Side, diff, u
 pub(crate) use files::{ignored, is_ignored, tracked};
 pub(crate) use held::{Held, committed, staged_change};
 pub(crate) use layout::{
-    DotGit, Head, Worktree, common_dir, dot_git, dot_git_in, git_dir, toplevel, work_tree_of,
-    worktrees,
+    DotGit, Head, Worktree, common_dir, dot_git, dot_git_in, git_dir, hooks_dir, toplevel,
+    work_tree_of, worktrees,
 };
 pub(crate) use patch::Lines;
 pub(crate) use revisions::{changed_since, head, head_and_index, merge_base};

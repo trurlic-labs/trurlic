@@ -20,6 +20,8 @@ mod golden;
 mod harness;
 mod history;
 #[cfg(unix)]
+mod hook;
+#[cfg(unix)]
 mod install;
 mod invalid_graph;
 mod lint;

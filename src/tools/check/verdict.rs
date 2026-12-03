@@ -15,8 +15,8 @@ use crate::Error;
 use crate::lint::Severity;
 use crate::lint::anchors::{Checked, Finding, FindingLine};
 use crate::lint::rules::RuleFinding;
-use crate::sources::{self, UnreadLine, UnreadWorktree};
-use crate::store::{Placement, PlacementFacts, ProjectState, Store};
+use crate::sources::{self, CheckedTree, UnreadLine, UnreadWorktree};
+use crate::store::{Issue, Placement, PlacementFacts, ProjectState, Store};
 use crate::tools::spec::output::{Count, Str, Tag};
 use crate::tools::spec::{Output, Shown};
 use crate::tools::status::{AnchorItem, HistoryItem, IssueItem, history_item, issue_item};
@@ -246,30 +246,61 @@ pub(crate) fn verdict(
     state: &ProjectState,
     placement: &PlacementFacts,
 ) -> Result<Verdict, Error> {
+    let placed = state.placement_issues(store.root(), placement);
+    let history = history_items(store, state)?;
+    let found = sources::checked_tree(store, state);
+    Ok(gathered(store, state, placed, history, found))
+}
+
+/// What `check` finds of a commit: of `state`, the graph it holds, and of
+/// `found`, what its code tree holds, all [`verdict`] finds but the
+/// placement and a shared graph's history, which are the repository's and
+/// the graph's own, no commit's.
+pub(crate) fn commit_verdict(
+    store: &Store,
+    state: &ProjectState,
+    found: CheckedTree<'_>,
+) -> Verdict {
+    gathered(store, state, Vec::new(), Vec::new(), found)
+}
+
+/// The verdict of `state`, `placed` its placement issues, `history` its
+/// history's items and `found` what its code tree holds, each severity in
+/// the order the parts are listed here.
+fn gathered(
+    store: &Store,
+    state: &ProjectState,
+    placed: Vec<Issue>,
+    history: Vec<Item>,
+    found: CheckedTree<'_>,
+) -> Verdict {
     let issues = state.validate().into_iter();
     let mut items: Vec<Item> = issues
         .map(|issue| Item::Issue(error(issue_item(issue))))
         .collect();
-    let placed = state.placement_issues(store.root(), placement).into_iter();
-    items.extend(placed.map(|issue| Item::Placement(error(issue_item(issue)))));
+    items.extend(
+        placed
+            .into_iter()
+            .map(|issue| Item::Placement(error(issue_item(issue)))),
+    );
     // Before the history findings: a file not in canonical form is the
     // first warning the text prints.
     items.extend(state.non_canonical.iter().map(|file| {
         let file = file.to_string();
         Item::NonCanonical(warning(FileItem { file }))
     }));
-    items.extend(write_items(store, state)?);
-    let found = sources::checked_tree(store, state);
+    items.extend(pattern_item(store, state));
+    items.extend(history);
     let anchors = found.anchors.findings.iter();
     items.extend(anchors.map(|finding| Item::Anchor(anchor_item(finding))));
     items.extend(found.rules.into_iter().flat_map(rule_items).map(Item::Rule));
     let unread = found.anchors.unread.iter();
     items.extend(unread.map(|unread| Item::Unread(warning(unread_item(unread)))));
     items.sort_by_key(Item::severity);
-    Ok(Verdict {
+    Verdict {
         placement: state.project.placement,
         items,
-    })
+    }
 }
 
 /// The items of `state` that say whether a write can be made: the first
@@ -277,20 +308,30 @@ pub(crate) fn verdict(
 /// and a shared graph's history findings, a lock git left on its index
 /// refusing every write. A history that cannot be read fails it.
 pub(super) fn write_items(store: &Store, state: &ProjectState) -> Result<Vec<Item>, Error> {
-    let mut items = Vec::new();
-    if let Err(refused) = store.bar(&state.project.quality) {
-        let message = refused.to_string();
-        items.push(Item::Pattern(error(PatternItem { message })));
-    }
+    let mut items: Vec<Item> = pattern_item(store, state).into_iter().collect();
+    items.extend(history_items(store, state)?);
+    Ok(items)
+}
+
+/// The first `[quality]` pattern of `state` that does not compile.
+fn pattern_item(store: &Store, state: &ProjectState) -> Option<Item> {
+    let refused = store.bar(&state.project.quality).err()?;
+    let message = refused.to_string();
+    Some(Item::Pattern(error(PatternItem { message })))
+}
+
+/// A shared graph's history findings, a lock git left on its index an
+/// error. A history that cannot be read fails it.
+fn history_items(store: &Store, state: &ProjectState) -> Result<Vec<Item>, Error> {
     let history = store.history_findings(state.project.placement)?;
-    items.extend(history.iter().map(|finding| {
+    let items = history.iter().map(|finding| {
         let item = history_item(finding);
         Item::History(match finding.is_error() {
             true => error(item),
             false => warning(item),
         })
-    }));
-    Ok(items)
+    });
+    Ok(items.collect())
 }
 
 /// `item`, an error.

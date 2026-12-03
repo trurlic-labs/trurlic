@@ -1,0 +1,24 @@
+component = "store"
+choice = "[hooks] commit in project.toml is report or block, report when absent and left out of the canonical form; the gate reads it from the disk's project.toml"
+reason = "Whether a finding refuses a commit is the team's rule, so it lives in the graph every clone shares and not in a hook file under .git that each clone writes for itself. The table is optional with a default, so a graph written before it keeps its meaning with no migration step, and the canonical form writes it only when it says block, after [ownership]. Report is the default: a hook installed into a project whose check already fails must not stop every commit before the owner chose to. The gate reads the mode through Store::commit_gate from the disk's project.toml, which the staged graph's read also takes from the disk, so a commit that stages a project.toml switching the gate off is still judged by the mode in force. A project.toml that does not parse leaves the mode unknown: the gate says so and lets the commit through, and check names the fault."
+alternatives = [
+    "A flag of the hook's command line or an environment variable: rejected because the mode would live in each clone's .git/hooks or shell, outside the graph the team reviews, and differ between clones",
+    "Block by default: rejected because installing the hook into a project whose check already fails would stop every commit before the owner decided to enforce anything",
+    "Read the mode from the staged project.toml: rejected because a commit could then switch its own gate off",
+]
+status = "proposed"
+origin = "the commit gate: a pre-commit hook that judges the staged side by the decisions"
+created = "2026-12-03T14:16:48.159652734Z"
+anchors = [
+    { file = "src/store/format/canonical.rs", symbol = "Hooks::<Canonical>::emit" },
+    { file = "src/store/model/hooks.rs", symbol = "CommitGate" },
+    { file = "src/store/model/hooks.rs", symbol = "Hooks" },
+    { file = "src/store/write/access.rs", symbol = "Store::commit_gate" },
+]
+depends_on = [
+    "ownership-ask-first-in-project-toml-lists-the-components-whose-decisions-ask-the-owner-first",
+]
+
+[proof.test]
+file = "src/store/model/hooks.rs"
+symbol = "tests::the_commit_gate_reports_unless_the_table_says_block"

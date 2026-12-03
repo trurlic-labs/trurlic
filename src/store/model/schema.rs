@@ -13,6 +13,7 @@ use std::fmt;
 use serde::Deserialize;
 
 use super::anchor::Anchor;
+use super::hooks::Hooks;
 use super::ownership::Ownership;
 use super::proof::{Proof, Proofs};
 use super::quality::Quality;
@@ -34,6 +35,9 @@ pub(crate) struct Project {
     /// ones.
     #[serde(default)]
     pub(crate) ownership: Ownership,
+    /// What the commit gate does; absent means it reports.
+    #[serde(default)]
+    pub(crate) hooks: Hooks,
 }
 
 /// Where the graph is versioned: in the project's git, or out of it.

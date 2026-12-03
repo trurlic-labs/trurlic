@@ -267,6 +267,24 @@ sign-tokens (accepted, on trust)
 
 A frame lists, for a Rust struct, enum or union, the impls of its name in other files: every inherent impl, and a trait impl whose self type has no path before the name (`T`, `&T`, `T<U>`, `dyn T`, never `std::io::Error` or `crate::x::T`), and none when a type, trait or type alias elsewhere shares the name. A search takes 1 to 256 bytes and matches names and paths with ASCII case aside: an exact name first, then a name's prefix, then a path's substring, the shorter path first, then by path.
 
+## The commit gate
+
+`trurlic install --git-hook` writes the repository's git hooks `pre-commit` and `pre-merge-commit` where git runs them from: the directory `core.hooksPath` names, else the `hooks` every worktree of the repository shares. Each is a short shell script that runs `trurlic hook pre-commit` through the `trurlic` on your `PATH`, in the directory that holds `.trurlic/`, named from the top of the repository, so a graph below the top (`sub/.trurlic`) is gated too; a second graph of the repository installed the same way gets its own line in the same hooks. A graph whose directory holds a character other than a letter, a digit or `. _ - + @ /` gets no hook, as the shell would have to quote it. The gate refuses a commit with status 1 and nothing else does: where no `trurlic` is on your `PATH`, or the one there has no gate (an older build), dies or cannot run, the hook prints one line and lets the commit through. A hook of yours there is refused, never replaced, and the refusal names the line to add to it, `trurlic hook pre-commit; [ $? -ne 1 ] || exit 1` for a graph at the top. `trurlic install --git-hook --remove` takes the graph's line away, and the hooks with the last one, and touches nothing else.
+
+```bash
+trurlic install --git-hook            # the commit gate, as the repository's hooks
+trurlic install --git-hook --remove   # take them away
+```
+
+The gate judges what the commit holds, never the work tree: the index the commit is made from, its code tree and, under `tracked`, the graph as staged. It prints on stderr what `check` would find were that the tree, but the placement and a shared graph's history; each decision that asks you first and waits for your answer whose anchors the commit touches, with the `trurlic accept` that answers it; and, under `tracked`, each change the commit makes to a decision you accepted, a revision, removal or merge waiting for you or a file deleted, with the command that restores it, as `trurlic review` lists them. `[hooks] commit` in `project.toml` says what follows:
+
+```toml
+[hooks]
+commit = "block"   # "report", the default, prints and lets every commit through
+```
+
+Under `block` the commit is refused for an error `check` reports (a broken rule of an accepted decision, a stale, malformed or ambiguous anchor, an issue of the graph), for such a waiting decision, and when the commit cannot be judged. A warning or a note never refuses it: an undecided rule, or a rule of a decision you never accepted, is printed alone. `trurlic review --staged` shows the decisions the commit touches, `trurlic check` the repairs, and `git commit --no-verify` commits without the gate. Where no graph is found the hook prints nothing. A rebase or a cherry-pick runs no hook; the next commit is judged on the whole tree it holds. Two of their steps run `pre-commit` all the same: a commit `git rebase -i` rewords, and the commit `git cherry-pick --continue` makes of a resolved conflict. Under `block` the gate can refuse that commit and stop the rebase or the cherry-pick there: fix what it names, stage it and run `--continue` again, or make the commit with `git commit --no-verify` and then `--continue`.
+
 ## Documentation
 
 Full documentation lives at **[trurlic-docs.pages.dev](https://trurlic-docs.pages.dev/)**:

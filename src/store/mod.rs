@@ -50,7 +50,7 @@ pub(crate) use graph::{
 };
 pub(crate) use model::limits;
 pub(crate) use model::{
-    AcceptedVia, Anchor, DECISIONS_DIR, Decision, EdgeRule, FormatVersion, Level,
+    AcceptedVia, Anchor, CommitGate, DECISIONS_DIR, Decision, EdgeRule, FormatVersion, Level,
     PROJECT_COMPONENT, PROJECT_FILE, PathFault, Proof, ProofInput, ProofKind, Quality, Reach,
     Removal, RemovalKind, RuleInput, STORE_DIR, Status, StatusName, TestInput, Timestamp,
     TimestampError, visible, visible_lines,
@@ -59,7 +59,7 @@ pub use model::{FORMAT_VERSION, Placement};
 pub(crate) use quality::Bar;
 pub(crate) use quality::{PreparedBar, QualityFault, Shortfall};
 pub(crate) use write::{GraphRange, HistoryFinding, Writer};
-pub(crate) use write::{replace_file, sync_dir};
+pub(crate) use write::{replace_file, replace_program, sync_dir};
 
 #[cfg(test)]
 pub(crate) use apply::{NodeKind, OpAt, Rule};

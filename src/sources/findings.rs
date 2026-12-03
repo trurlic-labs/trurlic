@@ -65,25 +65,40 @@ pub(crate) fn checked_findings<'s>(
 /// and no file is read when no decision holds an anchor or a rule.
 pub(crate) fn checked_tree<'s>(store: &Store, state: &'s ProjectState) -> CheckedTree<'s> {
     let anchored = anchored(&state.decisions);
-    let ruled = state.decisions.values().any(holds_rule);
-    if anchored.is_empty() && !ruled {
+    if anchored.is_empty() && !state.decisions.values().any(holds_rule) {
         return CheckedTree::default();
     }
     let mut reads = Reads::of_tree(store);
     let facts = calling_tree(store, &anchored, &mut reads);
-    let anchors = match anchored.is_empty() {
-        true => CheckedFindings::default(),
-        false => anchor_findings(store, &anchored, &facts, &mut reads),
-    };
-    let rules = match ruled {
-        true => {
-            let decisions = named(&state.decisions);
-            rules::judged(&decisions, &mut Judge::of(&CodeTree::of_rules(&facts)))
-        }
-        false => Vec::new(),
-    };
+    let found = checked_in(store, state, &facts, &mut reads, true);
     reads.write(store);
-    CheckedTree { anchors, rules }
+    found
+}
+
+/// What `check` reports of `facts`, a tree's code read through `reads`,
+/// for `state`'s decisions: the anchor findings, a missing anchor looked
+/// for in the other worktrees and git's history where `ask`
+/// ([`side_findings`]), and each rule judged once in its code tree.
+pub(super) fn checked_in<'s>(
+    store: &Store,
+    state: &'s ProjectState,
+    facts: &CodeFacts,
+    reads: &mut Reads,
+    ask: bool,
+) -> CheckedTree<'s> {
+    CheckedTree {
+        anchors: side_findings(store, &anchored(&state.decisions), facts, reads, ask),
+        rules: rules_in(&named(&state.decisions), facts),
+    }
+}
+
+/// The rules `decisions` hold, each judged once in the code tree of
+/// `facts`; none, and no tree built, when none of them holds a rule.
+fn rules_in<'s>(decisions: &Decisions<'s>, facts: &CodeFacts) -> Vec<DecisionRules<'s>> {
+    match decisions.iter().any(|(_, decision)| holds_rule(decision)) {
+        true => rules::judged(decisions, &mut Judge::of(&CodeTree::of_rules(facts))),
+        false => Vec::new(),
+    }
 }
 
 /// The anchor findings of `decisions`, each of which holds an anchor,
@@ -107,9 +122,9 @@ fn anchor_findings<'s>(
 }
 
 /// The anchor findings of `decisions` in `facts`, a review's side after,
-/// read through `reads`: where `ask`, the side is the disk and a missing
-/// anchor is looked for in the other worktrees and git's history, as
-/// `check` does; else in no other tree. Decisions with no anchor have
+/// read through `reads`: where `ask`, the side is this worktree's, its disk
+/// or its index, and a missing anchor is looked for in the other worktrees
+/// and git's history, as `check` does; else in no other tree. Decisions with no anchor have
 /// none.
 pub(super) fn side_findings<'s>(
     store: &Store,
@@ -177,8 +192,7 @@ pub(crate) fn tree_rules<'s>(
     if !decisions.iter().any(|(_, decision)| holds_rule(decision)) {
         return Vec::new();
     }
-    let facts = calling_facts(store, &Vec::new());
-    rules::judged(&decisions, &mut Judge::of(&CodeTree::of_rules(&facts)))
+    rules_in(&decisions, &calling_facts(store, &Vec::new()))
 }
 
 /// The facts of the calling tree for `decisions` ([`calling_tree`]), the
