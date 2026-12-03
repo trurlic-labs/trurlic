@@ -97,7 +97,7 @@ pub(super) fn command(dir: &Path) -> Command {
 
 /// [`command`] reading the index file at `index` in place of the work
 /// tree's own: the one git a cleared variable reaches, set to a path the
-/// caller judged its own (`staged.rs`).
+/// caller judged its own (`held.rs`).
 pub(super) fn with_index(dir: &Path, index: &Path) -> Command {
     let mut command = command(dir);
     command.env("GIT_INDEX_FILE", index);
