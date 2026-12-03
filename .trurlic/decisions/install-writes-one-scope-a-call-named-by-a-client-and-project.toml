@@ -11,9 +11,9 @@ status = "proposed"
 origin = "the commit gate: a pre-commit hook that judges the staged side by the decisions"
 created = "2026-11-23T19:44:19.727447441Z"
 anchors = [
-    { file = "src/cli.rs", symbol = "Client" },
-    { file = "src/cli.rs", symbol = "InstallCommand" },
-    { file = "src/cli.rs", symbol = "InstallCommand::scope" },
+    { file = "src/cli/install.rs", symbol = "Client" },
+    { file = "src/cli/install.rs", symbol = "InstallCommand" },
+    { file = "src/cli/install.rs", symbol = "InstallCommand::scope" },
     { file = "src/commands/install/mod.rs", symbol = "code_root" },
     { file = "src/commands/install/mod.rs", symbol = "install" },
     { file = "src/commands/install/mod.rs", symbol = "uninstall" },

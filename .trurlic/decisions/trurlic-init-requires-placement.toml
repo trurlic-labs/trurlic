@@ -11,7 +11,7 @@ alternatives = [
 status = "accepted"
 created = "2026-11-24T01:00:00Z"
 anchors = [
-    { file = "src/cli.rs", symbol = "PlacementArg" },
+    { file = "src/cli/project.rs", symbol = "PlacementArg" },
     { file = "src/commands/init.rs", symbol = "init" },
     { file = "src/store/model/schema.rs", symbol = "Placement" },
     { file = "src/store/write/create.rs", symbol = "Store::create" },

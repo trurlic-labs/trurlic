@@ -9,7 +9,7 @@ status = "proposed"
 origin = "every text twin and a command's error print paths and graph text through visible"
 created = "2026-12-03T14:56:32.662207905Z"
 anchors = [
-    { file = "src/cli.rs", symbol = "report" },
+    { file = "src/cli/entry.rs", symbol = "report" },
     { file = "src/commands/accept.rs", symbol = "lines" },
     { file = "src/commands/review/mod.rs", symbol = "print" },
     { file = "src/store/model/text.rs", symbol = "tests::a_hidden_character_is_shown_as_its_code_point" },

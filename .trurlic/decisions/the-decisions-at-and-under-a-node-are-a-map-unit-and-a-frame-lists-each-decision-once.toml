@@ -9,7 +9,7 @@ status = "accepted"
 origin = "the code tree is the directory tree"
 created = "2026-12-01T00:07:10.452627803Z"
 anchors = [
-    { file = "src/cli.rs", symbol = "MapCommand" },
+    { file = "src/cli/tool.rs", symbol = "MapCommand" },
     { file = "src/tools/map/decisions.rs", symbol = "DECISIONS" },
     { file = "src/tools/map/frame.rs", symbol = "page" },
 ]

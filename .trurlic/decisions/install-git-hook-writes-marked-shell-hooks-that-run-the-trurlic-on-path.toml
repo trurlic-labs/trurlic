@@ -12,7 +12,7 @@ status = "proposed"
 origin = "the commit gate in a graph below the work tree's top and in several graphs, a refusal by its status alone, and what refuses said exactly"
 created = "2026-12-03T14:16:48.159652734Z"
 anchors = [
-    { file = "src/cli.rs", symbol = "HookCommand" },
+    { file = "src/cli/entry.rs", symbol = "HookCommand" },
     { file = "src/commands/install/hook.rs", symbol = "HOOKS" },
     { file = "src/commands/install/hook.rs", symbol = "hook_text" },
     { file = "src/commands/install/hook.rs", symbol = "install" },

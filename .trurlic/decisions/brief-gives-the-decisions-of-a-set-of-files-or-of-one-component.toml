@@ -12,7 +12,7 @@ status = "proposed"
 origin = "brief"
 created = "2026-12-02T09:42:04.227650034Z"
 anchors = [
-    { file = "src/cli.rs", symbol = "ToolCommand" },
+    { file = "src/cli/tool.rs", symbol = "ToolCommand" },
     { file = "src/commands/brief.rs", symbol = "brief" },
     { file = "src/tools/brief/page.rs", symbol = "BriefItem::fitted" },
     { file = "src/tools/brief/tool.rs", symbol = "BRIEF" },

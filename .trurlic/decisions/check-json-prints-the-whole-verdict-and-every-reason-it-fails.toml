@@ -10,7 +10,7 @@ status = "accepted"
 origin = "a rule over the edges of the code tree as a decision's proof"
 created = "2026-11-30T19:54:17.126471050Z"
 anchors = [
-    { file = "src/cli.rs", symbol = "ToolCommand::Check" },
+    { file = "src/cli/tool.rs", symbol = "ToolCommand::Check" },
     { file = "src/commands/check.rs", symbol = "check" },
     { file = "src/tools/check/page.rs", symbol = "CheckPage" },
     { file = "tests/integration/check.rs", symbol = "check_json_exits_as_its_json_states_and_names_why_it_fails" },

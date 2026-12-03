@@ -11,7 +11,7 @@ status = "proposed"
 origin = "module structure"
 created = "2026-06-15T09:47:29.037434435Z"
 anchors = [
-    { file = "src/cli.rs", symbol = "main" },
+    { file = "src/cli/entry.rs", symbol = "main" },
     { file = "src/lib.rs" },
 ]
 

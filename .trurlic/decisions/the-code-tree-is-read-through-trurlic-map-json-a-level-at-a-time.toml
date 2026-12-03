@@ -11,7 +11,7 @@ status = "accepted"
 origin = "the code tree is the directory tree"
 created = "2026-11-28T00:39:42.663158794Z"
 anchors = [
-    { file = "src/cli.rs", symbol = "ToolCommand::Map" },
+    { file = "src/cli/tool.rs", symbol = "ToolCommand::Map" },
     { file = "src/commands/map.rs", symbol = "map" },
     { file = "src/tools/map/tool.rs", symbol = "MAP" },
 ]

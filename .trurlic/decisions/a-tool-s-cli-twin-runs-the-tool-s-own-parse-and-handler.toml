@@ -11,7 +11,7 @@ status = "proposed"
 origin = "the report of a change as decisions, a tool and its twin"
 created = "2026-11-24T03:12:39.892717421Z"
 anchors = [
-    { file = "src/cli.rs", symbol = "ToolCommand" },
+    { file = "src/cli/tool.rs", symbol = "ToolCommand" },
     { file = "src/commands/apply.rs", symbol = "apply" },
     { file = "src/commands/mod.rs", symbol = "answer" },
     { file = "src/commands/mod.rs", symbol = "json" },

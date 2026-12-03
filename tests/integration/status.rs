@@ -317,24 +317,27 @@ fn a_queued_decision_larger_than_a_page_is_listed_cut_and_the_walk_passes_it() {
     );
 }
 
+/// What waits is a proposed decision, or an accepted one whose removal or
+/// merge waits.
 #[test]
-fn on_this_repository_the_queue_lists_every_proposed_decision_once() {
+fn on_this_repository_the_queue_lists_every_waiting_decision_once() {
     let root = Path::new(env!("CARGO_MANIFEST_DIR"));
-    let mut proposed: Vec<String> = std::fs::read_dir(root.join(".trurlic/decisions"))
+    let mut waiting: Vec<String> = std::fs::read_dir(root.join(".trurlic/decisions"))
         .unwrap()
         .map(|entry| entry.unwrap().path())
         .filter(|path| {
             let text = std::fs::read_to_string(path).unwrap();
-            text.lines().any(|line| line == "status = \"proposed\"")
+            text.lines()
+                .any(|line| line == "status = \"proposed\"" || line == "[removal]")
         })
         .map(|path| path.file_stem().unwrap().to_str().unwrap().to_owned())
         .collect();
-    proposed.sort();
+    waiting.sort();
 
     let mut listed = walk(root);
 
     listed.sort();
-    assert_eq!(listed, proposed);
+    assert_eq!(listed, waiting);
 }
 
 /// A revision of an accepted decision that added one alternative and

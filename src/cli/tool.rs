@@ -1,160 +1,20 @@
-use std::fmt::Display;
+//! The tool twins on the command line: the arguments of each command that
+//! runs a tool's own code on the project's graph, and its run.
+
 use std::path::PathBuf;
-use std::process::ExitCode;
 
+use clap::Subcommand;
 use clap::builder::PossibleValuesParser;
-use clap::{Parser, Subcommand};
 
-use crate::console::diag;
-use crate::store::{Placement, visible_lines};
 use crate::tools::{self, ToolError};
-use crate::{Error, Result, commands};
-
-#[derive(Parser, Debug)]
-#[command(
-    name = "trurlic",
-    version,
-    propagate_version = true,
-    disable_help_subcommand = true,
-    about = "Structured architectural decisions that constrain AI code generation.",
-    long_about = "Trurlic captures architectural decisions and serves them to AI coding agents\n\
-                  via MCP.\n\n\
-                  Start with `trurlic init --placement tracked`, then record decisions\n\
-                  with `trurlic apply <file>` or the `apply` tool, and run `trurlic check`."
-)]
-struct Cli {
-    #[command(subcommand)]
-    command: Command,
-}
-
-#[derive(Subcommand, Debug)]
-enum Command {
-    #[command(flatten)]
-    Project(ProjectCommand),
-
-    #[command(flatten)]
-    Tool(ToolCommand),
-
-    /// Deliver the protocol and the MCP server to an agent: for Claude
-    /// Code, the MCP entry and the skills `trurlic-protocol` and
-    /// `trurlic-design` of your user; with `--project`, the protocol as a
-    /// marked block of the project's instruction file; with `--git-hook`,
-    /// the commit gate as the repository's git hooks.
-    Install(InstallCommand),
-
-    /// What the git hooks `trurlic install --git-hook` writes run.
-    #[command(subcommand, hide = true)]
-    Hook(HookCommand),
-}
-
-/// The git hooks `trurlic install --git-hook` writes, each by the name git
-/// runs it as.
-#[derive(Subcommand, Debug)]
-enum HookCommand {
-    /// The commit gate: judge the commit the index stages by the
-    /// decisions, and refuse it where `[hooks] commit = "block"`.
-    PreCommit,
-}
-
-/// The scope `trurlic install` writes, named by a client, `--project` or
-/// both, or by `--git-hook` alone, and whether it removes instead.
-#[derive(clap::Args, Debug)]
-#[command(group(clap::ArgGroup::new("scope").args(["client", "project", "git_hook"]).required(true).multiple(true)))]
-struct InstallCommand {
-    /// The agent: without `--project`, its user profile gets the MCP entry
-    /// `trurlic serve` and the skills; with it, its instruction file gets
-    /// the block.
-    #[arg(value_enum)]
-    client: Option<Client>,
-
-    /// Write the protocol as a marked block of the instruction file at the
-    /// project's code root, `CLAUDE.md` with `claude-code` and `AGENTS.md`
-    /// with no client, replacing the block it holds.
-    #[arg(long)]
-    project: bool,
-
-    /// Write the git hooks `pre-commit` and `pre-merge-commit` that run the
-    /// commit gate, where git runs this work tree's hooks from; refused
-    /// where a hook of yours is there.
-    #[arg(long, conflicts_with_all = ["client", "project"])]
-    git_hook: bool,
-
-    /// Delete what `install` writes in the same scope, and nothing of
-    /// yours.
-    #[arg(long)]
-    remove: bool,
-}
-
-impl InstallCommand {
-    fn scope(&self) -> commands::Scope {
-        match (self.client, self.project, self.git_hook) {
-            // `--git-hook` conflicts with the other two.
-            (_, _, true) => commands::Scope::GitHook,
-            (Some(Client::ClaudeCode), false, false) => commands::Scope::User,
-            (Some(Client::ClaudeCode), true, false) => {
-                commands::Scope::Project(commands::InstructionFile::Claude)
-            }
-            // The required group `scope` leaves `--project` alone here.
-            (None, _, false) => commands::Scope::Project(commands::InstructionFile::Agents),
-        }
-    }
-}
-
-/// The agents `install` delivers to.
-#[derive(Debug, Clone, Copy, clap::ValueEnum)]
-enum Client {
-    /// Claude Code: the MCP entry through `claude mcp add`, a skill and
-    /// `CLAUDE.md`
-    ClaudeCode,
-}
-
-/// The commands that act on the project's `.trurlic/`, found from the
-/// working directory.
-#[derive(Subcommand, Debug)]
-enum ProjectCommand {
-    /// Initialize a new `.trurlic/` directory in the current project.
-    Init {
-        /// Whether the project's git versions `.trurlic/` (`tracked`) or
-        /// `.trurlic/` stays out of it (`shared`).
-        #[arg(long, value_enum)]
-        placement: PlacementArg,
-    },
-
-    /// Start the MCP server for AI coding agent integration.
-    Serve,
-
-    /// Serve the owner's page on 127.0.0.1 and print its address; Ctrl-C
-    /// stops it.
-    Ui {
-        /// The port to serve on; 0 for one the system picks.
-        #[arg(long, default_value_t = commands::DEFAULT_PORT)]
-        port: u16,
-    },
-
-    /// Rewrite every file of `.trurlic/` that is not in canonical form.
-    Fmt,
-
-    /// Migrate `.trurlic/` to the current format version.
-    Migrate {
-        /// Show what would change without writing.
-        #[arg(long)]
-        dry_run: bool,
-
-        /// The placement to write: `tracked` when the project's git
-        /// versions `.trurlic/`, `shared` when it stays out of it. Without
-        /// it, git tells: `tracked` when it tracks every file of
-        /// `.trurlic/`, `shared` when it tracks none.
-        #[arg(long, value_enum)]
-        placement: Option<PlacementArg>,
-    },
-}
+use crate::{Error, commands};
 
 /// The commands that run a tool's own code on the project's graph and
 /// print its result, `--json` as the tool returns it: the CLI twins of the
 /// MCP tools; `map`, a tool no MCP client lists; and `check`, whose result
 /// no tool returns.
 #[derive(Subcommand, Debug)]
-enum ToolCommand {
+pub(super) enum ToolCommand {
     /// Print, as JSON, the decisions that bind files, or those of one
     /// component, those that ask the owner first first, paged within the
     /// result budget.
@@ -323,7 +183,7 @@ enum ToolCommand {
 /// The paths or component of `trurlic brief`, its depth and where its
 /// page starts.
 #[derive(clap::Args, Debug)]
-struct BriefCommand {
+pub(super) struct BriefCommand {
     /// Paths relative to the code root, which need not exist: the
     /// decisions anchored at a symbol in each, at it, and at each
     /// directory above it.
@@ -363,7 +223,7 @@ impl BriefCommand {
 /// decisions, a frame or a search, and where its page starts.
 #[derive(clap::Args, Debug)]
 #[command(group(clap::ArgGroup::new("item_unit").args(["decisions", "frame", "search"])))]
-struct MapCommand {
+pub(super) struct MapCommand {
     /// The address of the node whose children, or with `--decisions`
     /// decisions, to list: its path from the code root, as a level gives
     /// it, `.` for the code root, which is listed without it.
@@ -420,44 +280,8 @@ impl MapCommand {
     }
 }
 
-/// Where the graph is versioned, as `init` and `migrate` take it.
-#[derive(Debug, Clone, Copy, clap::ValueEnum)]
-enum PlacementArg {
-    /// The project's git versions `.trurlic/`.
-    Tracked,
-    /// `.trurlic/` stays out of the project's git.
-    Shared,
-}
-
-impl From<PlacementArg> for Placement {
-    fn from(placement: PlacementArg) -> Self {
-        match placement {
-            PlacementArg::Tracked => Self::Tracked,
-            PlacementArg::Shared => Self::Shared,
-        }
-    }
-}
-
-/// Parse the arguments and run the command, reporting a failure on stderr.
-pub fn main() -> ExitCode {
-    match Cli::parse().command {
-        Command::Project(command) => report(run(command)),
-        Command::Tool(command) => report(run_tool(command)),
-        Command::Install(install) => report(run_install(&install)),
-        Command::Hook(HookCommand::PreCommit) => commands::pre_commit(),
-    }
-}
-
-fn run_install(install: &InstallCommand) -> std::result::Result<(), commands::InstallError> {
-    let cwd = std::env::current_dir().map_err(Error::system("read the working directory"))?;
-    if install.remove {
-        commands::uninstall(&cwd, install.scope())
-    } else {
-        commands::install(&cwd, install.scope())
-    }
-}
-
-fn run_tool(command: ToolCommand) -> std::result::Result<(), ToolError> {
+/// Run the tool twin on the project found from the working directory.
+pub(super) fn run_tool(command: ToolCommand) -> std::result::Result<(), ToolError> {
     let cwd = std::env::current_dir().map_err(Error::system("read the working directory"))?;
     let format = |json: bool| {
         if json {
@@ -532,63 +356,5 @@ fn run_tool(command: ToolCommand) -> std::result::Result<(), ToolError> {
         } => commands::check(&cwd, format(json), from_position),
         // `--json` is required: the JSON is the one form `map` prints.
         ToolCommand::Map(map) => commands::map(&cwd, map.unit()),
-    }
-}
-
-/// The exit status of a finished command, its error printed on stderr. Every
-/// command's error type goes through here, so all fail with status 1 and
-/// `error: <message>`, each line shown as a terminal may print it: a
-/// message quotes paths and node files, a parse error their lines.
-fn report(outcome: std::result::Result<(), impl Display>) -> ExitCode {
-    match outcome {
-        Ok(()) => ExitCode::SUCCESS,
-        Err(e) => {
-            diag!("error: {}", visible_lines(&e.to_string()));
-            ExitCode::FAILURE
-        }
-    }
-}
-
-fn run(command: ProjectCommand) -> Result<()> {
-    let cwd = std::env::current_dir().map_err(Error::system("read the working directory"))?;
-    match command {
-        ProjectCommand::Init { placement } => commands::init(&cwd, placement.into()),
-        ProjectCommand::Serve => commands::serve(&cwd),
-        ProjectCommand::Ui { port } => commands::ui(&cwd, port),
-        ProjectCommand::Fmt => commands::fmt(&cwd),
-        ProjectCommand::Migrate { dry_run, placement } => {
-            let mode = if dry_run {
-                commands::DryRun::Yes
-            } else {
-                commands::DryRun::No
-            };
-            commands::migrate(&cwd, mode, placement.map(Placement::from))
-        }
-    }
-}
-
-#[cfg(test)]
-mod tests {
-    use clap::Parser;
-
-    use super::Cli;
-    use crate::commands::code_spans;
-
-    /// Every command the protocol tells an agent to run parses, each
-    /// placeholder such as `<file>` filled, so a command renamed or a flag
-    /// dropped fails here until the protocol follows.
-    #[test]
-    fn every_command_the_protocol_names_parses() {
-        let commands = code_spans()
-            .into_iter()
-            .filter(|span| span.starts_with("trurlic "));
-        for command in commands {
-            let words = command.split_whitespace();
-            let filled = words.map(|word| if word.starts_with('<') { "x" } else { word });
-
-            let parsed = Cli::try_parse_from(filled);
-
-            assert!(parsed.is_ok(), "{command}: {}", parsed.unwrap_err());
-        }
     }
 }

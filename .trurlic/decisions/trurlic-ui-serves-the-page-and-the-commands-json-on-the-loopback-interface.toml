@@ -10,7 +10,7 @@ status = "proposed"
 origin = "the page opened only by the address trurlic ui prints"
 created = "2026-11-30T23:48:56.030839609Z"
 anchors = [
-    { file = "src/cli.rs", symbol = "ProjectCommand::Ui" },
+    { file = "src/cli/project.rs", symbol = "ProjectCommand::Ui" },
     { file = "src/commands/ui/mod.rs", symbol = "ui" },
     { file = "src/commands/ui/route.rs", symbol = "PAGE" },
     { file = "src/commands/ui/route.rs", symbol = "Route" },

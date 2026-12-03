@@ -10,7 +10,7 @@ origin = "the page's one write is the owner's answers"
 created = "2026-11-23T19:27:14.921666493Z"
 anchors = [
     { file = "Cargo.toml", symbol = "dependencies" },
-    { file = "src/cli.rs", symbol = "Command" },
+    { file = "src/cli/entry.rs", symbol = "Command" },
 ]
 
 [accepted_text]

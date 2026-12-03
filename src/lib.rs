@@ -464,8 +464,8 @@ mod tests {
             "src/code/mod.rs",
         ),
         (
-            "cli-names-commands-the-store-tools-and-the-console-and-gathers-nothing-itself",
-            "src/cli.rs",
+            "cli-names-commands-the-store-tools-the-console-and-the-root-s-error-and-gathers-no-facts",
+            "src/cli/mod.rs",
             "crate::mcp::run_server",
             "src/mcp/mod.rs",
         ),

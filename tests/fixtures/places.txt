@@ -1,7 +1,11 @@
 benches/corpus.rs: . benches > 
 src/bench.rs: . src > bench
 src/budget.rs: . src > budget
-src/cli.rs: . src > cli
+src/cli/entry.rs: . src > cli::entry
+src/cli/install.rs: . src > cli::install
+src/cli/mod.rs: . src > cli
+src/cli/project.rs: . src > cli::project
+src/cli/tool.rs: . src > cli::tool
 src/code/dispatch.rs: . src > code::dispatch
 src/code/facts/code_facts.rs: . src > code::facts::code_facts
 src/code/facts/coverage.rs: . src > code::facts::coverage

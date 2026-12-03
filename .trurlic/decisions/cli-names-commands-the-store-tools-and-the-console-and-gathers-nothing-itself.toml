@@ -11,6 +11,10 @@ anchors = [
     { file = "src/cli.rs" },
 ]
 
+[removal]
+origin = "the command line's definitions and dispatch, a file a family of commands in the directory of its module"
+repoint_to = "cli-names-commands-the-store-tools-the-console-and-the-root-s-error-and-gathers-no-facts"
+
 [proof.rule]
 nodes = [
     "src/cli.rs",
