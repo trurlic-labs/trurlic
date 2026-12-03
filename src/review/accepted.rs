@@ -5,7 +5,7 @@
 //! text only a commit still holds. What waits from before the change is
 //! the queue's, not the change's.
 
-use crate::store::{Decision, ProjectState, RemovalKind, Status};
+use crate::store::{Decision, ProjectState, RemovalKind, Status, Waits};
 
 use super::interdiff::{Gone, GraphSides, Revision, RevisionKind};
 
@@ -56,7 +56,7 @@ pub(crate) fn accepted_changes<'s>(
     let waiting = state
         .decision_files()
         .filter(|(name, _)| sides.changed.contains(*name))
-        .filter_map(|(name, decision)| waiting(name, decision));
+        .filter_map(|(name, decision)| waiting(state, name, decision));
     let deleted = revisions.iter().filter_map(|revision| {
         let (into, accepted) = match revision.kind {
             RevisionKind::Removed {
@@ -95,31 +95,33 @@ pub(crate) fn accepted_changes<'s>(
     changes
 }
 
-/// `decision`, named `name`, where a change of it waits for the owner.
-fn waiting<'s>(name: &'s str, decision: &'s Decision) -> Option<AcceptedChange<'s>> {
-    let (origin, kind) = match &decision.removal {
-        Some(removal) => {
+/// `decision`, named `name`, where a change of it the owner accepted
+/// waits in `state` for the owner.
+fn waiting<'s>(
+    state: &ProjectState,
+    name: &'s str,
+    decision: &'s Decision,
+) -> Option<AcceptedChange<'s>> {
+    let waiting = state.waiting(decision)?;
+    let kind = match waiting.waits {
+        Waits::Removal(removal) => {
             let stopped = removal.stopped;
-            let kind = match &removal.kind {
+            match &removal.kind {
                 RemovalKind::Remove { repoint_to } => AcceptedKind::Removed {
                     heir: repoint_to.as_deref(),
                     stopped,
                 },
                 RemovalKind::Merge { into } => AcceptedKind::Merged { into, stopped },
-            };
-            (removal.origin.as_deref(), kind)
+            }
         }
-        None if decision.status.is_revision() => (
-            decision.origin.as_deref(),
-            AcceptedKind::Revised {
-                choice: &decision.choice,
-            },
-        ),
-        None => return None,
+        Waits::Revision(_) => AcceptedKind::Revised {
+            choice: &decision.choice,
+        },
+        Waits::Proposal => return None,
     };
     Some(AcceptedChange {
         name,
-        origin,
+        origin: waiting.origin,
         accepted_choice: accepted_choice(decision),
         kind,
     })

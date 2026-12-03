@@ -4,13 +4,15 @@
 //! them, and what `[quality]` adds to the built-in write rules. Each is
 //! read from the graph alone.
 
-use crate::store::{Level, PROJECT_COMPONENT, ProjectState, Proof, Quality, RemovalKind, Status};
+use crate::store::{
+    Level, PROJECT_COMPONENT, ProjectState, Proof, Quality, RemovalKind, Status, Waits,
+};
 use crate::tools::spec::output::{Count, Nested};
 use crate::tools::spec::{Output, Shown};
 
 use super::anchors::AnchorCounts;
 use super::lint::LintCounts;
-use super::queue::{QueueCounts, waiting_origin};
+use super::queue::QueueCounts;
 use super::rules::RuleCounts;
 
 pub(crate) struct Counts {
@@ -48,6 +50,29 @@ pub(crate) struct AcceptedChanges {
     pub(crate) merged: usize,
 }
 
+impl AcceptedChanges {
+    /// The changes of accepted decisions that wait in `state`, those whose
+    /// origin is `origin` alone where it is given.
+    fn of(state: &ProjectState, origin: Option<&str>) -> Self {
+        let mut changes = Self::default();
+        let waiting = state
+            .decision_files()
+            .filter_map(|(_, decision)| state.waiting(decision))
+            .filter(|waiting| origin.is_none_or(|origin| waiting.origin == Some(origin)));
+        for waiting in waiting {
+            match waiting.waits {
+                Waits::Removal(removal) => match removal.kind {
+                    RemovalKind::Remove { .. } => changes.removed += 1,
+                    RemovalKind::Merge { .. } => changes.merged += 1,
+                },
+                Waits::Revision(_) => changes.revised += 1,
+                Waits::Proposal => {}
+            }
+        }
+        changes
+    }
+}
+
 /// What `[quality]` adds to the built-in rules, counted.
 pub(crate) struct QualityCounts {
     /// The limits set, `require_origin` among them.
@@ -62,32 +87,12 @@ pub(super) fn counts(state: &ProjectState, origin: Option<&str>, issues: usize) 
         .values()
         .filter(|decision| origin.is_none_or(|origin| decision.origin.as_deref() == Some(origin)))
         .collect();
-    let edges = state
-        .decisions
-        .values()
-        .map(|decision| decision.depends_on.len())
-        .sum();
     let (mut by_rule, mut by_test, mut on_trust) = (0, 0, 0);
     for decision in &decisions {
         match decision.proofs().governing {
             Some(Proof::Rule(_)) => by_rule += 1,
             Some(Proof::Test(_)) => by_test += 1,
             None => on_trust += 1,
-        }
-    }
-    let mut accepted_changes = AcceptedChanges::default();
-    let changed = state
-        .decision_files()
-        .map(|(_, decision)| decision)
-        .filter(|decision| origin.is_none_or(|origin| waiting_origin(decision) == Some(origin)));
-    for decision in changed {
-        match &decision.removal {
-            Some(removal) => match removal.kind {
-                RemovalKind::Remove { .. } => accepted_changes.removed += 1,
-                RemovalKind::Merge { .. } => accepted_changes.merged += 1,
-            },
-            None if decision.status.is_revision() => accepted_changes.revised += 1,
-            None => {}
         }
     }
     Counts {
@@ -104,8 +109,8 @@ pub(super) fn counts(state: &ProjectState, origin: Option<&str>, issues: usize) 
         by_rule,
         by_test,
         on_trust,
-        edges,
-        accepted_changes,
+        edges: state.decisions.values().map(|d| d.depends_on.len()).sum(),
+        accepted_changes: AcceptedChanges::of(state, origin),
         issues,
         non_canonical: state.non_canonical.len(),
         lint: None,

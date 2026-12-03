@@ -5,7 +5,7 @@
 use std::collections::BTreeSet;
 
 use crate::sources;
-use crate::store::{ProjectState, ProofKind, RemovalKind, Status, Store, TextKey, text_faulty};
+use crate::store::{ProjectState, ProofKind, RemovalKind, Store, TextKey, text_faulty};
 use crate::tools::result::ToolError;
 use crate::tools::spec::tool::Outcome;
 use crate::tools::status::{QueueItem, ranked};
@@ -128,13 +128,10 @@ fn question(state: &ProjectState, item: QueueItem) -> Option<Result<Question, (S
     if text_faulty(&item.decision, decision) {
         return Some(Err((item.decision, NotAsked::TextFault)));
     }
-    let waits = match (&decision.removal, &decision.status, item.accepted_choice) {
-        // clone: the question outlives the state it reads.
-        (Some(removal), _, _) => Waits::Removal(removal.kind.clone()),
-        (None, Status::Proposed { .. }, Some(accepted_choice)) => {
-            Waits::Revision { accepted_choice }
-        }
-        (None, _, _) => Waits::Proposal,
+    let waits = match (item.removal, item.accepted_choice) {
+        (Some(removal), _) => Waits::Removal(removal.kind),
+        (None, Some(accepted_choice)) => Waits::Revision { accepted_choice },
+        (None, None) => Waits::Proposal,
     };
     Some(Ok(Question {
         key: state.text_key(&item.decision, decision),

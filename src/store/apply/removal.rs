@@ -18,7 +18,7 @@ use super::applied::{Done, Pending};
 use super::check::{self, Fault, Sources};
 use super::context::Context;
 use super::decision::{
-    check_read, closes_no_cycle, dependents, existing, not_pending, repoint_dependents,
+    changeable, check_read, closes_no_cycle, dependents, existing, not_pending, repoint_dependents,
 };
 use super::edit::Edit;
 use super::ops::{Field, Merge, OpKind, Remove};
@@ -156,11 +156,7 @@ pub(super) fn remove(
     op: Remove,
     batch: &mut Context<'_>,
 ) -> Result<Done, Fault> {
-    let held = existing(edit, &op.name, Field::Name)?;
-    if let Some(read) = &op.expects {
-        check_read(edit, &op.name, read, Field::Expects.as_str().to_owned())?;
-    }
-    not_pending(&op.name, held, Field::Name)?;
+    let held = changeable(edit, &op.name, op.expects.as_deref())?;
     let pending = pending(edit.state(), held);
     check_heir(edit, &op.name, op.repoint_to.as_deref())?;
     let heir = op.repoint_to.as_deref();

@@ -83,7 +83,7 @@ purity     → code (tests only)           what a module's non-test code may nam
 | Size and count limits | `store/model/limits.rs` |
 | A file's read by a name another process could replace, judged on its handle (all but `git`'s `info/attributes` and `apply`'s batch file): no FIFO waited on, and for the page's text no symlink followed at its name (`libc`'s flags on Unix) | `store/format/regular.rs` |
 | A decision's proof: its forms and their read / which proof governs / the path grammar an anchor and a rule entry share | `store/model/proof.rs` / `Decision::proofs` in `store/model/schema.rs` / `store/model/path.rs` |
-| `[ownership] ask_first` / whether a decision asks the owner first | `store/model/ownership.rs` / `store/graph/ownership.rs` |
+| `[ownership] ask_first` / whether a decision asks the owner first / what of a decision waits for the owner | `store/model/ownership.rs` / `store/graph/ownership.rs` / `store/graph/waiting.rs` |
 | Tool specs (schema = parser) | `tools/spec/` |
 | Refusal JSON, result fitting | `tools/result.rs`, `tools/truncate.rs` |
 | `accept`: the owner as a surface reaches them / the questions and their forms / the asking and the one write / the form as an MCP client gets it / on a terminal / the answers a surface gives as data, the page's | `tools/accept/owner.rs` / `tools/accept/question.rs`, `form.rs` / `tools/accept/answer.rs` / `mcp/form.rs` / `commands/accept.rs` / `tools/accept/given.rs` |

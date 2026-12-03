@@ -9,7 +9,7 @@ alternatives = [
 status = "accepted"
 created = "2026-10-03T14:48:16.270508355Z"
 anchors = [
-    { file = "src/store/graph/validate.rs", symbol = "IssueKind" },
+    { file = "src/store/graph/issue.rs", symbol = "IssueKind" },
     { file = "src/store/graph/validate.rs", symbol = "check_text" },
     { file = "src/store/model/anchor.rs", symbol = "AnchorFault" },
     { file = "src/store/model/text.rs", symbol = "fault" },

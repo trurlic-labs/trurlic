@@ -206,7 +206,7 @@ fn unshown(state: &ProjectState, answer: &Answer) -> Option<Unanswered> {
     let Some(decision) = state.decision_file(name) else {
         return Some(Unanswered::Gone);
     };
-    if decision.removal.is_none() && matches!(decision.status, Status::Accepted { .. }) {
+    if state.waiting(decision).is_none() {
         return Some(Unanswered::NotWaiting);
     }
     if state.text_key(name, decision) != answer.key {

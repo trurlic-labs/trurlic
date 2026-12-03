@@ -214,6 +214,18 @@ fn holders(state: &ProjectState, map: &BTreeMap<Anchor, Anchor>) -> Vec<String> 
 /// repair of, replaced by it, in the order of the anchors, then the test
 /// its proofs name.
 fn replaced(decision: &mut Decision, name: &str, map: &BTreeMap<Anchor, Anchor>) -> Vec<Change> {
+    let mut changes = replaced_anchors(decision, name, map);
+    changes.extend(replaced_tests(decision, name, map));
+    changes
+}
+
+/// Each anchor of `decision`, named `name`, that `map` holds a repair of,
+/// replaced by it, in the order of the anchors.
+fn replaced_anchors(
+    decision: &mut Decision,
+    name: &str,
+    map: &BTreeMap<Anchor, Anchor>,
+) -> Vec<Change> {
     let stale = decision
         .anchors
         .iter()
@@ -239,11 +251,22 @@ fn replaced(decision: &mut Decision, name: &str, map: &BTreeMap<Anchor, Anchor>)
             proof: None,
         });
     }
+    changes
+}
+
+/// Each test the proofs of `decision`, named `name`, name that `map` holds
+/// a repair of to a definition, replaced by it, in the order of the tests.
+fn replaced_tests(
+    decision: &mut Decision,
+    name: &str,
+    map: &BTreeMap<Anchor, Anchor>,
+) -> Vec<Change> {
     // clone: the proofs are replaced where they are read from.
     let stale: BTreeSet<Test> = tests(decision)
         .filter(|test| map.contains_key(test.anchor()))
         .cloned()
         .collect();
+    let mut changes = Vec::with_capacity(stale.len());
     for replaced in stale {
         let Some(to) = map.get(replaced.anchor()) else {
             continue;

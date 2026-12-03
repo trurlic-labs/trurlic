@@ -215,37 +215,8 @@ impl TryFrom<QualityFields> for Quality {
     type Error = ConfigFault;
 
     fn try_from(fields: QualityFields) -> Result<Self, ConfigFault> {
-        let maxima = [
-            ("reason_words.max", fields.reason_words.max),
-            ("alternatives_max", fields.alternatives_max),
-            ("alternative_words_max", fields.alternative_words_max),
-            ("anchors_max", fields.anchors_max),
-        ];
-        if let Some((key, _)) = maxima.into_iter().find(|(_, max)| *max == Some(0)) {
-            return Err(ConfigFault::ZeroMax { key });
-        }
-        if let WordRange {
-            min: Some(min),
-            max: Some(max),
-        } = fields.reason_words
-            && min > max
-        {
-            return Err(ConfigFault::MinOverMax { min, max });
-        }
-        let count = fields.patterns.len();
-        if count > MAX_QUALITY_PATTERNS {
-            return Err(ConfigFault::TooManyPatterns { count });
-        }
-        for (index, pattern) in fields.patterns.iter().enumerate() {
-            pattern_fault(index, pattern).map_or(Ok(()), Err)?;
-        }
-        let warned = fields
-            .patterns
-            .iter()
-            .filter(|pattern| pattern.level == Level::Warn);
-        let bytes = warned.map(|pattern| escaped_len(&pattern.message)).sum();
-        if bytes > MAX_WARN_MESSAGES_BYTES {
-            return Err(ConfigFault::WarnMessagesTooLong { bytes });
+        if let Some(fault) = limits_fault(&fields).or_else(|| patterns_fault(&fields.patterns)) {
+            return Err(fault);
         }
         Ok(Self {
             reason_words: fields.reason_words,
@@ -257,6 +228,45 @@ impl TryFrom<QualityFields> for Quality {
             patterns: fields.patterns,
         })
     }
+}
+
+/// The first limit of `fields` no write could meet: a maximum of 0, or a
+/// minimum of reason words over the maximum.
+fn limits_fault(fields: &QualityFields) -> Option<ConfigFault> {
+    let maxima = [
+        ("reason_words.max", fields.reason_words.max),
+        ("alternatives_max", fields.alternatives_max),
+        ("alternative_words_max", fields.alternative_words_max),
+        ("anchors_max", fields.anchors_max),
+    ];
+    if let Some((key, _)) = maxima.into_iter().find(|(_, max)| *max == Some(0)) {
+        return Some(ConfigFault::ZeroMax { key });
+    }
+    match fields.reason_words {
+        WordRange {
+            min: Some(min),
+            max: Some(max),
+        } if min > max => Some(ConfigFault::MinOverMax { min, max }),
+        WordRange { .. } => None,
+    }
+}
+
+/// The first fault of `patterns`: too many, one out of bounds, or the
+/// messages of the `warn` patterns past their bound together.
+fn patterns_fault(patterns: &[Pattern]) -> Option<ConfigFault> {
+    let count = patterns.len();
+    if count > MAX_QUALITY_PATTERNS {
+        return Some(ConfigFault::TooManyPatterns { count });
+    }
+    let mut each = patterns.iter().enumerate();
+    if let Some(fault) = each.find_map(|(index, pattern)| pattern_fault(index, pattern)) {
+        return Some(fault);
+    }
+    let warned = patterns
+        .iter()
+        .filter(|pattern| pattern.level == Level::Warn);
+    let bytes = warned.map(|pattern| escaped_len(&pattern.message)).sum();
+    (bytes > MAX_WARN_MESSAGES_BYTES).then_some(ConfigFault::WarnMessagesTooLong { bytes })
 }
 
 /// Bytes of `message` in a JSON string: each `"` and `\\` escaped. The

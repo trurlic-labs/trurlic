@@ -13,7 +13,9 @@ use super::ops::{Field, ListEdit, OpKind, Record, RemoveProof, Rename, Revise};
 use super::refusal::{NodeKind, Rule};
 use crate::store::graph::ProjectState;
 use crate::store::model::DecisionField;
-use crate::store::model::{AcceptedText, Anchor, Decision, PROJECT_COMPONENT, Proof, ProofInput};
+use crate::store::model::{
+    AcceptedText, AcceptedVia, Anchor, Decision, PROJECT_COMPONENT, Proof, ProofInput,
+};
 use crate::store::model::{RemovalKind, Status};
 
 pub(super) fn record(
@@ -121,11 +123,7 @@ pub(super) fn revise(
 /// one; and the lists of `op` that bring elements into it, as the bar
 /// reads them.
 fn revised(edit: &Edit<'_>, op: Revise) -> Result<(Decision, Sources), Fault> {
-    let held = existing(edit, &op.name, Field::Name)?;
-    if let Some(read) = &op.expects {
-        check_read(edit, &op.name, read, Field::Expects.as_str().to_owned())?;
-    }
-    not_pending(&op.name, held, Field::Name)?;
+    let held = changeable(edit, &op.name, op.expects.as_deref())?;
     // clone: the revision is built beside the value it is judged against.
     let mut after = held.clone();
     if let Some(component) = op.component
@@ -239,6 +237,22 @@ pub(super) fn existing<'e>(
         },
     };
     Err(Fault::at(field, rule))
+}
+
+/// The decision named `name` that an op changes, removes or merges: it
+/// exists, held the choice `expects` where the op gives one, and carries
+/// no removal that waits for the owner.
+pub(super) fn changeable<'e>(
+    edit: &'e Edit<'_>,
+    name: &str,
+    expects: Option<&str>,
+) -> Result<&'e Decision, Fault> {
+    let held = existing(edit, name, Field::Name)?;
+    if let Some(read) = expects {
+        check_read(edit, name, read, Field::Expects.as_str().to_owned())?;
+    }
+    not_pending(name, held, Field::Name)?;
+    Ok(held)
 }
 
 /// Refused at `field` when `decision`, named `name`, carries a removal
@@ -438,14 +452,7 @@ fn restatus(before: &Decision, after: &mut Decision, origin: Option<&str>) {
     }
     let status = match &before.status {
         Status::Accepted { via } => Some(Status::Proposed {
-            accepted_text: Some(AcceptedText {
-                // clone: the accepted text stays beside its revision.
-                choice: before.choice.clone(),
-                reason: before.reason.clone(),
-                alternatives: before.alternatives.clone(),
-                via: *via,
-                proof: before.proof.clone(),
-            }),
+            accepted_text: Some(accepted_text(before, *via)),
         }),
         Status::Proposed {
             accepted_text: Some(text),
@@ -463,6 +470,19 @@ fn restatus(before: &Decision, after: &mut Decision, origin: Option<&str>) {
     after.origin = origin.map(str::to_owned);
     if let Some(status) = status {
         after.status = status;
+    }
+}
+
+/// The text of `decision`, which the owner accepted `via`, as a revision of
+/// it keeps it.
+fn accepted_text(decision: &Decision, via: Option<AcceptedVia>) -> AcceptedText {
+    // clone: the accepted text stays beside its revision.
+    AcceptedText {
+        choice: decision.choice.clone(),
+        reason: decision.reason.clone(),
+        alternatives: decision.alternatives.clone(),
+        via,
+        proof: decision.proof.clone(),
     }
 }
 

@@ -1,0 +1,24 @@
+component = "store"
+choice = "ProjectState::waiting is the one place that says what of a decision waits for the owner: its proposal, revision or removal, its origin and whether it asks first; a Label states facts of the file"
+reason = "What waits decides the queue's items and counts, the questions accept asks, the commit gate's pending lines and the accepted changes a review lists, and a judgement written in each drifts: a removal over a revision could be counted as one and gated as the other. ProjectState::waiting holds it. A [removal] in the file is what waits, under the removal's origin, whatever the status, since the owner's one answer is about it; else a proposed decision waits for its revision where it keeps an accepted text and for its proposal where it does not, under its own origin; an accepted decision with no [removal] waits for nothing. It carries ProjectState::asks_first beside it, so the gate and the queue read one level. The queue ranks and the status counts tally what it says, accept asks the queue's items, the gate and review::accepted_changes call it, and the one write that answers refuses what it says waits for nothing. A Label, which a brief, a decision's page, a review's touched decisions and the map show, states facts of the file instead: under a removal it still shows a revision, its accepted choice and its text's origin, since the accepted text binds until the owner confirms the removal and the revision waits again if the owner rejects it. Its removal is the one waiting judges. Its test pins the table, and a second test holds that a label's facts give what waits and its origin; that no reader judges it again is held by no test or rule."
+alternatives = [
+    "Each surface judges from the status and the [removal] itself: rejected because a case read differently in one surface, such as a removal over a revision, would be counted, gated and asked differently",
+    "The queue's ranked as the one holder: rejected because review lies below tools and cannot name it, and the gate would rank the whole graph to judge the few decisions a commit reaches",
+    "A Label that shows what waits, the removal's origin and no revision under a removal: rejected because a brief would then hide which text binds while the removal waits",
+]
+status = "proposed"
+origin = "one judgement of what of a decision waits for the owner, read by the queue, accept, the review and the commit gate"
+created = "2026-12-03T18:15:33.586688242Z"
+anchors = [
+    { file = "src/store/graph/query.rs", symbol = "Label::of" },
+    { file = "src/store/graph/waiting.rs", symbol = "ProjectState::waiting" },
+    { file = "src/store/graph/waiting.rs", symbol = "Waits" },
+    { file = "src/store/graph/waiting.rs", symbol = "waits" },
+]
+depends_on = [
+    "one-function-answers-whether-a-decision-asks-the-owner-first",
+]
+
+[proof.test]
+file = "src/store/graph/waiting.rs"
+symbol = "tests::what_waits_is_the_removal_else_the_proposed_text_and_nothing_once_accepted"

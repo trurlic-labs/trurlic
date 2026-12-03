@@ -265,12 +265,14 @@ src/store/format/mod.rs: . src > store::format
 src/store/format/regular.rs: . src > store::format::regular
 src/store/format/standing.rs: . src > store::format::standing
 src/store/graph/cycles.rs: . src > store::graph::cycles
+src/store/graph/issue.rs: . src > store::graph::issue
 src/store/graph/mod.rs: . src > store::graph
 src/store/graph/ownership.rs: . src > store::graph::ownership
 src/store/graph/placement.rs: . src > store::graph::placement
 src/store/graph/query.rs: . src > store::graph::query
 src/store/graph/state.rs: . src > store::graph::state
 src/store/graph/validate.rs: . src > store::graph::validate
+src/store/graph/waiting.rs: . src > store::graph::waiting
 src/store/mod.rs: . src > store
 src/store/model/anchor.rs: . src > store::model::anchor
 src/store/model/hooks.rs: . src > store::model::hooks

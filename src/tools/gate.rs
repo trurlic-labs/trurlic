@@ -11,17 +11,16 @@
 //! of `check` and a pending change refuse the commit where
 //! `[hooks] commit` blocks.
 
-use std::collections::{BTreeMap, BTreeSet};
+use std::collections::BTreeSet;
 
 use crate::Error;
 use crate::lint::Severity;
 use crate::review::{self, Touched, Unread};
 use crate::sources::{self, ChangeFacts, Compare};
-use crate::store::{Decision, RemovalKind, Store};
+use crate::store::{Decision, ProjectState, RemovalKind, Store, Waits};
 
 use super::check::commit_verdict;
 use super::review::{AcceptedItem, accepted_items};
-use super::status::{QueueItem, ranked};
 
 /// What the gate finds of a commit, a line each, in the order printed:
 /// `check`'s findings by severity, then the pending changes the commit
@@ -117,16 +116,8 @@ pub(crate) fn gate(store: &Store) -> Result<Gate, Error> {
             text: line.into_owned(),
         })
         .collect();
-    // What waits for the owner is the queue's one fact.
-    let (queue, _) = ranked(&state, None);
-    let waiting: BTreeMap<&str, &QueueItem> = queue
-        .iter()
-        .filter(|item| item.asks_first)
-        .map(|item| (item.decision.as_str(), item))
-        .collect();
     let reached = touches.touched.iter().chain(&touches.nearby);
-    let waits = |touched: &&Touched<'_>| waiting.get(touched.reached.name).copied();
-    lines.extend(reached.filter_map(|touched| Some(pending(touched, waits(&touched)?))));
+    lines.extend(reached.filter_map(|touched| pending(&state, touched)));
     // Under `shared` no commit holds the graph: what its history did is
     // the review's to report, not the commit's.
     if !shared {
@@ -162,17 +153,21 @@ fn judgeable(facts: &ChangeFacts) -> Result<(), Error> {
     }
 }
 
-/// The line of `touched`, which asks the owner first and waits in the
-/// queue as `item`: its proposal, a revision, or a removal or a merge.
-fn pending(touched: &Touched<'_>, item: &QueueItem) -> GateLine {
-    let what = match (
-        item.removal.as_ref().map(|removal| &removal.kind),
-        item.revised,
-    ) {
-        (Some(RemovalKind::Merge { into }), _) => format!("its merge into `{into}`"),
-        (Some(RemovalKind::Remove { .. }), _) => "its removal".to_owned(),
-        (None, true) => "its revision".to_owned(),
-        (None, false) => "its proposal".to_owned(),
+/// The line of `touched` where it asks the owner first and waits in
+/// `state` for the owner's answer to its proposal, a revision, or a
+/// removal or a merge; `None` where it does not.
+fn pending(state: &ProjectState, touched: &Touched<'_>) -> Option<GateLine> {
+    let waiting = state.waiting(touched.reached.decision)?;
+    if !waiting.asks_first {
+        return None;
+    }
+    let what = match waiting.waits {
+        Waits::Removal(removal) => match &removal.kind {
+            RemovalKind::Merge { into } => format!("its merge into `{into}`"),
+            RemovalKind::Remove { .. } => "its removal".to_owned(),
+        },
+        Waits::Revision(_) => "its revision".to_owned(),
+        Waits::Proposal => "its proposal".to_owned(),
     };
     let anchors: Vec<String> = touched
         .touches
@@ -180,14 +175,14 @@ fn pending(touched: &Touched<'_>, item: &QueueItem) -> GateLine {
         .map(|touch| format!("`{}`", touch.anchor))
         .collect();
     let name = touched.reached.name;
-    GateLine {
+    Some(GateLine {
         kind: LineKind::Pending,
         text: format!(
             "`{name}` asks the owner first and waits for the owner's answer to {what}, while \
              the commit reaches {}; the owner answers with `trurlic accept {name}`",
             anchors.join(", ")
         ),
-    }
+    })
 }
 
 /// The line of `item`, an accepted decision the commit changed, with the

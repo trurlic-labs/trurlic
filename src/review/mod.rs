@@ -47,6 +47,7 @@ pub(crate) mod tests {
             "RemovalKind",
             "Status",
             "StatusName",
+            "Waits",
         ],
         std_items: &[],
         crates: &[],

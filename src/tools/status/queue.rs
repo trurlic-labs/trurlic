@@ -33,7 +33,8 @@ use std::cmp::Reverse;
 use std::collections::{BTreeMap, BTreeSet};
 
 use crate::store::{
-    ASKS_FIRST, Decision, HELD_BY, Label, ProjectState, ProofKind, Removal, Status, Timestamp,
+    ASKS_FIRST, Decision, HELD_BY, ProjectState, Proof, ProofKind, Removal, Timestamp, Waiting,
+    Waits,
 };
 use crate::tools::paging::cut;
 use crate::tools::result::ToolError;
@@ -156,20 +157,18 @@ pub(in crate::tools) fn ranked(
     let count = |name: &str| dependents.get(name).map_or(0, Vec::len);
     let mut ranked: Vec<(Rank<'_>, QueueItem)> = Vec::new();
     let mut accepted = 0;
-    let under =
-        |decision: &&Decision| origin.is_none_or(|origin| waiting_origin(decision) == Some(origin));
-    for (name, decision) in state.decision_files().filter(|(_, d)| under(d)) {
-        let accepted_choice = match (&decision.status, &decision.removal) {
-            (Status::Accepted { .. }, None) => {
-                accepted += 1;
-                continue;
-            }
-            (_, Some(_)) => None,
-            (Status::Proposed { accepted_text }, None) => {
-                accepted_text.as_ref().map(|text| &text.choice)
-            }
+    for (name, decision) in state.decision_files() {
+        let waiting = state.waiting(decision);
+        // An accepted decision with nothing waiting is under its own origin.
+        let under = waiting.map_or(decision.origin.as_deref(), |waiting| waiting.origin);
+        if origin.is_some_and(|origin| under != Some(origin)) {
+            continue;
+        }
+        let Some(waiting) = waiting else {
+            accepted += 1;
+            continue;
         };
-        let item = item(state, name, decision, accepted_choice, count(name));
+        let item = item(state, name, decision, waiting, count(name));
         let rank = (
             Reverse(item.asks_first),
             Reverse(item.revised),
@@ -184,25 +183,19 @@ pub(in crate::tools) fn ranked(
     (ranked.into_iter().map(|(_, item)| item).collect(), accepted)
 }
 
-/// The change that put `decision` in the queue: the one that proposed its
-/// removal where one waits, else the one that last wrote its text.
-pub(super) fn waiting_origin(decision: &Decision) -> Option<&str> {
-    match &decision.removal {
-        Some(removal) => removal.origin.as_deref(),
-        None => decision.origin.as_deref(),
-    }
-}
-
-/// `decision`, named `name`, as the queue lists it: a removal is not shown
-/// as a revision, which waits behind it.
+/// `decision`, named `name`, as the queue lists what of it is `waiting`.
 fn item(
     state: &ProjectState,
     name: &str,
     decision: &Decision,
-    accepted_choice: Option<&String>,
+    waiting: Waiting<'_>,
     dependent_count: usize,
 ) -> QueueItem {
-    let label = Label::of(decision, state.asks_first(decision));
+    let (accepted_choice, removal) = match waiting.waits {
+        Waits::Proposal => (None, None),
+        Waits::Revision(text) => (Some(&text.choice), None),
+        Waits::Removal(removal) => (None, Some(removal)),
+    };
     // clone: the report outlives the state it reads.
     QueueItem {
         decision: name.to_owned(),
@@ -210,13 +203,13 @@ fn item(
         component: decision.component.clone(),
         choice: decision.choice.clone(),
         accepted_choice: accepted_choice.cloned(),
-        origin: waiting_origin(decision).map(str::to_owned),
-        asks_first: label.asks_first,
-        revised: label.revised && label.removal.is_none(),
-        held_by: label.held_by,
+        origin: waiting.origin.map(str::to_owned),
+        asks_first: waiting.asks_first,
+        revised: accepted_choice.is_some(),
+        held_by: decision.proofs().governing.map(Proof::kind),
         // clone: the report outlives the state; the origin is the item's,
         // which a page may cut.
-        removal: label.removal.map(|removal| Removal {
+        removal: removal.map(|removal| Removal {
             origin: None,
             stopped: removal.stopped,
             kind: removal.kind.clone(),
@@ -465,7 +458,7 @@ impl Output for OriginCount {
 mod tests {
     use super::*;
     use crate::store::testing::{empty_state, sample_decision};
-    use crate::store::{AcceptedText, RemovalKind};
+    use crate::store::{AcceptedText, RemovalKind, Status};
 
     fn proposed(component: &str, created: &str) -> Decision {
         let mut decision = sample_decision(component);

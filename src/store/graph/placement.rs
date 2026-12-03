@@ -8,8 +8,8 @@
 use std::collections::BTreeSet;
 use std::path::{Path, PathBuf};
 
+use super::issue::{Issue, IssueKind, issue, sort};
 use super::state::ProjectState;
-use super::validate::{Issue, IssueKind, issue, sort};
 use crate::store::model::Placement;
 
 /// The names a list of files shows before it counts the rest.

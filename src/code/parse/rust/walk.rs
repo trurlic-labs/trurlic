@@ -210,13 +210,8 @@ impl Walk<'_> {
             self.build
                 .define(scope, visit.start..node.end_byte(), what, doc)?;
         }
-        match (item == Item::Module, body) {
-            (true, None) => self.add_module_file(scope, context.role, visit)?,
-            (true, Some(_)) => {
-                self.regions.add_module(node.start_byte(), scope);
-                self.module_scopes.insert(scope);
-            }
-            (false, _) => {}
+        if item == Item::Module {
+            self.add_module(scope, context.role, visit, body)?;
         }
         Ok(Context {
             scope: Some(scope),
@@ -279,15 +274,22 @@ impl Walk<'_> {
         held
     }
 
-    /// Add `scope`, of a `mod name;` that `visit` declares with `role`,
-    /// as a module whose items are in a file of its own: the file a
-    /// `#[path = ".."]` names, if one does.
-    fn add_module_file(
+    /// Add `scope`, of a module that `visit` declares with `role`: a module
+    /// of this file where it has a `body`, else (`mod name;`) one whose
+    /// items are in a file of its own, the file a `#[path = ".."]` names
+    /// if one does.
+    fn add_module(
         &mut self,
         scope: ScopeId,
         role: Role,
         visit: &Visit<'_>,
+        body: Option<Node<'_>>,
     ) -> Result<(), IndexFault> {
+        if body.is_some() {
+            self.regions.add_module(visit.node.start_byte(), scope);
+            self.module_scopes.insert(scope);
+            return Ok(());
+        }
         let path = visit
             .marks
             .path
