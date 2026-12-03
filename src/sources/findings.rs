@@ -181,7 +181,7 @@ pub(super) fn anchored<'s>(
 }
 
 /// `decisions`, by name.
-fn named<'s>(
+pub(super) fn named<'s>(
     decisions: impl IntoIterator<Item = (&'s String, &'s Decision)>,
 ) -> Vec<(&'s str, &'s Decision)> {
     let named = decisions.into_iter();

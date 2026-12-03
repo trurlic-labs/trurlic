@@ -1,15 +1,16 @@
 //! The code of the two sides of a change, at the paths asked: a blob git
-//! holds, `HEAD`'s or the index's, read in one bounded `cat-file --batch`
-//! for both sides, and a file on disk read without following a symlink at
-//! its name, so no side reads a file outside the code root; each indexed
-//! through the index's cache by content, which a review reads and does not
-//! write: its files are a few of the tree, and the disk's change on every
-//! edit. A link, a submodule or an unmerged path is read on no side.
-//! Only the paths asked are read: the tree is walked for no other file,
-//! unless one asked is a C or C++ file, whose index its tree's headers
-//! change ([`Reads::of_files`]).
+//! holds, a commit's or the index's, read in one bounded `cat-file
+//! --batch` for both sides, and a file on disk read without following a
+//! symlink at its name, so no side reads a file outside the code root;
+//! each indexed through the index's cache by content, so a revision, the
+//! index and the work tree are read alike, and which a review reads and
+//! does not write: its files are a few of the tree, and the disk's change
+//! on every edit. A link, a submodule or an unmerged path is read on no
+//! side. Only the paths asked are read: the tree is walked for no other
+//! file, unless one asked is a C or C++ file, whose index its tree's
+//! headers change ([`Reads::of_files`]).
 //!
-//! A path whose disk may hold `HEAD`'s file again ([`Diff::restorable`])
+//! A file taken out of the index and kept on disk ([`DiffFacts::restorable`])
 //! is read on both sides by the same reads, `HEAD`'s blob added to the
 //! batch, and is no change where the bytes are equal. They are compared
 //! raw, and no filter git's configuration names is run: a disk git would
@@ -25,7 +26,7 @@ use std::collections::{BTreeMap, BTreeSet};
 use crate::Result;
 use crate::code::{CodeFacts, Entry, FileKind, MAX_SOURCE_BYTES, ReadFault, Sides};
 use crate::git::renames::{Blobs, blobs};
-use crate::git::{Diff, Mode, Side};
+use crate::git::{DiffFacts, Mode, Side};
 use crate::store::{ReadFailure, Store, read_regular_nofollow};
 
 use super::reads::Reads;
@@ -40,11 +41,21 @@ pub(crate) struct Reading {
 
 /// What one side holds at a path, to read.
 #[derive(Clone, Copy)]
-enum Read<'d> {
+pub(super) enum Read<'d> {
     /// A blob, by its id.
     Blob(&'d str),
     /// The file on disk.
     Disk,
+}
+
+impl<'d> Read<'d> {
+    /// The blob read, by its id; `None` for the disk.
+    fn blob(self) -> Option<&'d str> {
+        match self {
+            Read::Blob(id) => Some(id),
+            Read::Disk => None,
+        }
+    }
 }
 
 /// The code of each of `paths`, paths `diff` changed, on both sides of
@@ -52,33 +63,24 @@ enum Read<'d> {
 /// told apart. A path absent from a side, a link, a submodule, an
 /// unmerged path, or a blob git names none for, is absent from its facts.
 /// Fails when git cannot read the blobs.
-pub(crate) fn sides(store: &Store, diff: &Diff, paths: &BTreeSet<&str>) -> Result<Reading> {
+pub(crate) fn sides(store: &Store, diff: &DiffFacts, paths: &BTreeSet<&str>) -> Result<Reading> {
     let kinds = paths.iter().filter_map(|path| FileKind::of(path));
     let mut reads = Reads::of_files(store, kinds);
-    let changed = paths
-        .iter()
-        .filter_map(|&path| Some((path, diff.changes.get(path)?)));
+    let changes = diff.paths();
     let (mut before, mut after) = (Vec::new(), Vec::new());
-    for (path, changed) in changed {
-        before.extend(read(&changed.before).map(|read| (path, read)));
-        after.extend(read(&changed.after).map(|read| (path, read)));
+    for (&path, changed) in paths
+        .iter()
+        .filter_map(|path| Some((path, changes.get(path)?)))
+    {
+        before.extend(read(changed.before).map(|read| (path, read)));
+        after.extend(read(changed.after).map(|read| (path, read)));
     }
     let restorable: Vec<(&str, &str)> = diff.restorable().collect();
     let ids = before
         .iter()
         .chain(&after)
-        .filter_map(|(_, read)| match read {
-            Read::Blob(id) => Some(*id),
-            Read::Disk => None,
-        })
-        .chain(restorable.iter().map(|(_, id)| *id));
-    let ids: Vec<String> = ids
-        .collect::<BTreeSet<_>>()
-        .into_iter()
-        .map(str::to_owned)
-        .collect();
-    let max = u64::try_from(MAX_SOURCE_BYTES).unwrap_or(u64::MAX);
-    let blobs = blobs(store.code_root(), &ids, max)?;
+        .filter_map(|(_, read)| read.blob());
+    let blobs = read_blobs(store, ids.chain(restorable.iter().map(|(_, id)| *id)))?;
     // The disk of a changed path its sides read again is kept, and only it.
     let (mut disk, mut restored) = (BTreeMap::new(), BTreeSet::new());
     for (path, id) in restorable {
@@ -94,22 +96,36 @@ pub(crate) fn sides(store: &Store, diff: &Diff, paths: &BTreeSet<&str>) -> Resul
     let kept = |(path, _): &(&str, Read<'_>)| !restored.contains(*path);
     before.retain(kept);
     after.retain(kept);
-    let before = facts(store, &mut reads, &blobs, &disk, before);
-    let after = facts(store, &mut reads, &blobs, &disk, after);
-    let sides = Sides { before, after };
+    let mut facts = |files| {
+        let entries = entries(store, &mut reads, &blobs, &disk, files);
+        CodeFacts::new(entries, BTreeSet::new())
+    };
+    let sides = Sides {
+        before: facts(before),
+        after: facts(after),
+    };
     Ok(Reading { sides, restored })
 }
 
-/// The facts of one side, `files` each read from `blobs` or the disk and
-/// indexed; a file of a kind no resolver reads is a file alone, and one
-/// that cannot be read a file with the fault.
-fn facts(
+/// The blobs `ids` name, each once, read in one bounded batch in the
+/// repository holding `store`'s code root.
+pub(super) fn read_blobs<'i>(store: &Store, ids: impl Iterator<Item = &'i str>) -> Result<Blobs> {
+    let ids: BTreeSet<&str> = ids.collect();
+    let ids: Vec<String> = ids.into_iter().map(str::to_owned).collect();
+    let max = u64::try_from(MAX_SOURCE_BYTES).unwrap_or(u64::MAX);
+    blobs(store.code_root(), &ids, max)
+}
+
+/// The entry of each of `files`, read from `blobs` or the disk and
+/// indexed; a file of a kind no resolver reads is a file alone, one that
+/// cannot be read a file with the fault, and one nothing is at no entry.
+pub(super) fn entries(
     store: &Store,
     reads: &mut Reads,
     blobs: &Blobs,
     disk: &BTreeMap<&str, Vec<u8>>,
     files: Vec<(&str, Read<'_>)>,
-) -> CodeFacts {
+) -> BTreeMap<String, Entry> {
     let mut entries = BTreeMap::new();
     let mut found: Vec<(FileKind, &str, Cow<'_, [u8]>)> = Vec::new();
     for (path, read) in files {
@@ -133,7 +149,7 @@ fn facts(
     let indexed = reads.index(store, &files);
     let indexed = files.iter().zip(indexed);
     entries.extend(indexed.map(|((_, path, _), entry)| ((*path).to_owned(), entry)));
-    CodeFacts::new(entries, BTreeSet::new())
+    entries
 }
 
 /// The bytes `read` names of the file at `path`, from `disk` where it was

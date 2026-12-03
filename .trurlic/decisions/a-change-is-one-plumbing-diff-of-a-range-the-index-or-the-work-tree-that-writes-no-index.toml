@@ -1,0 +1,31 @@
+component = "git"
+choice = "A change is one plumbing diff (diff-tree, diff-index --cached or diff-index) of raw records and a -U0 patch, read as git prints it into one DiffFacts, each setting plumbing reads pinned"
+reason = """
+One model holds a range, the index and the work tree, for a review and the commit gate: each file with its sides, the path a rename moved it from, and its changed lines from a -U0 patch's hunk headers. Plumbing writes no index and takes no index.lock, so no review fails the owner's git add or commit. Each section is matched to its raw record by the header git prints under core.quotePath=true. The output is read as git prints it: records and header lines are kept, each changed line is read past against its hunk's counts, and output of another shape, a context line among it, is an error, as is a patch past MAX_DIFF_FILES pairs or MAX_DIFF_HUNKS hunks. The byte bound counts what is kept, never a changed line read past; raw records alone, of a large import, have the bytes alone. Only what plumbing reads is pinned: core.quotePath, core.bigFileThreshold, a diff driver's algorithm, diff.indentHeuristic, the rename limit and submodule.<name>.ignore; the runner clears GIT_DIFF_OPTS. A file marked binary has whole lines. With no path given the directory is the pathspec, lest a --relative diff fail on a path unmerged outside it. The index hides an intent-to-add entry.
+
+The work tree adds one ls-files: untracked files no ignore rule matches, unmerged paths, and changed paths at any stage whose disk is neither a file, a link nor a directory, left out of the diff and compared as the index in one more. The side after of an added path or a rename's target is the disk, which git may name by a hash it never stored. A rename from or to a path ls-files lists, or not UTF-8, is two paths. A file taken out of the index and kept is no change where its disk holds HEAD's bytes."""
+alternatives = [
+    "git status --porcelain=v2 for the paths beside a diff for the lines: rejected because status pairs no rename the diff pairs, and two reads of one change disagree when the disk moves between them",
+    "git diff against the work tree: rejected because it rewrites a stale index under index.lock and fails the owner's own git add or commit",
+    "Pass --text: rejected because git refuses to diff a file past 1 GiB, and a binary file's lines name no code; git's binary verdict makes every line of the file changed",
+    "Read the whole patch, then parse it: rejected because a deleted file of hundreds of megabytes is then held in memory for lines no fact needs",
+    "Leave renames unpaired: rejected because a review that follows a moved file's code needs the pair, and the paired facts still give the old path as deleted to a reader of paths",
+]
+status = "proposed"
+origin = "a patch's byte bound counts what its reader keeps, not the changed lines it reads past"
+created = "2026-12-02T10:13:36.271761279Z"
+anchors = [
+    { file = "src/git/diff.rs", symbol = "DiffFacts::paths" },
+    { file = "src/git/diff.rs", symbol = "PATCHED" },
+    { file = "src/git/diff.rs", symbol = "PINNED" },
+    { file = "src/git/diff.rs", symbol = "RAW" },
+    { file = "src/git/diff.rs", symbol = "diff" },
+    { file = "src/git/diff.rs", symbol = "tests::the_user_s_configuration_changes_no_fact" },
+    { file = "src/git/diff.rs", symbol = "under" },
+    { file = "src/git/diff.rs", symbol = "work_tree" },
+    { file = "src/git/patch.rs" },
+    { file = "src/sources/sides.rs", symbol = "sides" },
+]
+depends_on = [
+    "every-git-invocation-clears-the-variables-that-redirect-git",
+]

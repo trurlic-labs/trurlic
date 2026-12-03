@@ -10,7 +10,8 @@
 //! (`anchored.rs`), a decision as a list of a node or a file shows it
 //! (`listed.rs`), and a file's bytes to show as its text (`text.rs`);
 //! and, for a review, the code of the two sides of a change at the paths
-//! asked (`sides.rs`).
+//! asked (`sides.rs`); and, for a commit, the rules judged in the code
+//! tree of the staged side (`staged.rs`).
 //! `tools` (`status`, `apply`, `map`, `text`, the stamp) and `commands`
 //! (`check`, `review`) stand on it. A caller holds no lock of the store while it
 //! runs: the cache's write takes the exclusive lock when it is free, and
@@ -51,6 +52,7 @@ mod ruled;
 mod search;
 mod sides;
 mod source;
+mod staged;
 mod text;
 mod walk;
 mod worktrees;

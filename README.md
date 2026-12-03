@@ -176,6 +176,8 @@ Or with Rust, from the repository, which holds the patched tree-sitter runtime t
 
 Pre-built binaries for Linux, macOS, and Windows are on the [Releases](https://github.com/trurlic-labs/trurlic/releases) page.
 
+Every command that reads the project's repository runs `git`, which must be 2.36 or newer.
+
 ## Connect your agent
 
 `trurlic install claude-code` registers the MCP server with Claude Code for your user, through `claude mcp add`, and writes the skill `trurlic-protocol`: the protocol your agent follows, what to read before a design, what to record, how to ask you, and how to close a task with `trurlic review` and `trurlic check`. One install serves every project; in a directory with no graph each tool call names `trurlic init`.

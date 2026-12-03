@@ -194,8 +194,12 @@ pub(crate) enum Kind<V> {
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub(crate) enum Checked {
     /// No other worktree holds it, on a decision ever accepted. `repair` is
-    /// what it is repaired as, when the tree and git's history show one.
-    Stale { repair: Option<Repair> },
+    /// what it is repaired as, when the tree and git's history show one;
+    /// `unrepaired`, without one, why a read of git's history failed.
+    Stale {
+        repair: Option<Repair>,
+        unrepaired: Option<String>,
+    },
     /// It names what `0` holds, on a decision ever accepted.
     Pending(Worktree),
     /// It is on a decision never accepted.
@@ -298,7 +302,17 @@ impl Verdict for Checked {
 
     fn describe(&self, cause: &Missing, f: &mut fmt::Formatter<'_>) -> fmt::Result {
         match self {
-            Self::Planned | Self::Stale { .. } => fmt::Display::fmt(cause, f),
+            Self::Planned
+            | Self::Stale {
+                unrepaired: None, ..
+            } => fmt::Display::fmt(cause, f),
+            Self::Stale {
+                unrepaired: Some(why),
+                ..
+            } => write!(
+                f,
+                "{cause}; no repair is offered, as git's history went unread: {why}"
+            ),
             Self::Pending(worktree) => {
                 let path = &worktree.path;
                 write!(f, "{cause} here; it resolves in the worktree at {path}")?;
@@ -312,7 +326,7 @@ impl Verdict for Checked {
 
     fn repair(&self) -> Option<&Anchor> {
         match self {
-            Self::Stale { repair } => repair.as_ref().map(|repair| &repair.to),
+            Self::Stale { repair, .. } => repair.as_ref().map(|repair| &repair.to),
             Self::Pending(_) | Self::Planned => None,
         }
     }

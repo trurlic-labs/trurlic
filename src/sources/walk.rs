@@ -156,6 +156,12 @@ pub(super) fn is_walked_place(root: &Path, relative: &Path) -> bool {
     true
 }
 
+/// Whether the walk takes a file at `path` under `root`, what is on disk
+/// there aside: a place it reaches with a name of a kind it takes.
+pub(super) fn takes(root: &Path, path: &str) -> bool {
+    tree_wide_kind(name_of(path)).is_some() && is_walked_place(root, Path::new(path))
+}
+
 /// The kind of a file the tree's facts hold whoever anchors it: source
 /// code, and a crate's manifest.
 pub(super) fn tree_wide_kind(name: &str) -> Option<FileKind> {

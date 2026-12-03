@@ -32,6 +32,8 @@ pub(super) struct History {
     commits: Vec<Commit>,
     by_path: BTreeMap<String, Vec<(usize, usize)>>,
     uncommitted: Vec<Change>,
+    /// Why the walk failed.
+    unread: Option<String>,
 }
 
 /// Where a change leaves the file followed.
@@ -59,6 +61,7 @@ impl History {
             commits: Vec::new(),
             by_path: BTreeMap::new(),
             uncommitted,
+            unread: None,
         };
         if questions.is_empty() {
             return history;
@@ -78,11 +81,18 @@ impl History {
                 ControlFlow::Continue(())
             }
         });
-        if read.is_err() {
+        if let Err(failed) = read {
             history.commits.clear();
             history.by_path.clear();
+            history.unread = Some(failed.to_string());
         }
         history
+    }
+
+    /// Why the walk failed, which left no commit read.
+    pub(super) fn unread(&self) -> Option<String> {
+        // clone: the history keeps why, for each anchor it left unrepaired.
+        self.unread.clone()
     }
 
     /// The place in the walk of the commit `id`; `None` past where it was

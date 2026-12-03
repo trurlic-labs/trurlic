@@ -200,6 +200,23 @@ pub enum Error {
     #[error("`git {args}` printed more than {max} bytes, the most a git command's output is read")]
     GitOutputTooLarge { args: String, max: u64 },
 
+    /// A patch of a change held more than `max` of `what`, the most one
+    /// read keeps, so it was read no further.
+    #[error(
+        "the change holds more than {max} {what}, the most one read of its lines keeps; review it in parts, naming paths: `trurlic review -- <path>...`"
+    )]
+    GitDiffTooLarge { what: &'static str, max: usize },
+
+    /// `GIT_INDEX_FILE` names an index that is not the work tree's own nor
+    /// one beside it, as a hook's is: a read of what is staged would judge
+    /// a commit other than the one being made.
+    #[error(
+        "GIT_INDEX_FILE names {}, an index outside {}, where the index of the commit being made lies; unset it, or commit with the work tree's own index",
+        index.display(),
+        beside.display()
+    )]
+    IndexFileElsewhere { index: PathBuf, beside: PathBuf },
+
     /// A symlink named `.trurlic` that leads to nothing: its target is
     /// gone, or the links loop.
     #[error(

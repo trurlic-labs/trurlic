@@ -1006,7 +1006,7 @@ impl Recorder {
             count(&|call| call.contains(" log ") && call.contains("--full-history")),
             count(&|call| call.contains(" log ") && !call.contains("--full-history")),
             count(&|call| {
-                call.contains(" status --porcelain=v2 ") || call.contains("rev-parse --show-prefix")
+                call.contains(" diff-index ") || call.contains("rev-parse --git-path index")
             }),
             count(&|call| call.contains(" cat-file ")),
             count(&|call| call.contains("rev-parse --verify HEAD")),
@@ -1073,6 +1073,38 @@ fn the_history_is_read_by_at_most_eight_git_processes() {
     let (failed, read) = walk_fails_beside_a_move_not_committed();
     assert_eq!(read, [1, 1, 2, 4, 0]);
     assert!(failed.contains("repair: `src/b.rs::foo`"), "{failed}");
+    let gone = failed.lines().find(|line| line.contains("`src/gone.rs`"));
+    let why = "no repair is offered, as git's history went unread: ";
+    assert!(gone.is_some_and(|line| line.contains(why)), "{failed}");
+}
+
+/// A read of what is not committed that git fails leaves every stale
+/// anchor unrepaired, a rename a commit made among them, each saying why:
+/// without that read a rename or a loss on disk would read as none.
+#[cfg(unix)]
+#[test]
+fn a_failed_read_of_what_is_not_committed_repairs_nothing() {
+    let project = package();
+    project.source("src/old_a.rs", OLD);
+    let anchors = "anchors = [{ file = \"src/old_a.rs\" }]\n";
+    project.write("decisions/d.toml", &decision("project", "Rule d", anchors));
+    project.run_ok(&["fmt"]);
+    git(project.path(), &["add", "--all"]);
+    git(project.path(), &["commit", "--quiet", "-m", "code"]);
+    git(project.path(), &["mv", "src/old_a.rs", "src/new_a.rs"]);
+    git(project.path(), &["commit", "--quiet", "-m", "rename"]);
+    let fails = "case \" $* \" in *\" diff-index \"*) exit 1 ;; esac";
+
+    let read = Recorder::new().check(&project);
+    let failed = Recorder::then(fails).check(&project);
+
+    let stderr = |output: std::process::Output| String::from_utf8(output.stderr).unwrap();
+    let (read, failed) = (stderr(read), stderr(failed));
+    assert!(read.contains("repair: `src/new_a.rs`"), "{read}");
+    assert!(!failed.contains("; repair: "), "{failed}");
+    let why = "nothing is at its path; no repair is offered, as git's history went unread: ";
+    let line = failed.lines().find(|line| line.contains("`src/old_a.rs`"));
+    assert!(line.is_some_and(|line| line.contains(why)), "{failed}");
 }
 
 /// `check`'s stderr and git processes when the walk, asked for a file a

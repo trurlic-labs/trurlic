@@ -5,7 +5,7 @@
 //! bound, and the refusals.
 
 use crate::golden::assert_golden;
-use crate::harness::{Project, git, trurlic_ok, trurlic_refused};
+use crate::harness::{Project, git, trurlic, trurlic_ok, trurlic_refused};
 
 /// Two functions in a Rust file and two in a Python file.
 const RUST: &str = "pub fn load() -> u32 {\n    1\n}\n\npub fn save() -> u32 {\n    2\n}\n";
@@ -86,6 +86,102 @@ fn the_staged_review_reports_only_what_the_index_changed() {
 
     assert_eq!(listed(&staged), ["on-load"]);
     assert_eq!(listed(&worked), ["on-load", "on-save"]);
+}
+
+/// A patch's context set in the environment, which git reads over the
+/// options it is run with, changes no review.
+#[test]
+fn a_patch_context_the_environment_sets_changes_no_review() {
+    let project = on_both_functions();
+    project.source("src/store.rs", &RUST.replace("    1", "    10"));
+
+    let plain = trurlic_ok(project.path(), &["review"]);
+    let output = trurlic(project.path())
+        .env("GIT_DIFF_OPTS", "--unified=3")
+        .arg("review")
+        .output()
+        .unwrap();
+
+    let stderr = String::from_utf8_lossy(&output.stderr);
+    assert!(output.status.success(), "{stderr}");
+    assert_eq!(String::from_utf8(output.stdout).unwrap(), plain);
+}
+
+/// An index `GIT_INDEX_FILE` names where no file is leaves the work
+/// tree's own index to the staged review; one that exists outside the
+/// git directory is refused, naming the variable.
+#[test]
+fn an_index_named_outside_the_git_directory_is_refused() {
+    let project = on_both_functions();
+    project.source("src/store.rs", &RUST.replace("    1", "    10"));
+    git(project.path(), &["add", "src/store.rs"]);
+    let elsewhere = tempfile::TempDir::new().unwrap();
+    let foreign = elsewhere.path().join("index");
+    std::fs::copy(project.path().join(".git/index"), &foreign).unwrap();
+    let missing = project.path().join(".git/no-index");
+    let staged = |index: &std::path::Path| {
+        trurlic(project.path())
+            .env("GIT_INDEX_FILE", index)
+            .args(["review", "--staged"])
+            .output()
+            .unwrap()
+    };
+
+    let fallen_back = staged(&missing);
+    let refused = staged(&foreign);
+
+    let own = trurlic_ok(project.path(), &["review", "--staged"]);
+    assert_eq!(String::from_utf8(fallen_back.stdout).unwrap(), own);
+    assert_eq!(refused.status.code(), Some(1));
+    let stderr = String::from_utf8(refused.stderr).unwrap();
+    assert!(stderr.contains("GIT_INDEX_FILE names"), "{stderr}");
+}
+
+/// Inside a `pre-commit` hook the staged review reads the index of the
+/// commit being made, which git names in `GIT_INDEX_FILE`: `git commit -a`
+/// takes the edit left unstaged, and `git commit <path>` takes that path's
+/// disk and leaves out what else is staged. Outside a hook the work
+/// tree's own index stands.
+#[cfg(unix)]
+#[test]
+fn inside_a_hook_the_staged_review_reads_the_commit_being_made() {
+    use std::os::unix::fs::PermissionsExt;
+
+    let project = project(&[
+        ("on-load", "store", &["src/store.rs::load"], ACCEPTED),
+        ("on-render", "store", &["app/view.py::render"], ACCEPTED),
+    ]);
+    let report = project.path().join(".git/report.txt");
+    let hook = project.path().join(".git/hooks/pre-commit");
+    std::fs::create_dir_all(hook.parent().unwrap()).unwrap();
+    let script = format!(
+        "#!/bin/sh\nexec '{}' review --staged > '{}'\n",
+        env!("CARGO_BIN_EXE_trurlic"),
+        report.display()
+    );
+    std::fs::write(&hook, script).unwrap();
+    std::fs::set_permissions(&hook, std::fs::Permissions::from_mode(0o755)).unwrap();
+    let hooked = || std::fs::read_to_string(&report).unwrap();
+    let staged = || trurlic_ok(project.path(), &["review", "--staged"]);
+
+    project.source("src/store.rs", &RUST.replace("    1", "    10"));
+    let before_all = staged();
+    git(project.path(), &["commit", "--quiet", "-a", "-m", "all"]);
+    let all = hooked();
+    project.source("app/view.py", &PYTHON.replace("return 2", "return 3"));
+    git(project.path(), &["add", "app/view.py"]);
+    project.source("src/store.rs", &RUST.replace("    1", "    11"));
+    let before_path = staged();
+    git(
+        project.path(),
+        &["commit", "--quiet", "-m", "path", "--", "src/store.rs"],
+    );
+    let path = hooked();
+
+    assert_eq!(listed(&before_all), Vec::<&str>::new(), "{before_all}");
+    assert_eq!(listed(&all), ["on-load"], "{all}");
+    assert_eq!(listed(&before_path), ["on-render"], "{before_path}");
+    assert_eq!(listed(&path), ["on-load"], "{path}");
 }
 
 /// An edit a shell script makes, and a new file no one added under an

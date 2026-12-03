@@ -7,16 +7,19 @@
 //! [`renames`]: super::renames
 
 use std::ffi::OsStr;
-use std::io::{BufRead, BufReader, ErrorKind, Read, Take, Write};
+use std::io::{BufRead, BufReader, ErrorKind, Read, Write};
 use std::path::Path;
 use std::process::{
     Child, ChildStderr, ChildStdin, ChildStdout, Command, ExitStatus, Output, Stdio,
 };
 
+use super::patch::Source;
 use crate::{Error, Result};
 
-/// The most bytes of a git command's stdout that are read: past them the
-/// command is killed and its call fails with [`Error::GitOutputTooLarge`].
+/// The most bytes of a git command's stdout that are read, but for the
+/// changed lines a patch's reader reads past and never holds ([`Source`]):
+/// past them the command is killed and its call fails with
+/// [`Error::GitOutputTooLarge`].
 /// The largest outputs read are the code root's history walk, of at most
 /// `MAX_WALKED_COMMITS` (`renames.rs`) commits at about 140 bytes for
 /// each file a commit changes, and one batch of blobs, which
@@ -38,13 +41,16 @@ const MAX_STDERR_BYTES: u64 = 64 * 1024;
 /// among anything else: `GIT_CONFIG_PARAMETERS` and `GIT_CONFIG_COUNT`
 /// (without which `GIT_CONFIG_KEY_<n>` is not read). How a pathspec is
 /// matched: `GIT_LITERAL_PATHSPECS`, `GIT_GLOB_PATHSPECS`,
-/// `GIT_NOGLOB_PATHSPECS` and `GIT_ICASE_PATHSPECS`.
+/// `GIT_NOGLOB_PATHSPECS` and `GIT_ICASE_PATHSPECS`. The context of a
+/// patch, which `GIT_DIFF_OPTS` sets over `--unified`.
 ///
 /// Kept: the user's and the system's configuration files and the variables
 /// that choose them, and `GIT_CEILING_DIRECTORIES`, a user's bound on
 /// discovery that git never sets for a child. `GIT_PREFIX` is kept too: git
-/// sets it for an alias's command and reads it nowhere.
-const CLEARED: [&str; 14] = [
+/// sets it for an alias's command and reads it nowhere. A read of what the
+/// index stages sets `GIT_INDEX_FILE` again ([`with_index`]), to the index
+/// of the commit a hook judges.
+const CLEARED: [&str; 15] = [
     "GIT_DIR",
     "GIT_WORK_TREE",
     "GIT_INDEX_FILE",
@@ -59,6 +65,7 @@ const CLEARED: [&str; 14] = [
     "GIT_GLOB_PATHSPECS",
     "GIT_NOGLOB_PATHSPECS",
     "GIT_ICASE_PATHSPECS",
+    "GIT_DIFF_OPTS",
 ];
 
 /// The stdout of `command` with `args` appended and `input` on its stdin,
@@ -85,6 +92,15 @@ pub(super) fn command(dir: &Path) -> Command {
     for variable in CLEARED {
         command.env_remove(variable);
     }
+    command
+}
+
+/// [`command`] reading the index file at `index` in place of the work
+/// tree's own: the one git a cleared variable reaches, set to a path the
+/// caller judged its own (`staged.rs`).
+pub(super) fn with_index(dir: &Path, index: &Path) -> Command {
+    let mut command = command(dir);
+    command.env("GIT_INDEX_FILE", index);
     command
 }
 
@@ -227,12 +243,14 @@ impl Drop for Running {
     }
 }
 
-/// A child's stdout as its reader takes it: read through a bound of
-/// [`MAX_OUTPUT_BYTES`] and one byte more, with whether the reader reached
-/// its end, which passing the bound counts as, and the failure that ended a
-/// read.
+/// A child's stdout as its reader takes it: its NUL-terminated tokens and
+/// its rest read through a bound of [`MAX_OUTPUT_BYTES`] and one byte more,
+/// with whether the reader reached its end, which passing the bound counts
+/// as, and the failure that ended a read. Read as a [`BufRead`], every byte
+/// consumed counts against the same bound; a line read past as a
+/// [`Source`], never held, counts against none.
 pub(super) struct Stdout {
-    pipe: Option<BufReader<Take<ChildStdout>>>,
+    pipe: Option<BufReader<ChildStdout>>,
     read: usize,
     ended: bool,
     failure: Option<std::io::Error>,
@@ -241,7 +259,7 @@ pub(super) struct Stdout {
 impl Stdout {
     fn of(pipe: Option<ChildStdout>) -> Self {
         Self {
-            pipe: pipe.map(|pipe| BufReader::new(pipe.take(MAX_OUTPUT_BYTES + 1))),
+            pipe: pipe.map(BufReader::new),
             read: 0,
             ended: false,
             failure: None,
@@ -253,11 +271,12 @@ impl Stdout {
     /// run reports.
     pub(super) fn token(&mut self) -> Option<Vec<u8>> {
         let mut token = Vec::new();
+        let room = self.room();
         let Some(pipe) = self.pipe.as_mut() else {
             self.ended = true;
             return None;
         };
-        match pipe.read_until(0, &mut token) {
+        match pipe.take(room).read_until(0, &mut token) {
             Ok(0) => self.ended = true,
             Ok(read) => self.read += read,
             Err(failure) => self.failure = Some(failure),
@@ -277,8 +296,9 @@ impl Stdout {
     /// The bytes left, to the end of the output or the bound.
     fn rest(&mut self) -> Vec<u8> {
         let mut bytes = Vec::new();
+        let room = self.room();
         if let Some(pipe) = self.pipe.as_mut() {
-            match pipe.read_to_end(&mut bytes) {
+            match pipe.take(room).read_to_end(&mut bytes) {
                 Ok(read) => self.read += read,
                 Err(failure) => self.failure = Some(failure),
             }
@@ -287,8 +307,81 @@ impl Stdout {
         bytes
     }
 
+    /// The bytes a token or the rest may still read: those left within the
+    /// bound, and one more, which passes it.
+    fn room(&self) -> u64 {
+        let read = u64::try_from(self.read).unwrap_or(u64::MAX);
+        MAX_OUTPUT_BYTES.saturating_sub(read).saturating_add(1)
+    }
+
     fn is_past_bound(&self) -> bool {
         u64::try_from(self.read).map_or(true, |read| read > MAX_OUTPUT_BYTES)
+    }
+}
+
+impl Read for Stdout {
+    fn read(&mut self, buf: &mut [u8]) -> std::io::Result<usize> {
+        let available = self.fill_buf()?;
+        let read = available.len().min(buf.len());
+        let (into, from) = (buf.get_mut(..read), available.get(..read));
+        if let Some((into, from)) = into.zip(from) {
+            into.copy_from_slice(from);
+        }
+        self.consume(read);
+        Ok(read)
+    }
+}
+
+impl BufRead for Stdout {
+    /// The bytes buffered within the room left, read on when none are;
+    /// none at the end of the output or past the bound, which the reader
+    /// then reached. A failure to read is kept for the run to report.
+    fn fill_buf(&mut self) -> std::io::Result<&[u8]> {
+        let room = usize::try_from(self.room()).unwrap_or(usize::MAX);
+        let past = self.is_past_bound();
+        let Some(pipe) = self.pipe.as_mut().filter(|_| !past) else {
+            self.ended = true;
+            return Ok(&[]);
+        };
+        match pipe.fill_buf() {
+            Ok(bytes) => {
+                self.ended = bytes.is_empty();
+                Ok(bytes.get(..room).unwrap_or(bytes))
+            }
+            Err(failure) if failure.kind() == ErrorKind::Interrupted => Err(failure),
+            Err(failure) => {
+                let kind = failure.kind();
+                self.failure = Some(failure);
+                Err(kind.into())
+            }
+        }
+    }
+
+    fn consume(&mut self, amount: usize) {
+        if let Some(pipe) = self.pipe.as_mut() {
+            pipe.consume(amount);
+            self.read = self.read.saturating_add(amount);
+        }
+    }
+}
+
+impl Source for Stdout {
+    /// The next line read past, uncounted; nothing past the bound. A
+    /// failure to read is kept for the run to report.
+    fn skip_line(&mut self) -> std::io::Result<usize> {
+        let past = self.is_past_bound();
+        let Some(pipe) = self.pipe.as_mut().filter(|_| !past) else {
+            self.ended = true;
+            return Ok(0);
+        };
+        match pipe.skip_until(b'\n') {
+            Ok(read) => Ok(read),
+            Err(failure) => {
+                let kind = failure.kind();
+                self.failure = Some(failure);
+                Err(kind.into())
+            }
+        }
     }
 }
 
@@ -326,6 +419,7 @@ mod tests {
 
     use tempfile::TempDir;
 
+    use super::super::patch::{Hunk, Lines, pairs};
     use super::super::tracked;
     use super::*;
 
@@ -401,6 +495,53 @@ mod tests {
         })
         .unwrap_err();
 
+        assert!(
+            matches!(err, Error::GitOutputTooLarge { max, .. } if max == MAX_OUTPUT_BYTES),
+            "{err:?}"
+        );
+    }
+
+    /// A reader that reads past what it is given, through [`BufRead`],
+    /// without keeping it, is bound alike.
+    #[test]
+    fn a_buffered_read_past_the_bound_is_cut_off_and_fails() {
+        let endless = shell("exec yes");
+
+        let err = streamed(endless, Path::new("."), &[], None, |stdout| {
+            while stdout.skip_until(0).is_ok_and(|skipped| skipped > 0) {}
+        })
+        .unwrap_err();
+
+        assert!(
+            matches!(err, Error::GitOutputTooLarge { max, .. } if max == MAX_OUTPUT_BYTES),
+            "{err:?}"
+        );
+    }
+
+    /// A patch whose changed lines, read past, run far beyond the bound is
+    /// read whole; one whose lines kept run beyond it fails.
+    #[test]
+    fn a_patch_is_bound_by_what_it_keeps_not_by_the_lines_it_reads_past() {
+        let ids = format!("{} {}", "1".repeat(40), "2".repeat(40));
+        let section =
+            format!("printf ':100644 100644 {ids} M\\0a.rs\\0\\0diff --git a/a.rs b/a.rs\\n'");
+        // 4,200 lines of 64 KiB, about 275 MB.
+        let lines = 4_200;
+        let skipped = shell(&format!(
+            "{section}; printf '@@ -1,{lines} +0,0 @@\\n'; \
+             yes -- \"-$(printf %065535d 0)\" | head -n {lines}"
+        ));
+        let kept = shell(&format!("{section}; exec yes 'index 1..2 100644'"));
+        let read = |command| streamed(command, Path::new("."), &[], None, |s| pairs(s, true));
+
+        let skipped = read(skipped).unwrap().unwrap();
+        let err = read(kept).unwrap_err();
+
+        let hunk = Hunk {
+            before: 1..lines + 1,
+            after: 1..1,
+        };
+        assert_eq!(skipped[0].lines, Some(Lines::Hunks(vec![hunk])));
         assert!(
             matches!(err, Error::GitOutputTooLarge { max, .. } if max == MAX_OUTPUT_BYTES),
             "{err:?}"

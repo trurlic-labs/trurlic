@@ -15,28 +15,33 @@
 //! the common dir and the worktree list (`layout.rs`); which files the
 //! index tracks and which an ignore rule matches (`files.rs`); the merge
 //! base, `HEAD` and what changed since a commit (`revisions.rs`); what
-//! the work tree or the index changed against `HEAD` (`diff.rs`); and its
-//! history ([`renames`]). "No work tree" is an answer, `None`, never a parsed
-//! message; a missing binary is [`Error::GitMissing`](crate::Error). None
-//! of them runs inside a graph directory: the graph's own repository is
-//! [`graph`]'s alone.
+//! a range of commits, the index or the work tree changed, with the lines
+//! of each file (`diff.rs`, `patch.rs`); how the index differs from the
+//! disk, read in a hook from the index of the commit being made
+//! (`staged.rs`); and its history ([`renames`]). "No work tree" is an
+//! answer, `None`, never a parsed message; a missing binary is
+//! [`Error::GitMissing`](crate::Error). None of them runs inside a graph
+//! directory: the graph's own repository is [`graph`]'s alone.
 
 mod diff;
 mod encoding;
 mod files;
 mod layout;
+mod patch;
 mod process;
 mod revisions;
+mod staged;
 #[cfg(test)]
 pub(crate) mod testing;
 
 pub(crate) mod graph;
 pub(crate) mod renames;
 
-pub(crate) use diff::{Changed, Compared, Diff, Mode, Side, diff, uncommitted};
+pub(crate) use diff::{Compared, DiffFacts, Mode, PathChange, Side, diff, uncommitted};
 pub(crate) use files::{ignored, is_ignored, tracked};
 pub(crate) use layout::{
     DotGit, Head, Worktree, common_dir, dot_git, dot_git_in, git_dir, toplevel, work_tree_of,
     worktrees,
 };
 pub(crate) use revisions::{changed_since, head, head_and_index, merge_base};
+pub(crate) use staged::{Staged, staged};

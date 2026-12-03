@@ -136,9 +136,11 @@ src/git/graph/oid.rs: . src > git::graph::oid
 src/git/graph/repository.rs: . src > git::graph::repository
 src/git/layout.rs: . src > git::layout
 src/git/mod.rs: . src > git
+src/git/patch.rs: . src > git::patch
 src/git/process.rs: . src > git::process
 src/git/renames.rs: . src > git::renames
 src/git/revisions.rs: . src > git::revisions
+src/git/staged.rs: . src > git::staged
 src/git/testing.rs: . src > git::testing
 src/lib.rs: . src > 
 src/lint/anchors/finding.rs: . src > lint::anchors::finding
@@ -197,6 +199,7 @@ src/sources/ruled.rs: . src > sources::ruled
 src/sources/search.rs: . src > sources::search
 src/sources/sides.rs: . src > sources::sides
 src/sources/source.rs: . src > sources::source
+src/sources/staged.rs: . src > sources::staged
 src/sources/testing.rs: . src > sources::testing
 src/sources/tests.rs: . src > sources::tests
 src/sources/text.rs: . src > sources::text

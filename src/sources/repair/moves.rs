@@ -57,7 +57,13 @@ pub(in crate::sources) fn with_history<'s>(
     if (gone.is_empty() && missing.is_empty()) || absent() {
         return (asked, None);
     }
-    let (head_now, uncommitted) = uncommitted(root).unwrap_or_default();
+    // Without what is not committed, the history would be asked of every
+    // gone path, a rename on disk among them, and no loss on disk found:
+    // the anchors are left stale, unrepaired, with why.
+    let (head_now, uncommitted) = match uncommitted(root) {
+        Ok(read) => read,
+        Err(failed) => return (asked.unrepaired(Some(failed.to_string())), None),
+    };
     let committed = |path: &&str| !uncommitted.iter().any(|change| change.path == *path);
     let gone_committed: BTreeSet<&str> = gone.iter().copied().filter(committed).collect();
     let mut paths: BTreeMap<&str, usize> = gone_committed.iter().map(|&path| (path, 1)).collect();
@@ -66,7 +72,10 @@ pub(in crate::sources) fn with_history<'s>(
             .keys()
             .map(|anchor| (anchor.file(), MAX_LOSS_CHANGES)),
     );
-    let changes = newest_changes(root, &paths).unwrap_or_default();
+    let (changes, unread) = match newest_changes(root, &paths) {
+        Ok(changes) => (changes, None),
+        Err(failed) => (BTreeMap::new(), Some(failed.to_string())),
+    };
     let (lost, prior) = losses(store, &missing, (&changes, &uncommitted), reads);
     let newest = gone_committed
         .iter()
@@ -84,7 +93,8 @@ pub(in crate::sources) fn with_history<'s>(
     }
     repairs.extend(moves(store, &history, facts, (lost, prior), reads));
     let head = head(&history, head_now, &repairs);
-    (asked.with_repairs(repairs), head)
+    let unrepaired = unread.or_else(|| history.unread());
+    (asked.with_repairs(repairs).unrepaired(unrepaired), head)
 }
 
 /// The commit `HEAD` names: the walk's newest, else, when there are

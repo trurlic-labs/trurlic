@@ -443,7 +443,13 @@ fn each_kind_has_its_severity() {
         role: Role::Test,
     };
     let kinds: [Kind<Checked>; 8] = [
-        Kind::Missing(missing(), Checked::Stale { repair: None }),
+        Kind::Missing(
+            missing(),
+            Checked::Stale {
+                repair: None,
+                unrepaired: None,
+            },
+        ),
         Kind::Malformed(Broken(Resolution::SymbolOnDirectory)),
         Kind::NotTest(not_test),
         Kind::Ambiguous(2),

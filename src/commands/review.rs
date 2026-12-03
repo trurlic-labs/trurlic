@@ -1,7 +1,9 @@
 //! `trurlic review`: the decisions a change touched, as text, for the agent
 //! that hands the change over. The change is the working tree against
 //! `HEAD`, files git does not track and does not ignore included, or the
-//! index against `HEAD`; the decisions are those `review` judges touched,
+//! index against `HEAD`, the commit's own inside a `pre-commit` hook; a
+//! renamed file is its old path deleted and its new path added. The
+//! decisions are those `review` judges touched,
 //! in its order, each with its label, how each anchor was touched, its
 //! choice and what it rejected.
 //!
@@ -21,7 +23,7 @@ use std::path::Path;
 use crate::budget::MAX_TOOL_RESULT_BYTES;
 use crate::console::out;
 use crate::discovery::discover;
-use crate::git::{self, Changed, Compared, Diff, DotGit, Mode, Side};
+use crate::git::{self, Compared, DiffFacts, DotGit, Mode, PathChange, Side};
 use crate::review::{self, Change, CodeEdit, Edit, How, Touched, Unjudged, Unread};
 use crate::sources;
 use crate::store::{Label, STORE_DIR, StatusName, normalize_path};
@@ -45,7 +47,7 @@ pub(crate) fn review_staged(cwd: &Path, paths: &[String]) -> Result<()> {
 /// fails only when it cannot run: a path no anchor
 /// could name, a graph that cannot be read, no git work tree, or git
 /// failing.
-fn reviewed(cwd: &Path, compared: Compared, paths: &[String]) -> Result<()> {
+fn reviewed(cwd: &Path, compared: Compared<'_>, paths: &[String]) -> Result<()> {
     let paths = paths
         .iter()
         .map(|path| {
@@ -72,7 +74,7 @@ fn reviewed(cwd: &Path, compared: Compared, paths: &[String]) -> Result<()> {
         .iter()
         .flat_map(|reached| &reached.decision.anchors);
     let read: BTreeSet<&str> = symbols
-        .filter(|anchor| anchor.symbol().is_some() && diff.changes.contains_key(anchor.file()))
+        .filter(|anchor| anchor.symbol().is_some() && changes.contains_key(anchor.file()))
         .map(|anchor| anchor.file())
         .collect();
     let reading = sources::sides(&store, &diff, &read)?;
@@ -80,8 +82,8 @@ fn reviewed(cwd: &Path, compared: Compared, paths: &[String]) -> Result<()> {
     let touched = review::touched(&candidates, &changes, &reading.sides);
     let graph = changes.values().filter(|change| change.graph).count();
     let summary = Summary {
-        compared,
-        unborn: diff.head.is_none(),
+        staged: compared == Compared::Index,
+        unborn: diff.base.is_none(),
         changed: changes.len() - graph,
         graph,
         unread: diff.unread.len(),
@@ -93,13 +95,11 @@ fn reviewed(cwd: &Path, compared: Compared, paths: &[String]) -> Result<()> {
 /// that is not UTF-8 stands as `<directory>/\0<n>`, its longest directory
 /// that is and a name no anchor spells, as no anchor holds a NUL: only a
 /// directory anchor at or above that directory reaches it.
-fn changes(diff: &Diff) -> BTreeMap<String, Change> {
+fn changes(diff: &DiffFacts) -> BTreeMap<String, Change> {
     let graph_dir = format!("{STORE_DIR}/");
     let is_graph = |path: &str| path == STORE_DIR || path.starts_with(&graph_dir);
-    let named = diff.changes.iter().map(|(path, changed)| {
-        // clone: the changes key each path the diff holds.
-        (path.clone(), change(changed, is_graph(path)))
-    });
+    let paths = diff.paths().into_iter();
+    let named = paths.map(|(path, changed)| (path.to_owned(), change(changed, is_graph(path))));
     let unread = diff
         .unread
         .iter()
@@ -109,6 +109,10 @@ fn changes(diff: &Diff) -> BTreeMap<String, Change> {
                 "" => format!("\0{n}"),
                 directory => format!("{directory}/\0{n}"),
             };
+            let changed = PathChange {
+                before: &changed.before,
+                after: &changed.after,
+            };
             (stand_in, change(changed, is_graph(directory)))
         });
     named.chain(unread).collect()
@@ -116,16 +120,16 @@ fn changes(diff: &Diff) -> BTreeMap<String, Change> {
 
 /// `changed` as a review judges it: how it differs, and what keeps its
 /// code from being read on a side.
-fn change(changed: &Changed, graph: bool) -> Change {
+fn change(changed: PathChange<'_>, graph: bool) -> Change {
     let edit = match (
-        changed.before == Side::Absent,
-        changed.after == Side::Absent,
+        *changed.before == Side::Absent,
+        *changed.after == Side::Absent,
     ) {
         (true, _) => Edit::Added,
         (false, true) => Edit::Deleted,
         (false, false) => Edit::Modified,
     };
-    let sides = [&changed.before, &changed.after];
+    let sides = [changed.before, changed.after];
     let any = |mode: Mode| {
         let mut sides = sides.iter();
         sides.any(|side| matches!(side, Side::Blob(found, _) | Side::Disk(found) if *found == mode))
@@ -148,7 +152,8 @@ fn change(changed: &Changed, graph: bool) -> Change {
 
 /// What a review read of a change, besides the decisions it touched.
 struct Summary {
-    compared: Compared,
+    /// The change is the index's, not the working tree's.
+    staged: bool,
     /// `HEAD` names no commit, so nothing is before the change.
     unborn: bool,
     /// The changed paths but the graph's files.
@@ -162,9 +167,9 @@ struct Summary {
 impl Summary {
     /// The first line, and a line for each kind of path apart.
     fn header(&self, touched: usize) -> String {
-        let compared = match self.compared {
-            Compared::WorkTree => "the working tree",
-            Compared::Index => "the staged changes",
+        let compared = match self.staged {
+            false => "the working tree",
+            true => "the staged changes",
         };
         let base = match self.unborn {
             true => "the empty tree, as HEAD names no commit yet",
@@ -201,9 +206,9 @@ impl Summary {
     /// The line that counts the `omitted` decisions and names the call that
     /// shows them.
     fn more(&self, omitted: usize) -> String {
-        let staged = match self.compared {
-            Compared::WorkTree => "",
-            Compared::Index => " --staged",
+        let staged = match self.staged {
+            false => "",
+            true => " --staged",
         };
         format!(
             "\n\n{} touched, not shown within the {MAX_TOOL_RESULT_BYTES} bytes a review \

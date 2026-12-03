@@ -116,6 +116,9 @@ pub(crate) struct Asked<'s> {
     holders: BTreeMap<&'s Anchor, usize>,
     stale: BTreeSet<&'s Anchor>,
     pub(super) repairs: BTreeMap<&'s Anchor, Repair>,
+    /// Why a read of git's history failed, which leaves each stale anchor
+    /// it did not repair unrepaired.
+    pub(super) unrepaired: Option<String>,
 }
 
 impl<'s> Asked<'s> {
@@ -127,6 +130,7 @@ impl<'s> Asked<'s> {
             holders: BTreeMap::new(),
             stale: unresolved,
             repairs: BTreeMap::new(),
+            unrepaired: None,
         }
     }
 
@@ -175,6 +179,13 @@ impl<'s> Asked<'s> {
     /// stale anchors.
     pub(crate) fn with_repairs(self, repairs: BTreeMap<&'s Anchor, Repair>) -> Self {
         Self { repairs, ..self }
+    }
+
+    /// These findings with `why`, the failure of a read of git's history,
+    /// unless an earlier one is kept.
+    pub(crate) fn unrepaired(self, why: Option<String>) -> Self {
+        let unrepaired = self.unrepaired.or(why);
+        Self { unrepaired, ..self }
     }
 }
 

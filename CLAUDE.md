@@ -36,7 +36,8 @@ sources    → code, lint, store, git      code-root walk, bounded reads, index 
                                          anchors as the calling tree reads them, a level of the
                                          code tree, a file's frame and a search for `map`, the
                                          code of both sides of a change, the rules judged for
-                                         `check` and `status` from the anchors' read
+                                         `check` and `status` from the anchors' read and for a
+                                         commit in the code tree of the staged side
 code       → store (types)               pure code index: its values (`index/`), resolvers (`parse/`,
                                          `lexical/`) and the one reader of Rust paths, facts over a
                                          whole tree (`facts/`): places, crates, imports, a level
@@ -82,7 +83,8 @@ purity     → code (tests only)           what a module's non-test code may nam
 | A file's frame: its definitions and impls by name / where anchors lie in its lines / its values with the decisions / its pages | `code/facts/frame.rs` / `code/facts/coverage.rs` / `sources/frame.rs` / `tools/map/frame.rs` |
 | A search of the tree's paths: the one rank / the query / its pages | `code/facts/search.rs` / `sources/search.rs` / `tools/map/search.rs` |
 | Placement vs git (`check`) | `commands/placement.rs` |
-| A review of a change: what git says changed / the code of both sides / which decisions it touched / the report | `git/diff.rs` / `sources/sides.rs` / `review/` / `commands/review.rs` |
+| A change of a range, the index or the work tree: its facts, one plumbing diff, the settings pinned / its output read as git prints it, its bounds / the code of both sides / which decisions it touched / the review's report | `git/diff.rs` (`DiffFacts`, `PINNED`) / `git/patch.rs` (`MAX_DIFF_FILES`, `MAX_DIFF_HUNKS`) / `sources/sides.rs` / `review/` / `commands/review.rs` |
+| The staged side: the index a `pre-commit` hook names, and where the disk cannot stand for the index / the code tree a commit's rules are judged in | `git/staged.rs` / `sources/staged.rs` (`staged_rules`), `sources/reads.rs` (`Reads::stage`) |
 | The protocol `install` writes: its one text / the skill and the marker / the instruction file's block / the MCP entry / the profile, the skill file and the user scope's order | `commands/install/protocol.md` / `commands/install/protocol.rs` / `commands/install/block.rs` / `commands/install/claude.rs` / `commands/install/user.rs` |
 | The UI's server (`trurlic ui`): HTTP, routes / the change stamp, a file's text / the page's files | `commands/ui/` / `tools/stamp.rs`, `tools/text.rs`, `sources/text.rs` / `ui/` |
 | The page: a module per place and per shared piece, its stylesheet / its pure logic, checked without the DOM / its routes' JSON types and their generator / its unit tests | `ui/*.js`, `ui/page.css` / `ui/logic/` / `ui/types/routes.d.ts`, `ui/tools/types.js` / `ui/test/` |

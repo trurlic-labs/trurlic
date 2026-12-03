@@ -8,6 +8,7 @@ use std::path::Path;
 
 use crate::code::{self, Entry, FileFault, FileKind};
 use crate::console::diag;
+use crate::git::Staged;
 use crate::store::{Store, SymbolsKey, read_regular};
 
 use super::cache::Content;
@@ -197,6 +198,20 @@ impl Reads {
             misses: BTreeMap::new(),
             live: BTreeSet::new(),
         }
+    }
+
+    /// Take out of the walk every file the index holds otherwise than the
+    /// disk under `root`, or does not hold, as `staged` says; and give the
+    /// path and the index's blob of each file the walk would take there
+    /// that the index holds otherwise, a file gone from disk among them.
+    pub(super) fn stage<'s>(&mut self, root: &Path, staged: &'s Staged) -> Vec<(&'s str, &'s str)> {
+        self.walked
+            .retain(|path, _| staged.tracked.contains(path) && !staged.differ.contains_key(path));
+        let files = staged.differ.iter().filter_map(|(path, id)| {
+            let id = id.as_deref().filter(|_| walk::takes(root, path))?;
+            Some((path.as_str(), id))
+        });
+        files.collect()
     }
 
     /// The entry of a file of `kind` that `read` gave, the cache entries

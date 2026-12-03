@@ -30,10 +30,16 @@ pub(crate) fn findings<'s>(
         Some(match asked.holder(anchor) {
             // clone: a finding outlives the facts it is judged from.
             Some(worktree) => Checked::Pending(worktree.clone()),
-            None => Checked::Stale {
+            None => {
                 // clone: each finding owns its repair, which decisions share.
-                repair: asked.repairs.get(anchor).cloned(),
-            },
+                let repair = asked.repairs.get(anchor).cloned();
+                // clone: each finding unrepaired owns why, which all share.
+                let unrepaired = repair.is_none().then(|| asked.unrepaired.clone());
+                Checked::Stale {
+                    repair,
+                    unrepaired: unrepaired.flatten(),
+                }
+            }
         })
     })
 }
