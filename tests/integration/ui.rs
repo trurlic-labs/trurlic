@@ -3,15 +3,17 @@
 //! command prints under `--json` for the same arguments; every refusal and
 //! every bound is met at its stated status; every response carries the
 //! same headers; the change stamp moves with the files and the commit,
-//! and not with the index's cache. The owner's answers are taken by `POST`
-//! from the server's own origin with the token it served the page with,
-//! and written as given through the page.
+//! and not with the index's cache. Nothing of the graph is answered to a
+//! client that does not prove the token printed in the server's address.
+//! The owner's answers are taken by `POST` from the server's own origin
+//! with the token, and written as given through the page.
 
 use std::collections::BTreeSet;
 use std::io::{ErrorKind, Read, Write};
 use std::net::TcpStream;
 use std::path::Path;
 use std::process::{Child, Stdio};
+use std::sync::mpsc::Receiver;
 use std::thread;
 use std::time::{Duration, Instant};
 
@@ -37,10 +39,18 @@ const CONTENT_SECURITY_POLICY: &str = "default-src 'none'; script-src 'self'; st
 /// How long a test waits for any answer before it fails.
 const PATIENCE: Duration = Duration::from_secs(60);
 
-/// `trurlic ui --port 0` running in a directory, stopped when dropped.
+/// `trurlic ui --port 0` running in a directory, stopped when dropped,
+/// with the port and the token of the address it printed.
 struct Ui {
     child: Child,
     port: u16,
+    token: String,
+    /// The address it printed, the first line of its output.
+    address: String,
+    /// Its output after the address.
+    output: Receiver<String>,
+    /// Its diagnostics.
+    log: Receiver<String>,
 }
 
 impl Ui {
@@ -49,17 +59,35 @@ impl Ui {
             .envs(vars.iter().copied())
             .args(["ui", "--port", "0"])
             .stdout(Stdio::piped())
-            .stderr(Stdio::null())
+            .stderr(Stdio::piped())
             .spawn()
             .unwrap();
-        let lines = read_lines(child.stdout.take().unwrap());
-        let address = lines.recv_timeout(PATIENCE).unwrap();
-        let port = address
+        let output = read_lines(child.stdout.take().unwrap());
+        let log = read_lines(child.stderr.take().unwrap());
+        let address = output.recv_timeout(PATIENCE).unwrap();
+        let (port, token) = address
             .strip_prefix("http://127.0.0.1:")
-            .and_then(|rest| rest.strip_suffix('/'))
-            .and_then(|port| port.parse().ok())
+            .and_then(|rest| rest.split_once("/?token="))
+            .and_then(|(port, token)| Some((port.parse().ok()?, token.to_owned())))
             .unwrap_or_else(|| panic!("not the server's address: {address}"));
-        Self { child, port }
+        Self {
+            child,
+            port,
+            token,
+            address,
+            output,
+            log,
+        }
+    }
+
+    /// The headers that prove the token, as the page's requests carry
+    /// them: the header every route takes, and the cookie the document is
+    /// opened again by.
+    fn proof(&self) -> String {
+        format!(
+            "X-Trurlic-Token: {}\r\nCookie: trurlic-token-{}={}\r\n",
+            self.token, self.port, self.token
+        )
     }
 
     fn connect(&self) -> TcpStream {
@@ -77,22 +105,28 @@ impl Ui {
         read_to_close(&mut stream)
     }
 
-    /// The answer to `GET target` with the server's own `Host`.
+    /// The answer to `GET target` with the server's own `Host` and the
+    /// proof of the token.
     fn get(&self, target: &str) -> Answer {
+        self.get_with(target, &self.proof())
+    }
+
+    /// The answer to `GET target` with the server's own `Host` and
+    /// `headers`, each line ended by CR LF.
+    fn get_with(&self, target: &str, headers: &str) -> Answer {
         let request = format!(
-            "GET {target} HTTP/1.1\r\nHost: 127.0.0.1:{}\r\n\r\n",
+            "GET {target} HTTP/1.1\r\nHost: 127.0.0.1:{}\r\n{headers}\r\n",
             self.port
         );
         Answer::of(&self.send(request.as_bytes()))
     }
 
-    /// The token the page is served with.
-    fn token(&self) -> String {
-        let page = self.get("/").body;
-        let (_, rest) = page
-            .split_once("<meta name=\"trurlic-token\" content=\"")
-            .unwrap_or_else(|| panic!("no token: {page}"));
-        rest[..rest.find('"').unwrap()].to_owned()
+    /// Stop the server: what it printed after its address, and its
+    /// diagnostics.
+    fn stop(mut self) -> (Vec<String>, Vec<String>) {
+        let _ = self.child.kill();
+        let _ = self.child.wait();
+        (self.output.iter().collect(), self.log.iter().collect())
     }
 
     /// The answer to the owner's answers `body` posted with `headers`, the
@@ -193,6 +227,7 @@ impl Answer {
         assert!(self.header("Content-Type").is_some());
         assert_eq!(self.header("Cache-Control"), Some("no-store"));
         assert_eq!(self.header("X-Content-Type-Options"), Some("nosniff"));
+        assert_eq!(self.header("Referrer-Policy"), Some("no-referrer"));
         assert_eq!(
             self.header("Content-Security-Policy"),
             Some(CONTENT_SECURITY_POLICY)
@@ -406,10 +441,9 @@ fn every_command_route_answers_the_json_its_command_prints_for_the_same_argument
 fn where_no_graph_is_every_route_says_so_naming_init_and_the_page_is_served() {
     let dir = Project::without_store();
     let ui = Ui::start(dir.path(), &[]);
-    let token = ui.token();
     for route in routes() {
         let answer = match route.as_str() {
-            "/api/accept" => ui.post(&ui.page_headers(&token), r#"{"answers":[]}"#),
+            "/api/accept" => ui.post(&ui.page_headers(&ui.token), r#"{"answers":[]}"#),
             _ => ui.get(&route),
         };
 
@@ -438,14 +472,23 @@ fn every_response_carries_its_length_its_type_and_the_fixed_headers() {
     let project = project();
     let ui = Ui::start(project.path(), &[]);
     let host = format!("Host: 127.0.0.1:{}", ui.port);
+    let proof = ui.proof();
     let requests = [
-        (format!("GET / HTTP/1.1\r\n{host}\r\n\r\n"), 200),
-        (format!("GET /api/stamp HTTP/1.1\r\n{host}\r\n\r\n"), 200),
+        (format!("GET / HTTP/1.1\r\n{host}\r\n{proof}\r\n"), 200),
         (
-            format!("GET /api/status?section=nope HTTP/1.1\r\n{host}\r\n\r\n"),
+            format!("GET /api/stamp HTTP/1.1\r\n{host}\r\n{proof}\r\n"),
+            200,
+        ),
+        (
+            format!("GET /api/status?section=nope HTTP/1.1\r\n{host}\r\n{proof}\r\n"),
             422,
         ),
-        (format!("GET /api/nope HTTP/1.1\r\n{host}\r\n\r\n"), 404),
+        (
+            format!("GET /api/nope HTTP/1.1\r\n{host}\r\n{proof}\r\n"),
+            404,
+        ),
+        (format!("GET /api/stamp HTTP/1.1\r\n{host}\r\n\r\n"), 403),
+        (format!("GET /main.js HTTP/1.1\r\n{host}\r\n\r\n"), 200),
         (format!("GET /?a=%zz HTTP/1.1\r\n{host}\r\n\r\n"), 400),
         (format!("POST / HTTP/1.1\r\n{host}\r\n\r\n"), 405),
         (format!("GET /api/accept HTTP/1.1\r\n{host}\r\n\r\n"), 405),
@@ -483,7 +526,8 @@ fn a_host_that_is_not_the_loopback_name_with_the_bound_port_is_refused() {
 
         assert_eq!(answer.status, 403, "{host}");
     }
-    let by_name = format!("GET / HTTP/1.1\r\nHost: localhost:{port}\r\n\r\n");
+    let proof = ui.proof();
+    let by_name = format!("GET / HTTP/1.1\r\nHost: localhost:{port}\r\n{proof}\r\n");
     assert_eq!(Answer::of(&ui.send(by_name.as_bytes())).status, 200);
 }
 
@@ -593,16 +637,14 @@ fn a_head_with_a_bare_line_feed_is_answered_400_at_once() {
 fn a_request_the_browser_says_another_site_sent_is_refused_before_its_route() {
     let project = project();
     let ui = Ui::start(project.path(), &[]);
-    let host = format!("Host: 127.0.0.1:{}", ui.port);
     for (site, status) in [
         ("cross-site", 403),
         ("same-site", 403),
         ("same-origin", 200),
     ] {
-        let request =
-            format!("GET /api/check HTTP/1.1\r\n{host}\r\nSec-Fetch-Site: {site}\r\n\r\n");
+        let headers = format!("{}Sec-Fetch-Site: {site}\r\n", ui.proof());
 
-        let answer = Answer::of(&ui.send(request.as_bytes()));
+        let answer = ui.get_with("/api/check", &headers);
 
         assert_eq!(answer.status, status, "{site}: {}", answer.body);
     }
@@ -845,9 +887,9 @@ fn refused_kind(answer: &Answer) -> String {
 #[test]
 fn answers_without_the_token_with_an_earlier_one_or_from_another_origin_are_refused() {
     let project = project();
-    let earlier = Ui::start(project.path(), &[]).token();
+    let earlier = Ui::start(project.path(), &[]).token.clone();
     let ui = Ui::start(project.path(), &[]);
-    let token = ui.token();
+    let token = ui.token.clone();
     let body = r#"{"answers":[{"name":"run-app","key":"00000000000000000000000000000000","answer":"reject"}]}"#;
     let headers = ui.page_headers(&token);
     let without = |name: &str| -> Vec<String> {
@@ -885,13 +927,153 @@ fn answers_without_the_token_with_an_earlier_one_or_from_another_origin_are_refu
     );
 }
 
+/// The target of the address `ui` printed, its path and query.
+fn launch_target(ui: &Ui) -> String {
+    let origin = format!("http://127.0.0.1:{}", ui.port);
+    ui.address.strip_prefix(&origin).unwrap().to_owned()
+}
+
+/// A client that proves no token, as a process of another account of this
+/// machine is, gets one refusal from the document, from every route by its
+/// method, from a path that is no route, with the token of an earlier
+/// start, and with the token in a form its path does not take: the same
+/// bytes a server of no graph answers, so they name nothing of the
+/// project. It writes nothing; the page's other files, which hold nothing
+/// of the graph, are served to it.
+#[test]
+fn a_client_without_the_token_gets_one_refusal_from_the_document_and_every_route() {
+    let project = project();
+    let earlier = Ui::start(project.path(), &[]).token.clone();
+    let ui = Ui::start(project.path(), &[]);
+    let elsewhere = Project::without_store();
+    let refusal = Ui::start(elsewhere.path(), &[]).get_with("/", "");
+    let port = ui.port;
+    let body = r#"{"answers":[{"name":"run-app","key":"00000000000000000000000000000000","answer":"reject"}]}"#;
+    let origin_only = [
+        format!("Origin: http://127.0.0.1:{port}"),
+        "Content-Type: application/json".to_owned(),
+    ];
+    let cookie_only = format!("Cookie: trurlic-token-{port}={}\r\n", ui.token);
+    let header_only = format!("X-Trurlic-Token: {}\r\n", ui.token);
+    let earlier_cookie = format!("Cookie: trurlic-token-{port}={earlier}\r\n");
+    let earlier_header = format!("X-Trurlic-Token: {earlier}\r\n");
+    let earlier_launch = format!("/?token={earlier}");
+    let strangers: [(&str, &str); 7] = [
+        ("/", ""),
+        (&earlier_launch, ""),
+        ("/", &earlier_cookie),
+        ("/", &header_only),
+        ("/api/status", &cookie_only),
+        ("/api/status", &earlier_header),
+        ("/nowhere", ""),
+    ];
+
+    let by_route: Vec<(String, Answer)> = routes()
+        .into_iter()
+        .map(|route| {
+            let answer = match route.as_str() {
+                "/api/accept" => ui.post(&origin_only, body),
+                _ => ui.get_with(&route, ""),
+            };
+            (route, answer)
+        })
+        .collect();
+    let by_stranger = strangers.map(|(target, headers)| {
+        let answer = ui.get_with(target, headers);
+        (format!("{target} {headers:?}"), answer)
+    });
+
+    assert_eq!(refusal.status, 403, "{}", refusal.body);
+    assert_eq!(refused_kind(&refusal), "token");
+    assert!(refusal.body.contains("trurlic ui"), "{}", refusal.body);
+    for (asked, answer) in by_route.into_iter().chain(by_stranger) {
+        assert_eq!(answer.status, 403, "{asked}: {}", answer.body);
+        assert_eq!(answer.body, refusal.body, "{asked}");
+        answer.assert_headers();
+    }
+    let script = ui.get_with("/main.js", "");
+    assert_eq!(script.status, 200, "{}", script.body);
+    assert!(
+        project
+            .read("decisions/run-app.toml")
+            .contains("status = \"proposed\"")
+    );
+}
+
+/// The address the server prints opens the document, which sets the
+/// cookie that opens it again with no token in the address: read by no
+/// script, sent with no request another site starts. No other response
+/// sets it.
+#[test]
+fn the_printed_address_opens_the_document_and_its_cookie_opens_it_again() {
+    let project = project();
+    let ui = Ui::start(project.path(), &[]);
+    let cookie = format!("trurlic-token-{}={}", ui.port, ui.token);
+
+    let opened = ui.get_with(&launch_target(&ui), "");
+    let again = ui.get_with("/", &format!("Cookie: {cookie}\r\n"));
+
+    assert_eq!(opened.status, 200, "{}", opened.body);
+    opened.assert_headers();
+    let set = format!("{cookie}; HttpOnly; SameSite=Strict; Path=/");
+    assert_eq!(opened.header("Set-Cookie"), Some(set.as_str()));
+    assert_eq!(again.status, 200, "{}", again.body);
+    assert_eq!(again.body, opened.body);
+    assert_eq!(ui.get("/api/stamp").header("Set-Cookie"), None);
+}
+
+/// The token is printed once, in the address, and is in no diagnostic and
+/// in no response but the document's: its element for the page and its
+/// cookie. Not in a route's result or refusal, a file of the page, or a
+/// refusal of the server, asked with the token or without it.
+#[test]
+fn the_token_is_printed_in_the_address_alone_and_answered_in_the_document_alone() {
+    let project = project();
+    let ui = Ui::start(project.path(), &[]);
+    let token = ui.token.clone();
+    let launch = launch_target(&ui);
+    let mut targets: Vec<String> = routes()
+        .into_iter()
+        .filter(|route| route != "/api/accept")
+        .collect();
+    targets.extend(["/main.js", "/nowhere", "/?a=%zz"].map(str::to_owned));
+    let mut answers: Vec<(String, Answer)> = Vec::new();
+    for target in &targets {
+        answers.push((format!("{target} proven"), ui.get(target)));
+        answers.push((format!("{target} unproven"), ui.get_with(target, "")));
+    }
+    for headers in [ui.page_headers(&token), ui.page_headers("0")] {
+        answers.push((
+            format!("{headers:?}"),
+            ui.post(&headers, r#"{"answers":[]}"#),
+        ));
+    }
+
+    let document = ui.get_with(&launch, "");
+
+    for (asked, answer) in &answers {
+        assert!(!answer.body.contains(&token), "{asked}: {}", answer.body);
+        for (name, value) in &answer.headers {
+            assert!(!value.contains(&token), "{asked}: {name}");
+        }
+    }
+    assert_eq!(document.body.matches(&token).count(), 1);
+    let (_, rest) = document.body.split_once(&token).unwrap();
+    assert!(rest.starts_with("\">"), "the token outside its element");
+    let cookie = document.header("Set-Cookie").unwrap_or_default();
+    assert!(cookie.contains(&token), "{cookie}");
+    let (output, log) = ui.stop();
+    assert_eq!(output, Vec::<String>::new());
+    assert!(log.iter().all(|line| !line.contains(&token)), "{log:?}");
+}
+
 /// A body past its bound, of another type, or that is no JSON object is
 /// refused 400 by a JSON refusal, and so is one that arrives short.
 #[test]
 fn answers_whose_body_is_past_its_bound_or_no_json_object_are_refused_400() {
     let project = project();
     let ui = Ui::start(project.path(), &[]);
-    let headers = ui.page_headers(&ui.token());
+    let headers = ui.page_headers(&ui.token);
     let past = format!("{{\"answers\":\"{}\"}}", "a".repeat(64 * 1024));
     let mut plain = headers.clone();
     plain.retain(|header| !header.starts_with("Content-Type"));
@@ -938,7 +1120,7 @@ fn answers_posted_with_the_token_are_written_as_given_through_the_page() {
         { "name": "keep-moved", "key": key("keep-moved"), "answer": "accept" },
     ]});
 
-    let answer = ui.post(&ui.page_headers(&ui.token()), &body.to_string());
+    let answer = ui.post(&ui.page_headers(&ui.token), &body.to_string());
 
     assert_eq!(answer.status, 200, "{}", answer.body);
     let result: Value = serde_json::from_str(&answer.body).unwrap();

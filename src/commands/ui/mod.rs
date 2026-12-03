@@ -4,9 +4,12 @@
 //! request a connection, each response closing its connection.
 //!
 //! At its start the server makes a token of [`TOKEN_BYTES`] random bytes,
-//! held in memory alone: the page is served with it, and the answers must
-//! carry it, so a page of another origin, which cannot read the page,
-//! cannot post them, and a page from before a restart is told to reload.
+//! held in memory alone and printed once, in the address that opens the
+//! page, and answers nothing of the graph to a request that does not prove
+//! it (`request.rs`): neither a page of another origin nor a process of
+//! another account of this machine reads or writes the graph through it
+//! without that address, and a page from before a restart is told to open
+//! the address printed anew.
 //!
 //! The server holds the directory it was started in and no graph: every
 //! request finds the store from there and loads what it reads, as a tool
@@ -60,14 +63,14 @@ const MAX_CONNECTIONS: usize = 8;
 /// spin a core. Short enough that a page asking again finds it serving.
 const ACCEPT_BACKOFF: Duration = Duration::from_millis(100);
 
-/// The random bytes of the server's token: 128 bits, which no page of
-/// another origin guesses.
+/// The random bytes of the server's token: 128 bits, which no client
+/// guesses.
 const TOKEN_BYTES: usize = 16;
 
-/// `trurlic ui`: print the server's address, then serve on 127.0.0.1 at
-/// `port`, 0 for one the system picks, until the process is stopped.
-/// Refused, naming the port, when another server holds it, and when the
-/// system gives no random bytes for its token.
+/// `trurlic ui`: print the address that opens the page, its token in it,
+/// then serve on 127.0.0.1 at `port`, 0 for one the system picks, until
+/// the process is stopped. Refused, naming the port, when another server
+/// holds it, and when the system gives no random bytes for its token.
 pub(crate) fn ui(cwd: &Path, port: u16) -> Result<()> {
     let token: Arc<str> = token()?.into();
     let listener =
@@ -83,18 +86,22 @@ pub(crate) fn ui(cwd: &Path, port: u16) -> Result<()> {
         .local_addr()
         .map_err(Error::system("read the bound address"))?
         .port();
-    out!("http://127.0.0.1:{port}/")?;
+    let launch = Server {
+        port,
+        token: &token,
+    };
+    out!("{}", launch.launch_address())?;
     let live = Arc::new(AtomicUsize::new(0));
     let mut failing = false;
     for stream in listener.incoming() {
         match stream {
             Ok(stream) => {
                 failing = false;
-                let server = Shared {
+                let shared = Shared {
                     port,
                     token: Arc::clone(&token),
                 };
-                accept(stream, cwd, server, &live);
+                accept(stream, cwd, shared, &live);
             }
             Err(e) => {
                 if !failing {
@@ -174,7 +181,10 @@ fn serve(mut stream: TcpStream, cwd: &Path, shared: &Shared) {
             Err(refused) => return Some(refusal(refused, server.port)),
         };
         Some(match request {
-            Request::Get { path, query } => route::answer(cwd, &path, &query, &shared.token),
+            Request::Get { path, query } => route::answer(cwd, &path, &query, server),
+            Request::Unproven { path } => {
+                route::file(&path).unwrap_or_else(|| refusal(Refused::Token, server.port))
+            }
             Request::Answers { length } => {
                 let body = read_body(&mut stream, incoming, length)?;
                 route::answers(cwd, &body)
@@ -192,19 +202,23 @@ fn serve(mut stream: TcpStream, cwd: &Path, shared: &Shared) {
     let _ = response.write(&mut stream);
 }
 
-/// The response to a request [`request::parse`] refused, from a server
-/// bound to `port`: text for a `GET`'s, the JSON of a refusal for what the
-/// answers alone are refused for.
+/// The response to a request [`request::parse`] refused, or that proved no
+/// token, from a server bound to `port`: the JSON of a refusal for a 403
+/// and for what the answers alone are refused for, text for the rest. The
+/// refusal of the token is one text for every path and names nothing of
+/// the project.
 fn refusal(refused: Refused, port: u16) -> Response {
     match refused {
         Refused::Malformed(fault) => Response::text(Status::BadRequest, fault.to_string()),
-        Refused::Host => Response::text(
+        Refused::Host => Response::refusal(
             Status::Forbidden,
-            format!("`Host` must be 127.0.0.1:{port} or localhost:{port}"),
+            "host",
+            &format!("`Host` must be 127.0.0.1:{port} or localhost:{port}"),
         ),
-        Refused::CrossSite => Response::text(
+        Refused::CrossSite => Response::refusal(
             Status::Forbidden,
-            "the server answers no request another site sent".into(),
+            "cross_site",
+            "the server answers no request another site sent",
         ),
         Refused::Method => Response::text(
             Status::MethodNotAllowed,
@@ -222,8 +236,8 @@ fn refusal(refused: Refused, port: u16) -> Response {
         Refused::Token => Response::refusal(
             Status::Forbidden,
             "token",
-            "the answers carry no token or another than the server's, which a restart \
-             changes: reload the page and answer again",
+            "the server answers only the page opened by the address `trurlic ui` printed, \
+             which a restart changes: open the address it printed last",
         ),
         Refused::Body => Response::refusal(
             Status::BadRequest,

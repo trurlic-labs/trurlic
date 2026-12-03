@@ -1,13 +1,16 @@
 //! A response of the UI's server and the one function that writes every
 //! response, so each carries the same headers: its length and type, no
-//! caching, no sniffing, a content security policy that admits scripts,
-//! styles and fetches from the server's own origin alone, and the close
-//! of the connection. No header admits another origin.
+//! caching, no sniffing, no referrer, a content security policy that
+//! admits scripts, styles and fetches from the server's own origin alone,
+//! and the close of the connection. No header admits another origin. The
+//! document alone also sets the cookie that opens it again.
 
 use std::borrow::Cow;
 use std::io::{self, ErrorKind, Write};
 use std::net::TcpStream;
 use std::time::{Duration, Instant};
+
+use super::request::Server;
 
 /// How long the server may take to write a response: a browser on this
 /// machine reads it as it comes, so a client still not reading after this
@@ -48,8 +51,9 @@ pub(super) enum Status {
     /// A head or a query that breaks the grammar, or answers whose body is
     /// not one the server reads.
     BadRequest,
-    /// A `Host` that names another server, a request another site sent,
-    /// or answers from another origin or without the server's token.
+    /// A `Host` that names another server, a request another site sent, a
+    /// request for the graph that proves no token, or answers from another
+    /// origin: each a JSON refusal.
     Forbidden,
     /// A path that is no route and no file of the page.
     NotFound,
@@ -78,13 +82,15 @@ impl Status {
     }
 }
 
-/// A response: its status, the type of its body and the body, and on a
-/// 405 the methods the path is served by.
+/// A response: its status, the type of its body and the body, on a 405
+/// the methods the path is served by, and the cookie it sets, if any.
 pub(super) struct Response {
     status: Status,
     content_type: &'static str,
     body: Cow<'static, [u8]>,
     allow: &'static str,
+    /// The value of `Set-Cookie`.
+    cookie: Option<String>,
 }
 
 impl Response {
@@ -95,28 +101,35 @@ impl Response {
             content_type,
             body: Cow::Borrowed(bytes),
             allow: GET,
+            cookie: None,
         }
     }
 
-    /// The page's document, [`TOKEN_SLOT`] holding `token` and
-    /// [`GRAPH_SLOT`] `graph`, each hexadecimal digits, which no markup can
-    /// be made of.
+    /// The page's document of `server`, [`TOKEN_SLOT`] holding its token
+    /// and [`GRAPH_SLOT`] `graph`, each hexadecimal digits, which no markup
+    /// can be made of. It sets the cookie of [`Server::cookie_name`] to the
+    /// token: sent with no request another site starts (`SameSite`), read
+    /// by no script (`HttpOnly`), for every path (`Path`), until the
+    /// browser ends its session.
     pub(super) fn document(
         content_type: &'static str,
         bytes: &'static [u8],
-        token: &str,
+        server: Server<'_>,
         graph: &str,
     ) -> Self {
-        let token = format!("<meta name=\"trurlic-token\" content=\"{token}\">");
+        let token = server.token;
+        let slot = format!("<meta name=\"trurlic-token\" content=\"{token}\">");
         let graph = format!("<meta name=\"trurlic-graph\" content=\"{graph}\">");
         let text = String::from_utf8_lossy(bytes)
-            .replacen(TOKEN_SLOT, &token, 1)
+            .replacen(TOKEN_SLOT, &slot, 1)
             .replacen(GRAPH_SLOT, &graph, 1);
+        let name = server.cookie_name();
         Self {
             status: Status::Ok,
             content_type,
             body: Cow::Owned(text.into_bytes()),
             allow: GET,
+            cookie: Some(format!("{name}={token}; HttpOnly; SameSite=Strict; Path=/")),
         }
     }
 
@@ -127,6 +140,7 @@ impl Response {
             content_type: JSON,
             body: Cow::Owned(text.into_bytes()),
             allow: GET,
+            cookie: None,
         }
     }
 
@@ -144,6 +158,7 @@ impl Response {
             content_type: TEXT,
             body: Cow::Owned(message.into_bytes()),
             allow: GET,
+            cookie: None,
         }
     }
 
@@ -183,8 +198,8 @@ impl Response {
     }
 
     /// The response as it goes on the wire: its status line, every header,
-    /// `Allow` on a 405, which must name the methods allowed, the blank
-    /// line and the body.
+    /// `Allow` on a 405, which must name the methods allowed, `Set-Cookie`
+    /// where it sets one, the blank line and the body.
     fn bytes(&self) -> Vec<u8> {
         let allow = match self.status {
             Status::MethodNotAllowed => format!("Allow: {}\r\n", self.allow),
@@ -197,14 +212,20 @@ impl Response {
             | Status::InternalError
             | Status::Unavailable => String::new(),
         };
+        let cookie = self
+            .cookie
+            .as_ref()
+            .map_or_else(String::new, |cookie| format!("Set-Cookie: {cookie}\r\n"));
         let head = format!(
             "HTTP/1.1 {}\r\n\
              Content-Type: {}\r\n\
              Content-Length: {}\r\n\
              Cache-Control: no-store\r\n\
              X-Content-Type-Options: nosniff\r\n\
+             Referrer-Policy: no-referrer\r\n\
              Content-Security-Policy: {CONTENT_SECURITY_POLICY}\r\n\
              {allow}\
+             {cookie}\
              Connection: close\r\n\r\n",
             self.status.line(),
             self.content_type,

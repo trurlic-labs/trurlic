@@ -13,18 +13,20 @@
 //! request whose browser says another site sent it, by `Sec-Fetch-Site`,
 //! is refused before it costs a route's work.
 //!
-//! The one `POST`, at [`ANSWERS_PATH`], carries the owner's answers. Its
-//! `Origin` must be `http://` and the `Host` it names, so a page of another
-//! origin, a name rebound to this machine's address among them, cannot
-//! post; it must carry in `X-Trurlic-Token` the token the server made at
-//! its start and served the page with, which a page of another origin
-//! cannot read; and its body is JSON of at most [`MAX_ANSWERS_BODY_BYTES`],
-//! by `Content-Length` in digits alone, read within the same bound of time
-//! as the head. `Origin` and `X-Trurlic-Token` given twice, as `Host`, are
-//! malformed. The token keeps another web origin out and nothing else: any
-//! process that can reach the loopback port, of any account of this
-//! machine, can read the page, the token in it, and post the answers,
-//! though one of another account cannot edit the graph's files.
+//! The token the server made at its start is printed in its
+//! [`Server::launch_address`] alone, and a request proves it or gets
+//! nothing of the graph: the document by the launch address's query or by
+//! the cookie it was served with, every other path by `X-Trurlic-Token`,
+//! which the page sends with every request and no request a browser makes
+//! by itself carries. A `GET` that proves nothing is [`Request::Unproven`].
+//!
+//! The one `POST`, at [`ANSWERS_PATH`], carries the owner's answers. It
+//! must carry the token in `X-Trurlic-Token`; its `Origin` must be
+//! `http://` and the `Host` it names, so a page of another origin, a name
+//! rebound to this machine's address among them, cannot post; and its body
+//! is JSON of at most [`MAX_ANSWERS_BODY_BYTES`], by `Content-Length` in
+//! digits alone, read within the same bound of time as the head. `Origin`
+//! and `X-Trurlic-Token` given twice, as `Host`, are malformed.
 
 use std::fmt;
 use std::io::{ErrorKind, Read};
@@ -33,6 +35,13 @@ use std::time::{Duration, Instant};
 
 /// The path of the one `POST`: the owner's answers.
 pub(super) const ANSWERS_PATH: &str = "/api/accept";
+
+/// The path of the page's document, which holds the token and the name of
+/// the graph: served to a request that proves the token alone.
+pub(super) const DOCUMENT_PATH: &str = "/";
+
+/// The key of the launch address's query that carries the token.
+const TOKEN_KEY: &str = "token";
 
 /// The most bytes of a request line, its line break apart: the longest
 /// path a file system names, 4,096 bytes, percent-encoded at three bytes
@@ -65,13 +74,16 @@ const HOSTS: [&str; 2] = ["127.0.0.1", "localhost"];
 /// or the owner's answers.
 #[derive(Debug, PartialEq, Eq)]
 pub(super) enum Request {
-    /// A `GET`.
+    /// A `GET` that proves the token.
     Get {
         path: String,
         /// Each pair of the query, decoded, in order; a key given twice is
         /// the route's to judge, as only an array's may be.
         query: Vec<(String, String)>,
     },
+    /// A `GET` that proves no token: answered with a file of the page that
+    /// is not the document, or refused as [`Refused::Token`].
+    Unproven { path: String },
     /// The `POST` of the owner's answers, its body of this many bytes yet
     /// to read.
     Answers { length: usize },
@@ -102,8 +114,8 @@ pub(super) enum Refused {
     /// The answers' `Origin` is absent or not the server's own: answered
     /// 403.
     Origin,
-    /// The answers carry no token, or another than the server's: answered
-    /// 403.
+    /// A request for the graph proves no token, or another than the
+    /// server's: answered 403, alike for every path.
     Token,
     /// The answers' body is not JSON of a stated length within its bound:
     /// answered 400.
@@ -294,17 +306,57 @@ impl Scan {
 }
 
 /// The server a request must reach: the port it is bound to, and the
-/// token it made at its start, which the answers must carry.
+/// token it made at its start, which a request for the graph must prove.
 #[derive(Debug, Clone, Copy)]
 pub(super) struct Server<'s> {
     pub(super) port: u16,
     pub(super) token: &'s str,
 }
 
+impl Server<'_> {
+    /// The address `trurlic ui` prints: the document's, its query the
+    /// token, the one target that carries the token.
+    pub(super) fn launch_address(self) -> String {
+        format!(
+            "http://127.0.0.1:{}{DOCUMENT_PATH}?{TOKEN_KEY}={}",
+            self.port, self.token
+        )
+    }
+
+    /// The name of the cookie the document is served with and opened
+    /// again by. A browser sends every cookie of a host to each of its
+    /// ports, so the port is in the name, and the servers of two ports
+    /// keep a cookie each.
+    pub(super) fn cookie_name(self) -> String {
+        format!("trurlic-token-{}", self.port)
+    }
+
+    /// Whether the server admits a `GET` of `path` with `query` and
+    /// `headers` as proving its token: the document by the launch
+    /// address's query or by the cookie, every other path by
+    /// `X-Trurlic-Token` alone, each value compared by [`same`].
+    fn admits(self, path: &str, query: &[(String, String)], headers: &Headers) -> bool {
+        let token = self.token.as_bytes();
+        if path != DOCUMENT_PATH {
+            let given = headers.token.as_deref().unwrap_or_default();
+            return same(given.as_bytes(), token);
+        }
+        let launched = query
+            .iter()
+            .any(|(key, value)| key == TOKEN_KEY && same(value.as_bytes(), token));
+        let name = self.cookie_name();
+        let pairs = headers.cookies.iter().flat_map(|line| line.split(';'));
+        let kept = pairs
+            .filter_map(|pair| pair.trim().split_once('='))
+            .any(|(key, value)| key == name && same(value.as_bytes(), token));
+        launched || kept
+    }
+}
+
 /// The request `head` holds, a head [`read_head`] read, for `server`: the
 /// grammar first, then `Host` and the site the browser says sent it, then
-/// the method and the path; for the answers, then `Origin`, the token and
-/// the body's framing.
+/// the method and the path, then the token; for the answers, then
+/// `Origin` and the body's framing.
 pub(super) fn parse(head: &[u8], server: Server<'_>) -> Result<Request, Refused> {
     let malformed = |fault| Refused::Malformed(fault);
     let head = head.strip_suffix(b"\r\n").unwrap_or(head);
@@ -334,23 +386,24 @@ pub(super) fn parse(head: &[u8], server: Server<'_>) -> Result<Request, Refused>
         return Err(Refused::PostOnly);
     }
     let query = decoded_query(query).map_err(|fault| malformed(Malformed::Query(fault)))?;
-    Ok(Request::Get {
-        path: path.to_owned(),
-        query,
+    let path = path.to_owned();
+    Ok(match server.admits(&path, &query, &headers) {
+        true => Request::Get { path, query },
+        false => Request::Unproven { path },
     })
 }
 
 /// The `POST` of the owner's answers `headers` frame, for a server whose
-/// token is `token`: its `Origin` the server's own, its token the
-/// server's, its body JSON of a length within its bound.
+/// token is `token`: its token the server's, its `Origin` the server's
+/// own, its body JSON of a length within its bound.
 fn answers(headers: &Headers, token: &str) -> Result<Request, Refused> {
-    let own = format!("http://{}", headers.host);
-    if headers.origin.as_deref() != Some(own.as_str()) {
-        return Err(Refused::Origin);
-    }
     let given = headers.token.as_deref().unwrap_or_default();
     if !same(given.as_bytes(), token.as_bytes()) {
         return Err(Refused::Token);
+    }
+    let own = format!("http://{}", headers.host);
+    if headers.origin.as_deref() != Some(own.as_str()) {
+        return Err(Refused::Origin);
     }
     let json = headers.content_type.as_deref().is_some_and(|kind| {
         let kind = kind.split(';').next().unwrap_or_default();
@@ -402,6 +455,8 @@ struct Headers {
     origin: Option<String>,
     /// `X-Trurlic-Token`.
     token: Option<String>,
+    /// The value of each `Cookie` line, in order.
+    cookies: Vec<String>,
     content_type: Option<String>,
     /// The body stated; none for no body, `Content-Length: 0` among it.
     body: Option<Body>,
@@ -437,6 +492,8 @@ fn headers<'h>(lines: impl Iterator<Item = &'h [u8]>) -> Result<Headers, Malform
             once(&mut headers.origin, value, "Origin")?;
         } else if is("x-trurlic-token") {
             once(&mut headers.token, value, "X-Trurlic-Token")?;
+        } else if is("cookie") {
+            headers.cookies.push(value);
         } else if is("content-type") {
             headers.content_type = Some(value);
         } else if is("transfer-encoding") {
@@ -579,11 +636,67 @@ mod tests {
         text.into_bytes()
     }
 
+    /// `X-Trurlic-Token` with the server's token.
+    const TOKEN_HEADER: &str = "X-Trurlic-Token: 0123456789abcdef0123456789abcdef";
+
+    /// The cookie of the server's document with its token.
+    const COOKIE: &str = "Cookie: trurlic-token-7000=0123456789abcdef0123456789abcdef";
+
+    /// A `GET` of `target` that proves the token whatever its path.
     fn get(target: &str) -> Result<Request, Refused> {
-        parse(
-            &head(&format!("GET {target} HTTP/1.1"), &["Host: 127.0.0.1:7000"]),
-            SERVER,
-        )
+        let headers = ["Host: 127.0.0.1:7000", TOKEN_HEADER, COOKIE];
+        parse(&head(&format!("GET {target} HTTP/1.1"), &headers), SERVER)
+    }
+
+    /// Whether a `GET` of `target` with `headers` beside its `Host` proves
+    /// the token.
+    fn proven(target: &str, headers: &[&str]) -> bool {
+        let headers = [&["Host: 127.0.0.1:7000"], headers].concat();
+        match parse(&head(&format!("GET {target} HTTP/1.1"), &headers), SERVER) {
+            Ok(Request::Get { .. }) => true,
+            Ok(Request::Unproven { path }) => {
+                assert_eq!(path, target.split('?').next().unwrap());
+                false
+            }
+            other => panic!("{target}: {other:?}"),
+        }
+    }
+
+    #[test]
+    fn a_route_proves_the_token_by_x_trurlic_token_alone() {
+        let earlier = "X-Trurlic-Token: 1123456789abcdef0123456789abcdef";
+        let short = "X-Trurlic-Token: 0123456789abcdef0123456789abcde";
+        let query = format!("/api/status?token={TOKEN}");
+
+        assert!(proven("/api/status", &[TOKEN_HEADER]));
+        assert!(proven("/api/nowhere", &[TOKEN_HEADER]));
+        assert!(!proven("/api/status", &[]));
+        assert!(!proven("/api/status", &[earlier]));
+        assert!(!proven("/api/status", &[short]));
+        assert!(!proven("/api/status", &[COOKIE]));
+        assert!(!proven(&query, &[]));
+    }
+
+    /// The query of the launch address or the cookie of this port, among
+    /// others and on any line, opens the document; the header, a cookie of
+    /// another port and one of another token do not.
+    #[test]
+    fn the_document_proves_the_token_by_the_launch_query_or_the_cookie_of_its_port() {
+        let launch = SERVER.launch_address();
+        let launch = launch.strip_prefix("http://127.0.0.1:7000").unwrap();
+        let among = format!("Cookie: a=b; trurlic-token-7000={TOKEN}; c=d");
+        let other_port = format!("Cookie: trurlic-token-7001={TOKEN}");
+        let other_token = "Cookie: trurlic-token-7000=1123456789abcdef0123456789abcdef";
+
+        assert!(proven(launch, &[]));
+        assert!(proven("/", &[COOKIE]));
+        assert!(proven("/", &[&among]));
+        assert!(proven("/", &["Cookie: a=b", other_token, COOKIE]));
+        assert!(!proven("/", &[]));
+        assert!(!proven("/?token=0123", &[]));
+        assert!(!proven("/", &[TOKEN_HEADER]));
+        assert!(!proven("/", &[&other_port]));
+        assert!(!proven("/", &[other_token]));
     }
 
     #[test]
@@ -592,7 +705,7 @@ mod tests {
             let header = format!("Host: {host}");
             let head = head(
                 "GET /api/status?name=a+b%2Fc&from=%C3%A9 HTTP/1.1",
-                &[&header],
+                &[&header, TOKEN_HEADER],
             );
 
             let (path, query_read) = got(parse(&head, SERVER));
@@ -648,7 +761,7 @@ mod tests {
     }
 
     /// Each header of the answers that is missing or not the server's
-    /// refuses them, the origin before the token, the token before the
+    /// refuses them, the token before the origin, the origin before the
     /// body; a `GET` of their path is refused as no `GET` route.
     #[test]
     fn answers_from_another_origin_without_the_token_or_with_another_body_are_refused() {
@@ -683,6 +796,14 @@ mod tests {
         for (name, value, refused) in cases {
             assert_eq!(replace(name, value), Err(refused), "{name}: {value:?}");
         }
+        let stranger = [
+            "Host: localhost:7000",
+            "Origin: http://evil.example",
+            "Content-Type: application/json",
+            "Content-Length: 12",
+        ];
+        let stranger = parse(&head("POST /api/accept HTTP/1.1", &stranger), SERVER);
+        assert_eq!(stranger, Err(Refused::Token));
         let chunked = parse(&answers(&["Transfer-Encoding: chunked"]), SERVER);
         assert_eq!(chunked, Err(Refused::Body));
         let get = parse(

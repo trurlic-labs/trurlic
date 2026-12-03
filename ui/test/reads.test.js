@@ -3,7 +3,7 @@ import { test } from 'node:test';
 
 import { ask, send, stampAfter } from '../api.js';
 import { target } from '../logic/query.js';
-import { doorAt, href, parse, upFrom } from '../logic/route.js';
+import { doorAt, href, parse, upFrom, withoutQuery } from '../logic/route.js';
 import { signalOf, stateOf } from '../logic/state.js';
 import { afterLevel, afterPosition, afterQueue, afterRules, readAll } from '../pages.js';
 
@@ -11,6 +11,9 @@ import { afterLevel, afterPosition, afterQueue, afterRules, readAll } from '../p
 /** @import { Answer } from '../api.js' */
 /** @import { Route } from '../logic/route.js' */
 /** @import { Stop } from '../logic/query.js' */
+
+// The page's document as the server serves it, its token in its one element.
+globalThis.document = /** @type {Document} */ (/** @type {unknown} */ ({ querySelector: () => ({ getAttribute: () => 'f00d' }) }));
 
 test('a target names its arguments by name, one absent left out, the text percent-encoded', () => {
   equal(target('/api/map', {}), '/api/map');
@@ -154,9 +157,7 @@ test('no server and a server with every connection taken are failures a later an
   deepEqual(shape(await ask('/api/check', {})), { kind: 'failure', curable: true });
 });
 
-test('the answers are posted as JSON with the page\'s token, and the server\'s own refusal of them is a refusal', async () => {
-  // The page's document as the server serves it, its token in its one element.
-  globalThis.document = /** @type {Document} */ (/** @type {unknown} */ ({ querySelector: () => ({ getAttribute: () => 'f00d' }) }));
+test('a route is asked and the answers posted with the document\'s token, and the server\'s refusal of the token is a refusal of each', async () => {
   /** @type {Array<RequestInit | undefined>} */
   const sent = [];
   /** @param {number} status @param {string} body */
@@ -167,16 +168,19 @@ test('the answers are posted as JSON with the page\'s token, and the server\'s o
     };
   };
   const body = { answers: [{ name: 'a', key: '0'.repeat(32), answer: /** @type {const} */ ('accept') }] };
+  const token = { kind: 'token', message: 'open the address trurlic ui printed' };
 
-  answering(403, JSON.stringify({ error: { kind: 'token', message: 'reload the page' } }));
-  deepEqual(await send(body), { kind: 'refusal', refusal: { kind: 'token', message: 'reload the page' } });
+  answering(403, JSON.stringify({ error: token }));
+  deepEqual(await ask('/api/check', {}), { kind: 'refusal', refusal: token });
+  deepEqual(await send(body), { kind: 'refusal', refusal: token });
   answering(405, 'GET alone');
   equal((await send(body)).kind, 'failure');
 
-  const init = sent[0];
-  equal(init?.method, 'POST');
-  deepEqual(init?.headers, { Accept: 'application/json', 'Content-Type': 'application/json', 'X-Trurlic-Token': 'f00d' });
-  equal(init?.body, JSON.stringify(body));
+  const [asked, posted] = sent;
+  deepEqual(asked?.headers, { Accept: 'application/json', 'X-Trurlic-Token': 'f00d' });
+  equal(posted?.method, 'POST');
+  deepEqual(posted?.headers, { Accept: 'application/json', 'X-Trurlic-Token': 'f00d', 'Content-Type': 'application/json' });
+  equal(posted?.body, JSON.stringify(body));
 });
 
 /** A route of each place. @type {Record<Route['place'], Route>} */
@@ -192,6 +196,12 @@ test('every route is read back from its hash', () => {
   /** @type {Route[]} */
   const changes = [{ place: 'file', file: 'src/a.rs', line: 3, changes: true }, { place: 'file', file: 'src/a.rs', line: null, changes: true }];
   for (const route of [...Object.values(ROUTES), ...changes]) deepEqual(parse(href(route)), route);
+});
+
+test('the address bar is left without the launch address\'s token, the place its hash names kept', () => {
+  equal(withoutQuery({ pathname: '/', search: '?token=0f', hash: '' }), '/');
+  equal(withoutQuery({ pathname: '/', search: '?token=0f', hash: '#/decision/a%20b' }), '/#/decision/a%20b');
+  equal(withoutQuery({ pathname: '/', search: '', hash: '#/review' }), null);
 });
 
 test('a hash of no place, a malformed escape or a decision or a file with no name is Review', () => {

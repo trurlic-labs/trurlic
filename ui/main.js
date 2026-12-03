@@ -5,8 +5,9 @@
 // is shown, and never while it is hidden; when it moves, every result
 // kept is dropped and the place is read again, as it is when the place
 // shown draws a failure a later answer may cure and the server answers
-// again; any other failure stays until the stamp moves. A reload is the
-// refresh, and returns the colours to the system's scheme, which Shift+T
+// again; any other failure stays until the stamp moves. The token of the
+// address it was opened by leaves the address bar at its load. A reload is
+// the refresh, and returns the colours to the system's scheme, which Shift+T
 // turns to the other until then. A mark chosen, taken back or sent draws
 // the place again. A key the place takes is its own before the page's,
 // so a digit on a question prefers an option and does not switch tabs.
@@ -22,7 +23,7 @@ import { openGoto } from './goto.js';
 import { decision } from './decision.js';
 import { file } from './file.js';
 import { review } from './review.js';
-import { href, parse } from './logic/route.js';
+import { href, parse, withoutQuery } from './logic/route.js';
 import { exhausted } from './logic/state.js';
 import { showFrame, stopped } from './shell.js';
 import { system } from './system.js';
@@ -163,6 +164,11 @@ document.addEventListener('keydown', (event) => {
   event.preventDefault();
 });
 
+// The token of the address `trurlic ui` printed leaves the address bar
+// and the history before anything is drawn; the document's cookie opens
+// the page again.
+const bare = withoutQuery(location);
+if (bare !== null) history.replaceState(history.state, '', bare);
 byId('goto-open', HTMLElement).addEventListener('click', openGoto);
 window.addEventListener('hashchange', render);
 onChange(render);

@@ -1,8 +1,8 @@
 // The owner's answers on the page: the marks chosen, kept in the
 // browser's local storage under the graph the server names, until they
-// are sent, so a reload, the one a restart of the server asks for among
-// them, keeps them, and a server of another graph on the same port reads
-// none of them. Each still names the key of the text it was chosen for:
+// are sent, so a reload keeps them, and so does the address a restart of
+// the server prints, opened anew, and a server of another graph on the
+// same port reads none of them. Each still names the key of the text it was chosen for:
 // each read of the queue drops a mark whose decision and key it no longer
 // holds, and one whose text changes while a send is on its way is refused
 // as changed. The control that sends them, in
@@ -218,21 +218,16 @@ function door(name, ...children) {
 
 /**
  * What the last send answered; nothing before any. A refusal is drawn as
- * one, with a reload where the page's token is not the server's; a
- * decision whose text changed since is drawn with the choice marked
- * against its choice now, from `now`, or as gone when `now` has none.
+ * one, the token's naming the address to open; a decision whose text
+ * changed since is drawn with the choice marked against its choice now,
+ * from `now`, or as gone when `now` has none.
  * @param {(name: string) => string | undefined} now each decision's choice as the page reads it now
  * @returns {HTMLElement | null}
  */
 export function lastAnswer(now) {
   if (last === null) return null;
   const { answer } = last;
-  if (answer.kind !== 'result') {
-    const reload = answer.kind === 'refusal' && answer.refusal.kind === 'token'
-      ? h('button', { type: 'button', class: 'pcopy', on: { click: () => { location.reload(); } } }, 'Reload')
-      : null;
-    return h('section', { class: 'sec sent' }, h('h2', { class: 'sh' }, 'Not sent'), stopped(answer), reload);
-  }
+  if (answer.kind !== 'result') return h('section', { class: 'sec sent' }, h('h2', { class: 'sh' }, 'Not sent'), stopped(answer));
   const { result } = answer;
   const onTrust = new Set(result.on_trust);
   const stand = new Set(result.effects_stand);

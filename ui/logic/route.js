@@ -1,6 +1,7 @@
-// The page's routes: the hash of each place and the route a hash names. A
-// route names one node or file by its address, or a decision; where a
-// node sits in the tree is read from its address by `address.js` alone.
+// The page's routes: the hash of each place and the route a hash names,
+// the address bar's one part the page reads. A route names one node or
+// file by its address, or a decision; where a node sits in the tree is
+// read from its address by `address.js` alone.
 
 /** @import { Child } from './names.js' */
 /** @import { Stop } from './query.js' */
@@ -49,6 +50,17 @@ export function parse(hash) {
     }
     default: return REVIEW;
   }
+}
+
+/**
+ * The address the page stands at, its path and its hash, without the
+ * query that holds the token of the address `trurlic ui` printed; `null`
+ * where it has no query. No route is read from a query.
+ * @param {{ pathname: string, search: string, hash: string }} location
+ * @returns {string | null}
+ */
+export function withoutQuery({ pathname, search, hash }) {
+  return search === '' ? null : `${pathname}${hash}`;
 }
 
 /**

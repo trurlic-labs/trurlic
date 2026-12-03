@@ -1,6 +1,7 @@
 //! What the UI's server answers for a request's path: a file of the page,
 //! or the JSON of a route, each from one closed table, and 404 for any
-//! other path.
+//! other path. A request that proved no token is answered with a file of
+//! the page other than the document alone.
 //!
 //! A route is a command's JSON for the same arguments, through the
 //! function its `--json` prints, or one of the two results the page alone
@@ -27,7 +28,7 @@ use crate::tools::{
 
 use super::super::check::{decision_json, json_page};
 use super::super::fitted;
-use super::request::ANSWERS_PATH;
+use super::request::{ANSWERS_PATH, DOCUMENT_PATH, Server};
 use super::response::{Response, Status};
 
 /// The type of the page's scripts, native ES modules.
@@ -39,7 +40,7 @@ const SCRIPT: &str = "text/javascript; charset=utf-8";
 /// between.
 const PAGE: [(&str, &str, &[u8]); 30] = [
     (
-        "/",
+        DOCUMENT_PATH,
         "text/html; charset=utf-8",
         include_bytes!("../../../ui/index.html"),
     ),
@@ -267,12 +268,28 @@ fn graph_of(cwd: &Path) -> String {
 /// The bytes of the hash that name a graph: 128 bits, as a key's.
 const GRAPH_NAME_BYTES: usize = 16;
 
-/// The answer to a `GET` of `path` with `query`, found from `cwd`; the
-/// document is served with `token` and the name of the graph it serves.
-pub(super) fn answer(cwd: &Path, path: &str, query: &[(String, String)], token: &str) -> Response {
-    if let Some((served, content_type, bytes)) = PAGE.iter().find(|(served, ..)| *served == path) {
-        return match *served {
-            "/" => Response::document(content_type, bytes, token, &graph_of(cwd)),
+/// The file of the page at `path`, unless it is the document: what a
+/// request that proves no token is answered with, none of it the graph's.
+pub(super) fn file(path: &str) -> Option<Response> {
+    if path == DOCUMENT_PATH {
+        return None;
+    }
+    let &(_, content_type, bytes) = PAGE.iter().find(|(served, ..)| *served == path)?;
+    Some(Response::file(content_type, bytes))
+}
+
+/// The answer to a `GET` of `path` with `query` that proved the token of
+/// `server`, found from `cwd`; the document is served with the token and
+/// the name of the graph it serves.
+pub(super) fn answer(
+    cwd: &Path,
+    path: &str,
+    query: &[(String, String)],
+    server: Server<'_>,
+) -> Response {
+    if let Some(&(served, content_type, bytes)) = PAGE.iter().find(|(served, ..)| *served == path) {
+        return match served {
+            DOCUMENT_PATH => Response::document(content_type, bytes, server, &graph_of(cwd)),
             _ => Response::file(content_type, bytes),
         };
     }
@@ -605,7 +622,8 @@ mod tests {
             }
         }
 
-        let document = answer(Path::new("."), "/", &[], token);
+        let server = Server { port: 7000, token };
+        let document = answer(Path::new("."), "/", &[], server);
 
         let text = String::from_utf8(document.body().to_vec()).unwrap();
         assert!(text.contains(&format!(

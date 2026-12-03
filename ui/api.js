@@ -1,16 +1,18 @@
 // Asking the server, and sending it the owner's answers. Every answer is
 // one of three: a command's result (200), a refusal (422, a command's;
-// for the answers also 400 and 403, the server's own: each
-// `{"error": {"kind", "message"}}`), or a failure: the one line of text
-// the server writes for any other status, the network's error, or a body
-// cut off or not JSON. The answers carry the token the page was served
-// with, which a page of another origin cannot read. At most
-// `MAX_IN_FLIGHT` requests are in flight at once, under the server's eight
-// connections. A result is kept until the change stamp moves, `forget`
-// dropping them, and one asked before the stamp moved is not kept after;
-// `check`'s, whole or of one decision, which a place reads again each time
-// it opens, and the stamp's own are never kept. A failure says whether a later answer may cure it:
-// no server, or every connection of the server taken (503).
+// 403, the server's own, the token's among them; for the answers also
+// 400, the server's own: each `{"error": {"kind", "message"}}`), or a
+// failure: the one line of text the server writes for any other status,
+// the network's error, or a body cut off or not JSON. Every request
+// carries the token the document was served with, by which alone the
+// server answers anything of the graph, and which a page of another origin
+// cannot read. At most `MAX_IN_FLIGHT` requests are in flight at once,
+// under the server's eight connections. A result is kept until the change
+// stamp moves, `forget` dropping them, and one asked before the stamp
+// moved is not kept after; `check`'s, whole or of one decision, which a
+// place reads again each time it opens, and the stamp's own are never
+// kept. A failure says whether a later answer may cure it: no server, or
+// every connection of the server taken (503).
 
 /** @import { Routes } from './types/routes.js' */
 
@@ -23,13 +25,20 @@ const MAX_IN_FLIGHT = 4;
 /** The routes whose results are never kept. */
 const UNKEPT = new Set(['/api/check', '/api/check/decision', '/api/stamp']);
 
-/** How a route is asked. @type {RequestInit} */
-const GET = { headers: { Accept: 'application/json' } };
+/**
+ * The headers of every request: the answer it reads, and the token the
+ * document was served with, empty where it holds none.
+ * @returns {Record<string, string>}
+ */
+function headers() {
+  const token = document.querySelector('meta[name="trurlic-token"]')?.getAttribute('content') ?? '';
+  return { Accept: 'application/json', 'X-Trurlic-Token': token };
+}
 
-/** The status whose body is a command's refusal. */
-const REFUSED = [422];
+/** The statuses whose body is a refusal of a route: the server's own, and a command's. */
+const REFUSED = [403, 422];
 
-/** The statuses whose body is a refusal of the answers: a command's, and the server's own. */
+/** The statuses whose body is a refusal of the answers: the server's own, and a command's. */
 const ANSWERS_REFUSED = [400, 403, 422];
 
 /** @import { Refusal, Stop } from './logic/query.js' */
@@ -112,23 +121,21 @@ export async function ask(path, query) {
   }
   const born = generation;
   await slot();
-  const answer = await fetched(path, at, GET, REFUSED).finally(release);
+  const answer = await fetched(path, at, { headers: headers() }, REFUSED).finally(release);
   if (answer.kind === 'result' && !UNKEPT.has(path) && born === generation) kept.set(at, answer.result);
   return answer;
 }
 
 /**
- * The answer to the owner's answers `body`, sent with the page's token;
- * never kept, never a throw.
+ * The answer to the owner's answers `body`; never kept, never a throw.
  * @param {Routes['/api/accept']['query']} body
  * @returns {Promise<Answer<'/api/accept'>>}
  */
 export async function send(body) {
-  const token = document.querySelector('meta[name="trurlic-token"]')?.getAttribute('content') ?? '';
   await slot();
   return fetched('/api/accept', '/api/accept', {
     method: 'POST',
-    headers: { Accept: 'application/json', 'Content-Type': 'application/json', 'X-Trurlic-Token': token },
+    headers: { ...headers(), 'Content-Type': 'application/json' },
     body: JSON.stringify(body),
   }, ANSWERS_REFUSED).finally(release);
 }

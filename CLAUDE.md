@@ -98,7 +98,7 @@ purity     → code (tests only)           what a module's non-test code may nam
 | A held side: the index a `pre-commit` hook names, where the disk cannot stand for the index or a commit / a held side's walk, the staged one a commit is judged in | `git/held.rs` / `sources/diff/held.rs` (`side_facts`), `sources/read/reads.rs` (`Reads::stage`) |
 | The commit gate: what it judges of the staged side and what refuses / `check`'s verdict of a side, judged as `check` judges the tree / `[hooks] commit` / the hidden `trurlic hook pre-commit`, its output and exit / the hooks `install --git-hook` writes and where git runs them | `tools/gate.rs` / `commit_verdict` in `tools/check/verdict.rs`, `ChangeSources::checked` in `sources/diff/change.rs` / `store/model/hooks.rs` / `commands/hook.rs` / `commands/install/hook.rs`, `git::hooks_dir` in `git/layout.rs`, `replace_program` in `store/write/durable.rs` |
 | The protocol `install` writes: its one text, and the design skill's / the skills and the marker / the instruction file's block / the MCP entry / the profile, the skill files and the user scope's order | `commands/install/protocol.md`, `design.md` / `commands/install/protocol.rs` / `commands/install/block.rs` / `commands/install/claude.rs` / `commands/install/user.rs` |
-| The UI's server (`trurlic ui`): HTTP, routes, the token and the one `POST`, the owner's answers / the change stamp, a file's text / the page's files, the marks in `ui/answers.js` and `ui/logic/marks.js` | `commands/ui/` / `tools/stamp.rs`, `tools/text.rs`, `sources/read/text.rs` / `ui/` |
+| The UI's server (`trurlic ui`): HTTP, routes, the token of its printed address that every request for the graph proves, and the one `POST`, the owner's answers / the change stamp, a file's text / the page's files, the marks in `ui/answers.js` and `ui/logic/marks.js` | `commands/ui/` / `tools/stamp.rs`, `tools/text.rs`, `sources/read/text.rs` / `ui/` |
 | The page: a module per place and per shared piece, its stylesheet / its pure logic, checked without the DOM / its routes' JSON types and their generator / its unit tests | `ui/*.js`, `ui/page.css` / `ui/logic/` / `ui/types/routes.d.ts`, `ui/tools/types.js` / `ui/test/` |
 | `check`'s verdict, gathered once, its repair prompt / its JSON pages / one decision's anchor findings (`--decision`) / one order of items paged from a position | `tools/check/verdict.rs` / `tools/check/page.rs` / `tools/check/decision.rs` / `tools/paging.rs` |
 | Index work budgets / cache encoding | `code/index/work.rs` / `code/index/encoding/` |
@@ -152,7 +152,7 @@ purity     → code (tests only)           what a module's non-test code may nam
 
 - The protocol is the block at the end of this file, written by `trurlic install claude-code --project` and held to the binary's by a test.
 - Design tasks: every choice, not only one that asks first, is put to the owner first as a question with options and a recommendation; record each one agreed.
-- The owner accepts a choice made in this conversation by saying so; its file is then edited to `status = "accepted"` (no `accepted_via`).
+- The owner accepts a decision through `accept` alone: the MCP tool's form, `trurlic accept` in a terminal, or the page `trurlic ui` serves; no agent edits a `status`.
 
 ### Testing
 
