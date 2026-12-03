@@ -456,23 +456,23 @@ fn a_write_stopped_after_its_commit_point_is_committed_once_by_the_next_opener()
 #[cfg(feature = "failpoints")]
 #[test]
 fn a_history_commit_that_fails_is_made_by_the_next_writer() {
-    use crate::harness::Pause;
+    use crate::harness::{ChildGuard, Pause};
 
     let project = Project::shared();
     hand_edit(&project);
     let pause = Pause::arm(&project, "commit.placed:1");
-    let writer = project
-        .command()
-        .arg("fmt")
-        .envs(pause.env())
-        .stderr(std::process::Stdio::piped())
-        .spawn()
-        .unwrap();
+    let writer = ChildGuard::spawn(
+        project
+            .command()
+            .arg("fmt")
+            .envs(pause.env())
+            .stderr(std::process::Stdio::piped()),
+    );
     pause.wait();
     let lock = project.graph().join(".git/index.lock");
     fs::write(&lock, "").unwrap();
     pause.resume();
-    let writer = writer.wait_with_output().unwrap();
+    let writer = writer.wait_with_output();
     assert_eq!(writer.status.code(), Some(1), "{writer:?}");
     let stderr = String::from_utf8(writer.stderr).unwrap();
     assert!(stderr.contains("but not finished"), "{stderr}");

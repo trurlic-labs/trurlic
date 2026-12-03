@@ -830,24 +830,24 @@ fn a_move_is_judged_where_the_code_left_and_kept_however_edited_since() {
 /// run after it read the repairs and before it takes the write lock.
 #[cfg(feature = "failpoints")]
 fn every_repair_paused(project: &Project, meanwhile: impl FnOnce()) -> Value {
-    use crate::harness::Pause;
+    use crate::harness::{ChildGuard, Pause};
 
     let pause = Pause::arm(project, "apply.repairs_read:1");
     let file = project.path().join("batch.json");
     std::fs::write(&file, every_repair().to_string()).unwrap();
-    let running = project
-        .command()
-        .arg("apply")
-        .arg(&file)
-        .arg("--json")
-        .envs(pause.env())
-        .stdout(std::process::Stdio::piped())
-        .spawn()
-        .unwrap();
+    let running = ChildGuard::spawn(
+        project
+            .command()
+            .arg("apply")
+            .arg(&file)
+            .arg("--json")
+            .envs(pause.env())
+            .stdout(std::process::Stdio::piped()),
+    );
     pause.wait();
     meanwhile();
     pause.resume();
-    let output = running.wait_with_output().unwrap();
+    let output = running.wait_with_output();
     serde_json::from_slice(&output.stdout).unwrap()
 }
 

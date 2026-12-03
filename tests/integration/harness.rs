@@ -344,6 +344,38 @@ impl Pause {
     }
 }
 
+/// A child process killed and reaped when dropped: a test that fails
+/// while it runs leaves no process writing in a fixture its unwinding
+/// removes.
+#[cfg(feature = "failpoints")]
+pub struct ChildGuard(Option<Child>);
+
+#[cfg(feature = "failpoints")]
+impl ChildGuard {
+    pub fn spawn(command: &mut Command) -> Self {
+        Self(Some(command.spawn().unwrap()))
+    }
+
+    /// The child's exit status, or `None` while it runs.
+    pub fn try_wait(&mut self) -> Option<ExitStatus> {
+        self.0.as_mut().unwrap().try_wait().unwrap()
+    }
+
+    pub fn wait_with_output(mut self) -> Output {
+        self.0.take().unwrap().wait_with_output().unwrap()
+    }
+}
+
+#[cfg(feature = "failpoints")]
+impl Drop for ChildGuard {
+    fn drop(&mut self) {
+        if let Some(child) = &mut self.0 {
+            let _ = child.kill();
+            let _ = child.wait();
+        }
+    }
+}
+
 /// A decision file of `component` holding `choice` and a reason, accepted,
 /// with `extra` lines appended: a hand edit `trurlic fmt` puts in order.
 pub fn decision(component: &str, choice: &str, extra: &str) -> String {
