@@ -11,7 +11,7 @@ status = "accepted"
 created = "2026-11-24T12:00:00Z"
 anchors = [
     { file = "src/commands/check.rs", symbol = "check" },
-    { file = "src/commands/status.rs", symbol = "print" },
+    { file = "src/commands/status/mod.rs", symbol = "print" },
     { file = "src/store/write/history.rs", symbol = "HistoryFinding" },
     { file = "src/store/write/history.rs", symbol = "Store::history_findings" },
     { file = "src/tools/status/history.rs", symbol = "history_item" },

@@ -1,21 +1,27 @@
 //! What `trurlic check` finds, gathered once: every issue of the graph and
 //! of its placement, a `[quality]` pattern that does not compile, a shared
 //! graph's history findings, the files not in canonical form, the anchor
-//! findings with the other worktrees asked, and the other worktrees that
-//! went unread. Each is kept as the item a result lists, in the shape
-//! `status` gives the same finding, with its severity; the line the text
-//! form prints is composed from it by the finding's own composer.
+//! findings with the other worktrees asked, the findings of the rules the
+//! decisions hold, and the other worktrees that went unread. Each is kept
+//! as the item a result lists, with its severity: in the shape `status`
+//! gives the same finding, a rule's findings one item each where `status`
+//! groups them by decision. The line the text form prints is composed
+//! from it by the finding's own composer.
 
 use std::borrow::Cow;
 use std::fmt;
 
 use crate::Error;
-use crate::lint::anchors::{Checked, Finding, FindingLine, Severity};
+use crate::lint::Severity;
+use crate::lint::anchors::{Checked, Finding, FindingLine};
+use crate::lint::rules::RuleFinding;
 use crate::sources::{self, UnreadLine, UnreadWorktree};
 use crate::store::{Placement, PlacementFacts, ProjectState, Store};
 use crate::tools::spec::output::{Count, Str, Tag};
 use crate::tools::spec::{Output, Shown};
 use crate::tools::status::{AnchorItem, HistoryItem, IssueItem, history_item, issue_item};
+
+use super::rules::{RuleItem, rule_items};
 
 /// What `check` finds of a graph: every item, errors, then warnings, then
 /// notes, each severity in the order the items were found.
@@ -41,6 +47,8 @@ pub(super) enum Item {
     NonCanonical(Judged<FileItem>),
     /// An anchor finding, its severity in it.
     Anchor(AnchorItem<Severity>),
+    /// A finding of a rule a decision holds, its severity in it.
+    Rule(RuleItem),
     /// Other worktrees not read for pending anchors: a warning.
     Unread(Judged<UnreadItem>),
 }
@@ -71,13 +79,15 @@ pub(super) struct UnreadItem {
 }
 
 /// The items of a verdict by severity, and the errors by whether they are
-/// anchors.
+/// anchors', a rule's broken names or unknown entries, or the graph's.
 #[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]
 pub(crate) struct Counts {
     pub(crate) errors: usize,
     warnings: usize,
     notes: usize,
     anchor_errors: usize,
+    broken_errors: usize,
+    unknown_node_errors: usize,
     graph_errors: usize,
 }
 
@@ -89,6 +99,7 @@ impl Item {
             Self::History(finding) => finding.severity,
             Self::NonCanonical(file) => file.severity,
             Self::Anchor(anchor) => anchor.finding.severity,
+            Self::Rule(rule) => rule.finding.severity,
             Self::Unread(unread) => unread.severity,
         }
     }
@@ -114,6 +125,7 @@ impl Item {
                 };
                 Cow::Owned(line.to_string())
             }
+            Self::Rule(rule) => Cow::Owned(rule.to_string()),
             Self::Unread(unread) => {
                 let worktree = unread.item.worktree.as_ref();
                 let line = UnreadLine {
@@ -136,6 +148,7 @@ impl Item {
             | Self::Placement(_)
             | Self::NonCanonical(_)
             | Self::Anchor(_)
+            | Self::Rule(_)
             | Self::Unread(_) => false,
         }
     }
@@ -160,15 +173,24 @@ impl Verdict {
             *count += 1;
             if severity == Severity::Error {
                 let errors = match item {
-                    Item::Anchor(_) => &mut counts.anchor_errors,
+                    Item::Anchor(_) => Some(&mut counts.anchor_errors),
+                    Item::Rule(rule) => match rule.finding.found {
+                        RuleFinding::Broken(_) => Some(&mut counts.broken_errors),
+                        RuleFinding::UnknownNode(_) => Some(&mut counts.unknown_node_errors),
+                        // Never an error: `lint`'s severity table makes an
+                        // undecided rule a warning at most.
+                        RuleFinding::Undecided(_) => None,
+                    },
                     Item::Issue(_)
                     | Item::Placement(_)
                     | Item::Pattern(_)
                     | Item::History(_)
                     | Item::NonCanonical(_)
-                    | Item::Unread(_) => &mut counts.graph_errors,
+                    | Item::Unread(_) => Some(&mut counts.graph_errors),
                 };
-                *errors += 1;
+                if let Some(errors) = errors {
+                    *errors += 1;
+                }
             }
         }
         counts
@@ -189,6 +211,7 @@ impl Verdict {
             | Item::Pattern(_)
             | Item::History(_)
             | Item::NonCanonical(_)
+            | Item::Rule(_)
             | Item::Unread(_) => None,
         });
         let repairs = repairs.count();
@@ -235,19 +258,12 @@ pub(crate) fn verdict(
         Item::NonCanonical(warning(FileItem { file }))
     }));
     items.extend(write_items(store, state)?);
-    let found = sources::checked_findings(store, &state.decisions);
-    items.extend(
-        found
-            .findings
-            .iter()
-            .map(|finding| Item::Anchor(anchor_item(finding))),
-    );
-    items.extend(
-        found
-            .unread
-            .iter()
-            .map(|unread| Item::Unread(warning(unread_item(unread)))),
-    );
+    let found = sources::checked_tree(store, state);
+    let anchors = found.anchors.findings.iter();
+    items.extend(anchors.map(|finding| Item::Anchor(anchor_item(finding))));
+    items.extend(found.rules.into_iter().flat_map(rule_items).map(Item::Rule));
+    let unread = found.anchors.unread.iter();
+    items.extend(unread.map(|unread| Item::Unread(warning(unread_item(unread)))));
     items.sort_by_key(Item::severity);
     Ok(Verdict {
         placement: state.project.placement,
@@ -308,7 +324,8 @@ pub(super) fn unread_item(unread: &UnreadWorktree) -> UnreadItem {
     }
 }
 
-/// The severities a part of [`Item`] gives: no part but the anchors has notes.
+/// The severities a part of [`Item`] gives: no part but the anchors and the
+/// rules, whose items hold their own, has notes.
 const JUDGED: Tag<Severity> = Tag {
     all: &[Severity::Error, Severity::Warning],
     name: Severity::as_str,
@@ -359,6 +376,16 @@ impl Output for Counts {
         let anchors = "Of `errors`, the anchors: stale, malformed or ambiguous.";
         fields.required("anchor_errors", anchors, &Count, |counts| {
             &counts.anchor_errors
+        });
+        let broken = "Of `errors`, the names that break the rule governing a decision ever \
+                      accepted, one a rule's finding.";
+        fields.required("broken_errors", broken, &Count, |counts| {
+            &counts.broken_errors
+        });
+        let unknown = "Of `errors`, the entries of the rule governing a decision ever accepted \
+                       that name no node of the code tree.";
+        fields.required("unknown_node_errors", unknown, &Count, |counts| {
+            &counts.unknown_node_errors
         });
         let graph = "Of `errors`, the rest, the graph's own: a validation or placement issue, \
                      a `[quality]` pattern that does not compile, a lock on its history.";

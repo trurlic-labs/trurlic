@@ -5,7 +5,7 @@ import { ask, stampAfter } from '../api.js';
 import { target } from '../logic/query.js';
 import { doorAt, href, parse, upFrom } from '../logic/route.js';
 import { signalOf, stateOf } from '../logic/state.js';
-import { afterLevel, afterPosition, afterQueue, readAll } from '../pages.js';
+import { afterLevel, afterPosition, afterQueue, afterRules, readAll } from '../pages.js';
 
 /** @import { StatusResult, MapResult, MapFrameQuery } from '../types/routes.js' */
 /** @import { Answer } from '../api.js' */
@@ -27,7 +27,7 @@ function queuePage(next) {
   const queue = { accepted: 0, asks_first: 0, revised: 0, origins: [] };
   return {
     project: 'p', placement: 'tracked', quality: { limits: 0, refusing: 0, warning: 0 },
-    counts: { components: 0, decisions: 0, project_wide: 0, proposed: 0, edges: 0, issues: 0, non_canonical: 0, queue: next === undefined ? queue : { ...queue, next } },
+    counts: { components: 0, decisions: 0, project_wide: 0, proposed: 0, by_rule: 0, on_trust: 0, edges: 0, issues: 0, non_canonical: 0, queue: next === undefined ? queue : { ...queue, next } },
   };
 }
 
@@ -37,7 +37,7 @@ function queuePage(next) {
  * @returns {MapResult}
  */
 function levelPage(next) {
-  const none = { total: 0, proposed: 0, asks_first: 0, revised: 0, decisions_not_resolving: 0 };
+  const none = { total: 0, broken: 0, proposed: 0, asks_first: 0, revised: 0, decisions_not_resolving: 0 };
   const page = { total: 0, holder: { kind: /** @type {const} */ ('directory') }, decisions: none, children: [] };
   return next === undefined ? page : { ...page, next };
 }
@@ -45,6 +45,11 @@ function levelPage(next) {
 test('each paged route is asked after a page from where that page says the next starts, and not after the last', () => {
   deepEqual(afterQueue({ section: 'queue' }, queuePage('d')), { section: 'queue', from: 'd' });
   equal(afterQueue({ section: 'queue' }, queuePage(undefined)), null);
+  const rules = { broken: 0, held: 0, undecided: 0, unknown_node: 0 };
+  const rulesPage = { ...queuePage(undefined), counts: { ...queuePage(undefined).counts, rules: { ...rules, next: 'e' } } };
+  deepEqual(afterRules({ section: 'rules' }, rulesPage), { section: 'rules', from: 'e' });
+  equal(afterRules({ section: 'rules' }, { ...rulesPage, counts: { ...rulesPage.counts, rules } }), null);
+  equal(afterRules({ section: 'rules' }, queuePage('d')), null, 'the queue\'s cursor is no cursor of the rules');
   deepEqual(afterLevel({ node: 'src' }, levelPage('src/z.rs')), { node: 'src', from: 'src/z.rs' });
   equal(afterLevel({ node: 'src' }, levelPage(undefined)), null);
   /** @type {MapFrameQuery} */
@@ -161,22 +166,32 @@ test('a hash of no place, a malformed escape or a decision or a file with no nam
   for (const hash of ['#/nowhere/x', '#/file/%E0%A4%A', '#/decision', '#/file/']) deepEqual(parse(hash), { place: 'review' });
 });
 
-test('a decision is drawn by the first of its marks in the design\'s order, an accepted one marked only where it does not resolve', () => {
-  const marks = (/** @type {'proposed' | 'accepted'} */ status, asks_first = false, revised = false, anchors_not_resolving = 0) => ({ status, asks_first, revised, anchors_not_resolving });
+test('a decision is drawn by the first of its marks in the design\'s order, an accepted one marked only where it is broken or does not resolve', () => {
+  const marks = (/** @type {'proposed' | 'accepted'} */ status, asks_first = false, revised = false, anchors_not_resolving = 0, broken = false) => ({
+    status, asks_first, revised, anchors_not_resolving, entries_not_resolving: 0, broken,
+  });
   deepEqual([
+    stateOf(marks('proposed', true, true, 1, true)),
     stateOf(marks('proposed', true, true, 1)),
     stateOf(marks('proposed', true, true)),
     stateOf(marks('proposed', false, true)),
     stateOf(marks('proposed')),
     stateOf(marks('accepted', true, true)),
     stateOf(marks('accepted', false, false, 2)),
-  ], ['unres', 'ask', 'rev', 'prop', 'acc', 'unres']);
+    stateOf(marks('accepted', false, false, 2, true)),
+  ], ['broken', 'unres', 'ask', 'rev', 'prop', 'acc', 'unres', 'broken']);
+});
+
+test('an accepted decision whose rule has an entry that names no node does not resolve, its anchors all resolving', () => {
+  const marks = { status: /** @type {const} */ ('accepted'), asks_first: false, revised: false, anchors_not_resolving: 0, entries_not_resolving: 1, broken: false };
+  equal(stateOf(marks), 'unres');
 });
 
 test('a node signals the first state its counts give, or nothing when nothing waits', () => {
-  deepEqual(signalOf({ proposed: 4, asks_first: 0, revised: 2, decisions_not_resolving: 0 }), { state: 'rev', count: 2 });
-  deepEqual(signalOf({ proposed: 4, asks_first: 1, revised: 2, decisions_not_resolving: 3 }), { state: 'unres', count: 3 });
-  equal(signalOf({ proposed: 0, asks_first: 0, revised: 0, decisions_not_resolving: 0 }), null);
+  deepEqual(signalOf({ broken: 0, proposed: 4, asks_first: 0, revised: 2, decisions_not_resolving: 0 }), { state: 'rev', count: 2 });
+  deepEqual(signalOf({ broken: 0, proposed: 4, asks_first: 1, revised: 2, decisions_not_resolving: 3 }), { state: 'unres', count: 3 });
+  deepEqual(signalOf({ broken: 1, proposed: 4, asks_first: 1, revised: 2, decisions_not_resolving: 3 }), { state: 'broken', count: 1 });
+  equal(signalOf({ broken: 0, proposed: 0, asks_first: 0, revised: 0, decisions_not_resolving: 0 }), null);
 });
 
 test('the stamp moves when it changes, when a graph comes where the server refused one, and when one goes; a failure moves nothing', () => {
@@ -194,7 +209,7 @@ test('the stamp moves when it changes, when a graph comes where the server refus
 });
 
 test('a crumb and the way up open a node by its kind: a file its place, a directory or a missing node its level', () => {
-  const none = { total: 0, proposed: 0, asks_first: 0, revised: 0, decisions_not_resolving: 0 };
+  const none = { total: 0, broken: 0, proposed: 0, asks_first: 0, revised: 0, decisions_not_resolving: 0 };
   /** @param {string} address @param {'directory' | 'file' | 'missing'} kind */
   const child = (address, kind) => ({ address, kind, decisions: none, edges: { siblings: [], outside: [] } });
   const chain = ['src', 'src/a.rs', 'src/a.rs/sub'];

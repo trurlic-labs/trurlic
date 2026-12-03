@@ -1,14 +1,15 @@
 component = "review"
 choice = "review judges a change with no file read, no git and no clock: commands asks git, sources reads both sides through the index cache without writing it, review returns the decisions touched"
-reason = "One change judged twice must be judged alike, whether its sides come from the disk, the index or a commit, and a rule of touching must be testable on code facts alone. So the judgement is pure, like code and lint: review names only itself, code and the store's Anchor, Reach and Reached, held by an allow list test read through crate::purity. commands gathers the facts, the diff through git and the decisions on its changed paths through ProjectState::decisions_on, and sources reads the code of both sides, only the changed files a symbol anchor names, a blob by its id and a disk file as an anchor's path is read, each indexed through the cache by content. The tree is walked only for a C or C++ file, whose index its headers change. A review reads the cache and writes nothing to it: its few files are no live set to prune by, entries added without pruning would grow without bound, and the disk's side changes on every edit. A file on disk is read without following a link at its name, a blob by its id, and both sides' blobs in one cat-file batch."
+reason = "One change judged twice must be judged alike, whether its sides come from the disk, the index or a commit, and a rule of touching must be testable on code facts alone. So the judgement is pure, like code and lint: review names only itself, code and the store's Anchor, Reach and Reached, held by an allow list test read through crate::purity. commands gathers the facts, the diff through git and the decisions on its changed paths through ProjectState::decisions_on, and sources reads the code of both sides, only the changed files a symbol anchor names, a blob by its id and a disk file as an anchor's path is read, each indexed through the cache by content. The tree is walked only for a C or C++ file, whose index its headers change. A review reads the cache and writes nothing to it: its few files are no live set to prune by, entries added without pruning would grow without bound, and the disk's side changes on every edit. A file on disk is read without following a link at its name, a blob by its id, and both sides' blobs in one cat-file batch. A rule over src/review holds its arrow on the code tree, src/code and src/store; it admits every item of the store where the allow list takes three."
 alternatives = [
     "Judge inside commands: rejected because the rules could be tested only through a repository on disk",
     "Index the whole tree on both sides: rejected because a one-file review would cost a full index of two trees",
 ]
-status = "proposed"
-origin = "review of a change"
+status = "accepted"
+origin = "this repository's module map held by rules"
 created = "2026-12-02T10:13:36.271761279Z"
 anchors = [
+    { file = "src/review" },
     { file = "src/review/mod.rs", symbol = "tests::the_review_module_names_nothing_but_what_its_allow_list_holds" },
     { file = "src/sources/reads.rs", symbol = "Reads::index" },
     { file = "src/sources/reads.rs", symbol = "Reads::of_files" },
@@ -17,4 +18,13 @@ anchors = [
 ]
 depends_on = [
     "code-is-pure-and-sources-is-its-shell",
+]
+
+[proof.rule]
+nodes = [
+    "src/review",
+]
+names_only = [
+    "src/code",
+    "src/store",
 ]

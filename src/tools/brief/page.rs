@@ -1,8 +1,8 @@
 //! What a decision of the brief shows, and how one is made to fit a page.
 //!
 //! A decision shows its name, component, status, the marks of its status
-//! and its choice, its anchors, and with files the anchor that reached one;
-//! at `full` depth its reason and alternatives too. A proposed decision
+//! and of what holds it, its choice, its anchors, and with files the anchor
+//! that reached one; at `full` depth its reason and alternatives too. A proposed decision
 //! carries the `origin` that proposed it, and a proposed revision the
 //! choice the owner accepted.
 //!
@@ -17,7 +17,7 @@ use std::cmp::Reverse;
 
 use serde_json::Value;
 
-use crate::store::{Decision, Label, StatusName};
+use crate::store::{ASKS_FIRST, Decision, HELD_BY, Label, ProofKind, StatusName};
 use crate::tools::paging::{PagedDecision, cut};
 use crate::tools::spec::output::{Bool, Count, Nested, Str, Tag, Texts};
 use crate::tools::spec::{Output, Shown, to_value};
@@ -40,6 +40,7 @@ pub(crate) struct BriefItem {
     status: StatusName,
     asks_first: bool,
     revised: bool,
+    held_by: Option<ProofKind>,
     /// On a proposed decision alone.
     origin: Option<String>,
     choice: String,
@@ -77,6 +78,7 @@ impl BriefItem {
             status: label.status,
             asks_first,
             revised: label.revised,
+            held_by: label.held_by,
             origin: label.origin.map(str::to_owned),
             choice: decision.choice.clone(),
             accepted_choice: label.accepted_choice.map(str::to_owned),
@@ -199,13 +201,17 @@ impl Output for BriefItem {
             all: &StatusName::ALL,
             name: StatusName::as_str,
         };
-        let about = "`accepted` once the owner accepted it, else `proposed`.";
+        let about = "`accepted` once the owner accepted it, else `proposed`: a proposed one that \
+                     asks first may not be built on.";
         fields.required("status", about, &status, |item| &item.status);
-        let asks_first = "Whether it asks the owner first: its component is one `[ownership] \
-                          ask_first` lists. A proposed one may not be built on.";
-        fields.required("asks_first", asks_first, &Bool, |item| &item.asks_first);
+        fields.required("asks_first", ASKS_FIRST, &Bool, |item| &item.asks_first);
         let revised = "Whether it is a proposed revision of an accepted decision.";
         fields.required("revised", revised, &Bool, |item| &item.revised);
+        let held_by = Tag {
+            all: &ProofKind::ALL,
+            name: ProofKind::as_str,
+        };
+        fields.optional("held_by", HELD_BY, &held_by, |item| item.held_by.as_ref());
         let origin = "On a proposed decision: the change that proposed it, as `apply` was given \
                       it.";
         fields.optional("origin", origin, &Str, |item| item.origin.as_deref());
@@ -360,6 +366,7 @@ mod tests {
                     reason: "Accepted reason".into(),
                     alternatives: Vec::new(),
                     via: None,
+                    proof: None,
                 }),
             },
         };

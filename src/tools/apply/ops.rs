@@ -1,18 +1,19 @@
 //! The ops of a batch as `apply` declares them: the tag that names each
-//! op, its fields with their limits, and the shapes of an anchor and a
-//! repair, which the parse turns into the store's ops.
+//! op, its fields with their limits, and the shapes of an anchor, a proof
+//! and a repair, which the parse turns into the store's ops.
 
 use std::collections::BTreeMap;
 
 use crate::store::limits::{
     MAX_ALTERNATIVE_BYTES, MAX_ANCHOR_PATH_BYTES, MAX_ANCHOR_SYMBOL_BYTES, MAX_BATCH_OPS,
-    MAX_CHOICE_BYTES, MAX_LIST_ITEMS, MAX_NAME_BYTES, MAX_TEXT_FIELD_BYTES,
+    MAX_CHOICE_BYTES, MAX_LIST_ITEMS, MAX_NAME_BYTES, MAX_RULE_ENTRIES, MAX_TEXT_FIELD_BYTES,
 };
 use crate::store::{
-    AddComponent, AnchorInput, Field, ListEdit, Merge, Op, OpKind, Record, Remove, RemoveComponent,
-    Rename, Repair, RepairAnchors, Revise, ReviseComponent,
+    AddComponent, AnchorInput, Field, ListEdit, Merge, Op, OpKind, ProofInput, Record, Remove,
+    RemoveComponent, RemoveProof, Rename, Repair, RepairAnchors, Revise, ReviseComponent,
+    RuleInput,
 };
-use crate::tools::spec::kinds::{List, Object, Text, Union, Variant};
+use crate::tools::spec::kinds::{Bool, List, Object, Text, Union, Variant};
 use crate::tools::spec::{Args, Fields, Kind};
 
 /// The ops of a batch, each named by its `op` tag.
@@ -51,10 +52,19 @@ const ANCHORS: List<Object<AnchorInput>> = List {
     min_items: 0,
     max_items: MAX_LIST_ITEMS,
 };
+const PROOF: Object<ProofInput> = Object::new();
+const ENTRY: Text = Text {
+    max_bytes: MAX_ANCHOR_PATH_BYTES,
+};
 
-static VARIANTS: [Variant<Op>; 10] = [
+static VARIANTS: [Variant<Op>; 11] = [
     variant(OpKind::Record, record),
     variant(OpKind::Revise, revise),
+    variant(OpKind::RemoveProof, |fields| {
+        Op::RemoveProof(RemoveProof {
+            name: fields.required(Field::Name.as_str(), "The decision.", &NAME),
+        })
+    }),
     variant(OpKind::Rename, |fields| Op::Rename(rename(fields))),
     variant(OpKind::Merge, merge),
     variant(OpKind::Remove, remove),
@@ -100,6 +110,11 @@ fn record(fields: &mut Fields<'_, '_>) -> Op {
         ),
         anchors: list(fields, Field::Anchors, "Where it applies.", &ANCHORS),
         depends_on: list(fields, Field::DependsOn, "Decisions it depends on.", &NAMES),
+        proof: fields.optional(
+            Field::Proof.as_str(),
+            "What holds it beyond its text. A decision a rule holds asks the owner first.",
+            &PROOF,
+        ),
     })
 }
 
@@ -112,6 +127,11 @@ fn revise(fields: &mut Fields<'_, '_>) -> Op {
         alternatives: edit(fields, Field::Alternatives, &ALTERNATIVES),
         anchors: edit(fields, Field::Anchors, &ANCHORS),
         depends_on: edit(fields, Field::DependsOn, &NAMES),
+        proof: fields.optional(
+            Field::Proof.as_str(),
+            "Its new proof, replacing the one it holds.",
+            &PROOF,
+        ),
     })
 }
 
@@ -225,6 +245,43 @@ fn edit<K: Kind>(fields: &mut Fields<'_, '_>, field: Field, kind: &List<K>) -> L
     }
 }
 
+/// A proof as a batch writes it: its one form, a rule.
+impl Args for ProofInput {
+    fn declare(fields: &mut Fields<'_, '_>) -> Self {
+        let about = "A rule over the code tree's edges: the non-test code of each node of \
+                     `nodes`, judged alone, names outside itself only nodes at or under an \
+                     entry of `names_only`.";
+        Self::Rule(fields.required("rule", about, &Object::<RuleInput>::new()))
+    }
+}
+
+/// A rule as a batch writes it, each entry a node's path from the code
+/// root, which the store holds to an anchor's grammar.
+impl Args for RuleInput {
+    fn declare(fields: &mut Fields<'_, '_>) -> Self {
+        let entries = |min_items| List {
+            item: ENTRY,
+            min_items,
+            max_items: MAX_RULE_ENTRIES,
+        };
+        let nodes = "The nodes judged, each its path from the code root as `map` spells it \
+                     (`src/store`, `src/lib.rs`): a directory holds its subtree and the module \
+                     file that claims it.";
+        let names_only = "The nodes they may name besides themselves, spelled alike.";
+        let ordered = "Whether `nodes` is in order, each node allowed the nodes before it; \
+                       else they allow each other nothing.";
+        Self {
+            nodes: fields.required("nodes", nodes, &entries(1)),
+            names_only: fields
+                .optional("names_only", names_only, &entries(0))
+                .unwrap_or_default(),
+            ordered: fields
+                .optional("ordered", ordered, &Bool)
+                .unwrap_or_default(),
+        }
+    }
+}
+
 /// An anchor as a batch writes it.
 impl Args for AnchorInput {
     fn declare(fields: &mut Fields<'_, '_>) -> Self {
@@ -274,12 +331,15 @@ mod tests {
                 "op": "record", "name": "a", "component": "c", "choice": "C", "reason": "R",
                 "alternatives": ["x"], "anchors": [{ "file": "f" }],
                 "depends_on": ["d"],
+                "proof": { "rule": { "nodes": ["n"], "names_only": ["o"], "ordered": true } },
             },
             {
                 "op": "revise", "name": "a", "component": "c", "choice": "C", "reason": "R",
                 "alternatives": ["x"], "remove_anchors": [{ "file": "f" }],
                 "add_depends_on": ["d"], "remove_depends_on": ["e"],
+                "proof": { "rule": { "nodes": ["n"] } },
             },
+            { "op": "remove_proof", "name": "a" },
             { "op": "rename", "name": "a", "to": "b" },
             { "op": "merge", "survivor": "a", "absorbed": "b" },
             { "op": "remove", "name": "a", "repoint_to": "b" },
@@ -299,6 +359,11 @@ mod tests {
                     alternatives: strings(&["x"]),
                     anchors: vec![anchor("f")],
                     depends_on: strings(&["d"]),
+                    proof: Some(ProofInput::Rule(RuleInput {
+                        nodes: strings(&["n"]),
+                        names_only: strings(&["o"]),
+                        ordered: true,
+                    })),
                 }),
                 Op::Revise(Revise {
                     name: "a".into(),
@@ -318,7 +383,12 @@ mod tests {
                         remove: Some(strings(&["e"])),
                         ..ListEdit::keep()
                     },
+                    proof: Some(ProofInput::Rule(RuleInput {
+                        nodes: strings(&["n"]),
+                        ..RuleInput::default()
+                    })),
                 }),
+                Op::RemoveProof(RemoveProof { name: "a".into() }),
                 Op::Rename(Rename {
                     name: "a".into(),
                     to: "b".into()

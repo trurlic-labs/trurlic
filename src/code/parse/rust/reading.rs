@@ -39,6 +39,10 @@ pub(crate) struct Reading<'t> {
     /// Each `use` that stands in a block, which binds its names in that
     /// block alone.
     pub(super) block_uses: Spans,
+    /// The block of each of `block_uses`, in their order.
+    use_blocks: Vec<Range<usize>>,
+    /// Each `extern crate`, in the order of the file.
+    pub(super) crates: Vec<ExternCrate<'t>>,
     /// The blocks that hold a `use`, an `extern crate` or a macro
     /// invocation as an item or a statement, which may bind any name in
     /// them anew: the outermost of each nest.
@@ -55,6 +59,17 @@ pub(crate) struct Reading<'t> {
     attributes: usize,
     /// While the walk runs: the token trees it is in.
     trees: usize,
+}
+
+/// An `extern crate` item: the crate it names and the byte that name
+/// starts at, the name it binds, the inline module it stands in, an index
+/// into [`Reading::modules`], and the block it stands in.
+pub(super) struct ExternCrate<'t> {
+    pub(super) name: &'t str,
+    pub(super) start: usize,
+    pub(super) bound: &'t str,
+    pub(super) module: Option<usize>,
+    pub(super) block: Option<Range<usize>>,
 }
 
 /// Bytes of a file, each run after the one before it and apart from it.
@@ -240,11 +255,19 @@ impl<'t> Reading<'t> {
             self.open.push(self.modules.len());
             self.modules.push(node);
         } else if kind == kinds.use_declaration || kind == kinds.extern_crate {
-            if let Some(block) = self.block_above(0) {
+            let block = self.block_above(0);
+            if let Some(block) = &block {
                 if kind == kinds.use_declaration {
                     self.block_uses.0.push(node.byte_range());
+                    // clone: the block is held for each of its `use`s, its
+                    // `extern crate`s and in `rebinding`.
+                    self.use_blocks.push(block.clone());
                 }
-                self.rebinding.add(block);
+                // clone: as above.
+                self.rebinding.add(block.clone());
+            }
+            if kind == kinds.extern_crate {
+                self.extern_crate(node, text, block);
             }
         } else if kind == kinds.macro_invocation {
             // An item's or a statement's: in a block, or in an expression
@@ -263,6 +286,32 @@ impl<'t> Reading<'t> {
             }
             self.trees += 1;
         }
+    }
+
+    /// Note `node`, an `extern crate` of `text` that stands in `block`.
+    fn extern_crate(&mut self, node: Node<'t>, text: &'t str, block: Option<Range<usize>>) {
+        let Some(name) = node.child_by_field_name("name") else {
+            return;
+        };
+        let bound = node.child_by_field_name("alias").unwrap_or(name);
+        self.crates.push(ExternCrate {
+            name: text_of(name, text),
+            start: name.start_byte(),
+            bound: text_of(bound, text),
+            module: self.open.last().copied(),
+            block,
+        });
+    }
+
+    /// The block that holds the `use` standing in a block at the byte `at`;
+    /// `None` when no such `use` holds it.
+    pub(super) fn use_block(&self, at: usize) -> Option<&Range<usize>> {
+        let after = self.block_uses.0.partition_point(|span| span.start <= at);
+        let found = after.checked_sub(1)?;
+        let use_bytes = self.block_uses.0.get(found)?;
+        use_bytes
+            .contains(&at)
+            .then(|| self.use_blocks.get(found))?
     }
 
     /// The bytes of the block `up` nodes above the node being entered,

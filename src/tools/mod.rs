@@ -34,8 +34,8 @@ pub(crate) use spec::result_schema;
 pub(crate) use spec::{Destructive, Output, Tool, input_schema, parsed, to_value};
 pub(crate) use stamp::{GitFacts, Stamp, StampArgs, stamp};
 pub(crate) use status::{
-    AcceptedText, AnchorCounts, Cut, LintItem, OriginCount, PAIRS_MORE, PairCounts, Part,
-    PatternCounts, QualityCounts, QueueCounts, QueueItem, Report, STATUS, WholeDecision,
-    section_names,
+    AcceptedText, AnchorCounts, Cut, JudgmentItem, LintItem, OriginCount, PAIRS_MORE, PairCounts,
+    Part, PatternCounts, QualityCounts, QueueCounts, QueueItem, Report, RuleCounts, RulesItem,
+    STATUS, StatedProof, WholeDecision, section_names,
 };
 pub(crate) use text::TEXT;

@@ -1,0 +1,28 @@
+component = "code"
+choice = "A first name is read in rustc's order, each target apart, local scopes innermost out, its module, then the crates; a binding of the importing file is followed, one of another file is that file"
+reason = "After use crate as c; the name c is the writer's own alias of the root, and c::store::X names store as plainly as crate::store::X does. rustc reads a first segment with segments after it in the type namespace, each target apart, from the innermost scope out. In each, a type, a module or a type parameter is the file's own, then a use is followed, then the globs. A use that binds a value binds no type, so the reading goes on outward. A use or a glob in a block binds in that block alone. A glob use into the crate is the writer's alias of every name its target holds, so a name it brings goes on from the one target that holds it; one led by std, core or alloc brings none a rule reads, unless a dependency is keyed so. Of cfg twins, files of one module of which a build compiles one, a path reads its own file, and a name only another holds is unknown. A binding of another file is that file's surface, so a path through it names that file. A cycle of bindings of the importing file leaves its named node unknown. Still approximate: a glob out of the crate is read past, and a use among a macro's tokens in a block binds nothing, but the path of each names what rustc reads, so either may break a rule and never hold one. A value bound out of the crate, or by another file, under a name no crate goes by is followed, holding falsely only where a glob of its scope or an outer scope binds that name as a type. Macro output is unread."
+alternatives = [
+    "Stop at every binding: rejected because a local alias of an allowed parent would reach any node under it as held",
+    "Follow every binding, another file's too: rejected because a facade's users would be judged on what lies behind it",
+    "Name the module that holds the glob for a name it brings: rejected because use super::*; then child::Y would hold over a rule that forbids the child",
+    "Unknown wherever another glob target may bind any name: rejected because a crate that builds has no two glob bindings of one name, so the one target that holds it is the one",
+    "Read each special case where it was met, a block's use at index time and a glob at the module: rejected because two readings of one name disagreed, a value hiding a crate and a block glob shadowing nothing",
+]
+status = "proposed"
+origin = "a rule over the edges of the code tree as a decision's proof"
+created = "2026-12-02T16:14:01.293502299Z"
+anchors = [
+    { file = "src/code/facts/globs.rs", symbol = "Resolver::through_globs" },
+    { file = "src/code/facts/imports.rs", symbol = "Resolver::reach" },
+    { file = "src/code/facts/imports.rs", symbol = "through" },
+    { file = "src/code/facts/modules.rs", symbol = "Modules::by_target" },
+    { file = "src/code/facts/reading.rs", symbol = "Resolver::first" },
+    { file = "src/code/facts/reading.rs", symbol = "Resolver::in_module" },
+    { file = "src/code/facts/reading.rs", symbol = "Resolver::local" },
+    { file = "src/code/facts/reading.rs", symbol = "Resolver::through_use" },
+    { file = "src/code/facts/twins.rs", symbol = "Resolver::seen" },
+    { file = "src/code/parse/rust/locals.rs", symbol = "add" },
+]
+depends_on = [
+    "a-rule-judges-a-path-on-its-named-node-the-file-its-steps-reach-before-a-binding",
+]

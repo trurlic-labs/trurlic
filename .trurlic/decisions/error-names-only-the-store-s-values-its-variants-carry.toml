@@ -1,0 +1,20 @@
+component = "project"
+choice = "error names only the store, whose values its variants carry"
+reason = "Error is what every module returns, so it sits under all of them and depends only on what its variants hold: store values such as a path's fault, a placement and the format version a read refuses. Any other import would make each module that returns an Error depend on it."
+alternatives = [
+    "Make a tool's or install's error a variant of Error: rejected because error would then name tools and commands, which return it; ToolError is built from an Error, and InstallError::Io holds one",
+]
+status = "accepted"
+origin = "this repository's module map held by rules"
+created = "2026-12-02T19:17:39.313320890Z"
+anchors = [
+    { file = "src/error.rs" },
+]
+
+[proof.rule]
+nodes = [
+    "src/error.rs",
+]
+names_only = [
+    "src/store",
+]

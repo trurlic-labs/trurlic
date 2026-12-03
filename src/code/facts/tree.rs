@@ -17,11 +17,13 @@ use std::collections::{BTreeMap, BTreeSet};
 use std::ops::Bound::{Excluded, Included};
 
 use super::code_facts::CodeFacts;
-use super::crate_graph::{Crate, crates};
+use super::crate_graph::{Crate, Required, crates};
 use super::crates::{Crates, Files};
 use super::entry::Entry;
-use super::imports::{FileEdge, file_edges};
+use super::held::Reads;
+use super::imports::{FileEdge, Reader, Resolver, file_edges};
 use super::links::Links;
+use super::modules::Modules;
 use super::node::directory_modules;
 use super::path::ancestors;
 use super::places::{ModulePath, ModulePaths, Place, places};
@@ -35,7 +37,8 @@ static NO_INDEX: FileIndex = FileIndex::EMPTY;
 const CODE_ROOT: &str = ".";
 
 /// The nodes of a tree, the places of its walked files, the module paths
-/// they hold, the crates of their manifests and the links between them.
+/// they hold, the crates of their manifests, the links between them and
+/// what each names.
 #[derive(Debug)]
 pub(crate) struct CodeTree<'i> {
     /// The facts the tree is read from, which a level sums.
@@ -51,6 +54,16 @@ pub(crate) struct CodeTree<'i> {
     /// The module file whose children each directory, the code root's
     /// `""` included, holds, by the directory's path (`node.rs`).
     pub(super) modules: BTreeMap<&'i str, &'i str>,
+    /// The walked files, each with its index, the empty one where it has
+    /// none.
+    pub(super) files: Files<'i>,
+    /// The modules of its Rust files and what they hold, by their roots'
+    /// directories, which its edges are read from.
+    pub(super) resolved: Modules<'i>,
+    /// The dependencies each read crate's manifest states.
+    pub(super) required: BTreeMap<&'i str, Vec<Required<'i>>>,
+    /// The crates of the walked files, by their directories.
+    pub(super) layout: Crates<'i>,
 }
 
 /// A node of the code tree: its path, `""` for the code root. Only the
@@ -102,25 +115,49 @@ impl<'i> CodeTree<'i> {
     /// no declaration to follow, and a manifest with none a crate whose
     /// manifest is unread.
     pub(crate) fn of(facts: &'i CodeFacts, anchored: impl IntoIterator<Item = &'i str>) -> Self {
+        let mut tree = Self::unlinked(facts, anchored);
+        let held = tree.resolved.names(&tree.files, Reads::Edges);
+        let found = (&tree.files, &tree.places);
+        let modules = (&tree.resolved, &held);
+        let mut resolver = Resolver::of(found, &tree.paths, modules, Reader::Edges);
+        let edges = file_edges(&mut resolver, |path| facts.file_role(path));
+        tree.imports = edges;
+        tree.links = Links::of(&tree);
+        tree
+    }
+
+    /// The tree of `facts`' walked files with no edge read: all a rule's
+    /// judgment reads ([`super::judge::Judge`]), a level's edges and
+    /// links none.
+    pub(crate) fn of_rules(facts: &'i CodeFacts) -> Self {
+        Self::unlinked(facts, [])
+    }
+
+    /// The tree of `facts`' walked files and of `anchored`, with no edge
+    /// read and no link.
+    fn unlinked(facts: &'i CodeFacts, anchored: impl IntoIterator<Item = &'i str>) -> Self {
         let (files, unread) = walked_files(facts);
         let layout = Crates::of(files.keys().copied(), []);
         let mut paths = ModulePaths::default();
         let (places, path_only) = places(&files, &layout, &mut paths);
-        let imports = file_edges(&files, &places, &mut paths, |path| facts.file_role(path));
+        let graph = crates(&files, &unread);
+        let resolved = Modules::of(&files, &places, &mut paths);
         let nodes = nodes(facts, &places, anchored);
         let modules = directory_modules(&nodes, &places, &path_only);
-        let mut tree = Self {
+        Self {
             facts,
             nodes,
             places,
             paths,
-            crates: crates(&files, &unread),
-            imports,
+            crates: graph.crates,
+            imports: BTreeMap::new(),
             links: Links::default(),
             modules,
-        };
-        tree.links = Links::of(&tree);
-        tree
+            files,
+            resolved,
+            required: graph.required,
+            layout,
+        }
     }
 
     /// The facts the tree is read from.

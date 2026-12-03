@@ -11,6 +11,7 @@
 mod args;
 mod decision;
 mod page;
+mod rules;
 mod verdict;
 
 pub(crate) use args::{CheckArgs, DecisionArgs};

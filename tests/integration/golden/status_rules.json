@@ -1,0 +1,194 @@
+{
+  "counts": {
+    "by_rule": 9,
+    "components": 0,
+    "decisions": 9,
+    "edges": 0,
+    "issues": 0,
+    "non_canonical": 0,
+    "on_trust": 0,
+    "project_wide": 9,
+    "proposed": 4,
+    "rules": {
+      "broken": 4,
+      "held": 1,
+      "undecided": 2,
+      "unknown_node": 2
+    }
+  },
+  "placement": "tracked",
+  "project": "rules",
+  "quality": {
+    "limits": 0,
+    "refusing": 0,
+    "warning": 0
+  },
+  "rules": {
+    "items": [
+      {
+        "choice": "Rule broken",
+        "decision": "broken",
+        "fix_prompt": "The code breaks the rule of the decision \"broken\", which the owner accepted. Its choice: \"Rule broken\"\nEach line below names, as JSON strings, a file and line that name a node the rule does not allow, the node, and the judged node that may not name it:\n- \"src/c.rs\":2 names \"src/b.rs\", outside what \"src/c.rs\" may name\nChange the code so it keeps the decision: remove each of these names, or move what it names where the rule allows it. Do not change the decision, its rule or its anchors. Then run `trurlic check`, and repeat until it reports no error of this rule.",
+        "governing": {
+          "offences": [
+            {
+              "file": "src/c.rs",
+              "line": 2,
+              "named": "src/b.rs",
+              "node": "src/c.rs"
+            }
+          ],
+          "result": "broken",
+          "severity": "error",
+          "undecided": [],
+          "unknown_nodes": []
+        }
+      },
+      {
+        "choice": "Rule held",
+        "decision": "held",
+        "governing": {
+          "offences": [],
+          "result": "held",
+          "undecided": [],
+          "unknown_nodes": []
+        }
+      },
+      {
+        "choice": "Rule mixed",
+        "decision": "mixed",
+        "fix_prompt": "The code breaks the rule of the decision \"mixed\", which the owner accepted. Its choice: \"Rule mixed\"\nEach line below names, as JSON strings, a file and line that name a node the rule does not allow, the node, and the judged node that may not name it:\n- \"src/a.rs\":1 names \"src/b.rs\", outside what \"src/a.rs\" may name\nChange the code so it keeps the decision: remove each of these names, or move what it names where the rule allows it. Do not change the decision, its rule or its anchors. Then run `trurlic check`, and repeat until it reports no error of this rule.",
+        "governing": {
+          "offences": [
+            {
+              "file": "src/a.rs",
+              "line": 1,
+              "named": "src/b.rs",
+              "node": "src/a.rs"
+            }
+          ],
+          "result": "broken",
+          "severity": "error",
+          "undecided": [
+            {
+              "cause": "unread_language",
+              "count": 1
+            }
+          ],
+          "unknown_nodes": []
+        }
+      },
+      {
+        "choice": "Rule planned",
+        "decision": "planned",
+        "governing": {
+          "offences": [
+            {
+              "file": "src/a.rs",
+              "line": 1,
+              "named": "src/b.rs",
+              "node": "src/a.rs"
+            }
+          ],
+          "result": "broken",
+          "severity": "note",
+          "undecided": [],
+          "unknown_nodes": []
+        }
+      },
+      {
+        "choice": "Rule revised",
+        "decision": "revised",
+        "fix_prompt": "The code breaks the rule of the decision \"revised\", which the owner accepted. Its choice: \"Rule revised, as the owner accepted it\"\nEach line below names, as JSON strings, a file and line that name a node the rule does not allow, the node, and the judged node that may not name it:\n- \"src/a.rs\":1 names \"src/b.rs\", outside what \"src/a.rs\" may name\n- \"src/c.rs\":2 names \"src/b.rs\", outside what \"src/c.rs\" may name\nChange the code so it keeps the decision: remove each of these names, or move what it names where the rule allows it. Do not change the decision, its rule or its anchors. Then run `trurlic check`, and repeat until it reports no error of this rule.",
+        "governing": {
+          "offences": [
+            {
+              "file": "src/a.rs",
+              "line": 1,
+              "named": "src/b.rs",
+              "node": "src/a.rs"
+            },
+            {
+              "file": "src/c.rs",
+              "line": 2,
+              "named": "src/b.rs",
+              "node": "src/c.rs"
+            }
+          ],
+          "result": "broken",
+          "severity": "error",
+          "undecided": [],
+          "unknown_nodes": []
+        },
+        "revised": {
+          "offences": [],
+          "result": "unknown_node",
+          "severity": "note",
+          "undecided": [],
+          "unknown_nodes": [
+            "src/nowhere"
+          ]
+        }
+      },
+      {
+        "choice": "Rule undecided",
+        "decision": "undecided",
+        "governing": {
+          "offences": [],
+          "result": "undecided",
+          "severity": "warning",
+          "undecided": [
+            {
+              "cause": "unread_language",
+              "count": 1
+            }
+          ],
+          "unknown_nodes": []
+        }
+      },
+      {
+        "choice": "Rule undecided-planned",
+        "decision": "undecided-planned",
+        "governing": {
+          "offences": [],
+          "result": "undecided",
+          "severity": "note",
+          "undecided": [
+            {
+              "cause": "unread_language",
+              "count": 1
+            }
+          ],
+          "unknown_nodes": []
+        }
+      },
+      {
+        "choice": "Rule unknown",
+        "decision": "unknown",
+        "governing": {
+          "offences": [],
+          "result": "unknown_node",
+          "severity": "error",
+          "undecided": [],
+          "unknown_nodes": [
+            "src/gone.rs"
+          ]
+        }
+      },
+      {
+        "choice": "Rule unknown-proposed",
+        "decision": "unknown-proposed",
+        "governing": {
+          "offences": [],
+          "result": "unknown_node",
+          "severity": "note",
+          "undecided": [],
+          "unknown_nodes": [
+            "src/gone"
+          ]
+        }
+      }
+    ],
+    "total": 9
+  }
+}

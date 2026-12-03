@@ -1,0 +1,17 @@
+component = "project"
+choice = "budget names nothing of the crate"
+reason = "budget holds a tool call's byte limits and fits output into a byte budget, lists dropping trailing entries and texts cut at a character. tools, mcp and commands each fit through it, so it imports none of them: the limits are one set of constants every surface shares, and the fitting is tested on sizes alone."
+alternatives = [
+    "Let budget fit a tool's result type directly: rejected because tools names budget to fit its results, a cycle, and the fitting could no longer be tested without a tool",
+]
+status = "accepted"
+origin = "this repository's module map held by rules"
+created = "2026-12-02T19:17:39.313320890Z"
+anchors = [
+    { file = "src/budget.rs" },
+]
+
+[proof.rule]
+nodes = [
+    "src/budget.rs",
+]

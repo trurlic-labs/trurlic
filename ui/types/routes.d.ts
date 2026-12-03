@@ -33,12 +33,16 @@ export type CheckResult = {
   counts: {
     /** Of `errors`, the anchors: stale, malformed or ambiguous. */
     anchor_errors: number;
+    /** Of `errors`, the names that break the rule governing a decision ever accepted, one a rule's finding. */
+    broken_errors: number;
     /** The items that fail `check`. */
     errors: number;
     /** Of `errors`, the rest, the graph's own: a validation or placement issue, a `[quality]` pattern that does not compile, a lock on its history. */
     graph_errors: number;
     /** The notes, which need no action now. */
     notes: number;
+    /** Of `errors`, the entries of the rule governing a decision ever accepted that name no node of the code tree. */
+    unknown_node_errors: number;
     /** The warnings. */
     warnings: number;
   };
@@ -97,6 +101,56 @@ export type CheckResult = {
   }>;
   /** The text to give an agent so it applies every repair through `apply`'s `repair_anchors`: present when a stale anchor carries a repair and no item refuses every write. On every page. */
   repair_prompt?: string;
+  /** The findings of the rules the decisions hold, each decision's governing rule judged and a revision's rule apart: one item an offending name, an entry that names no node or a rule's undecided names; by severity, then decision, the governing rule first. */
+  rules: Array<{
+    /** The decision. */
+    decision: string;
+    /** What the rule finds. */
+    finding: {
+      entry?: never;
+      /** `broken`: a name the code of a judged node writes outside what the rule allows, in `offence`; `unknown_node`: an entry that names no node of the code tree, in `entry`; `undecided`: names whose node the index cannot tell, counted by cause in `undecided`. */
+      kind: "broken" | "unknown_node" | "undecided";
+      /** The offending name, on `broken`. */
+      offence: {
+        /** The file that writes it, by its path from the code root. */
+        file: string;
+        /** The line that writes it: an import's last segment, a dependency's key. */
+        line: number;
+        /** The node it names, by its address: the module file its steps reach before a re-export, or a crate's directory. */
+        named: string;
+        /** The judged node whose code writes the name, by its address. */
+        node: string;
+      };
+      /** `error` for `broken` and `unknown_node`, `warning` for `undecided`, of the rule that governs a decision ever accepted; else `note`. */
+      severity: "error" | "warning" | "note";
+      undecided?: never;
+    } | {
+      /** The entry, on `unknown_node`. */
+      entry: string;
+      /** `broken`: a name the code of a judged node writes outside what the rule allows, in `offence`; `unknown_node`: an entry that names no node of the code tree, in `entry`; `undecided`: names whose node the index cannot tell, counted by cause in `undecided`. */
+      kind: "broken" | "unknown_node" | "undecided";
+      offence?: never;
+      /** `error` for `broken` and `unknown_node`, `warning` for `undecided`, of the rule that governs a decision ever accepted; else `note`. */
+      severity: "error" | "warning" | "note";
+      undecided?: never;
+    } | {
+      entry?: never;
+      /** `broken`: a name the code of a judged node writes outside what the rule allows, in `offence`; `unknown_node`: an entry that names no node of the code tree, in `entry`; `undecided`: names whose node the index cannot tell, counted by cause in `undecided`. */
+      kind: "broken" | "unknown_node" | "undecided";
+      offence?: never;
+      /** `error` for `broken` and `unknown_node`, `warning` for `undecided`, of the rule that governs a decision ever accepted; else `note`. */
+      severity: "error" | "warning" | "note";
+      /** The names of no node the index can tell, by cause, on `undecided`. */
+      undecided: Array<{
+        /** `unknown_name`, a path whose named node the resolver cannot tell; `refused_file`, a source file the index refused; `unread_language`, a source file of a language whose imports the index does not read; `unknown_crate`, a crate whose manifest is unread or a dependency's crate the walk does not hold. */
+        cause: string;
+        /** The names of that cause, a file whose names are all unknown counted once. */
+        count: number;
+      }>;
+    };
+    /** `governing`, the rule that governs the decision: its own, or on a revision of an accepted decision the accepted one; `revised`, the rule such a revision proposes, where it is another. */
+    rule: "governing" | "revised";
+  }>;
   /** The items of the verdict, on every page: the lists below, over all pages, in the order `trurlic check` prints them, errors, then warnings, then notes. An item longer than a page has its longest texts cut, each ending `... [N bytes cut]`. */
   total: number;
   /** Present only when the result was cut to fit the result budget: each cut, by JSON pointer, with what it omitted. */
@@ -204,9 +258,11 @@ export type MapResult = {
     };
     /** The decisions anchored in it, each once: one of whose anchors names its path or a path below it. */
     decisions: {
-      /** Of the proposed, those that ask the owner first: their component is one `[ownership] ask_first` lists. */
+      /** Of the proposed, those that ask the owner first, as a listed decision's `asks_first` says. */
       asks_first: number;
-      /** Of them, the decisions with an anchor that does not resolve in this tree, whatever their status: missing on a decision ever accepted, malformed or ambiguous. A count of decisions, as the counts beside it are, not of anchors. */
+      /** Of them, the decisions broken, whatever their status: ever accepted, and a name breaks the rule that governs them, which `trurlic check` fails on. */
+      broken: number;
+      /** Of them, the decisions with an anchor that does not resolve in this tree, whatever their status: missing on a decision ever accepted, malformed or ambiguous; or with an entry of the rule that governs one ever accepted that names no node. A count of decisions, each once, as the counts beside it are. */
       decisions_not_resolving: number;
       /** Of them, the proposed. */
       proposed: number;
@@ -233,8 +289,10 @@ export type MapResult = {
     };
     /** The links of the files at or below it to the other children of the level and to nodes outside it. */
     edges: {
-      /** The items the page left out of `siblings` and `outside`, every one, when the child passes a page with them. */
+      /** The items the page left out of `siblings` and `outside`, every one, when the child passes a page with them: the siblings that carry `forbidden_names` are kept unless the child passes a page with them alone. */
       omitted?: number;
+      /** Of `omitted`, the siblings that carry `forbidden_names`. */
+      omitted_forbidden?: number;
       /** Each node outside the level that a link of the files at or below this child runs to or from, by address: the node the far end lies in at the level that shows both ends, where that link is an edge. */
       outside: Array<{
         /** The address of the node outside the level. */
@@ -297,6 +355,8 @@ export type MapResult = {
           /** Of `[dependencies]`. */
           normal: number;
         };
+        /** Present when names the files at or below this child write break the rule that governs a decision ever accepted, each judged on the node it names, before any re-export is followed, that node at or below the other child: how many, each once however many rules it breaks. The edge then runs where the offending line points, with no link summed where no import resolves this way. */
+        forbidden_names?: number;
         /** The Rust imports behind them that resolve into a file, when there is one. */
         imports?: {
           /** The dependency imports: every import but a re-export. 0 for re-exports alone. */
@@ -311,6 +371,17 @@ export type MapResult = {
         /** The address of the child they go to. */
         to: string;
       }>;
+    };
+    /** Present when the files at or below it write a name that breaks the rule that governs a decision ever accepted, or files outside it write one of a node at or below it, each name judged on the node it names before any re-export is followed. Both children of a forbidden edge carry it. */
+    forbidden?: {
+      /** The first ten decisions whose rules those names break, by name. */
+      decisions: Array<string>;
+      /** The forbidden names files outside it write of a node at or below it. */
+      named: number;
+      /** The forbidden names the files at or below it write, each once however many rules it breaks; `trurlic check` lists each with its file and line. */
+      names: number;
+      /** The decisions `decisions` leaves out. */
+      omitted?: number;
     };
     /** `directory` or `file`, as on disk; `missing`: a path an anchor names where nothing is, or a directory above one where nothing is either. */
     kind: "directory" | "file" | "missing";
@@ -330,14 +401,18 @@ export type MapResult = {
     place?: "no_module" | "unreached" | "unresolved_several" | "unresolved_in_item" | "unresolved_two_files";
     /** Present on the root file of a cargo target alone, as cargo finds it without a manifest table: the target's kind. */
     target?: "lib" | "bin" | "build" | "test" | "bench" | "example";
+    /** Present when the rule that governs a decision ever accepted judges a node at or below it whose own code names a node the index cannot tell: an unread or refused file, a language whose imports are not read, a name that does not resolve. */
+    undecided?: boolean;
     /** The Rust imports of the files at or below it that resolve to no file, re-exports included. */
     unresolved_imports?: number;
   }>;
   /** The decisions anchored at or below the node whose level this is, each once; at the code root, every decision of the graph. */
   decisions: {
-    /** Of the proposed, those that ask the owner first: their component is one `[ownership] ask_first` lists. */
+    /** Of the proposed, those that ask the owner first, as a listed decision's `asks_first` says. */
     asks_first: number;
-    /** Of them, the decisions with an anchor that does not resolve in this tree, whatever their status: missing on a decision ever accepted, malformed or ambiguous. A count of decisions, as the counts beside it are, not of anchors. */
+    /** Of them, the decisions broken, whatever their status: ever accepted, and a name breaks the rule that governs them, which `trurlic check` fails on. */
+    broken: number;
+    /** Of them, the decisions with an anchor that does not resolve in this tree, whatever their status: missing on a decision ever accepted, malformed or ambiguous; or with an entry of the rule that governs one ever accepted that names no node. A count of decisions, each once, as the counts beside it are. */
     decisions_not_resolving: number;
     /** Of them, the proposed. */
     proposed: number;
@@ -428,14 +503,20 @@ export type MapDecisionsResult = {
   decisions: Array<{
     /** Its anchors that do not resolve in this tree: missing on a decision ever accepted, malformed or ambiguous. `check` tells a stale one from a pending one. */
     anchors_not_resolving: number;
-    /** Whether it asks the owner first, whatever its status: its component is one `[ownership] ask_first` lists. */
+    /** Whether it asks the owner first: its component is one `[ownership] ask_first` lists, or a rule is its proof or the proof the owner accepted. */
     asks_first: boolean;
+    /** Whether it is broken: ever accepted, and a name breaks the rule that governs it, which `trurlic check` fails on. */
+    broken: boolean;
     /** The addresses of the node's children it is anchored in, in the level's order, as `map` with `node` lists them; none when its anchors name the node itself alone, or at the code root when it has no anchor. */
     children: Array<string>;
     /** Its choice, cut with the marker `... [N bytes cut]` on a page it passes alone. */
     choice: string;
     /** The decision's name. */
     decision: string;
+    /** The entries of the rule that governs it, where it was ever accepted, that name no node of this tree. */
+    entries_not_resolving: number;
+    /** What holds it beyond its text: the form of the proof that governs it, on a revision the one the owner accepted; absent when nothing does. */
+    held_by?: "rule";
     /** Whether it is a proposed revision of an accepted decision. */
     revised: boolean;
     /** Its status. */
@@ -504,12 +585,18 @@ export type MapFrameResult = {
   decisions: Array<{
     /** Its anchors that do not resolve in this tree: missing on a decision ever accepted, malformed or ambiguous. `check` tells a stale one from a pending one. */
     anchors_not_resolving: number;
-    /** Whether it asks the owner first, whatever its status: its component is one `[ownership] ask_first` lists. */
+    /** Whether it asks the owner first: its component is one `[ownership] ask_first` lists, or a rule is its proof or the proof the owner accepted. */
     asks_first: boolean;
+    /** Whether it is broken: ever accepted, and a name breaks the rule that governs it, which `trurlic check` fails on. */
+    broken: boolean;
     /** Its choice, cut with the marker `... [N bytes cut]` on a page it passes alone. */
     choice: string;
     /** The decision's name. */
     decision: string;
+    /** The entries of the rule that governs it, where it was ever accepted, that name no node of this tree. */
+    entries_not_resolving: number;
+    /** What holds it beyond its text: the form of the proof that governs it, on a revision the one the owner accepted; absent when nothing does. */
+    held_by?: "rule";
     /** Whether it is a proposed revision of an accepted decision. */
     revised: boolean;
     /** Its status. */
@@ -692,14 +779,14 @@ export type StampResult = {
 
 /** The query of `/api/status`. */
 export type StatusQuery = {
-  /** With `section: "lint"`: the quality findings of the decisions named this or after, the `[quality]` patterns reading on from here: a previous call's `counts.lint.patterns.next`. A call with it compares no likely duplicate pair. With `section: "queue"`: the queue from this decision on, a previous call's `counts.queue.next`. */
+  /** With `section: "lint"`: the quality findings of the decisions named this or after, the `[quality]` patterns reading on from here: a previous call's `counts.lint.patterns.next`. A call with it compares no likely duplicate pair. With `section: "queue"`: the queue from this decision on, a previous call's `counts.queue.next`. With `section: "rules"`: the decisions named this or after, a previous call's `counts.rules.next`. */
   from?: string;
   /** With `section: "decision"`, which needs it: the decision to show whole. */
   name?: string;
   /** Count only the decisions whose origin is this. */
   origin?: string;
   /** The one section to return. */
-  section?: "issues" | "history" | "components" | "lint" | "anchors" | "queue" | "decision";
+  section?: "issues" | "history" | "components" | "lint" | "anchors" | "queue" | "rules" | "decision";
 };
 
 /** What `/api/status` answers. */
@@ -768,6 +855,8 @@ export type StatusResult = {
       /** Weak anchors. */
       weak: number;
     };
+    /** Of them, those a rule holds: the proof that governs each, on a revision the one the owner accepted. */
+    by_rule: number;
     /** Components. */
     components: number;
     /** Decisions, under `origin` when given. */
@@ -832,6 +921,8 @@ export type StatusResult = {
     };
     /** Files `trurlic fmt` would rewrite. */
     non_canonical: number;
+    /** Of them, those no proof holds. */
+    on_trust: number;
     /** Of them, the project-wide. */
     project_wide: number;
     /** Of them, the proposed. */
@@ -854,6 +945,19 @@ export type StatusResult = {
       /** Of the queue, the revisions of accepted decisions; one that also asks first is counted under each. */
       revised: number;
     };
+    /** The decisions that hold a rule by the result of the rule that governs each, under `origin` when given, when the report has the `rules` section. */
+    rules?: {
+      /** The decisions whose governing rule's `result` is `broken`. */
+      broken: number;
+      /** The decisions whose governing rule's `result` is `held`. */
+      held: number;
+      /** The first decision after the page: `from` lists from it. */
+      next?: string;
+      /** The decisions whose governing rule's `result` is `undecided`. */
+      undecided: number;
+      /** The decisions whose governing rule's `result` is `unknown_node`. */
+      unknown_node: number;
+    };
   };
   /** The decision `name` names, whole. Past the result budget its longest texts and lists are cut as any tool result is, `truncated` naming each cut, and its file under .trurlic/decisions/ holds the whole. */
   decision?: {
@@ -868,6 +972,18 @@ export type StatusResult = {
       }>;
       /** The accepted choice. */
       choice: string;
+      /** The accepted proof, which governs until the owner answers. */
+      proof?: {
+        /** A rule over the code tree's edges. */
+        rule: {
+          /** The nodes they may name besides themselves, sorted. */
+          names_only: Array<string>;
+          /** The nodes judged, sorted, or in the stated order when `ordered`. */
+          nodes: Array<string>;
+          /** Whether each node may also name the nodes before it. */
+          ordered: boolean;
+        };
+      };
       /** The accepted reason. */
       reason: string;
     };
@@ -925,8 +1041,10 @@ export type StatusResult = {
     }>;
     /** Of its anchors, those that do not resolve in this tree: missing on a decision ever accepted, malformed or ambiguous, counted as a `map` list counts them. */
     anchors_not_resolving: number;
-    /** Whether it asks the owner first: its component is one `[ownership] ask_first` lists. */
+    /** Whether it asks the owner first: its component is one `[ownership] ask_first` lists, or a rule is its proof or the proof the owner accepted. */
     asks_first: boolean;
+    /** Whether it is broken: ever accepted, and a name breaks the rule that governs it, which `trurlic check` fails on; `rules` says where. */
+    broken: boolean;
     /** Its choice. */
     choice: string;
     /** Its component, or `project`. */
@@ -955,12 +1073,109 @@ export type StatusResult = {
       /** The TF-IDF cosine of the two choices and reasons, to six decimals. */
       score: string;
     }>;
+    /** The entries of the rule that governs it, where it was ever accepted, that name no node of this tree, counted as a `map` list counts them. */
+    entries_not_resolving: number;
+    /** The proof that governs it, whose form `held_by` names: `proof`, or on a revision of an accepted decision the accepted text's, which governs until the owner answers. Absent when nothing but its text holds it. */
+    governing_proof?: {
+      /** A rule over the code tree's edges. */
+      rule: {
+        /** The nodes they may name besides themselves, sorted. */
+        names_only: Array<string>;
+        /** The nodes judged, sorted, or in the stated order when `ordered`. */
+        nodes: Array<string>;
+        /** Whether each node may also name the nodes before it. */
+        ordered: boolean;
+      };
+    };
+    /** What holds it beyond its text: the form of the proof that governs it, on a revision the one the owner accepted; absent when nothing does. */
+    held_by?: "rule";
     /** The change that last wrote its text, as `apply` was given it. */
     origin?: string;
+    /** What holds it beyond its text, as its file states it. */
+    proof?: {
+      /** A rule over the code tree's edges. */
+      rule: {
+        /** The nodes they may name besides themselves, sorted. */
+        names_only: Array<string>;
+        /** The nodes judged, sorted, or in the stated order when `ordered`. */
+        nodes: Array<string>;
+        /** Whether each node may also name the nodes before it. */
+        ordered: boolean;
+      };
+    };
+    /** Whether it is a revision whose own `proof`, another rule or none, is not the one that governs: `rules.revised` says what a rule it proposes finds. */
+    proposes_other_proof: boolean;
     /** Its reason. */
     reason: string;
     /** Whether it is a proposed revision of an accepted decision. */
     revised: boolean;
+    /** Present when it holds a rule, governing or proposed: what each finds in this tree, as `section: "rules"` lists it, the rule a revision proposes apart from the one the owner accepted, and the fix prompt when it is broken. */
+    rules?: {
+      /** Its choice. */
+      choice: string;
+      /** The decision. */
+      decision: string;
+      /** Present exactly when the decision is broken: ever accepted, and a name breaks the rule that governs it, which `trurlic check` fails on. The text to give an agent so it changes the code, never the decision: the choice the owner accepted, the first offending names with their files, lines and nodes, each path and name a JSON string, the rest counted, then `trurlic check` to run. Never cut: at most 6144 bytes. */
+      fix_prompt?: string;
+      /** What the rule that governs the decision finds: its own, or on a revision of an accepted decision the accepted one. Absent where only a revision holds a rule. */
+      governing?: {
+        /** The first offending names, by judged node, file, line and node named. */
+        offences: Array<{
+          /** The file that writes it, by its path from the code root. */
+          file: string;
+          /** The line that writes it: an import's last segment, a dependency's key. */
+          line: number;
+          /** The node it names, by its address: the module file its steps reach before a re-export, or a crate's directory. */
+          named: string;
+          /** The judged node whose code writes the name, by its address. */
+          node: string;
+        }>;
+        /** The offences and unknown entries left out: `trurlic check` lists every one. */
+        omitted?: number;
+        /** The first of `broken`, a name its code writes outside what the rule allows; `unknown_node`, an entry that names no node of the code tree; `undecided`, a name whose node the index cannot tell; else `held`. */
+        result: "broken" | "unknown_node" | "undecided" | "held";
+        /** How `trurlic check` reports `result`: `error`, which fails it, `warning` or `note`. Absent where the rule holds. */
+        severity?: "error" | "warning" | "note";
+        /** How many names under the judged nodes have no node the index can tell, by cause. */
+        undecided: Array<{
+          /** `unknown_name`, a path whose named node the resolver cannot tell; `refused_file`, a source file the index refused; `unread_language`, a source file of a language whose imports the index does not read; `unknown_crate`, a crate whose manifest is unread or a dependency's crate the walk does not hold. */
+          cause: string;
+          /** The names of that cause, a file whose names are all unknown counted once. */
+          count: number;
+        }>;
+        /** The first entries of the rule that name no node of the code tree, sorted. */
+        unknown_nodes: Array<string>;
+      };
+      /** On a revision of an accepted decision that proposes another rule: what that rule finds, which binds once the owner accepts it. */
+      revised?: {
+        /** The first offending names, by judged node, file, line and node named. */
+        offences: Array<{
+          /** The file that writes it, by its path from the code root. */
+          file: string;
+          /** The line that writes it: an import's last segment, a dependency's key. */
+          line: number;
+          /** The node it names, by its address: the module file its steps reach before a re-export, or a crate's directory. */
+          named: string;
+          /** The judged node whose code writes the name, by its address. */
+          node: string;
+        }>;
+        /** The offences and unknown entries left out: `trurlic check` lists every one. */
+        omitted?: number;
+        /** The first of `broken`, a name its code writes outside what the rule allows; `unknown_node`, an entry that names no node of the code tree; `undecided`, a name whose node the index cannot tell; else `held`. */
+        result: "broken" | "unknown_node" | "undecided" | "held";
+        /** How `trurlic check` reports `result`: `error`, which fails it, `warning` or `note`. Absent where the rule holds. */
+        severity?: "error" | "warning" | "note";
+        /** How many names under the judged nodes have no node the index can tell, by cause. */
+        undecided: Array<{
+          /** `unknown_name`, a path whose named node the resolver cannot tell; `refused_file`, a source file the index refused; `unread_language`, a source file of a language whose imports the index does not read; `unknown_crate`, a crate whose manifest is unread or a dependency's crate the walk does not hold. */
+          cause: string;
+          /** The names of that cause, a file whose names are all unknown counted once. */
+          count: number;
+        }>;
+        /** The first entries of the rule that name no node of the code tree, sorted. */
+        unknown_nodes: Array<string>;
+      };
+    };
     /** Its status. */
     status: "proposed" | "accepted";
   };
@@ -1058,7 +1273,7 @@ export type StatusResult = {
     items: Array<{
       /** On a revision of an accepted decision: the choice the owner accepted, kept beside the proposed one until the owner answers. */
       accepted_choice?: string;
-      /** Whether it asks the owner first: its component is one `[ownership] ask_first` lists. */
+      /** Whether it asks the owner first: its component is one `[ownership] ask_first` lists, or a rule is its proof or the proof the owner accepted. */
       asks_first: boolean;
       /** The proposed choice. */
       choice: string;
@@ -1070,10 +1285,88 @@ export type StatusResult = {
       decision: string;
       /** How many decisions name it in `depends_on`, directly. */
       dependent_count: number;
+      /** What holds it beyond its text: the form of the proof that governs it, on a revision the one the owner accepted; absent when nothing does. */
+      held_by?: "rule";
       /** The change that last wrote its text, as `apply` was given it. */
       origin?: string;
       /** Whether it is a revision of an accepted decision. */
       revised: boolean;
+    }>;
+    /** Where the items left out are. */
+    more?: string;
+    /** The items left out. */
+    omitted?: number;
+    /** The section's items. */
+    total: number;
+  };
+  /** Each decision that holds a rule, by name, with what the rule that governs it finds in this tree, and apart what a revision's proposed rule finds. */
+  rules?: {
+    /** The items that fit, in order. */
+    items: Array<{
+      /** Its choice. */
+      choice: string;
+      /** The decision. */
+      decision: string;
+      /** Present exactly when the decision is broken: ever accepted, and a name breaks the rule that governs it, which `trurlic check` fails on. The text to give an agent so it changes the code, never the decision: the choice the owner accepted, the first offending names with their files, lines and nodes, each path and name a JSON string, the rest counted, then `trurlic check` to run. Never cut: at most 6144 bytes. */
+      fix_prompt?: string;
+      /** What the rule that governs the decision finds: its own, or on a revision of an accepted decision the accepted one. Absent where only a revision holds a rule. */
+      governing?: {
+        /** The first offending names, by judged node, file, line and node named. */
+        offences: Array<{
+          /** The file that writes it, by its path from the code root. */
+          file: string;
+          /** The line that writes it: an import's last segment, a dependency's key. */
+          line: number;
+          /** The node it names, by its address: the module file its steps reach before a re-export, or a crate's directory. */
+          named: string;
+          /** The judged node whose code writes the name, by its address. */
+          node: string;
+        }>;
+        /** The offences and unknown entries left out: `trurlic check` lists every one. */
+        omitted?: number;
+        /** The first of `broken`, a name its code writes outside what the rule allows; `unknown_node`, an entry that names no node of the code tree; `undecided`, a name whose node the index cannot tell; else `held`. */
+        result: "broken" | "unknown_node" | "undecided" | "held";
+        /** How `trurlic check` reports `result`: `error`, which fails it, `warning` or `note`. Absent where the rule holds. */
+        severity?: "error" | "warning" | "note";
+        /** How many names under the judged nodes have no node the index can tell, by cause. */
+        undecided: Array<{
+          /** `unknown_name`, a path whose named node the resolver cannot tell; `refused_file`, a source file the index refused; `unread_language`, a source file of a language whose imports the index does not read; `unknown_crate`, a crate whose manifest is unread or a dependency's crate the walk does not hold. */
+          cause: string;
+          /** The names of that cause, a file whose names are all unknown counted once. */
+          count: number;
+        }>;
+        /** The first entries of the rule that name no node of the code tree, sorted. */
+        unknown_nodes: Array<string>;
+      };
+      /** On a revision of an accepted decision that proposes another rule: what that rule finds, which binds once the owner accepts it. */
+      revised?: {
+        /** The first offending names, by judged node, file, line and node named. */
+        offences: Array<{
+          /** The file that writes it, by its path from the code root. */
+          file: string;
+          /** The line that writes it: an import's last segment, a dependency's key. */
+          line: number;
+          /** The node it names, by its address: the module file its steps reach before a re-export, or a crate's directory. */
+          named: string;
+          /** The judged node whose code writes the name, by its address. */
+          node: string;
+        }>;
+        /** The offences and unknown entries left out: `trurlic check` lists every one. */
+        omitted?: number;
+        /** The first of `broken`, a name its code writes outside what the rule allows; `unknown_node`, an entry that names no node of the code tree; `undecided`, a name whose node the index cannot tell; else `held`. */
+        result: "broken" | "unknown_node" | "undecided" | "held";
+        /** How `trurlic check` reports `result`: `error`, which fails it, `warning` or `note`. Absent where the rule holds. */
+        severity?: "error" | "warning" | "note";
+        /** How many names under the judged nodes have no node the index can tell, by cause. */
+        undecided: Array<{
+          /** `unknown_name`, a path whose named node the resolver cannot tell; `refused_file`, a source file the index refused; `unread_language`, a source file of a language whose imports the index does not read; `unknown_crate`, a crate whose manifest is unread or a dependency's crate the walk does not hold. */
+          cause: string;
+          /** The names of that cause, a file whose names are all unknown counted once. */
+          count: number;
+        }>;
+        /** The first entries of the rule that name no node of the code tree, sorted. */
+        unknown_nodes: Array<string>;
+      };
     }>;
     /** Where the items left out are. */
     more?: string;

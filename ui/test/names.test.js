@@ -22,7 +22,7 @@ test('a node is marked by its crate\'s name and standing, its module path where 
 });
 
 test('a node is written by its address\'s last segment, a directory ending in a slash', () => {
-  const none = { total: 0, proposed: 0, asks_first: 0, revised: 0, decisions_not_resolving: 0 };
+  const none = { total: 0, broken: 0, proposed: 0, asks_first: 0, revised: 0, decisions_not_resolving: 0 };
   /** @param {string} address @param {Child['kind']} kind @returns {Child} */
   const child = (address, kind) => ({
     address, kind, lines: { counted: 0, unread_files: 0 }, definitions: { all: 0, non_test: 0, unindexed_files: 0 },

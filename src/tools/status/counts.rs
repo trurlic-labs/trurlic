@@ -1,20 +1,26 @@
 //! The counts of the `status` report: the graph's nodes, edges and issues,
-//! the findings of each section that counts them, and what `[quality]`
-//! adds to the built-in write rules.
+//! what holds its decisions, the findings of each section that counts
+//! them, and what `[quality]` adds to the built-in write rules. Each is
+//! read from the graph alone.
 
-use crate::store::{Level, PROJECT_COMPONENT, ProjectState, Quality, Status};
+use crate::store::{Level, PROJECT_COMPONENT, ProjectState, Proof, Quality, Status};
 use crate::tools::spec::output::{Count, Nested};
 use crate::tools::spec::{Output, Shown};
 
 use super::anchors::AnchorCounts;
 use super::lint::LintCounts;
 use super::queue::QueueCounts;
+use super::rules::RuleCounts;
 
 pub(crate) struct Counts {
     pub(crate) components: usize,
     pub(crate) decisions: usize,
     pub(crate) project_wide: usize,
     pub(crate) proposed: usize,
+    /// Of the decisions, those a rule holds: the proof that governs each.
+    pub(crate) by_rule: usize,
+    /// Of the decisions, those no proof holds.
+    pub(crate) on_trust: usize,
     pub(crate) edges: usize,
     issues: usize,
     pub(crate) non_canonical: usize,
@@ -23,6 +29,9 @@ pub(crate) struct Counts {
     pub(crate) anchors: Option<AnchorCounts>,
     /// The queue's totals, when the report has the section.
     pub(crate) queue: Option<QueueCounts>,
+    /// The decisions that hold a rule by result, when the report has the
+    /// section.
+    pub(crate) rules: Option<RuleCounts>,
 }
 
 /// What `[quality]` adds to the built-in rules, counted.
@@ -44,6 +53,13 @@ pub(super) fn counts(state: &ProjectState, origin: Option<&str>, issues: usize) 
         .values()
         .map(|decision| decision.depends_on.len())
         .sum();
+    let (mut by_rule, mut on_trust) = (0, 0);
+    for decision in &decisions {
+        match decision.proofs().governing {
+            Some(Proof::Rule(_)) => by_rule += 1,
+            None => on_trust += 1,
+        }
+    }
     Counts {
         components: state.components.len(),
         decisions: decisions.len(),
@@ -55,12 +71,15 @@ pub(super) fn counts(state: &ProjectState, origin: Option<&str>, issues: usize) 
             .iter()
             .filter(|decision| matches!(decision.status, Status::Proposed { .. }))
             .count(),
+        by_rule,
+        on_trust,
         edges,
         issues,
         non_canonical: state.non_canonical.len(),
         lint: None,
         anchors: None,
         queue: None,
+        rules: None,
     }
 }
 
@@ -110,6 +129,11 @@ impl Output for Counts {
         fields.required("proposed", "Of them, the proposed.", &Count, |counts| {
             &counts.proposed
         });
+        let by_rule = "Of them, those a rule holds: the proof that governs each, on a revision \
+                       the one the owner accepted.";
+        fields.required("by_rule", by_rule, &Count, |counts| &counts.by_rule);
+        let on_trust = "Of them, those no proof holds.";
+        fields.required("on_trust", on_trust, &Count, |counts| &counts.on_trust);
         fields.required("edges", "`depends_on` edges.", &Count, |counts| {
             &counts.edges
         });
@@ -139,6 +163,10 @@ fn declare_sections(fields: &mut Shown<'_, Counts>) {
                  `queue` section.";
     let kind = Nested::<QueueCounts>::new();
     fields.optional("queue", queue, &kind, |counts| counts.queue.as_ref());
+    let rules = "The decisions that hold a rule by the result of the rule that governs each, \
+                 under `origin` when given, when the report has the `rules` section.";
+    let kind = Nested::<RuleCounts>::new();
+    fields.optional("rules", rules, &kind, |counts| counts.rules.as_ref());
 }
 
 impl Output for QualityCounts {
@@ -181,5 +209,38 @@ mod tests {
         ];
         let some = quality_counts(&quality);
         assert_eq!((some.limits, some.refusing, some.warning), (3, 1, 2));
+    }
+
+    /// A decision is counted by the proof that governs it: a revision
+    /// that only proposes a rule stays on trust until the owner accepts
+    /// it, and one whose accepted rule it would remove stays held.
+    #[test]
+    fn a_revision_is_counted_by_the_proof_it_was_accepted_with() {
+        use crate::store::AcceptedText;
+        use crate::store::testing::{empty_state, rule, sample_decision};
+
+        let revision = |accepted: Option<Proof>, own: Option<Proof>| {
+            let mut decision = sample_decision("project");
+            decision.proof = own;
+            decision.status = Status::Proposed {
+                accepted_text: Some(AcceptedText {
+                    choice: decision.choice.clone(),
+                    reason: decision.reason.clone(),
+                    alternatives: decision.alternatives.clone(),
+                    via: None,
+                    proof: accepted,
+                }),
+            };
+            decision
+        };
+        let mut state = empty_state();
+        let adds = revision(None, Some(rule(&["src"], &[])));
+        let removes = revision(Some(rule(&["src"], &[])), None);
+        state.decisions.insert("adds".into(), adds);
+        state.decisions.insert("removes".into(), removes);
+
+        let counts = counts(&state, None, 0);
+
+        assert_eq!((counts.by_rule, counts.on_trust), (1, 1));
     }
 }

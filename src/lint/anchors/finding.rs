@@ -8,6 +8,7 @@
 use std::fmt;
 
 use crate::code::{Code, Resolution, Target};
+use crate::lint::Severity;
 use crate::store::Anchor;
 
 /// A stale anchor's repair: the anchor it is replaced by, and the code that
@@ -168,27 +169,6 @@ pub(crate) enum KindName {
     Weak,
     Pending,
     Planned,
-}
-
-/// How `check` reports a finding, in the order it reports them.
-#[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord)]
-pub(crate) enum Severity {
-    /// Fails `check`.
-    Error,
-    Warning,
-    Note,
-}
-
-impl Severity {
-    pub(crate) const ALL: [Self; 3] = [Self::Error, Self::Warning, Self::Note];
-
-    pub(crate) const fn as_str(self) -> &'static str {
-        match self {
-            Self::Error => "error",
-            Self::Warning => "warning",
-            Self::Note => "note",
-        }
-    }
 }
 
 impl KindName {

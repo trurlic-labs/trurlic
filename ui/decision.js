@@ -2,22 +2,25 @@
 // `check` finds of its anchors, the two read together before the place is
 // drawn. Its state and provenance; the ledger of its choice and the
 // alternatives it rejected, a revision marked against the text the owner
-// accepted; why, and the prompt that repairs its stale anchors; and beside
+// accepted, and on a broken decision each name that breaks its rule; the
+// prompt that fixes the code, why, and the prompt that repairs its stale
+// anchors, `f` copying the first, the one that shows its key; and beside
 // it the tree of what it leans on, what leans on it, what it is anchored
-// to and its nearest likely duplicate. An anchor `check` gives a finding
-// of reads as that finding, what git tells included; one it gives none of,
-// as this tree reads it. A decision of the queue has the walk's stepper,
-// `j` and `k`.
+// to, the proof `status` says holds it and the one a revision proposes in
+// its place, and its nearest likely duplicate. An
+// anchor `check` gives a finding of reads as that finding, what git tells
+// included; one it gives none of, as this tree reads it. A decision of
+// the queue has the walk's stepper, `j` and `k`.
 
 /** @import { StatusResult } from './types/routes.js' */
 /** @import { Answer } from './api.js' */
 /** @import { Finding } from './glyph.js' */
-/** @import { View, Where } from './shell.js' */
+/** @import { Key, View, Where } from './shell.js' */
 /** @import { State } from './logic/state.js' */
 
 import { ask } from './api.js';
 import { h, promptBlock } from './dom.js';
-import { WORD, bareGlyph, findingOf, marked } from './glyph.js';
+import { WORD, bareGlyph, findingOf, marked, offence } from './glyph.js';
 import { diff } from './logic/diff.js';
 import { visible } from './logic/names.js';
 import { href } from './logic/route.js';
@@ -26,6 +29,8 @@ import { readQueue } from './pages.js';
 import { cuts, stopped } from './shell.js';
 
 /** @typedef {NonNullable<StatusResult['decision']>} Whole */
+/** What a rule finds in this tree. @typedef {NonNullable<NonNullable<Whole['rules']>['governing']>} Judgment */
+/** A proof, as a decision's text holds it. @typedef {NonNullable<Whole['proof']>} Proof */
 
 /** The head of the alternatives: options while the decision waits for the owner, rejected once accepted. @type {Record<Whole['status'], string>} */
 const OPTIONS = { proposed: 'Options', accepted: 'Rejected' };
@@ -48,12 +53,20 @@ export async function decision(name) {
   const total = queue.kind === 'result' ? queue.results[0].counts.proposed : 0;
   const previous = at > 0 ? order[at - 1] ?? null : null;
   const next = at >= 0 ? order[at + 1] ?? null : null;
+  const node = page(whole, answer.result, check);
+  const copy = node.querySelector('.pcopy');
+  /** @type {Key[]} */
+  const keys = [...(at >= 0 ? /** @type {Key[]} */ ([['j', 'next'], ['k', 'previous']]) : []), ...(copy ? /** @type {Key[]} */ ([['f', 'copy the prompt']]) : []), ['esc', 'review']];
   return {
     where: at >= 0 ? { ...where, step: { previous, next, at: at + 1, of: total } } : where,
-    node: page(whole, answer.result, check),
-    keys: at >= 0 ? [['j', 'next'], ['k', 'previous'], ['esc', 'review']] : [['esc', 'review']],
+    node,
+    keys,
     up: href({ place: 'review' }),
     onKey: (key) => {
+      if (key === 'f' && copy instanceof HTMLElement) {
+        copy.click();
+        return true;
+      }
       const to = key === 'j' ? next : key === 'k' ? previous : null;
       if (to === null) return false;
       location.hash = href({ place: 'decision', name: to });
@@ -83,31 +96,35 @@ function page(whole, result, check) {
         cuts([result])),
       h('div', { class: 'dbody' },
         h('div', { class: 'dmain' }, ledger(whole), dropped(whole),
+          whole.rules?.fix_prompt ? h('div', { class: 'block' }, promptBlock('The fix, for an agent', whole.rules.fix_prompt, 'f')) : null,
           h('div', { class: 'block' }, h('h2', { class: 'lab' }, 'Why'),
             h('p', { class: 'reason' }, whole.accepted_text ? marked(whole.accepted_text.reason, whole.reason) : whole.reason)),
-          repair(check)),
+          repair(check, whole.rules?.fix_prompt === undefined)),
         where(whole, check))));
 }
 
 /**
  * What `check` says beside the reason: why it gave no result, or the
  * prompt that repairs the decision's stale anchors and what it cut;
- * nothing when it gives neither.
+ * nothing when it gives neither. The prompt shows the key `f` copies
+ * when `keyed`, no fix prompt above it taking the key.
  * @param {Answer<'/api/check/decision'>} check
+ * @param {boolean} keyed
  * @returns {HTMLElement | null}
  */
-function repair(check) {
+function repair(check, keyed) {
   if (check.kind !== 'result') return h('div', { class: 'block' }, stopped(check));
   const prompt = check.result.repair_prompt;
   const cut = cuts([check.result]);
   if (!prompt && !cut) return null;
-  return h('div', { class: 'block' }, prompt ? promptBlock('The repair, for an agent', prompt) : null, cut);
+  return h('div', { class: 'block' }, prompt ? promptBlock('The repair, for an agent', prompt, keyed ? 'f' : undefined) : null, cut);
 }
 
 /**
  * The choice at the head of the alternatives it rejected; a revision's
  * choice marked against the accepted one, shown as `was` where the
- * revision changed it.
+ * revision changed it; on a broken decision, each name that breaks the
+ * rule that governs it, then how many more `check` lists.
  * @param {Whole} whole
  * @returns {HTMLElement}
  */
@@ -122,8 +139,22 @@ function ledger(whole) {
     h('div', { class: 'dvh' }, h('span', { class: 'dvs', 'aria-hidden': 'true' }, '+'),
       h('div', { class: 'dvc' }, h('h1', { class: whole.choice.length > 160 ? 'long' : '' }, choice),
         accepted && changed ? h('p', { class: 'dwas' }, h('b', {}, 'was'), accepted.choice) : null)),
+    whole.broken ? breaches(whole.rules?.governing) : null,
     h('div', { class: 'dvk' }, h('span'), h('h2', {}, OPTIONS[whole.status])),
     options.length > 0 ? h('ul', { class: 'dvl' }, options) : h('p', { class: 'dvnone' }, 'No alternative'));
+}
+
+/**
+ * The names that break the rule a judgment is of, in mono, then how many
+ * more it left out.
+ * @param {Judgment | undefined} judgment
+ * @returns {HTMLElement}
+ */
+function breaches(judgment) {
+  const omitted = judgment?.omitted;
+  return h('ul', { class: 'dbrk', 'aria-label': 'Names that break its rule' },
+    (judgment?.offences ?? []).map((breach) => h('li', {}, offence(breach))),
+    omitted ? h('li', { class: 'quiet' }, `${omitted} more: \`trurlic check\` lists every one`) : null);
 }
 
 /**
@@ -163,8 +194,10 @@ function named(name) {
 
 /**
  * The tree beside the ledger: the decision's name, then what it leans
- * on, what leans on it with how many more the command left out, its
- * anchors and its nearest likely duplicate.
+ * on, what leans on it with how many more the command left out, and its
+ * anchors. Then the proof `status` says holds it, and the one a revision
+ * proposes in its place where it proposes another; last its nearest
+ * likely duplicate.
  * @param {Whole} whole
  * @param {Answer<'/api/check/decision'>} check
  * @returns {HTMLElement}
@@ -177,12 +210,44 @@ function where(whole, check) {
   /** @type {Map<string, Finding>} */
   const checked = new Map(check.kind === 'result' ? check.result.anchors.map((item) => [item.anchor, item.finding]) : []);
   const anchors = whole.anchors.map((anchor) => anchorRow(anchor, checked.get(anchor.anchor)));
+  const proposes = whole.proposes_other_proof;
   return h('aside', { class: 'where', 'aria-label': 'Where it sits' },
     h('p', { class: 'wme' }, h('span', { class: 'wnm' }, visible(whole.decision))),
     branch('leans on', whole.depends_on.map(named), false),
     branch('leaned on by', leaned, false),
-    branch('anchored to', anchors, !duplicate),
+    branch('anchored to', anchors, false),
+    branch('held by', held(whole.governing_proof, whole.rules?.governing), !proposes && !duplicate),
+    proposes ? branch('a revision proposes', held(whole.proof, whole.rules?.revised), !duplicate) : null,
     duplicate ? branch('likely duplicate', [named(duplicate.decision)], true) : null);
+}
+
+/** The word of each result of a rule. @type {Record<Judgment['result'], string>} */
+const RESULT = { broken: 'broken', unknown_node: 'unknown node', undecided: 'undecided', held: 'held' };
+
+/**
+ * The rows of what holds a decision: `proof`'s rule, its result as
+ * `judgment` finds it, then its `nodes` and its `names_only`, an entry
+ * that names no node struck; an open ring, `on trust`, without one.
+ * @param {Proof | undefined} proof
+ * @param {Judgment | undefined} judgment
+ * @returns {HTMLElement[]}
+ */
+function held(proof, judgment) {
+  if (!proof) return [h('p', { class: 'srow trust' }, h('b', {}, h('span', { class: 'hb trust' }, 'on trust')))];
+  const { rule } = proof;
+  const unknown = new Set(judgment?.unknown_nodes ?? []);
+  const causes = (judgment?.undecided ?? []).map((cause) => `${cause.count} ${cause.cause}`).join(', ');
+  const result = judgment ? `${RESULT[judgment.result]}${causes ? `: ${causes}` : ''}` : '';
+  /** @param {string} entry */
+  const entryRow = (entry) => (unknown.has(entry)
+    ? h('p', { class: 'srow unres' }, h('b', {}, visible(entry)), h('span', { class: 'fd' }, h('b', {}, 'unknown node')))
+    : h('p', { class: 'srow' }, h('b', {}, visible(entry))));
+  return [
+    h('p', { class: `srow rl ${judgment?.result ?? ''}` }, h('b', {}, rule.ordered ? 'rule, ordered' : 'rule'), h('span', {}, result)),
+    h('p', { class: 'wk' }, 'nodes'), ...rule.nodes.map(entryRow),
+    h('p', { class: 'wk' }, 'names_only'),
+    ...(rule.names_only.length > 0 ? rule.names_only.map(entryRow) : [h('p', { class: 'srow quiet' }, h('b', {}, 'none'))]),
+  ];
 }
 
 /**

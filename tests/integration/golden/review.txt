@@ -7,6 +7,12 @@ c-save (proposed revision, origin "rework"; asks the owner first)
   rejected: Nothing: rejected
   rejected: Something else: rejected
 
+e-file (accepted, held by a rule; asks the owner first)
+  touched: `app/view.py`, the file changed
+  choice: Choice of e-file
+  rejected: Nothing: rejected
+  rejected: Something else: rejected
+
 a-rule (accepted; asks the owner first)
   touched: `app`, 1 changed path under it
   choice: Choice of a-rule
@@ -36,11 +42,5 @@ f-gone (accepted)
 g-new (proposed)
   touched: `src/new.rs::fresh`, its definition was added
   choice: Choice of g-new
-  rejected: Nothing: rejected
-  rejected: Something else: rejected
-
-e-file (accepted)
-  touched: `app/view.py`, the file changed
-  choice: Choice of e-file
   rejected: Nothing: rejected
   rejected: Something else: rejected

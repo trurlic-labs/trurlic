@@ -1,0 +1,184 @@
+//! What the code of each walked file names, outside its test code, as a
+//! rule over the edges of the code tree judges it (`rule.rs`), each file
+//! read once a tree, at the first rule that judges it (`judge.rs`): each
+//! path a Rust file writes, by its named node (`reading.rs`); each path it
+//! leads out of its crate with a name that is a normal or build dependency
+//! of its package, by the crate's node (`packages.rs`); and each normal
+//! or build dependency a `Cargo.toml` states, by the crate's node, once a
+//! kind and crate at the first line that states it. A dependency of the
+//! registry or a git repository names no node, and neither does a name
+//! no such dependency of the package is: a crate of the registry, or a
+//! name in scope. Dev-dependencies, as test code, are none.
+//!
+//! A name's node is unknown ([`Cause`]) where the resolver cannot tell
+//! it, or a crate's manifest is unread or a dependency's crate is not one
+//! the walk holds. A file whose names are unknown whole stands apart: a
+//! source file with no index, one of a language whose imports the index
+//! does not read, a `Cargo.toml` with no index. A file of data or prose
+//! names nothing.
+
+use std::collections::BTreeMap;
+
+use super::crate_graph::{Endpoint, Required};
+use super::crates::MANIFEST;
+use super::entry::Entry;
+use super::imports::Resolver;
+use super::packages::{Packages, is_judged};
+use super::path::{file_name, parent};
+use super::reading::{Named, NamedNode};
+use super::tree::CodeTree;
+use crate::code::index::{DependencyKind, FileKind, Role};
+
+/// Why a node a rule reads is unknown.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord)]
+pub(crate) enum Cause {
+    /// A path into the crate whose named node the resolver cannot tell.
+    UnknownName,
+    /// A source file the index has no index of.
+    RefusedFile,
+    /// A source file of a language whose imports the index does not read.
+    UnreadLanguage,
+    /// A crate whose manifest has no index, or a dependency whose crate
+    /// is no walked one: a path the walk does not hold, no workspace root,
+    /// or none of the root's entries.
+    UnknownCrate,
+}
+
+impl Cause {
+    pub(crate) const fn as_str(self) -> &'static str {
+        match self {
+            Self::UnknownName => "unknown_name",
+            Self::RefusedFile => "refused_file",
+            Self::UnreadLanguage => "unread_language",
+            Self::UnknownCrate => "unknown_crate",
+        }
+    }
+}
+
+/// A name a file's code writes: the line that writes it, and the path of
+/// the node it names or why that is unknown.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub(super) struct Name<'i> {
+    pub(super) line: usize,
+    pub(super) node: Result<&'i str, Cause>,
+}
+
+/// What the walked files of a tree name.
+#[derive(Debug, Default)]
+pub(super) struct Names<'i> {
+    /// The names each file writes that names any.
+    pub(super) written: BTreeMap<&'i str, Vec<Name<'i>>>,
+    /// The files whose names are unknown whole, and why.
+    pub(super) unknown: BTreeMap<&'i str, Cause>,
+}
+
+impl<'i> CodeTree<'i> {
+    /// Add to `names` what `file` names, read by `resolver` against
+    /// `packages`.
+    pub(super) fn read_file(
+        &self,
+        file: &'i str,
+        (resolver, packages): (&mut Resolver<'_, 'i>, &Packages<'i>),
+        names: &mut Names<'i>,
+    ) {
+        let Some(&(kind, index)) = self.files.get(file) else {
+            return;
+        };
+        let file_role = self.facts.file_role(file);
+        if file_role == Role::Test {
+            return;
+        }
+        if let Some(cause) = unknown_whole(file, kind, self.facts.entries.get(file)) {
+            names.unknown.insert(file, cause);
+            return;
+        }
+        let crate_dir = self.places.get(file).and_then(|place| place.crate_dir);
+        let mut written = Vec::new();
+        for import in &index.rust.imports {
+            if import.role.or(file_role) != Role::Test {
+                let node = resolver.named(file, import);
+                let line = import.line;
+                written.extend(written_by(packages, crate_dir, Named { line, node }));
+            }
+        }
+        if file_name(file) == MANIFEST {
+            written.extend(manifest_names(self.required.get(parent(file))));
+        }
+        if !written.is_empty() {
+            names.written.insert(file, written);
+        }
+    }
+}
+
+/// Why the names of `file`, a walked file of `kind` at `entry`, are
+/// unknown whole; `None` where its index tells them, or it names none.
+fn unknown_whole(file: &str, kind: FileKind, entry: Option<&Entry>) -> Option<Cause> {
+    let unread = is_unread(entry);
+    match kind {
+        FileKind::Rust => unread.then_some(Cause::RefusedFile),
+        FileKind::Toml => (unread && file_name(file) == MANIFEST).then_some(Cause::UnknownCrate),
+        FileKind::Python
+        | FileKind::TypeScript
+        | FileKind::TypeScriptDeclarations
+        | FileKind::Tsx
+        | FileKind::C
+        | FileKind::Cpp => Some(Cause::UnreadLanguage),
+        // A file of data or prose names nothing, read or not.
+        FileKind::Json | FileKind::Make | FileKind::Markdown => None,
+    }
+}
+
+/// Whether `entry`, a walked file's, has no index.
+const fn is_unread(entry: Option<&Entry>) -> bool {
+    match entry {
+        Some(Entry::File { index, .. }) => index.is_err(),
+        Some(Entry::Directory | Entry::Unindexed) | None => false,
+    }
+}
+
+/// What a dependency's endpoint names: a walked crate's directory, or an
+/// unknown crate.
+const fn node_of(to: Endpoint<'_>) -> Result<&str, Cause> {
+    match to {
+        Endpoint::Crate(dir) => Ok(dir),
+        Endpoint::Unwalked(_) | Endpoint::NoWorkspaceRoot(_) | Endpoint::NotInWorkspace(_) => {
+            Err(Cause::UnknownCrate)
+        }
+    }
+}
+
+/// The names `required`, the dependencies a manifest states, make: each
+/// judged one that is an edge, once a kind and endpoint, at its first
+/// line.
+fn manifest_names<'i>(required: Option<&Vec<Required<'i>>>) -> impl Iterator<Item = Name<'i>> {
+    let mut first: BTreeMap<(DependencyKind, Endpoint<'i>), usize> = BTreeMap::new();
+    for required in required.into_iter().flatten() {
+        if let (true, Some(to)) = (is_judged(required.kind), required.to) {
+            let line = first.entry((required.kind, to)).or_insert(required.line);
+            *line = (*line).min(required.line);
+        }
+    }
+    first.into_iter().map(|((_, to), line)| Name {
+        line,
+        node: node_of(to),
+    })
+}
+
+/// What `named`, a path a file of the crate at `dir` writes, names, the
+/// crates by `packages`: its file, each node of the judged dependency it
+/// leads out of the crate with, none for a name no judged dependency of
+/// its package is or a file of no crate, or an unknown node, the crate's
+/// too where its manifest is unread.
+fn written_by<'i>(packages: &Packages<'i>, dir: Option<&str>, named: Named<'i>) -> Vec<Name<'i>> {
+    let line = named.line;
+    let node = |node| Name { line, node };
+    match (named.node, dir) {
+        (NamedNode::File(file), _) => vec![node(Ok(file))],
+        (NamedNode::Unknown, _) => vec![node(Err(Cause::UnknownName))],
+        (NamedNode::Outward(_), None) => Vec::new(),
+        (NamedNode::Outward(name), Some(dir)) => match packages.nodes(dir, name) {
+            Some(nodes) => nodes.iter().map(|&to| node(node_of(to))).collect(),
+            None => vec![node(Err(Cause::UnknownCrate))],
+        },
+    }
+}

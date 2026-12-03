@@ -7,7 +7,7 @@
 
 use std::fmt;
 
-use super::import::{Import, PathStep};
+use super::import::{Before, FirstStep, Import, LocalBinding, PathStep};
 use super::kinds::{DefinitionKind, Role, SelfType, Visibility};
 use super::manifest::Manifest;
 use super::scope::{MAX_NESTING, Scope, ScopeId};
@@ -221,7 +221,7 @@ impl FileIndex {
             module_files: Vec::new(),
             steps: Vec::new(),
             imports: Vec::new(),
-            macro_modules: Vec::new(),
+            binders: None,
         },
         manifest: None,
     };
@@ -239,10 +239,69 @@ pub(in crate::code) struct RustFacts {
     pub(in crate::code) steps: Vec<PathStep>,
     /// In the order of the file.
     pub(in crate::code) imports: Vec<Import>,
+    /// `None` where nothing past its modules' items and `use`s binds a
+    /// name a path leads with, as in most files.
+    pub(in crate::code) binders: Option<Box<Binders>>,
+}
+
+/// What binds a name a path of a Rust file leads with past its modules'
+/// items and `use`s, which few files hold, so a box of its own: what a
+/// macro may bind, and what a block or an item binds.
+#[derive(Debug, Clone, Default, PartialEq, Eq)]
+pub(in crate::code) struct Binders {
     /// Each module, by its inline module's scope or `None` for the file's
     /// own, that holds a macro invocation as an item, which may define
     /// any name in it: each once, in order.
     pub(in crate::code) macro_modules: Vec<Option<ScopeId>>,
+    /// The local scope each local scope stands in, by place, each below
+    /// its own; `None` for its module.
+    pub(in crate::code) local_scopes: Vec<Option<usize>>,
+    /// By the place of their local scope, then in the order a first
+    /// segment is read in it.
+    pub(in crate::code) local_bindings: Vec<LocalBinding>,
+    /// Each step a first segment is read at not from its module first,
+    /// by step.
+    pub(in crate::code) first_steps: Vec<FirstStep>,
+}
+
+impl RustFacts {
+    pub(in crate::code) fn macro_modules(&self) -> &[Option<ScopeId>] {
+        self.binders
+            .as_deref()
+            .map_or(&[], |binders| &binders.macro_modules)
+    }
+
+    pub(in crate::code) fn local_scopes(&self) -> &[Option<usize>] {
+        self.binders
+            .as_deref()
+            .map_or(&[], |binders| &binders.local_scopes)
+    }
+
+    pub(in crate::code) fn local_bindings(&self) -> &[LocalBinding] {
+        self.binders
+            .as_deref()
+            .map_or(&[], |binders| &binders.local_bindings)
+    }
+
+    pub(in crate::code) fn first_steps(&self) -> &[FirstStep] {
+        self.binders
+            .as_deref()
+            .map_or(&[], |binders| &binders.first_steps)
+    }
+
+    /// The first step of the path the step at `at` is of, where its chain
+    /// of steps starts.
+    pub(in crate::code) fn first_of(&self, at: usize) -> usize {
+        let mut at = at;
+        while let Some(Before::Step(before)) = self.steps.get(at).map(|step| step.before) {
+            // Each step's own is below it, so the walk back ends.
+            if before >= at {
+                break;
+            }
+            at = before;
+        }
+        at
+    }
 }
 
 /// Why a file's bytes give no index.

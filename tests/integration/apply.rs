@@ -283,7 +283,7 @@ fn status_on_the_command_line_is_the_tool() {
     );
     let text = String::from_utf8(project.run_ok(&["status"]).stdout).unwrap();
     assert!(
-        text.contains("decisions: 3 (3 project-wide, 3 proposed)\n"),
+        text.contains("decisions: 3 (3 project-wide, 3 proposed; 0 held by a rule, 3 on trust)\n"),
         "{text}"
     );
 }
@@ -624,4 +624,89 @@ fn a_batch_file_that_cannot_be_read_is_a_bad_document() {
             "{message}"
         );
     }
+}
+
+/// A record of decision `name` holding `rule`, the proof's `rule` table.
+fn ruled_record(name: &str, rule: Value) -> Value {
+    let mut op = record(name, "project", &format!("Rule {name}"));
+    op["proof"] = json!({ "rule": rule });
+    op
+}
+
+/// The refusal of a batch of one record holding `rule`, over MCP, and
+/// whether the graph is as it was.
+fn rule_refusal(rule: Value) -> (Value, bool) {
+    let project = Project::init();
+    let before = project.graph_files();
+    let (mut client, _) = McpClient::connect(&project);
+    let batch = json!({ "ops": [ruled_record("r", rule)] });
+    let refusal = client.call_tool_refusal("apply", batch);
+    (refusal, project.graph_files() == before)
+}
+
+/// A rule's list out of the schema's bounds, empty `nodes` or past fifty
+/// entries, is refused as an argument at the list, writing nothing.
+#[test]
+fn a_rule_list_out_of_its_bounds_is_an_invalid_argument() {
+    let many: Vec<String> = (0..51).map(|n| format!("src/m{n}.rs")).collect();
+    for nodes in [json!([]), json!(many)] {
+        let (refusal, unchanged) = rule_refusal(json!({ "nodes": nodes }));
+
+        assert!(unchanged);
+        assert_eq!(
+            [&refusal["kind"], &refusal["field"]],
+            ["invalid_argument", "ops[0].proof.rule.nodes"],
+            "{refusal}"
+        );
+    }
+}
+
+/// An entry out of the path grammar, or one an ordered `nodes` states
+/// twice, refuses the batch as `invalid_proof`, writing nothing.
+#[test]
+fn a_rule_entry_out_of_the_path_grammar_or_repeated_in_order_is_an_invalid_proof() {
+    let repeated = json!({ "nodes": ["src", "src"], "ordered": true });
+    for rule in [json!({ "nodes": ["../src"] }), repeated] {
+        let (refusal, unchanged) = rule_refusal(rule);
+
+        assert!(unchanged);
+        let fields = [&refusal["kind"], &refusal["rule"], &refusal["field"]];
+        assert_eq!(
+            fields,
+            ["batch_refused", "invalid_proof", "ops[0].proof"],
+            "{refusal}"
+        );
+    }
+}
+
+/// `remove_proof` on an accepted decision proposes it again, the accepted
+/// proof kept in its accepted text; a merge that would drop the proof
+/// governing the absorbed decision is refused as `drops_proof`.
+#[test]
+fn remove_proof_proposes_an_accepted_decision_again_and_a_merge_cannot_drop_a_proof() {
+    let project = Project::init();
+    let rule = "\n[proof.rule]\nnodes = [\"src\"]\n";
+    let extra = format!("alternatives = [\"None\"]\nanchors = [{{ file = \"src\" }}]\n{rule}");
+    project.write("decisions/held.toml", &decision("project", "Held", &extra));
+    let plain = json!({ "op": "record", "name": "plain", "component": "project",
+        "choice": "Plain", "reason": "A decision no proof holds",
+        "alternatives": ["None"], "anchors": [{ "file": "src" }] });
+    let (mut client, _) = McpClient::connect(&project);
+    client.call_tool("apply", json!({ "origin": "o", "ops": [plain] }));
+
+    let merge = json!({ "op": "merge", "survivor": "plain", "absorbed": "held" });
+    let refusal = client.call_tool_refusal("apply", json!({ "ops": [merge] }));
+    let removed = json!({ "op": "remove_proof", "name": "held" });
+    client.call_tool("apply", json!({ "origin": "o", "ops": [removed] }));
+
+    assert_eq!(
+        [&refusal["kind"], &refusal["rule"]],
+        ["batch_refused", "drops_proof"]
+    );
+    let held = project.read("decisions/held.toml");
+    assert!(held.contains("status = \"proposed\""), "{held}");
+    assert!(
+        held.ends_with("\n[accepted_text.proof.rule]\nnodes = [\n    \"src\",\n]\n"),
+        "{held}"
+    );
 }

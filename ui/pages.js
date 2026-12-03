@@ -4,7 +4,7 @@
 // already stops the read as a failure: a command that named itself, or a
 // write between two pages that reordered a cursor into a cycle, would be
 // asked forever. The queue and the code tree's levels are read so by more
-// than one place.
+// than one place, the decisions that hold a rule by one.
 
 /** @import { Routes, StatusQuery, StatusResult, MapQuery, MapResult } from './types/routes.js' */
 /** @import { Stop } from './logic/query.js' */
@@ -51,6 +51,7 @@ export async function readAll(path, query, after) {
 }
 
 /** @typedef {NonNullable<StatusResult['queue']>['items'][number]} QueueItem */
+/** @typedef {NonNullable<StatusResult['rules']>['items'][number]} RulesItem */
 
 /**
  * The queue, every page, and its items in its order.
@@ -93,6 +94,17 @@ export async function readLevels(holders) {
  */
 export function afterQueue(query, result) {
   const next = result.counts.queue?.next;
+  return next === undefined ? null : { ...query, from: next };
+}
+
+/**
+ * The query of the rules section's page after `result`.
+ * @param {StatusQuery} query
+ * @param {StatusResult} result
+ * @returns {StatusQuery | null}
+ */
+export function afterRules(query, result) {
+  const next = result.counts.rules?.next;
   return next === undefined ? null : { ...query, from: next };
 }
 

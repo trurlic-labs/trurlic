@@ -7,6 +7,10 @@
 pub(crate) mod anchors;
 pub(crate) mod duplicates;
 pub(crate) mod quality;
+pub(crate) mod rules;
+mod severity;
+
+pub(crate) use severity::Severity;
 
 #[cfg(test)]
 pub(crate) mod tests {
@@ -21,7 +25,7 @@ pub(crate) mod tests {
     /// tests at one thread and eight hold it). None of them holds a path.
     const LINT: AllowList = AllowList {
         modules: &["lint", "code"],
-        store_items: &["Anchor", "Bar", "Decision", "Shortfall", "Status"],
+        store_items: &["Anchor", "Bar", "Decision", "Proof", "Shortfall", "Status"],
         std_items: &[],
         crates: &[],
         crate_items: &[("rayon", "prelude")],

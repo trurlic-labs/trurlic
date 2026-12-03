@@ -101,13 +101,15 @@ export function kbd(key) {
 
 /**
  * A block holding a prompt the command composed, to copy for an agent:
- * its button says whether the copy took.
+ * its button says whether the copy took, and the key that presses it
+ * where the place gives one.
  * @param {string} title
  * @param {string} prompt
+ * @param {string} [key]
  * @returns {HTMLElement}
  */
-export function promptBlock(title, prompt) {
-  const copy = h('button', { type: 'button', class: 'pcopy' }, 'Copy');
+export function promptBlock(title, prompt, key) {
+  const copy = h('button', { type: 'button', class: 'pcopy' }, 'Copy', key === undefined ? null : kbd(key));
   copy.addEventListener('click', () => {
     navigator.clipboard.writeText(prompt).then(
       () => { copy.textContent = 'Copied'; },

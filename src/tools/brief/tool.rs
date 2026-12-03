@@ -27,7 +27,7 @@ gets those of its directories. Project-wide rules anchored nowhere in the files 
 listed: `component: \"project\"` lists them. The order: the decisions that ask the owner \
 first (architecture, `asks_first`), then by the anchor that reaches a path, a symbol in it \
 first, then the path, then the directories above it, the nearer first, then by name; a \
-component's decisions by name. A decision is `proposed` until the owner accepts it: one that \
+component's, those that ask first first, then by name. A decision is `proposed` until the owner accepts it: one that \
 asks first and is proposed may not be built on. A proposed revision of an accepted decision \
 is `revised`, with the `origin` that proposed it and the `accepted_choice`: its `choice` \
 binds at once, but where it asks first `accepted_choice` binds until the owner answers. \
@@ -131,8 +131,8 @@ fn on_files(state: &ProjectState, files: &[String], depth: Depth) -> Vec<BriefIt
     items.collect()
 }
 
-/// The decisions of `component`, by name: the order of a brief of files,
-/// as every decision of one component asks the owner first or none does.
+/// The decisions of `component`, those that ask the owner first first,
+/// then by name: the order of a brief of files, which no reach orders here.
 fn of_component(state: &ProjectState, component: &str, depth: Depth) -> Outcome<Vec<BriefItem>> {
     let decisions = state.decisions_of(component);
     let known = component == PROJECT_COMPONENT || state.components.contains_key(component);
@@ -143,9 +143,15 @@ fn of_component(state: &ProjectState, component: &str, depth: Depth) -> Outcome<
         );
         return Err(ToolError::invalid("component", message));
     }
-    let items = decisions
+    let mut ranked: Vec<_> = decisions
         .into_iter()
-        .map(|(name, decision)| BriefItem::new(name, decision, state.asks_first(decision), depth));
+        .map(|(name, decision)| (state.asks_first(decision), name, decision))
+        .collect();
+    // Stable: the decisions come by name.
+    ranked.sort_by_key(|&(asks_first, ..)| !asks_first);
+    let items = ranked
+        .into_iter()
+        .map(|(asks_first, name, decision)| BriefItem::new(name, decision, asks_first, depth));
     Ok(items.collect())
 }
 

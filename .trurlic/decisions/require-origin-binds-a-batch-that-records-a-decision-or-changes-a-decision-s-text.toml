@@ -1,13 +1,13 @@
 component = "store"
-choice = "[quality] require_origin refuses, before any op runs, a batch with no origin that records a decision or gives a revise a choice, reason or alternatives"
-reason = "A text a batch writes takes its origin. require_origin keeps every proposal the owner's queue lists under a named change, so it binds every batch that can write a text, and a revision with no origin cannot clear the origin of a decision in a project that requires one. Like the origin's patterns, it is a fault of the batch itself, named origin and judged once before any op runs (Bar::origin_required), so it reads what the ops give, not what they change: a revise that gives the text it holds, or an empty list of alternatives to add or remove, is refused too."
+choice = "[quality] require_origin refuses, before any op runs, a batch with no origin that records a decision, gives a revise a choice, reason, alternatives or proof, or removes a proof"
+reason = "A text a batch writes takes its origin, a proof among the texts. require_origin keeps every proposal the owner's queue lists under a named change, so it binds every batch that can write a text, and a revision with no origin cannot clear the origin of a decision in a project that requires one. Like the origin's patterns, it is a fault of the batch itself, named origin and judged once before any op runs (Bar::origin_required), so it reads what the ops give, not what they change: a revise that gives the text it holds, or an empty list of alternatives to add or remove, is refused too."
 alternatives = [
     "Bind records alone: rejected because a text revision with no origin would leave a proposal in the queue under no change, in a project that requires one",
     "Judge after the ops on the text each changed: rejected because the batch's own fault would wait for every op's checks and patterns, and would name an op where the argument is the batch's",
     "Count an add_ or remove_ list of alternatives only when it holds an element: rejected because a given text equal to the held one is refused anyway, so the case would add code without making the rule exact",
 ]
 status = "proposed"
-origin = "a revision is queued under the change that made it"
+origin = "a rule over the edges of the code tree as a decision's proof"
 created = "2026-12-01T07:40:04.882899808Z"
 anchors = [
     { file = "src/store/apply/ops.rs", symbol = "Op::gives_text" },

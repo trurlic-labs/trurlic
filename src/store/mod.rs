@@ -25,8 +25,8 @@ mod write;
 
 pub(crate) use apply::{
     AddComponent, AnchorInput, Applied, Batch, Done, Field, LeftRepair, ListEdit, Merge, Op,
-    OpKind, PatternNote, Record, Refusal, Remove, RemoveComponent, Rename, Repair, RepairAnchors,
-    Repaired, Revise, ReviseComponent, Warning, WarningKind,
+    OpKind, PatternNote, Record, Refusal, Remove, RemoveComponent, RemoveProof, Rename, Repair,
+    RepairAnchors, Repaired, Revise, ReviseComponent, Warning, WarningKind,
 };
 pub(crate) use cache::SymbolsKey;
 #[cfg(test)]
@@ -39,13 +39,14 @@ pub(crate) use format::{PlacementDoubt, StorePathFault};
 pub(crate) use format::{ReadFailure, read_regular, read_regular_nofollow};
 pub use graph::ProjectState;
 pub(crate) use graph::{
-    Issue, IssueKind, Label, LinkedGraph, MainWorktree, PlacementFacts, Reached, WorkTreeFacts,
-    normalize_path,
+    ASKS_FIRST, HELD_BY, Issue, IssueKind, Label, LinkedGraph, MainWorktree, PlacementFacts,
+    Reached, WorkTreeFacts, normalize_path,
 };
 pub(crate) use model::limits;
 pub(crate) use model::{
-    Anchor, AnchorFault, Decision, FormatVersion, Level, PROJECT_COMPONENT, PROJECT_FILE, Quality,
-    Reach, STORE_DIR, Status, StatusName, Timestamp, TimestampError,
+    Anchor, Decision, FormatVersion, Level, PROJECT_COMPONENT, PROJECT_FILE, PathFault, Proof,
+    ProofInput, ProofKind, Quality, Reach, RuleInput, STORE_DIR, Status, StatusName, Timestamp,
+    TimestampError,
 };
 pub use model::{FORMAT_VERSION, Placement};
 pub(crate) use quality::Bar;
@@ -59,7 +60,8 @@ pub(crate) use apply::{NodeKind, OpAt, Rule};
 pub(crate) use graph::NodeFile;
 #[cfg(test)]
 pub(crate) use model::{
-    AcceptedText, DecisionField, NameFault, Pattern, STATE_DIR, TextFault, TextField, WordRange,
+    AcceptedText, AnchorFault, DecisionField, NameFault, Pattern, STATE_DIR, TextFault, TextField,
+    WordRange,
 };
 #[cfg(test)]
 pub(crate) use quality::PatternMatch;
@@ -71,13 +73,13 @@ pub(crate) mod tests {
     use crate::purity::Crate;
 
     /// The parts of the store, each after every part its code may name.
-    const PARTS: [&str; 8] = [
+    pub(crate) const PARTS: [&str; 8] = [
         "model", "graph", "format", "quality", "write", "apply", "cache", "corpus",
     ];
 
     /// What every part may name outside the store: the error, the console,
     /// git and the failpoints.
-    const OUTSIDE: [&str; 5] = ["Error", "Result", "console", "git", "failpoint"];
+    pub(crate) const OUTSIDE: [&str; 5] = ["Error", "Result", "console", "git", "failpoint"];
 
     /// A part names the store's items through the parts it may name, never
     /// through the re-exports of the store's root, which hide the part an

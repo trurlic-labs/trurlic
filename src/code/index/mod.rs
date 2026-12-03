@@ -19,11 +19,14 @@ mod work;
 
 pub(in crate::code) use encoding::{ENTRY_OVERHEAD_BYTES, Reader, Writer, room_per_byte};
 pub(crate) use encoding::{decode, encode, max_entry_bytes};
+pub(in crate::code) use file::{Binders, LEXICAL_MAX_BYTES, MAX_DOC_BYTES, TREE_SITTER_MAX_BYTES};
 pub(crate) use file::{
     Definition, Doc, FileIndex, FileKind, IndexFault, Indexed, MAX_SOURCE_BYTES, ModuleFile,
 };
-pub(in crate::code) use file::{LEXICAL_MAX_BYTES, MAX_DOC_BYTES, TREE_SITTER_MAX_BYTES};
-pub(in crate::code) use import::{Before, Binds, Import, ImportKind, PathStep};
+pub(in crate::code) use import::{
+    Before, Binds, FirstStep, Import, ImportKind, Lead, LocalBinding, LocalBound, PathStep,
+    ReadFrom,
+};
 pub(crate) use kinds::{DefinitionKind, Role, Visibility};
 pub(in crate::code) use kinds::{SelfType, What};
 pub(crate) use manifest::DependencyKind;

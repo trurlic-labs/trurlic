@@ -99,6 +99,23 @@ impl Kind for AnchorPath {
     }
 }
 
+/// `true` or `false`.
+pub(crate) struct Bool;
+
+impl Kind for Bool {
+    type Out = bool;
+
+    fn schema(&self) -> Map<String, Value> {
+        schema([("type", "boolean".into())])
+    }
+
+    fn parse(&self, value: &Value, at: At<'_>) -> Result<bool, InvalidArgument> {
+        value
+            .as_bool()
+            .ok_or_else(|| InvalidArgument::new(at, Fault::Expected("a boolean")))
+    }
+}
+
 /// A place in a result's order: an integer from 0.
 pub(crate) struct Position;
 

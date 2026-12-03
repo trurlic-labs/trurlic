@@ -1,0 +1,18 @@
+component = "code"
+choice = "The judge of a rule is pure over a code tree, takes its entries as addresses, and returns each offence sorted, each cause of undecided counted and each entry that names no node"
+reason = "code names no store item but its allow list, so a rule reaches the judge as its addresses and whether it is ordered, and lint decides its severity and which rule governs. An offence is the judged node, the file and line that write the name and the file or crate named, so a reader goes to the line; sorted without repeats, the report is the same on every call. An entry that names no node at or under which the walk took a file, such as a path only an anchor names, is judged nowhere and allows nothing, so a typo never widens a rule. A tree that holds anchored paths thus judges as the walk's alone does, and map, check and status agree. The judgment names each judged node an undecided name lies under, so no reader judges a node again alone. What a file names is read once a tree, at the first rule whose judged nodes hold it, and lent to every rule after it, so a file no rule judges is never read. A rule then costs the names under its judged nodes, each searched a path segment at a time. The modules each target reaches are walked once a tree, a target carried to a file only where it is new there, so they cost the pairs of a file and a target that reaches it."
+alternatives = [
+    "Pass the store's proof type to code: rejected because code's allow list of store items would grow for one call",
+    "Stop at the first offence: rejected because a report that names one break at a time makes a fix a loop of runs",
+]
+status = "proposed"
+origin = "a rule over the edges of the code tree as a decision's proof"
+created = "2026-12-02T16:14:01.293502299Z"
+anchors = [
+    { file = "src/code/facts/judge.rs", symbol = "Judge" },
+    { file = "src/code/facts/rule.rs", symbol = "CodeTree::judge" },
+    { file = "src/code/facts/rule.rs", symbol = "Judgment" },
+    { file = "src/code/facts/rule.rs", symbol = "Offence" },
+    { file = "src/code/facts/rule.rs", symbol = "RuleEntries" },
+    { file = "src/code/facts/walk.rs", symbol = "Reach" },
+]

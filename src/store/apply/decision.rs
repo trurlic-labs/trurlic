@@ -1,5 +1,6 @@
-//! The decision ops: record, revise, rename, merge and remove, each
-//! checked against the graph the earlier ops of its batch left.
+//! The decision ops: record, revise, the removal of a proof, rename, merge
+//! and remove, each checked against the graph the earlier ops of its batch
+//! left.
 
 use std::collections::BTreeSet;
 
@@ -7,10 +8,11 @@ use super::applied::Done;
 use super::check::{self, Fault, Sources, anchor_edit, edit_list, new_name};
 use super::context::Context;
 use super::edit::Edit;
-use super::ops::{Field, ListEdit, Merge, OpKind, Record, Remove, Rename, Revise};
+use super::ops::{Field, ListEdit, Merge, OpKind, Record, Remove, RemoveProof, Rename, Revise};
 use super::refusal::{NodeKind, Rule};
 use crate::store::model::DecisionField;
-use crate::store::model::{AcceptedText, Anchor, Decision, PROJECT_COMPONENT, Status};
+use crate::store::model::Status;
+use crate::store::model::{AcceptedText, Anchor, Decision, PROJECT_COMPONENT, Proof, ProofInput};
 
 pub(super) fn record(
     edit: &mut Edit<'_>,
@@ -20,6 +22,7 @@ pub(super) fn record(
     new_name(edit, &op.name, Field::Name)?;
     component(edit, &op.component)?;
     let anchors = check::anchors(Field::Anchors, op.anchors)?;
+    let proof = op.proof.map(proof).transpose()?;
     let mut depends_on = BTreeSet::new();
     let whole = ListEdit {
         whole: Some(op.depends_on),
@@ -43,6 +46,7 @@ pub(super) fn record(
         created: batch.created,
         anchors: anchors.into_iter().collect(),
         depends_on,
+        proof,
     };
     check::bar(batch, &decision, &DecisionField::IN_FILE_ORDER, &sources)?;
     // clone: the graph keys the node by its name, and the result names it.
@@ -139,7 +143,39 @@ fn revised(edit: &Edit<'_>, op: Revise) -> Result<(Decision, Sources), Fault> {
         Field::DependsOn,
         |target| dependency(edit, &op.name, target),
     )?;
+    if let Some(input) = op.proof {
+        after.proof = Some(proof(input)?);
+    }
     Ok((after, sources))
+}
+
+/// The decision's proof taken out, its text changed as a revise's is.
+pub(super) fn remove_proof(
+    edit: &mut Edit<'_>,
+    op: RemoveProof,
+    batch: &Context<'_>,
+) -> Result<Done, Fault> {
+    let before = existing(edit, &op.name, Field::Name)?;
+    if before.proof.is_none() {
+        return Err(Fault::op(Rule::NoChange));
+    }
+    // clone: the revision is built beside the value it is judged against.
+    let mut after = before.clone();
+    after.proof = None;
+    restatus(before, &mut after, batch.origin);
+    let status = (after.status.kind() != before.status.kind()).then(|| after.status.kind());
+    // clone: the graph keys the node by its name, and the result names it.
+    edit.put_decision(op.name.clone(), after);
+    Ok(Done {
+        changed: vec![Field::Proof],
+        status,
+        ..Done::of(OpKind::RemoveProof, op.name)
+    })
+}
+
+/// `input`, given as `proof`, as a proof.
+fn proof(input: ProofInput) -> Result<Proof, Fault> {
+    Proof::try_from(input).map_err(|fault| Fault::at(Field::Proof, Rule::Proof(fault)))
 }
 
 pub(super) fn rename(edit: &mut Edit<'_>, op: Rename) -> Result<Done, Fault> {
@@ -163,17 +199,29 @@ pub(super) fn rename(edit: &mut Edit<'_>, op: Rename) -> Result<Done, Fault> {
 }
 
 /// A merge is held to the bar in the survivor's anchors, when the
-/// absorbed decision brings it ones it lacks.
+/// absorbed decision brings it ones it lacks. It is refused when it would
+/// drop a check: the proof that governs the absorbed decision does not
+/// govern the survivor, or one it proposes is not the survivor's.
 pub(super) fn merge(
     edit: &mut Edit<'_>,
     op: Merge,
     batch: &mut Context<'_>,
 ) -> Result<Done, Fault> {
-    existing(edit, &op.survivor, Field::Survivor)?;
+    let survivor = existing(edit, &op.survivor, Field::Survivor)?;
     if op.absorbed == op.survivor {
         return Err(Fault::at(Field::Absorbed, Rule::SameNode));
     }
-    existing(edit, &op.absorbed, Field::Absorbed)?;
+    let absorbed = existing(edit, &op.absorbed, Field::Absorbed)?;
+    let (kept, held) = (absorbed.proofs(), survivor.proofs());
+    let governs = kept
+        .governing
+        .is_none_or(|proof| held.governing == Some(proof));
+    let proposes = kept
+        .proposed
+        .is_none_or(|proof| held.held().any(|own| own == proof));
+    if !(governs && proposes) {
+        return Err(Fault::at(Field::Absorbed, Rule::DropsProof));
+    }
     let absorbed = edit.take_decision(&op.absorbed);
     edit.carry(&op.absorbed, &op.survivor);
     if let (Some(absorbed), Some(survivor)) = (absorbed, edit.decision_mut(&op.survivor)) {
@@ -314,16 +362,24 @@ fn repoint(depends_on: &mut BTreeSet<String>, from: &str, to: Option<&str>) {
 
 /// Give a revision that changes the text the batch's `origin`, none for a
 /// batch with none: a decision's origin names the change that last wrote
-/// its text. A change of an accepted decision's text keeps that text in
-/// `accepted_text` and proposes the new one; a later change keeps the
-/// first `accepted_text`, and a change back to it accepts the decision
-/// again with its `accepted_via`. Anchors, edges and the component leave
-/// the origin and the status alone.
+/// its text, its proof included. A change of an accepted decision's text
+/// keeps that text in `accepted_text` and proposes the new one; a later
+/// change keeps the first `accepted_text`, and a change back to it accepts
+/// the decision again with its `accepted_via`. Anchors, edges and the
+/// component leave the origin and the status alone.
 fn restatus(before: &Decision, after: &mut Decision, origin: Option<&str>) {
-    let same_text = |choice: &str, reason: &str, alternatives: &[String]| {
-        after.choice == choice && after.reason == reason && after.alternatives == alternatives
+    let same_text = |choice: &str, reason: &str, alternatives: &[String], proof: Option<&Proof>| {
+        after.choice == choice
+            && after.reason == reason
+            && after.alternatives == alternatives
+            && after.proof.as_ref() == proof
     };
-    if same_text(&before.choice, &before.reason, &before.alternatives) {
+    if same_text(
+        &before.choice,
+        &before.reason,
+        &before.alternatives,
+        before.proof.as_ref(),
+    ) {
         return;
     }
     let status = match &before.status {
@@ -334,11 +390,18 @@ fn restatus(before: &Decision, after: &mut Decision, origin: Option<&str>) {
                 reason: before.reason.clone(),
                 alternatives: before.alternatives.clone(),
                 via: *via,
+                proof: before.proof.clone(),
             }),
         }),
         Status::Proposed {
             accepted_text: Some(text),
-        } if same_text(&text.choice, &text.reason, &text.alternatives) => {
+        } if same_text(
+            &text.choice,
+            &text.reason,
+            &text.alternatives,
+            text.proof.as_ref(),
+        ) =>
+        {
             Some(Status::Accepted { via: text.via })
         }
         Status::Proposed { .. } => None,
@@ -361,6 +424,7 @@ fn changed(before: &Decision, after: &Decision) -> Vec<Field> {
         ),
         (Field::Anchors, before.anchors != after.anchors),
         (Field::DependsOn, before.depends_on != after.depends_on),
+        (Field::Proof, before.proof != after.proof),
     ]
     .into_iter()
     .filter_map(|(field, differs)| differs.then_some(field))
@@ -377,10 +441,10 @@ mod tests {
     use crate::store::apply::*;
     use crate::store::format::canonical;
     use crate::store::graph::NodeFile;
-    use crate::store::model::{AcceptedText, AcceptedVia, Anchor, Status, StatusName};
+    use crate::store::model::{AcceptedText, AcceptedVia, Anchor, ProofInput, Status, StatusName};
     use crate::store::testing::{
         add, anchor, apply, apply_batch, batch_under, decision, graph, record, refused, rename,
-        revise, sample_decision, write_node,
+        revise, rule, rule_input, sample_decision, write_node,
     };
     use crate::store::{Field, Store};
 
@@ -570,6 +634,7 @@ mod tests {
                 reason: accepted.reason.clone(),
                 alternatives: accepted.alternatives.clone(),
                 via: Some(AcceptedVia::Cli),
+                proof: None,
             }),
         };
 
@@ -597,6 +662,141 @@ mod tests {
                 via: Some(AcceptedVia::Cli)
             }
         );
+    }
+
+    fn proof_of(nodes: &[&str]) -> Option<ProofInput> {
+        Some(ProofInput::Rule(rule_input(nodes, &[])))
+    }
+
+    #[test]
+    fn a_record_with_a_proof_writes_it_and_one_out_of_its_grammar_is_refused() {
+        let tmp = TempDir::new().unwrap();
+        let store = graph(tmp.path());
+        let mut held = record("held", "auth");
+        held.proof = proof_of(&["src/b", "src/a"]);
+        let mut bad = record("bad", "auth");
+        bad.proof = proof_of(&["src/a", "../b"]);
+
+        apply(&store, vec![Op::Record(held)]).unwrap();
+        let refusal = refused(&store, vec![Op::Record(bad)]);
+
+        let expected = rule(&["src/a", "src/b"], &[]);
+        assert_eq!(decision(&store, "held").proof, Some(expected));
+        assert_eq!(
+            (refusal.rule.as_str(), refusal.path()),
+            ("invalid_proof", "ops[0].proof".to_owned())
+        );
+        assert_eq!(
+            refusal.to_string(),
+            "ops[0] (record `bad`), `proof`: `rule.nodes[1]` must not hold a `..` segment"
+        );
+    }
+
+    /// The proof is text of the decision: a revise of an accepted one's
+    /// proof proposes it and keeps the accepted proof, and a revise back
+    /// to the accepted text and proof accepts it again.
+    #[test]
+    fn a_revision_of_an_accepted_proof_is_proposed_until_it_returns() {
+        let tmp = TempDir::new().unwrap();
+        let store = graph(tmp.path());
+        let mut sign = decision(&store, "sign");
+        sign.proof = Some(rule(&["src/sign"], &[]));
+        write_node(&store, &NodeFile::Decision("sign".into()), &sign);
+        let to = |nodes: &[&str]| {
+            let mut op = revise("sign");
+            op.proof = proof_of(nodes);
+            vec![Op::Revise(op)]
+        };
+
+        let first = apply(&store, to(&["src/keys"])).unwrap();
+        let proposed = decision(&store, "sign");
+        let back = apply(&store, to(&["src/sign"])).unwrap();
+
+        assert_eq!(
+            (first.ops[0].changed.as_slice(), first.ops[0].status),
+            ([Field::Proof].as_slice(), Some(StatusName::Proposed))
+        );
+        let Status::Proposed {
+            accepted_text: Some(accepted),
+        } = proposed.status
+        else {
+            panic!("{:?}", proposed.status);
+        };
+        assert_eq!(accepted.proof, sign.proof);
+        assert_eq!(proposed.proof, Some(rule(&["src/keys"], &[])));
+        assert_eq!(back.ops[0].status, Some(StatusName::Accepted));
+        let returned = decision(&store, "sign");
+        assert_eq!((returned.status, returned.proof), (sign.status, sign.proof));
+    }
+
+    /// Of an accepted decision, the removal proposes it with the accepted
+    /// proof kept; of a decision with no proof, it changes nothing.
+    #[test]
+    fn a_removal_of_a_proof_is_a_revision_and_of_none_is_refused() {
+        let tmp = TempDir::new().unwrap();
+        let store = graph(tmp.path());
+        let mut sign = decision(&store, "sign");
+        sign.proof = Some(rule(&["src/sign"], &[]));
+        write_node(&store, &NodeFile::Decision("sign".into()), &sign);
+        let remove = |name: &str| vec![Op::RemoveProof(RemoveProof { name: name.into() })];
+
+        let applied = apply(&store, remove("sign")).unwrap();
+        let refusal = refused(&store, remove("rotate"));
+
+        let done = &applied.ops[0];
+        assert_eq!(
+            (done.changed.as_slice(), done.status),
+            ([Field::Proof].as_slice(), Some(StatusName::Proposed))
+        );
+        let removed = decision(&store, "sign");
+        assert_eq!(removed.proof, None);
+        assert_eq!(removed.origin.as_deref(), Some("row 7"));
+        let Status::Proposed {
+            accepted_text: Some(accepted),
+        } = removed.status
+        else {
+            panic!("{:?}", removed.status);
+        };
+        assert_eq!(accepted.proof, sign.proof);
+        assert_eq!(
+            (refusal.path(), refusal.rule),
+            ("ops[0]".into(), Rule::NoChange)
+        );
+    }
+
+    /// A merge would drop the proof that governs the absorbed decision
+    /// unless it governs the survivor too: the same proof proposed by a
+    /// revision of the accepted survivor governs nothing yet.
+    #[test]
+    fn a_merge_that_would_drop_a_governing_proof_is_refused() {
+        let tmp = TempDir::new().unwrap();
+        let store = graph(tmp.path());
+        let held = Some(rule(&["src/rotate"], &[]));
+        let mut rotate = decision(&store, "rotate");
+        rotate.proof.clone_from(&held);
+        write_node(&store, &NodeFile::Decision("rotate".into()), &rotate);
+        let merge = Op::Merge(Merge {
+            survivor: "sign".into(),
+            absorbed: "rotate".into(),
+        });
+        let mut same = revise("sign");
+        same.proof = proof_of(&["src/rotate"]);
+
+        let alone = refused(&store, vec![merge.clone()]);
+        let proposed = refused(&store, vec![Op::Revise(same), merge.clone()]);
+        let mut sign = decision(&store, "sign");
+        sign.proof = held;
+        write_node(&store, &NodeFile::Decision("sign".into()), &sign);
+        let governed = apply(&store, vec![merge]);
+
+        assert_eq!(
+            [(alone.path(), alone.rule), (proposed.path(), proposed.rule)],
+            [
+                ("ops[0].absorbed".into(), Rule::DropsProof),
+                ("ops[1].absorbed".into(), Rule::DropsProof),
+            ]
+        );
+        governed.expect("a survivor the same proof governs absorbs it");
     }
 
     #[test]

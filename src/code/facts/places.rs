@@ -10,7 +10,7 @@ use std::collections::{BTreeMap, BTreeSet};
 use super::crates::{Crates, Files};
 use super::path::parent;
 use super::walk::{Declared, Reach, Walked, walk};
-use crate::code::index::FileKind;
+use crate::code::index::{DefinitionKind, FileIndex, FileKind, ScopeId, Segment};
 
 /// Where a file of the tree stands.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord)]
@@ -76,7 +76,7 @@ impl ModulePath {
 
 /// Every module path the walk reaches, each once, as its parent's and its
 /// last segment: two paths spelled alike are one id.
-#[derive(Debug, Default)]
+#[derive(Debug, Default, Clone)]
 pub(super) struct ModulePaths<'i> {
     /// By id: the parent and the last segment.
     paths: Vec<(ModulePath, &'i str)>,
@@ -98,6 +98,16 @@ impl<'i> ModulePaths<'i> {
     pub(super) fn find(&self, parent: ModulePath, segment: &str) -> Option<ModulePath> {
         let id = self.ids.get(&(parent, segment))?;
         Some(ModulePath(Some(*id)))
+    }
+
+    /// Each module below `parent`, by its last segment.
+    pub(super) fn children(
+        &self,
+        parent: ModulePath,
+    ) -> impl Iterator<Item = (&'i str, ModulePath)> + '_ {
+        let below = self.ids.range((parent, "")..);
+        let below = below.take_while(move |((above, _), _)| *above == parent);
+        below.map(|((_, segment), id)| (*segment, ModulePath(Some(*id))))
     }
 
     /// The path above `path`; `None` for the root module's.
@@ -215,11 +225,44 @@ impl<'i> Reach<'i> for ReachedAt<'i> {
         Some(self.through(declared, paths))
     }
 
-    fn join(&mut self, other: Self) -> bool {
+    fn join(&mut self, other: Self) -> Option<Self> {
         if *self == Self::Unresolved(Unresolved::Several) || *self == other {
-            return false;
+            return None;
         }
         *self = Self::Unresolved(Unresolved::Several);
-        true
+        Some(*self)
     }
+}
+
+/// The scope and module path of each module `index`, the index of a file
+/// at the module path `path`, holds: its own, `None`, and each inline one
+/// no item but a module holds, whose path `paths` gains.
+pub(super) fn inline_modules<'i>(
+    index: &'i FileIndex,
+    path: ModulePath,
+    paths: &mut ModulePaths<'i>,
+) -> Vec<(Option<ScopeId>, ModulePath)> {
+    let declared: BTreeSet<ScopeId> = index.rust.module_files.iter().map(|m| m.scope).collect();
+    let mut inline: Vec<ScopeId> = index
+        .definitions
+        .iter()
+        .filter(|d| d.kind == DefinitionKind::Module && !declared.contains(&d.scope))
+        .map(|d| d.scope)
+        .collect();
+    // A scope's parent is below it, so a module's path is known before
+    // the paths of the modules inside it.
+    inline.sort_unstable();
+    inline.dedup();
+    let mut found: BTreeMap<Option<ScopeId>, ModulePath> = BTreeMap::from([(None, path)]);
+    for scope in inline {
+        let Some(own) = index.scopes.get(scope.at()) else {
+            continue;
+        };
+        let (Some(&above), [Segment::Name(name)]) = (found.get(&own.parent), own.name.as_slice())
+        else {
+            continue;
+        };
+        found.insert(Some(scope), paths.child(above, name));
+    }
+    found.into_iter().collect()
 }

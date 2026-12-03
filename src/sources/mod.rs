@@ -47,6 +47,7 @@ mod listed;
 mod reads;
 mod repair;
 mod roles;
+mod ruled;
 mod search;
 mod sides;
 mod source;
@@ -58,14 +59,14 @@ pub(crate) use anchored::{
     AnchorDefinition, AnchorReading, MAX_LISTED_DEFINITIONS, Reading, Resolved, TargetKind,
     anchor_readings,
 };
-pub(crate) use findings::{checked_findings, tree_findings};
+pub(crate) use findings::{checked_findings, checked_tree, tree_findings, tree_rules};
 pub(crate) use frame::{
     AnchoredDecision, DEFINITION_KINDS, FileDefinition, Frame, ImplBlock, Impls, IndexState,
     LineRange, UnspannedAnchor, VISIBILITIES, frame,
 };
 pub(crate) use level::{
-    Child, DecisionCounts, Definitions, DependencyCounts, Edges, ImportCounts, Level, Lines,
-    OutsideEdge, SiblingEdge, Weights, level,
+    Child, DecisionCounts, Definitions, DependencyCounts, Edges, ForbiddenNames, ImportCounts,
+    Level, Lines, MAX_FORBIDDEN_DECISIONS, OutsideEdge, SiblingEdge, Weights, level,
 };
 #[cfg(test)]
 pub(crate) use listed::Marks;

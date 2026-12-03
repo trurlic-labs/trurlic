@@ -10,7 +10,8 @@
 
 use serde_json::{Value, json};
 
-use crate::lint::anchors::{Checked, Finding, Severity};
+use crate::lint::Severity;
+use crate::lint::anchors::{Checked, Finding};
 use crate::sources;
 use crate::store::{Anchor, ProjectState, Store};
 use crate::tools::result::ToolError;

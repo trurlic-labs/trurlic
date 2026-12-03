@@ -2,8 +2,10 @@
 //! negative literal, a comment between an attribute and its item, a name
 //! re-exported twice, an absolute `#[path]`, a module declared in a
 //! function, items alike but for their `cfg`, an item in a discriminant,
-//! a file mid-edit, a raw identifier, and an impl's arguments with a
-//! comment and the trailing comma rustfmt adds when it breaks them.
+//! a file mid-edit, a child module's name a generic parameter binds anew,
+//! a path led by `::`, an `extern crate` and one of `self`, a raw
+//! identifier, and an impl's arguments with a comment and the trailing
+//! comma rustfmt adds when it breaks them.
 
 pub fn sign(x: i8) -> bool {
     match x {
@@ -60,6 +62,14 @@ mod y {
         pub fn spread() {}
     }
 }
+
+fn shadowed<x: Default>() -> x {
+    ::tally::count();
+    x::default()
+}
+
+extern crate tally as counted;
+extern crate self as books_root;
 
 pub struct r#Raw;
 

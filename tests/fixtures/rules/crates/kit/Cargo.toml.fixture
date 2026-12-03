@@ -1,0 +1,8 @@
+[package]
+name = "kit"
+
+[build-dependencies]
+base = { path = "../base" }
+
+[dev-dependencies]
+app = { path = "../app" }

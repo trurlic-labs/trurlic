@@ -1,11 +1,12 @@
 //! What the tests read an index through: a file's index, alone or in a
-//! tree of C and C++ headers, the facts of a tree of files, each
-//! definition's path and the text of its span, and the inputs several
-//! modules' tests share. The boundary tests (`crate::purity`) read a
+//! tree of C and C++ headers, the facts of a tree of files, the files
+//! under a directory and those of a fixture tree, each definition's path
+//! and the text of its span, and the inputs several modules' tests share. The boundary tests (`crate::purity`) read a
 //! Rust file's tree, its tokens and its paths through the index's one
 //! reader of Rust paths, and a manifest's index, through it too.
 
 use std::collections::{BTreeMap, BTreeSet};
+use std::path::{Path, PathBuf};
 
 use super::facts::{CodeFacts, Entry, FileFault};
 use super::index::{FileKind, Indexed, ScopeId, Symbol};
@@ -46,6 +47,38 @@ pub(crate) fn facts(files: &[(&str, &str)], other: &[(&str, Entry)]) -> CodeFact
             .map(|(path, entry)| ((*path).to_owned(), entry.clone())),
     );
     CodeFacts::new(entries, walked)
+}
+
+/// Each file under `dir` of `tests/fixtures/`, by its path from `dir`,
+/// with its text: a manifest's name loses its `.fixture`, which keeps
+/// cargo from taking its directory for a package.
+pub(crate) fn fixture(dir: &str) -> Vec<(String, String)> {
+    let root = Path::new(env!("CARGO_MANIFEST_DIR"))
+        .join("tests/fixtures")
+        .join(dir);
+    let files = files_under(&root).into_iter().map(|path| {
+        let name = path.strip_prefix(&root).unwrap().to_str().unwrap();
+        let name = name.trim_end_matches(".fixture").to_owned();
+        (name, std::fs::read_to_string(&path).unwrap())
+    });
+    files.collect()
+}
+
+/// Every file under `root`, a directory of the crate's, in path order.
+pub(crate) fn files_under(root: &Path) -> Vec<PathBuf> {
+    let mut files = Vec::new();
+    let mut pending = vec![root.to_path_buf()];
+    while let Some(dir) = pending.pop() {
+        for entry in std::fs::read_dir(dir).unwrap() {
+            let path = entry.unwrap().path();
+            match path.is_dir() {
+                true => pending.push(path),
+                false => files.push(path),
+            }
+        }
+    }
+    files.sort();
+    files
 }
 
 /// The index of `bytes`, the file at `path` of `kind`, in a tree whose

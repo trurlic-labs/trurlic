@@ -1,23 +1,26 @@
 // The state a decision or a node is drawn in. A command says each fact a
-// state stands for: its status, whether it asks first, whether it is a
-// revision, how many of its anchors do not resolve. This file takes the
-// first of them in the design's fixed order, does not resolve, ask first,
-// revised, proposed, then accepted, and computes none.
+// state stands for: whether it is broken, its status, whether it asks
+// first and whether it is a revision. It says too how many of its anchors,
+// and of the entries of the rule that binds it, do not resolve. This file takes the
+// first of them in the design's fixed order, broken, does not resolve,
+// ask first, revised, proposed, then accepted, and computes none.
 
 /**
  * A state, also the one class that sets its colours in page.css.
- * @typedef {'unres' | 'ask' | 'rev' | 'prop' | 'acc'} State
+ * @typedef {'broken' | 'unres' | 'ask' | 'rev' | 'prop' | 'acc'} State
  */
 
 /**
- * The state `decision` is drawn in. An anchor that does not resolve is
- * drawn whatever the status; asking first and a revision only on a
- * proposal, which waits for the owner.
- * @param {{ status: 'proposed' | 'accepted', asks_first: boolean, revised: boolean, anchors_not_resolving: number }} decision
+ * The state `decision` is drawn in. A broken rule, and an anchor or an
+ * entry of the rule that binds it that does not resolve, are drawn
+ * whatever the status; asking first and a revision only on a proposal,
+ * which waits for the owner.
+ * @param {{ status: 'proposed' | 'accepted', asks_first: boolean, revised: boolean, broken: boolean, anchors_not_resolving: number, entries_not_resolving: number }} decision
  * @returns {State}
  */
 export function stateOf(decision) {
-  if (decision.anchors_not_resolving > 0) return 'unres';
+  if (decision.broken) return 'broken';
+  if (decision.anchors_not_resolving > 0 || decision.entries_not_resolving > 0) return 'unres';
   switch (decision.status) {
     case 'accepted': return 'acc';
     case 'proposed': return decision.asks_first ? 'ask' : decision.revised ? 'rev' : 'prop';
@@ -37,7 +40,7 @@ export function exhausted(value) {
 
 /**
  * What a command counts of the decisions in a node.
- * @typedef {{ proposed: number, asks_first: number, revised: number, decisions_not_resolving: number }} Counts
+ * @typedef {{ broken: number, proposed: number, asks_first: number, revised: number, decisions_not_resolving: number }} Counts
  */
 
 /**
@@ -46,7 +49,7 @@ export function exhausted(value) {
  * @returns {Array<[State, number]>}
  */
 export function waiting(counts) {
-  return [['unres', counts.decisions_not_resolving], ['ask', counts.asks_first], ['rev', counts.revised], ['prop', counts.proposed]];
+  return [['broken', counts.broken], ['unres', counts.decisions_not_resolving], ['ask', counts.asks_first], ['rev', counts.revised], ['prop', counts.proposed]];
 }
 
 /**

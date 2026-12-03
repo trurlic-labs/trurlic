@@ -1,7 +1,7 @@
 import { deepEqual, equal, ok } from 'node:assert/strict';
 import { test } from 'node:test';
 
-import { CELL, corners, pathData, route } from '../logic/edges.js';
+import { CELL, corners, labels, pathData, route } from '../logic/edges.js';
 import { carries, columns, edgesOf, heights, place, rows } from '../logic/layout.js';
 import { lanes, pinned, spans } from '../logic/margin.js';
 
@@ -94,6 +94,77 @@ test('a focused tile\'s edges out leave from ports in the order of their ends ac
   ok((starts.get('left') ?? 0) < (starts.get('right') ?? 0));
 });
 
+/** Three tiles, `a` above `b` and `c`, and an ordinary and a forbidden edge out of `a`. */
+const fork = {
+  boxes: new Map([['a', { x: 0, y: 0, w: 100, h: 30 }], ['b', { x: 0, y: 80, w: 100, h: 30 }], ['c', { x: 200, y: 80, w: 100, h: 30 }]]),
+  edges: [edge('a', 'c'), { ...edge('a', 'b'), forbidden_names: 2 }],
+  board: { width: 300, height: 110 },
+};
+
+test('at rest only the edges that sum names a rule forbids are routed', () => {
+  const resting = route(fork.boxes, fork.edges, null, fork.board);
+
+  deepEqual(resting.map((one) => [one.to, one.forbidden_names]), [['b', 2]]);
+});
+
+test('on focus the forbidden edges are routed before the focused tile\'s', () => {
+  const focused = route(fork.boxes, fork.edges, 'a', fork.board);
+
+  deepEqual(focused.map((one) => [one.to, one.forbidden_names]), [['b', 2], ['c', undefined]]);
+});
+
+/**
+ * A dense chain at rest: three tiles in a column, each with a forbidden
+ * edge to the next and to the one after.
+ * @returns {ReturnType<typeof route>}
+ */
+function chain() {
+  const boxes = new Map(['a', 'b', 'c', 'd'].map((id, at) => [id, { x: 0, y: at * 70, w: 240, h: 36 }]));
+  const pairs = [['a', 'b'], ['a', 'c'], ['b', 'c'], ['b', 'd'], ['c', 'd']];
+  return route(boxes, pairs.map(([from = '', to = '']) => ({ ...edge(from, to), forbidden_names: 10 })), null, { width: 300, height: 250 });
+}
+
+/**
+ * Each step between two cells of `points`, by its two ends, the lower
+ * first.
+ * @param {Point[]} points
+ * @returns {string[]}
+ */
+function steps(points) {
+  const all = cells(points);
+  return all.slice(1).flatMap((point, at) => {
+    const from = all[at];
+    if (!from || (from[0] === point[0] && from[1] === point[1])) return [];
+    return [[from, point].map(String).sort().join(' ')];
+  });
+}
+
+test('the forbidden edges that leave one side of a tile leave from ports apart', () => {
+  const routed = chain();
+
+  const starts = routed.filter((one) => one.from === 'a').map((one) => String(one.points[0]));
+
+  equal(new Set(starts).size, 2);
+});
+
+test('on a dense chain no two forbidden edges run along one line', () => {
+  const routed = chain();
+
+  const counted = new Map();
+  for (const one of routed) for (const step of new Set(steps(one.points))) counted.set(step, (counted.get(step) ?? 0) + 1);
+
+  deepEqual([...counted.values()].filter((count) => count > 1), []);
+});
+
+test('a count is written nearest its edge\'s middle, clear of the counts written before it', () => {
+  /** @type {Point[]} */
+  const line = [[0, 0], [0, 100]];
+  const [first, second] = labels([{ from: 'a', to: 'b', points: line }, { from: 'c', to: 'd', points: line }]);
+
+  deepEqual(first, [0, 50]);
+  ok(second && Math.abs(second[1] - 50) >= 20);
+});
+
 test('a path keeps its corners and rounds each', () => {
   deepEqual(corners([[0, 0], [0, 10], [0, 20], [10, 20], [20, 20]]), [[0, 0], [0, 20], [20, 20]]);
   equal(pathData([[0, 0], [0, 20], [20, 20]]), 'M0,0 L0,14 Q0,20 6,20 L20,20');
@@ -126,33 +197,34 @@ test('a note meeting the one above slides under it', () => {
  * @returns {Child}
  */
 function child(address, siblings) {
-  const none = { total: 0, proposed: 0, asks_first: 0, revised: 0, decisions_not_resolving: 0 };
+  const none = { total: 0, broken: 0, proposed: 0, asks_first: 0, revised: 0, decisions_not_resolving: 0 };
   return {
     address, kind: 'directory', lines: { counted: 0, unread_files: 0 }, definitions: { all: 0, non_test: 0, unindexed_files: 0 },
     decisions: none, unresolved_imports: 0, edges: { siblings, outside: [] },
   };
 }
 
-test('a level\'s edges are those to a sibling that carry a dependency, an import, a crate\'s or a target\'s, each as given', () => {
+test('a level\'s edges are those to a sibling that carry a dependency, an import, a crate\'s or a target\'s, or a name a rule forbids, each as given', () => {
   /** @param {number} count */
   const imports = (count) => ({ count, reexports: 1, test_only: false });
   const edges = edgesOf([
-    child('src/a', [{ to: 'src/b', imports: imports(2) }, { to: 'src/c', imports: imports(0) }]),
+    child('src/a', [{ to: 'src/b', imports: imports(2) }, { to: 'src/c', imports: imports(0) }, { to: 'src/d', forbidden_names: 1 }]),
     child('Cargo.toml', [{ to: 'crates', dependencies: { normal: 1, dev: 0, build: 0 } }]),
     child('tests', [{ to: 'src', targets: 3 }]),
   ]);
-  deepEqual(edges, [edge('src/a', 'src/b'), edge('Cargo.toml', 'crates'), edge('tests', 'src')]);
+  deepEqual(edges, [edge('src/a', 'src/b'), { ...edge('src/a', 'src/d'), forbidden_names: 1 }, edge('Cargo.toml', 'crates'), edge('tests', 'src')]);
 });
 
-test('a link carries a dependency by an import that is one, a crate\'s dependency or a target\'s library, never by re-exports alone', () => {
+test('a link carries a dependency by an import that is one, a crate\'s dependency, a target\'s library or a name a rule forbids, never by re-exports alone', () => {
   const reexports = { imports: { count: 0, reexports: 2, test_only: false } };
   deepEqual([
     carries({ imports: { count: 1, reexports: 0, test_only: true } }),
     carries(reexports),
     carries({ ...reexports, dependencies: { normal: 0, dev: 1, build: 0 } }),
     carries({ targets: 1 }),
+    carries({ forbidden_names: 1 }),
     carries({}),
-  ], [true, false, true, true, false]);
+  ], [true, false, true, true, true, false]);
 });
 
 test('a row holds as many tiles as the board\'s width fits with their gaps, one at least', () => {

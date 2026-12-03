@@ -33,7 +33,7 @@ pub(in crate::code) fn index(text: &str, scopes: ScopeTree) -> Result<FileIndex,
         lexical: Lexical::of(text, scopes),
     };
     keys.table(None, document.get_ref(), 0)?;
-    let manifest = manifest(document.get_ref());
+    let manifest = manifest(document.get_ref(), &keys.lexical.lines);
     if let Some(manifest) = &manifest {
         keys.lexical.scopes.admit_manifest(manifest)?;
     }

@@ -15,7 +15,7 @@ anchors = [
     { file = "src/commands/apply.rs", symbol = "apply" },
     { file = "src/commands/mod.rs", symbol = "answer" },
     { file = "src/commands/mod.rs", symbol = "json" },
-    { file = "src/commands/status.rs", symbol = "status" },
+    { file = "src/commands/status/mod.rs", symbol = "status" },
     { file = "src/tools/registry.rs", symbol = "listed" },
     { file = "src/tools/spec/tool.rs", symbol = "Tool::call" },
     { file = "src/tools/spec/tool.rs", symbol = "ToolSpec::run" },

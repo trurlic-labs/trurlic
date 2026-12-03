@@ -77,9 +77,11 @@
       ],
       "counts": {
         "anchor_errors": 3,
+        "broken_errors": 0,
         "errors": 6,
         "graph_errors": 3,
         "notes": 2,
+        "unknown_node_errors": 0,
         "warnings": 5
       },
       "exit_code": 1,
@@ -119,6 +121,7 @@
           "subject": "<project>/.trurlic"
         }
       ],
+      "rules": [],
       "total": 13,
       "unread_worktrees": [
         {
@@ -135,9 +138,11 @@
       "anchors": [],
       "counts": {
         "anchor_errors": 0,
+        "broken_errors": 0,
         "errors": 0,
         "graph_errors": 0,
         "notes": 0,
+        "unknown_node_errors": 0,
         "warnings": 0
       },
       "exit_code": 0,
@@ -147,6 +152,7 @@
       "patterns": [],
       "placement": "tracked",
       "placement_issues": [],
+      "rules": [],
       "total": 0,
       "unread_worktrees": []
     }
@@ -166,9 +172,11 @@
       "anchors": [],
       "counts": {
         "anchor_errors": 0,
+        "broken_errors": 0,
         "errors": 1,
         "graph_errors": 1,
         "notes": 0,
+        "unknown_node_errors": 0,
         "warnings": 0
       },
       "exit_code": 1,
@@ -184,6 +192,7 @@
       "patterns": [],
       "placement": "shared",
       "placement_issues": [],
+      "rules": [],
       "total": 1,
       "unread_worktrees": []
     }
@@ -215,9 +224,11 @@
       ],
       "counts": {
         "anchor_errors": 1,
+        "broken_errors": 0,
         "errors": 1,
         "graph_errors": 0,
         "notes": 0,
+        "unknown_node_errors": 0,
         "warnings": 0
       },
       "exit_code": 1,
@@ -228,6 +239,7 @@
       "placement": "shared",
       "placement_issues": [],
       "repair_prompt": "Repair the stale anchors of the decision graph: call trurlic's `apply` tool with {\"ops\": [{\"op\": \"repair_anchors\"}]}, or run `trurlic apply -` with that batch on stdin. With no `repairs` given, the op replaces each stale anchor `trurlic check` shows a repair for (1 now) in every decision ever accepted that holds it. Report the repairs its result lists and the stale anchors it left, then run `trurlic check` again.",
+      "rules": [],
       "total": 1,
       "unread_worktrees": []
     }
@@ -249,9 +261,11 @@
       ],
       "counts": {
         "anchor_errors": 0,
+        "broken_errors": 0,
         "errors": 0,
         "graph_errors": 0,
         "notes": 1,
+        "unknown_node_errors": 0,
         "warnings": 1
       },
       "exit_code": 0,
@@ -266,6 +280,7 @@
       "patterns": [],
       "placement": "tracked",
       "placement_issues": [],
+      "rules": [],
       "total": 2,
       "unread_worktrees": []
     }

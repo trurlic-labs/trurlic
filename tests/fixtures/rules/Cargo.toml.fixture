@@ -1,0 +1,5 @@
+[workspace]
+members = ["crates/app", "crates/base", "crates/kit"]
+
+[workspace.dependencies]
+base = { path = "crates/base" }

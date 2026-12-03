@@ -9,7 +9,7 @@
 
 use super::encoding::{self, Measure};
 use super::file::{Definition, Doc, FileKind, IndexFault, ModuleFile};
-use super::import::{Import, PathStep};
+use super::import::{FirstStep, Import, LocalBinding, PathStep};
 use super::manifest::Manifest;
 use super::scope::{MAX_NESTING, Scope, ScopeId};
 use super::span::Span;
@@ -99,6 +99,28 @@ impl ScopeTree {
 
     pub(in crate::code) fn admit_import(&mut self, import: &Import) -> Result<(), IndexFault> {
         self.charge(Measure::import(import))
+    }
+
+    pub(in crate::code) fn admit_binders(&mut self) -> Result<(), IndexFault> {
+        self.charge(Measure::binders())
+    }
+
+    pub(in crate::code) fn admit_local_scope(
+        &mut self,
+        outer: Option<usize>,
+    ) -> Result<(), IndexFault> {
+        self.charge(Measure::local_scope(outer))
+    }
+
+    pub(in crate::code) fn admit_local_binding(
+        &mut self,
+        binding: &LocalBinding,
+    ) -> Result<(), IndexFault> {
+        self.charge(Measure::local_binding(binding))
+    }
+
+    pub(in crate::code) fn admit_first_step(&mut self, first: FirstStep) -> Result<(), IndexFault> {
+        self.charge(Measure::first_step(first))
     }
 
     fn charge(&mut self, bytes: usize) -> Result<(), IndexFault> {

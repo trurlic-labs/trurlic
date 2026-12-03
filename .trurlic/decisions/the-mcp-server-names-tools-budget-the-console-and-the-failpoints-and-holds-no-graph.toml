@@ -1,0 +1,24 @@
+component = "mcp"
+choice = "The MCP server names tools, budget, the console, the failpoints and the root's Result, and neither the store nor sources"
+reason = "The server is a stdio transport over the tool layer. Per request it passes its directory to the named tool, sizes the reply by budget's limits, writes the JSON-RPC stream and stops at its failpoints in tests. Holding no graph, it reaches neither the store nor sources; every call loads from disk inside its tool. Result comes by way of src/lib.rs, which admits Error, main and FORMAT_VERSION too, beside the Result its row grants."
+alternatives = [
+    "Let the server load the graph once through the store and keep it between calls: rejected because a graph edited, created or migrated while it runs would be served stale",
+]
+status = "accepted"
+origin = "this repository's module map held by rules"
+created = "2026-12-02T19:17:39.313320890Z"
+anchors = [
+    { file = "src/mcp" },
+]
+
+[proof.rule]
+nodes = [
+    "src/mcp",
+]
+names_only = [
+    "src/budget.rs",
+    "src/console.rs",
+    "src/failpoint.rs",
+    "src/lib.rs",
+    "src/tools",
+]

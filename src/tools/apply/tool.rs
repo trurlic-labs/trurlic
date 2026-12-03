@@ -26,33 +26,30 @@ pub(crate) static APPLY: ToolSpec<ApplyArgs, Answer> = ToolSpec {
     },
 };
 
-const DESCRIPTION: &str = "The one write of the decision graph: a batch of ops, \
-applied in order and committed together, or refused whole with nothing written. \
-Each op is checked against the graph the earlier ops left, so add a component \
-before its decisions and a decision before those that depend on it. A refusal \
-names the first op at fault (`op`), the argument (`field`) and the `rule`.\n\
-Ops (`op` tag): record a decision (always `proposed`; carries `origin`); revise \
-any of its fields, a list whole or by `add_*`/`remove_*` (never both for one list); \
-rename (rewrites every edge to it); merge `absorbed` into `survivor` (its edges \
-and anchors join the survivor, its text is dropped); remove (refused while \
-decisions depend on it, unless `repoint_to` names their new target); \
-add_component, revise_component (its description), rename_component (rewrites its \
-decisions and its name in `[ownership] ask_first`), remove_component (refused \
-while a decision belongs to it or `ask_first` lists it); repair_anchors (stale \
-anchors replaced: the `repairs` given, or with none every repair `trurlic check` \
-shows but one the bar refuses or cannot judge, in every decision ever accepted \
-that holds the stale anchor; the result lists them and the stale anchors left).\n\
-Refused too: a revise that changes nothing, an edge to a missing node or to itself, \
-an edge that closes a depends_on cycle. A revise that changes the choice, reason or \
-alternatives sets the decision's `origin` to the batch's, or clears it when the batch has \
-none; of an accepted decision it proposes the new text and keeps the accepted one, and \
-revising back accepts it again. A repair leaves the status alone.\n\
-Quality: each field a record, revise, merge or repair changes meets the bar: built \
-in, a one-line choice of at most 200 bytes, a reason of real text, an alternative \
-and an anchor at least, no hidden character in any text; then `[quality]` in \
-project.toml. A `warn` pattern and a likely duplicate write the batch and warn in \
-the result.\n\
-The result names each op's node and what it changed, never the texts.";
+const DESCRIPTION: &str = "The one write: a batch of ops committed together, or refused whole. Ops apply in order: a \
+component before its decisions, a decision before its dependents. A refusal names the first \
+`op` at fault, its `field` and the `rule`.\n\
+Ops (`op` tag): record a decision (always `proposed`, with `origin`); revise any field, a \
+list whole or by `add_*`/`remove_*` (never both for one list); remove_proof; rename \
+(rewrites every edge to it); merge `absorbed` into `survivor` (its edges and anchors join, \
+its text dropped; refused if a proof would be); remove (refused while decisions depend on \
+it, unless `repoint_to` names their heir); add_component, revise_component (its \
+description), rename_component (rewrites its decisions and `ask_first`), remove_component \
+(refused while a decision or `ask_first` names it); repair_anchors (the `repairs` given, or \
+each `trurlic check` shows that the bar admits, in every decision ever accepted holding the \
+stale anchor; listed with those left).\n\
+Refused too: a revise that changes nothing, an edge to a missing node or itself, a \
+depends_on cycle. A revise of the text (choice, reason, alternatives, proof) or a \
+remove_proof takes the batch's `origin`, or none, and of an accepted decision proposes the \
+new text, keeping the accepted one (its proof governing) until the owner answers; revising \
+back accepts it. A repair leaves the status alone.\n\
+A proof is a rule over the code tree's edges; a decision it holds asks the owner first. A \
+rule reads every `cfg` branch, each target apart, and judges no file no resolver reads; what \
+else it reads and misses is in `status`'s description.\n\
+Quality: each field an op changes meets the built-in bar (a one-line choice of at most 200 \
+bytes, a real reason, an alternative and an anchor at least, no hidden character), then \
+`[quality]`; a `warn` pattern or a likely duplicate only warns. The result names each op's \
+node and changed fields, never texts.";
 
 /// The arguments of `apply`: what a batch file holds too, each op with no
 /// `repairs` given the map the tree shows before the write, the code each
@@ -76,7 +73,7 @@ impl Args for ApplyArgs {
                 "The change the batch belongs to, named as the owner would name it (`export \
                  to csv`), the same for every batch of that change: the owner's queue groups \
                  the proposals by it. Set on each decision the batch records or whose choice, \
-                 reason or alternatives it changes, and named in the graph's history.",
+                 reason, alternatives or proof it changes, and named in the graph's history.",
                 &Text {
                     max_bytes: MAX_ORIGIN_BYTES,
                 },

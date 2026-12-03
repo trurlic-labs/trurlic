@@ -446,18 +446,14 @@ mod tests {
             "macro_rules! m { ($($x:ident),*; $($y:expr);+) => { $($x)-+ }; }\nfn f() { let x = 1 @@ 2; }\n"
                 .to_owned(),
         )];
-        let mut pending = vec![root.join("src")];
-        while let Some(dir) = pending.pop() {
-            for entry in std::fs::read_dir(dir).unwrap() {
-                let path = entry.unwrap().path();
-                if path.is_dir() {
-                    pending.push(path);
-                } else if path.extension().is_some_and(|e| e == "rs") {
-                    let text = std::fs::read_to_string(&path).unwrap();
-                    found.push((path.display().to_string(), text));
-                }
-            }
-        }
+        let files = crate::code::testing::files_under(&root.join("src"));
+        let rust = files
+            .into_iter()
+            .filter(|path| path.extension().is_some_and(|e| e == "rs"));
+        found.extend(rust.map(|path| {
+            let text = std::fs::read_to_string(&path).unwrap();
+            (path.display().to_string(), text)
+        }));
         found
     }
 

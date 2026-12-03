@@ -326,6 +326,7 @@ mod tests {
                     }
                     OpKind::ReviseComponent => done.changed = vec![Field::Description],
                     OpKind::RepairAnchors => done.changed = vec![Field::Anchors],
+                    OpKind::RemoveProof => done.changed = vec![Field::Proof],
                     OpKind::Record | OpKind::AddComponent | OpKind::RemoveComponent => {}
                 }
                 done

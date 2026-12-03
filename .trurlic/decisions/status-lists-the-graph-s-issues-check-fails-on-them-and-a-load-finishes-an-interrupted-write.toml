@@ -12,7 +12,7 @@ created = "2026-06-15T09:43:22.612061329Z"
 anchors = [
     { file = "src/commands/check.rs", symbol = "check" },
     { file = "src/commands/serve.rs", symbol = "serve" },
-    { file = "src/commands/status.rs", symbol = "status" },
+    { file = "src/commands/status/mod.rs", symbol = "status" },
     { file = "src/store/write/access.rs", symbol = "Store::read" },
 ]
 

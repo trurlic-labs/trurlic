@@ -1,14 +1,21 @@
-// The routes of the edges a map draws: the focused tile's alone, never a
-// whole level's. Each edge is a shortest path on a grid of `CELL` pixels
-// around the tiles, a margin kept, a bend and a cell another edge already
-// takes each costing more than a step. An edge leaves the bottom of a
-// tile and enters the top of a tile below it (the top of one above it
-// and the bottom of one beside it the other way about); the focused
-// tile's edges in share one port, its edges out leave from ports in the
-// order of their ends across the level. The drawing is orthogonal, each
-// corner rounded at `RADIUS`, its end an arrowhead.
+// The routes of the edges a map draws: those that sum names a rule
+// forbids, at rest and on focus, and the focused tile's, never a whole
+// level's. Each edge is a shortest path on a grid of `CELL` pixels around
+// the tiles, a margin kept. A bend and a cell another edge crosses each
+// cost more than a step, and a run along a line another edge runs on far
+// more, so two edges run a cell apart rather than on one line. A
+// forbidden edge is routed first, so the focused tile's edges go around
+// it. An edge leaves the bottom of a tile and enters the top of a
+// tile below it (the top of one above it and the bottom of one beside it
+// the other way about). The edges that leave one side of a tile leave
+// from ports in the order of their ends across the level, and the
+// forbidden edges that enter one side enter by ports in the order of
+// theirs; the focused tile's other edges in share one port after them.
+// The count of a forbidden edge is written where its path passes nearest
+// its middle clear of the counts written before. The drawing is
+// orthogonal, each corner rounded at `RADIUS`, its end an arrowhead.
 
-/** @import { Box } from './layout.js' */
+/** @import { Box, Edge } from './layout.js' */
 
 /** The grid's pitch, in pixels. */
 export const CELL = 10;
@@ -16,17 +23,25 @@ export const CELL = 10;
 /** A corner's radius, in pixels. */
 const RADIUS = 6;
 
-/** What a step, a bend and a cell an earlier edge takes cost. */
+/**
+ * What a step, a bend, a cell an earlier edge crosses and a run along
+ * the line of an earlier edge cost.
+ */
 const STEP = 1;
 const BEND = 4;
 const SHARED = 3;
+const ALONG = 24;
+
+/** How far apart two counts are written across, and down, in pixels. */
+const LABEL_ACROSS = 3 * CELL;
+const LABEL_DOWN = 2 * CELL;
 
 /** The four ways a path goes on the grid: right, down, left, up. */
 /** @type {ReadonlyArray<Point>} */
 const WAYS = [[1, 0], [0, 1], [-1, 0], [0, -1]];
 
 /** @typedef {[number, number]} Point */
-/** @typedef {{ from: string, to: string, points: Point[] }} Routed */
+/** @typedef {Edge & { points: Point[] }} Routed */
 
 /**
  * Where an edge leaves or enters `box`: the middle of a share of its
@@ -153,7 +168,8 @@ function search(board, start, end, taken) {
       const ncell = ny * columns + nx;
       const open = !blocked[ncell] || (nx === end[0] && ny === end[1]);
       if (!open) return;
-      const step = paid + STEP + (turn === way ? 0 : BEND) + (taken[ncell] ? SHARED : 0);
+      const crossed = taken[ncell] ?? 0;
+      const step = paid + STEP + (turn === way ? 0 : BEND) + (crossed & axis(turn) ? ALONG : crossed ? SHARED : 0);
       const nstate = (ncell << 2) | turn;
       if (step < (cost[nstate] ?? Infinity)) {
         cost[nstate] = step;
@@ -163,6 +179,31 @@ function search(board, start, end, taken) {
     });
   }
   return null;
+}
+
+/**
+ * The bit of the line a step `way` runs on in a cell `taken` holds:
+ * across or down.
+ * @param {number} way
+ * @returns {number}
+ */
+function axis(way) {
+  return way % 2 === 0 ? 1 : 2;
+}
+
+/**
+ * Mark in `taken` each cell of `path` with the lines it runs on there.
+ * @param {Uint8Array} taken
+ * @param {Point[]} path
+ * @param {number} columns
+ */
+function take(taken, path, columns) {
+  path.forEach(([x, y], at) => {
+    for (const [ox, oy] of [path[at - 1], path[at + 1]].filter((other) => other !== undefined)) {
+      const cell = y * columns + x;
+      taken[cell] = (taken[cell] ?? 0) | (ox === x && oy !== y ? 2 : 1);
+    }
+  });
 }
 
 /**
@@ -198,44 +239,109 @@ export function corners(points) {
   });
 }
 
+/** An edge with the boxes of its ends. @typedef {Edge & { source: Box, sink: Box }} Boxed */
+
 /**
- * The routes of `edges` among `boxes` on a board `width` by `height`.
- * `focus` is the tile whose edges they are: its edges out leave from
- * ports ordered by their ends' places, its edges in share one port. An
- * edge with an end that has no box, a pill's, and one the tiles close
- * every way, are left out.
+ * The routes of `edges` among `boxes` on a board `width` by `height`:
+ * each that sums names a rule forbids, then the other edges of `focus`,
+ * the tile focused, none at rest. An edge with an end that has no box, a
+ * pill's, and one the tiles close every way, are left out.
  * @param {Map<string, Box>} boxes
- * @param {Array<{ from: string, to: string }>} edges
- * @param {string} focus
+ * @param {Edge[]} edges
+ * @param {string | null} focus
  * @param {{ width: number, height: number }} board
  * @returns {Routed[]}
  */
 export function route(boxes, edges, focus, board) {
   const cells = grid([...boxes.values()], board.width, board.height);
   const taken = new Uint8Array(cells.columns * cells.rows);
-  /** @type {Array<{ from: string, to: string, source: Box, sink: Box }>} */
+  /** @type {Boxed[]} */
   const boxed = edges.flatMap((edge) => {
     const [source, sink] = [boxes.get(edge.from), boxes.get(edge.to)];
     return source && sink ? [{ ...edge, source, sink }] : [];
   });
-  const out = boxed.filter((edge) => edge.from === focus).sort((a, b) => a.sink.x - b.sink.x);
-  const into = boxed.filter((edge) => edge.to === focus);
+  const forbidden = boxed.filter((edge) => edge.forbidden_names !== undefined);
+  const other = boxed.filter((edge) => edge.forbidden_names === undefined);
+  const out = other.filter((edge) => edge.from === focus);
+  const into = other.filter((edge) => edge.to === focus);
+  const ends = portsOf(forbidden, out, into);
   /** @type {Routed[]} */
   const routed = [];
-  for (const edge of [...out, ...into]) {
+  for (const edge of [...forbidden, ...out, ...into]) {
     const [leave, enter] = sides(edge.source, edge.sink);
-    const outward = edge.from === focus;
-    const shares = outward ? out.filter((other) => sides(edge.source, other.sink)[0] === leave) : [];
-    const start = port(edge.source, leave, outward ? shares.indexOf(edge) : 0, outward ? shares.length : 1);
-    const end = port(edge.sink, enter, 0, 1);
+    const [start, end] = ends.get(edge) ?? [port(edge.source, leave, 0, 1), port(edge.sink, enter, 0, 1)];
     const path = search(cells, beside(start, leave), beside(end, enter), taken);
     if (!path) continue;
-    for (const [x, y] of path) taken[y * cells.columns + x] = 1;
+    take(taken, path, cells.columns);
     /** @type {Point[]} */
     const inner = path.map(([x, y]) => [x * CELL, y * CELL]);
-    routed.push({ from: edge.from, to: edge.to, points: corners([start, ...inner, end]) });
+    const points = corners([start, ...inner, end]);
+    const { from, to, forbidden_names: names } = edge;
+    routed.push(names === undefined ? { from, to, points } : { from, to, forbidden_names: names, points });
   }
   return routed;
+}
+
+/**
+ * The port each edge leaves and enters by. The edges of `forbidden` and
+ * `out` that leave one side of a tile spread across it in the order of
+ * their sinks; those of `forbidden` that enter one side spread in the
+ * order of their sources, and the edges of `into` share one port after
+ * them.
+ * @param {Boxed[]} forbidden
+ * @param {Boxed[]} out
+ * @param {Boxed[]} into
+ * @returns {Map<Boxed, [Point, Point]>}
+ */
+function portsOf(forbidden, out, into) {
+  /** @param {Box} box @returns {[number, number]} */
+  const across = (box) => [box.x, box.y];
+  const leaving = shares([...forbidden, ...out], (edge) => `${edge.from} ${sides(edge.source, edge.sink)[0]}`, (edge) => across(edge.sink));
+  const entering = shares([...forbidden, ...into], (edge) => `${edge.to} ${sides(edge.source, edge.sink)[1]}`,
+    (edge) => (into.includes(edge) ? [Infinity, 0] : across(edge.source)));
+  /** @type {Map<Boxed, [Point, Point]>} */
+  const ends = new Map();
+  for (const edge of [...forbidden, ...out, ...into]) {
+    const [leave, enter] = sides(edge.source, edge.sink);
+    const [out, outOf] = leaving.get(edge) ?? [0, 1];
+    const [into, intoOf] = entering.get(edge) ?? [0, 1];
+    ends.set(edge, [port(edge.source, leave, out, outOf), port(edge.sink, enter, into, intoOf)]);
+  }
+  return ends;
+}
+
+/**
+ * The share of a side each of `edges` takes, and how many it is cut in:
+ * the edges `side` puts on one side in the order `place` gives, those
+ * placed alike sharing one.
+ * @param {Boxed[]} edges
+ * @param {(edge: Boxed) => string} side
+ * @param {(edge: Boxed) => [number, number]} place
+ * @returns {Map<Boxed, [number, number]>}
+ */
+function shares(edges, side, place) {
+  /** @type {Map<string, Boxed[]>} */
+  const bySide = new Map();
+  for (const edge of edges) {
+    const group = bySide.get(side(edge));
+    if (group) group.push(edge);
+    else bySide.set(side(edge), [edge]);
+  }
+  /** @param {[number, number]} a @param {[number, number]} b */
+  const compare = (a, b) => a[0] - b[0] || a[1] - b[1];
+  /** @type {Map<Boxed, [number, number]>} */
+  const shared = new Map();
+  for (const group of bySide.values()) {
+    const sorted = [...group].sort((a, b) => compare(place(a), place(b)));
+    let at = 0;
+    const placed = sorted.map((edge, n) => {
+      const before = sorted[n - 1];
+      if (before && compare(place(before), place(edge)) !== 0) at += 1;
+      return at;
+    });
+    sorted.forEach((edge, n) => shared.set(edge, [placed[n] ?? 0, at + 1]));
+  }
+  return shared;
 }
 
 /**
@@ -287,6 +393,48 @@ function length(a, b) {
  */
 function toward(from, to, r) {
   return [from[0] + Math.sign(to[0] - from[0]) * r, from[1] + Math.sign(to[1] - from[1]) * r];
+}
+
+/**
+ * Where the count of each of `routes` is written: the point on its path,
+ * a cell at a time, nearest the point halfway along it that is
+ * `LABEL_ACROSS` or `LABEL_DOWN` clear of every count written before;
+ * that halfway point where none is; `null` for a path with no point.
+ * @param {Routed[]} routes
+ * @returns {Array<Point | null>}
+ */
+export function labels(routes) {
+  /** @type {Point[]} */
+  const written = [];
+  return routes.map((edge) => {
+    const along = stations(edge.points);
+    const clear = along.find(([x, y]) => written.every(([wx, wy]) => Math.abs(x - wx) >= LABEL_ACROSS || Math.abs(y - wy) >= LABEL_DOWN));
+    const at = clear ?? along[0] ?? null;
+    if (at) written.push(at);
+    return at;
+  });
+}
+
+/**
+ * The points a cell apart along `points`, the nearest to its halfway
+ * point first.
+ * @param {Point[]} points
+ * @returns {Point[]}
+ */
+function stations(points) {
+  /** @type {Array<[Point, number]>} */
+  const along = [];
+  let walked = 0;
+  for (let at = 1; at < points.length; at += 1) {
+    const [a, b] = [points[at - 1], points[at]];
+    if (!a || !b) continue;
+    const run = length(a, b);
+    for (let step = 0; step < run; step += CELL) along.push([toward(a, b, step), walked + step]);
+    walked += run;
+  }
+  const last = points[points.length - 1];
+  if (last) along.push([last, walked]);
+  return along.sort(([, a], [, b]) => Math.abs(a - walked / 2) - Math.abs(b - walked / 2)).map(([point]) => point);
 }
 
 /**

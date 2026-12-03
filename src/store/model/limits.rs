@@ -54,6 +54,11 @@ pub(crate) const MAX_BATCH_OPS: usize = 50;
 /// Maximum items of one list an op sets, adds or removes.
 pub(crate) const MAX_LIST_ITEMS: usize = 100;
 
+/// Maximum entries of one list of a rule, its `nodes` or its `names_only`:
+/// a decision and the accepted text a revision keeps beside it each hold a
+/// rule, and both at this bound fit a node file beside every other limit.
+pub(crate) const MAX_RULE_ENTRIES: usize = 50;
+
 /// Maximum `[quality] patterns` of one project: each is compiled for every
 /// write, so the cap bounds what a hostile `project.toml` costs one.
 pub(crate) const MAX_QUALITY_PATTERNS: usize = 32;
@@ -152,12 +157,13 @@ pub(crate) const MAX_WARN_MESSAGES_BYTES: usize = 1_536;
 mod tests {
     use super::*;
     use crate::store::format::canonical;
-    use crate::store::model::{AcceptedText, Anchor, Status};
-    use crate::store::testing::sample_decision;
+    use crate::store::model::{AcceptedText, Anchor, RuleInput, Status};
+    use crate::store::testing::{proof, sample_decision};
 
     /// One record at every limit of the `apply` spec, each text full of
     /// the characters the canonical form escapes, and the accepted text a
-    /// revision keeps beside it: about 760 KB, under the cap a load reads.
+    /// revision keeps beside it, a rule in both: about 960 KB, under the
+    /// cap a load reads.
     /// Only growth across ops (`add_*`, a merge's union) can pass the cap,
     /// which `Store::prepare_write` refuses.
     #[test]
@@ -176,12 +182,24 @@ mod tests {
             .collect();
         decision.depends_on = (0..MAX_LIST_ITEMS).map(name).collect();
         decision.origin = Some(text(MAX_ORIGIN_BYTES));
+        let entries = |list: char| {
+            let entry =
+                |n: usize| format!("{list}{n:\"<width$}", width = MAX_ANCHOR_PATH_BYTES - 1);
+            (0..MAX_RULE_ENTRIES).map(entry).collect()
+        };
+        let rule = RuleInput {
+            nodes: entries('n'),
+            names_only: entries('o'),
+            ordered: true,
+        };
+        decision.proof = Some(proof(rule));
         decision.status = Status::Proposed {
             accepted_text: Some(AcceptedText {
                 choice: decision.choice.clone(),
                 reason: decision.reason.clone(),
                 alternatives: decision.alternatives.clone(),
                 via: None,
+                proof: decision.proof.clone(),
             }),
         };
 

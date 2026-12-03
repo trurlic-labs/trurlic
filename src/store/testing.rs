@@ -13,8 +13,8 @@ use crate::store::format::{Canonical, canonical};
 use crate::store::graph::{NodeFile, ProjectState};
 use crate::store::model::{
     Anchor, COMPONENTS_DIR, Component, DECISIONS_DIR, Decision, FORMAT_VERSION, Ownership,
-    PROJECT_COMPONENT, PROJECT_FILE, Placement, Project, Quality, STATE_DIR, STORE_DIR, Status,
-    Timestamp,
+    PROJECT_COMPONENT, PROJECT_FILE, Placement, Project, Proof, ProofInput, Quality, RuleInput,
+    STATE_DIR, STORE_DIR, Status, Timestamp,
 };
 use crate::{Error, Result};
 
@@ -106,7 +106,29 @@ pub(crate) fn sample_decision(component: &str) -> Decision {
         created: ts(),
         anchors: std::collections::BTreeSet::new(),
         depends_on: std::collections::BTreeSet::new(),
+        proof: None,
     }
+}
+
+/// A rule as a batch states it: `nodes` judged, a set, which may name
+/// `names_only` besides.
+pub(crate) fn rule_input(nodes: &[&str], names_only: &[&str]) -> RuleInput {
+    let entries = |given: &[&str]| given.iter().map(|&entry| entry.to_owned()).collect();
+    RuleInput {
+        nodes: entries(nodes),
+        names_only: entries(names_only),
+        ordered: false,
+    }
+}
+
+/// The proof of `rule`, a valid one.
+pub(crate) fn proof(rule: RuleInput) -> Proof {
+    Proof::try_from(ProofInput::Rule(rule)).unwrap()
+}
+
+/// The proof of [`rule_input`].
+pub(crate) fn rule(nodes: &[&str], names_only: &[&str]) -> Proof {
+    proof(rule_input(nodes, names_only))
 }
 
 /// A `[quality]` pattern no cache holds over [`coin_flips`]: its lazy
@@ -278,6 +300,7 @@ pub(super) fn record(name: &str, component: &str) -> Record {
         alternatives: vec!["Another way: rejected".into()],
         anchors: vec![anchor("src/lib.rs", None)],
         depends_on: Vec::new(),
+        proof: None,
     }
 }
 
@@ -297,6 +320,7 @@ pub(super) fn revise(name: &str) -> Revise {
         alternatives: ListEdit::keep(),
         anchors: ListEdit::keep(),
         depends_on: ListEdit::keep(),
+        proof: None,
     }
 }
 

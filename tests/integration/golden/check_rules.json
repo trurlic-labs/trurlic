@@ -1,0 +1,162 @@
+{
+  "anchors": [],
+  "counts": {
+    "anchor_errors": 0,
+    "broken_errors": 4,
+    "errors": 5,
+    "graph_errors": 0,
+    "notes": 4,
+    "unknown_node_errors": 1,
+    "warnings": 2
+  },
+  "exit_code": 1,
+  "history": [],
+  "issues": [],
+  "non_canonical": [],
+  "patterns": [],
+  "placement": "tracked",
+  "placement_issues": [],
+  "rules": [
+    {
+      "decision": "broken",
+      "finding": {
+        "kind": "broken",
+        "offence": {
+          "file": "src/c.rs",
+          "line": 2,
+          "named": "src/b.rs",
+          "node": "src/c.rs"
+        },
+        "severity": "error"
+      },
+      "rule": "governing"
+    },
+    {
+      "decision": "mixed",
+      "finding": {
+        "kind": "broken",
+        "offence": {
+          "file": "src/a.rs",
+          "line": 1,
+          "named": "src/b.rs",
+          "node": "src/a.rs"
+        },
+        "severity": "error"
+      },
+      "rule": "governing"
+    },
+    {
+      "decision": "revised",
+      "finding": {
+        "kind": "broken",
+        "offence": {
+          "file": "src/a.rs",
+          "line": 1,
+          "named": "src/b.rs",
+          "node": "src/a.rs"
+        },
+        "severity": "error"
+      },
+      "rule": "governing"
+    },
+    {
+      "decision": "revised",
+      "finding": {
+        "kind": "broken",
+        "offence": {
+          "file": "src/c.rs",
+          "line": 2,
+          "named": "src/b.rs",
+          "node": "src/c.rs"
+        },
+        "severity": "error"
+      },
+      "rule": "governing"
+    },
+    {
+      "decision": "unknown",
+      "finding": {
+        "entry": "src/gone.rs",
+        "kind": "unknown_node",
+        "severity": "error"
+      },
+      "rule": "governing"
+    },
+    {
+      "decision": "mixed",
+      "finding": {
+        "kind": "undecided",
+        "severity": "warning",
+        "undecided": [
+          {
+            "cause": "unread_language",
+            "count": 1
+          }
+        ]
+      },
+      "rule": "governing"
+    },
+    {
+      "decision": "undecided",
+      "finding": {
+        "kind": "undecided",
+        "severity": "warning",
+        "undecided": [
+          {
+            "cause": "unread_language",
+            "count": 1
+          }
+        ]
+      },
+      "rule": "governing"
+    },
+    {
+      "decision": "planned",
+      "finding": {
+        "kind": "broken",
+        "offence": {
+          "file": "src/a.rs",
+          "line": 1,
+          "named": "src/b.rs",
+          "node": "src/a.rs"
+        },
+        "severity": "note"
+      },
+      "rule": "governing"
+    },
+    {
+      "decision": "revised",
+      "finding": {
+        "entry": "src/nowhere",
+        "kind": "unknown_node",
+        "severity": "note"
+      },
+      "rule": "revised"
+    },
+    {
+      "decision": "undecided-planned",
+      "finding": {
+        "kind": "undecided",
+        "severity": "note",
+        "undecided": [
+          {
+            "cause": "unread_language",
+            "count": 1
+          }
+        ]
+      },
+      "rule": "governing"
+    },
+    {
+      "decision": "unknown-proposed",
+      "finding": {
+        "entry": "src/gone",
+        "kind": "unknown_node",
+        "severity": "note"
+      },
+      "rule": "governing"
+    }
+  ],
+  "total": 11,
+  "unread_worktrees": []
+}

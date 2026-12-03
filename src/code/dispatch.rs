@@ -22,7 +22,7 @@ use super::parse::{
 /// The version of an index's shape and of the rules that build it. A
 /// change to either is a new version, so no cached index built under the
 /// old rules is read as one of the new (`tests::the_index_format_names_its_rules`).
-pub(crate) const INDEX_FORMAT: u32 = 25;
+pub(crate) const INDEX_FORMAT: u32 = 27;
 
 /// Every bound an index is built within, by name and value: in a cache
 /// key, so an index built under other bounds is never read as one of
@@ -148,7 +148,7 @@ mod tests {
     /// moves it, and a cached index of the old rules would then be read as
     /// one of the new: such a change raises the format and appends its
     /// fingerprint. A change to the corpus alone pins the last one again.
-    const FINGERPRINTS: [(u32, &str); 25] = [
+    const FINGERPRINTS: [(u32, &str); 27] = [
         (
             1,
             "1f2e5879839d9fe325832833197cf195d6326671d14d3c2582784605fa310bc6",
@@ -249,23 +249,20 @@ mod tests {
             25,
             "0d5d2b7fa95c07673a84c77403d46e52648eaffc569880f0641d28149e4149c2",
         ),
+        (
+            26,
+            "1a4f43af98e9c2437eef99ffa5d7736a345b49701ccf92601349897371ddf60e",
+        ),
+        (
+            27,
+            "1951fc1a658d80864249e178b5ea3d9b693d5478f5568ce09ee6c4a32a64bdbc",
+        ),
     ];
 
     #[test]
     fn the_index_format_names_its_rules() {
         let root = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("tests/fixtures/code");
-        let mut files = Vec::new();
-        let mut pending = vec![root.clone()];
-        while let Some(dir) = pending.pop() {
-            for entry in std::fs::read_dir(dir).unwrap() {
-                let path = entry.unwrap().path();
-                match path.is_dir() {
-                    true => pending.push(path),
-                    false => files.push(path),
-                }
-            }
-        }
-        files.sort();
+        let files = crate::code::testing::files_under(&root);
         let kinds: Vec<(&std::path::PathBuf, &str, FileKind)> = files
             .iter()
             .filter_map(|path| {
@@ -306,22 +303,12 @@ mod tests {
     #[test]
     fn the_vendored_runtime_is_the_one_the_index_format_names() {
         let root = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("vendor/tree-sitter");
-        let mut files = Vec::new();
-        let mut pending = vec![root.join("src"), root.join("include")];
-        while let Some(dir) = pending.pop() {
-            for entry in std::fs::read_dir(dir).unwrap() {
-                let path = entry.unwrap().path();
-                let source = matches!(
-                    path.extension().and_then(|extension| extension.to_str()),
-                    Some("c" | "h")
-                );
-                match path.is_dir() {
-                    true => pending.push(path),
-                    false if source => files.push(path),
-                    false => {}
-                }
-            }
-        }
+        let mut files = crate::code::testing::files_under(&root.join("src"));
+        files.extend(crate::code::testing::files_under(&root.join("include")));
+        files.retain(|path| {
+            let extension = path.extension().and_then(|extension| extension.to_str());
+            extension == Some("c") || extension == Some("h")
+        });
         files.sort();
         let mut hasher = blake3::Hasher::new();
         for path in &files {

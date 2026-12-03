@@ -1,12 +1,15 @@
 //! The canonical form of `project.toml` and the node files: the one way
 //! the crate writes them.
 //!
-//! Keys come in a fixed order per file type. A set (edges, anchors)
-//! is written sorted, one element per line with a trailing comma, so two
-//! branches that each add an element at a different place merge without
-//! a conflict. A key at its default is left out, so one value has one
-//! spelling: an empty set or list, and `[ownership]` naming `project`
-//! alone, whose empty `ask_first` is the one empty list written. A string
+//! Keys come in a fixed order per file type. A set (edges, anchors, the
+//! entries of a rule unless its `nodes` is ordered) is written sorted, one
+//! element per line with a trailing comma, so two branches that each add
+//! an element at a different place merge without a conflict. A key at its
+//! default is left out, so one value has one spelling: an empty set or
+//! list, a rule's `ordered = false`, and `[ownership]` naming `project`
+//! alone, whose empty `ask_first` is the one empty list written. A proof is
+//! a `[proof.rule]` table, after the decision's keys and before
+//! `[accepted_text]`, whose own proof follows its keys. A string
 //! holding a line break is a `"""` string, a `[quality]` pattern a `'...'`
 //! literal when it can be one, every other one a basic `"..."` string.
 //!
@@ -17,7 +20,7 @@
 
 use std::fmt::{self, Write};
 
-use crate::store::model::{AcceptedVia, Anchor, Component, Decision, Project, Status};
+use crate::store::model::{AcceptedVia, Anchor, Component, Decision, Project, Proof, Status};
 use crate::store::model::{Ownership, Pattern, Quality, WordRange};
 
 /// A file type with a canonical form.
@@ -120,6 +123,19 @@ impl<W: Write> Emitter<W> {
 
     fn table(&mut self, name: &str) -> fmt::Result {
         writeln!(self.0, "\n[{name}]")
+    }
+
+    /// `proof` as the table of its form under `parent`, `proof` or
+    /// `accepted_text.proof`.
+    fn proof(&mut self, parent: &str, proof: &Proof) -> fmt::Result {
+        match proof {
+            Proof::Rule(rule) => {
+                self.table(&format!("{parent}.rule"))?;
+                self.array("nodes", rule.nodes(), Self::text)?;
+                self.array("names_only", rule.names_only(), Self::text)?;
+                self.flag("ordered", rule.is_ordered())
+            }
+        }
     }
 
     fn array_table(&mut self, name: &str) -> fmt::Result {
@@ -292,6 +308,9 @@ impl Canonical for Decision {
         out.display("created", &self.created)?;
         out.array("anchors", &self.anchors, Emitter::anchor)?;
         out.strings("depends_on", &self.depends_on)?;
+        if let Some(proof) = &self.proof {
+            out.proof("proof", proof)?;
+        }
         if let Status::Proposed {
             accepted_text: Some(text),
         } = &self.status
@@ -301,6 +320,9 @@ impl Canonical for Decision {
             out.string("reason", &text.reason)?;
             out.strings("alternatives", &text.alternatives)?;
             out.optional("accepted_via", text.via.map(AcceptedVia::as_str))?;
+            if let Some(proof) = &text.proof {
+                out.proof("accepted_text.proof", proof)?;
+            }
         }
         Ok(())
     }
@@ -309,8 +331,8 @@ impl Canonical for Decision {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::store::model::{AcceptedText, Placement};
-    use crate::store::testing::{sample_decision, ts};
+    use crate::store::model::{AcceptedText, Placement, RuleInput};
+    use crate::store::testing::{proof, rule, rule_input, sample_decision, ts};
     use crate::store::{FORMAT_VERSION, Timestamp};
 
     fn anchor(file: &str, symbol: Option<&str>) -> Anchor {
@@ -329,12 +351,17 @@ mod tests {
                     reason: "The reason the owner accepted".into(),
                     alternatives: vec![],
                     via: Some(AcceptedVia::Cli),
+                    proof: Some(rule(&["src/b", "src/a"], &[])),
                 }),
             },
             origin: Some("format 0.5".into()),
             created: ts(),
             anchors: [anchor("src/b.rs", None), anchor("src/a.rs", Some("f"))].into(),
             depends_on: ["b-rule", "a-rule"].map(String::from).into(),
+            proof: Some(proof(RuleInput {
+                ordered: true,
+                ..rule_input(&["src/b", "src/a"], &["src/lib.rs", "src/error.rs"])
+            })),
         }
     }
 
@@ -366,10 +393,27 @@ depends_on = [
     "b-rule",
 ]
 
+[proof.rule]
+nodes = [
+    "src/b",
+    "src/a",
+]
+names_only = [
+    "src/error.rs",
+    "src/lib.rs",
+]
+ordered = true
+
 [accepted_text]
 choice = "Old choice"
 reason = "The reason the owner accepted"
 accepted_via = "cli"
+
+[accepted_text.proof.rule]
+nodes = [
+    "src/a",
+    "src/b",
+]
 "#
         );
     }

@@ -2,6 +2,22 @@
   {
     "decisions": [
       {
+        "anchors": [
+          "src/store/load.rs::load"
+        ],
+        "asks_first": true,
+        "choice": "The choice of symbol",
+        "component": "store",
+        "decision": "symbol",
+        "held_by": "rule",
+        "matched": {
+          "anchor": "src/store/load.rs::load",
+          "path": "src/store/load.rs"
+        },
+        "revised": false,
+        "status": "accepted"
+      },
+      {
         "accepted_choice": "The accepted choice",
         "anchors": [
           "src/store"
@@ -28,21 +44,6 @@
         "decision": "rule",
         "matched": {
           "anchor": "src",
-          "path": "src/store/load.rs"
-        },
-        "revised": false,
-        "status": "accepted"
-      },
-      {
-        "anchors": [
-          "src/store/load.rs::load"
-        ],
-        "asks_first": false,
-        "choice": "The choice of symbol",
-        "component": "store",
-        "decision": "symbol",
-        "matched": {
-          "anchor": "src/store/load.rs::load",
           "path": "src/store/load.rs"
         },
         "revised": false,
@@ -87,6 +88,26 @@
   {
     "decisions": [
       {
+        "alternatives": [
+          "Nothing: rejected"
+        ],
+        "anchors": [
+          "src/store/load.rs::load"
+        ],
+        "asks_first": true,
+        "choice": "The choice of symbol",
+        "component": "store",
+        "decision": "symbol",
+        "held_by": "rule",
+        "matched": {
+          "anchor": "src/store/load.rs::load",
+          "path": "src/store/load.rs"
+        },
+        "reason": "Why symbol holds",
+        "revised": false,
+        "status": "accepted"
+      },
+      {
         "accepted_choice": "The accepted choice",
         "alternatives": [
           "Nothing: rejected"
@@ -123,25 +144,6 @@
           "path": "src/store/load.rs"
         },
         "reason": "Why rule holds",
-        "revised": false,
-        "status": "accepted"
-      },
-      {
-        "alternatives": [
-          "Nothing: rejected"
-        ],
-        "anchors": [
-          "src/store/load.rs::load"
-        ],
-        "asks_first": false,
-        "choice": "The choice of symbol",
-        "component": "store",
-        "decision": "symbol",
-        "matched": {
-          "anchor": "src/store/load.rs::load",
-          "path": "src/store/load.rs"
-        },
-        "reason": "Why symbol holds",
         "revised": false,
         "status": "accepted"
       },
@@ -192,6 +194,18 @@
   {
     "decisions": [
       {
+        "anchors": [
+          "src/store/load.rs::load"
+        ],
+        "asks_first": true,
+        "choice": "The choice of symbol",
+        "component": "store",
+        "decision": "symbol",
+        "held_by": "rule",
+        "revised": false,
+        "status": "accepted"
+      },
+      {
         "accepted_choice": "The accepted choice",
         "anchors": [
           "src/store"
@@ -226,17 +240,6 @@
         "origin": "the change of file",
         "revised": false,
         "status": "proposed"
-      },
-      {
-        "anchors": [
-          "src/store/load.rs::load"
-        ],
-        "asks_first": false,
-        "choice": "The choice of symbol",
-        "component": "store",
-        "decision": "symbol",
-        "revised": false,
-        "status": "accepted"
       }
     ],
     "total": 4

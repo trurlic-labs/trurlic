@@ -5,6 +5,7 @@
         "address": "crates",
         "decisions": {
           "asks_first": 0,
+          "broken": 0,
           "decisions_not_resolving": 0,
           "proposed": 0,
           "revised": 0,
@@ -30,6 +31,7 @@
         "address": "src",
         "decisions": {
           "asks_first": 2,
+          "broken": 0,
           "decisions_not_resolving": 1,
           "proposed": 2,
           "revised": 0,
@@ -55,6 +57,7 @@
         "address": "tools",
         "decisions": {
           "asks_first": 1,
+          "broken": 0,
           "decisions_not_resolving": 0,
           "proposed": 1,
           "revised": 0,
@@ -80,6 +83,7 @@
         "address": "Cargo.toml",
         "decisions": {
           "asks_first": 0,
+          "broken": 0,
           "decisions_not_resolving": 0,
           "proposed": 0,
           "revised": 0,
@@ -115,6 +119,7 @@
         "address": "README.md",
         "decisions": {
           "asks_first": 0,
+          "broken": 0,
           "decisions_not_resolving": 1,
           "proposed": 0,
           "revised": 0,
@@ -129,6 +134,7 @@
     ],
     "decisions": {
       "asks_first": 3,
+      "broken": 0,
       "decisions_not_resolving": 2,
       "proposed": 3,
       "revised": 0,
@@ -164,6 +170,7 @@
         "address": "src/inline",
         "decisions": {
           "asks_first": 0,
+          "broken": 0,
           "decisions_not_resolving": 0,
           "proposed": 0,
           "revised": 0,
@@ -198,6 +205,7 @@
         "address": "src/store",
         "decisions": {
           "asks_first": 0,
+          "broken": 0,
           "decisions_not_resolving": 1,
           "proposed": 0,
           "revised": 0,
@@ -237,6 +245,7 @@
         "address": "src/broken.rs",
         "decisions": {
           "asks_first": 0,
+          "broken": 0,
           "decisions_not_resolving": 0,
           "proposed": 0,
           "revised": 0,
@@ -263,6 +272,7 @@
         "address": "src/lib.rs",
         "decisions": {
           "asks_first": 0,
+          "broken": 0,
           "decisions_not_resolving": 0,
           "proposed": 0,
           "revised": 0,
@@ -294,6 +304,7 @@
         "address": "src/tests.rs",
         "decisions": {
           "asks_first": 0,
+          "broken": 0,
           "decisions_not_resolving": 0,
           "proposed": 0,
           "revised": 0,
@@ -329,6 +340,7 @@
         "address": "src/util.rs",
         "decisions": {
           "asks_first": 1,
+          "broken": 0,
           "decisions_not_resolving": 0,
           "proposed": 1,
           "revised": 0,
@@ -358,6 +370,7 @@
     ],
     "decisions": {
       "asks_first": 2,
+      "broken": 0,
       "decisions_not_resolving": 1,
       "proposed": 2,
       "revised": 0,
@@ -374,6 +387,7 @@
         "address": "crates/core/src",
         "decisions": {
           "asks_first": 0,
+          "broken": 0,
           "decisions_not_resolving": 0,
           "proposed": 0,
           "revised": 0,
@@ -399,6 +413,7 @@
         "address": "crates/core/Cargo.toml",
         "decisions": {
           "asks_first": 0,
+          "broken": 0,
           "decisions_not_resolving": 0,
           "proposed": 0,
           "revised": 0,
@@ -435,6 +450,7 @@
     ],
     "decisions": {
       "asks_first": 0,
+      "broken": 0,
       "decisions_not_resolving": 0,
       "proposed": 0,
       "revised": 0,

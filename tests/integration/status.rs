@@ -17,16 +17,7 @@ const MAX_RESULT_BYTES: usize = 24 * 1024;
 /// the lines after them.
 fn review(decisions: &[(&str, &str, &str, &str, &str, &str)]) -> Project {
     let project = Project::init();
-    let toml = project.read("project.toml");
-    let named = toml
-        .lines()
-        .map(|line| match line.starts_with("name = ") {
-            true => "name = \"review\"",
-            false => line,
-        })
-        .collect::<Vec<_>>()
-        .join("\n");
-    project.write("project.toml", &format!("{named}\n"));
+    project.name("review");
     project.write("components/store.toml", "description = \"The store\"\n");
     for &(name, component, status, created, origin, extra) in decisions {
         let origin = match origin {
@@ -279,18 +270,20 @@ fn on_this_repository_the_queue_lists_every_proposed_decision_once() {
 }
 
 /// A revision of an accepted decision that added one alternative and
-/// dropped one, depending on `base` and depended on by `user`, with a
-/// resolved, an unresolved and an ambiguous anchor, and `twin`, of the
-/// same text, its likely duplicate.
+/// dropped one and ordered its rule's nodes, depending on `base` and
+/// depended on by `user`, with a resolved, an unresolved and an ambiguous
+/// anchor, and `twin`, of the same text, its likely duplicate.
 fn revised_whole() -> Project {
     const REVISION: &str = "alternatives = [\"Kept: rejected\", \"Added: rejected\"]\n\
         depends_on = [\"base\"]\n\
         anchors = [{ file = \"src/lib.rs\", symbol = \"alpha\" }, \
         { file = \"src/lib.rs\", symbol = \"gone\" }, \
         { file = \"src/lib.rs\", symbol = \"same\" }]\n\
+        proof = { rule = { nodes = [\"src/b\", \"src/a\"], ordered = true } }\n\
         [accepted_text]\nchoice = \"The accepted choice\"\n\
         reason = \"The accepted reason of the rule\"\n\
-        alternatives = [\"Kept: rejected\", \"Dropped: rejected\"]\n";
+        alternatives = [\"Kept: rejected\", \"Dropped: rejected\"]\n\
+        proof = { rule = { nodes = [\"src/b\", \"src/a\"], names_only = [\"src/lib.rs\"] } }\n";
     let project = review(&[
         ("base", "store", "accepted", OLD, "", ""),
         (

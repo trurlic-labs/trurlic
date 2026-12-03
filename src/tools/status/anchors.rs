@@ -15,9 +15,8 @@
 //! [`AnchorFinding`], declared here, under the key `finding`, a list's
 //! item ([`AnchorItem`]) holding it beside its decision and anchor.
 
-use crate::lint::anchors::{
-    AnchorFinding, Finding, Kind, KindName, Severity, Unasked, Verdict, WEAK_FILES,
-};
+use crate::lint::Severity;
+use crate::lint::anchors::{AnchorFinding, Finding, Kind, KindName, Unasked, Verdict, WEAK_FILES};
 use crate::sources;
 use crate::store::{ProjectState, Store};
 use crate::tools::spec::output::{Bool, Count, Nested, Str, Tag};
@@ -121,7 +120,7 @@ const KINDS: &str = "`stale`: it names nothing in this tree and no other worktre
      `planned`: it names nothing here, on a decision never accepted. `stale` and `pending` \
      only where git was asked, `unresolved` only where it was not.";
 
-const SEVERITY: Tag<Severity> = Tag {
+pub(in crate::tools) const SEVERITY: Tag<Severity> = Tag {
     all: &Severity::ALL,
     name: Severity::as_str,
 };

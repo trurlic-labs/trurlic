@@ -27,18 +27,18 @@ use std::cell::RefCell;
 use std::cmp::Reverse;
 use std::collections::{BTreeMap, BTreeSet};
 
-use serde_json::Value;
-
-use crate::store::{Decision, ProjectState, Status, Timestamp};
-use crate::tools::paging::{cut, fill};
+use crate::store::{
+    ASKS_FIRST, Decision, HELD_BY, Label, ProjectState, ProofKind, Status, Timestamp,
+};
+use crate::tools::paging::cut;
 use crate::tools::result::ToolError;
-use crate::tools::spec::output::{Bool, Count, Items, Nested, Str};
+use crate::tools::spec::output::{Bool, Count, Items, Nested, Str, Tag};
 use crate::tools::spec::tool::Outcome;
 use crate::tools::spec::{Output, Shown, to_value};
 use crate::tools::truncate::json_len;
 
 use super::lint::is_under;
-use super::part::Part;
+use super::part::{Listed, Part};
 use super::section::Section;
 
 /// A proposed decision as the queue lists it.
@@ -52,6 +52,8 @@ pub(crate) struct QueueItem {
     pub(crate) origin: Option<String>,
     pub(crate) asks_first: bool,
     pub(crate) revised: bool,
+    /// What holds it beyond its text, its label's.
+    pub(crate) held_by: Option<ProofKind>,
     pub(crate) dependent_count: usize,
     pub(crate) created: String,
 }
@@ -77,10 +79,8 @@ pub(crate) struct OriginCount {
 
 /// The queue from a page's first decision on, before the budget cuts it.
 pub(super) struct Queue {
-    /// The items from the page's first on.
-    items: Vec<QueueItem>,
-    /// The whole queue.
-    total: usize,
+    /// The items from the page's first on, out of the whole queue.
+    listed: Listed<QueueItem>,
     /// The whole queue's decisions by origin.
     origins: BTreeMap<Option<String>, usize>,
 }
@@ -155,6 +155,7 @@ fn item(
     accepted_choice: Option<&String>,
     dependent_count: usize,
 ) -> QueueItem {
+    let label = Label::of(decision, state.asks_first(decision));
     // clone: the report outlives the state it reads.
     QueueItem {
         decision: name.to_owned(),
@@ -162,8 +163,9 @@ fn item(
         choice: decision.choice.clone(),
         accepted_choice: accepted_choice.cloned(),
         origin: decision.origin.clone(),
-        asks_first: state.asks_first(decision),
-        revised: decision.status.is_revision(),
+        asks_first: label.asks_first,
+        revised: label.revised,
+        held_by: label.held_by,
         dependent_count,
         created: decision.created.to_string(),
     }
@@ -194,49 +196,35 @@ impl Queue {
             *origins.entry(item.origin.clone()).or_default() += 1;
         }
         Self {
-            total: items.len(),
-            items: items.into_iter().skip(start).collect(),
+            listed: Listed::of(items.len(), items.into_iter().skip(start)),
             origins,
         }
     }
 
     /// The section with none of its items shown, out of the whole queue.
     pub(super) const fn frame(&self) -> Part<QueueItem> {
-        Part {
-            total: self.total,
-            items: Vec::new(),
-            omitted: 0,
-            more: None,
-        }
+        self.listed.frame()
     }
 
-    /// The bytes the counts of a page may grow by beside its items: its
-    /// `next`, the longest name it can be.
+    /// The bytes the counts of a page may grow by beside its items.
     pub(super) fn reserve(&self) -> usize {
-        let names = self.items.iter();
-        let longest = names.map(|item| json_len(&Value::from(item.decision.as_str())));
-        r#","next":"#.len() + longest.max().unwrap_or(0)
+        self.listed.next_reserve(|item| &item.decision)
     }
 
     /// The page of the queue whose items and their origins' counts take at
     /// most `room` bytes, out of the whole queue, with those counts and the
     /// decision after the page put in `counts`.
     pub(super) fn page(self, room: usize, counts: Option<&mut QueueCounts>) -> Part<QueueItem> {
-        let Self {
-            items,
-            total,
-            origins,
-        } = self;
+        let Self { listed, origins } = self;
         let entry = |item: QueueItem| {
             let proposed = origins.get(&item.origin).copied().unwrap_or(0);
-            let entry = Entry {
+            Entry {
                 item,
                 proposed,
                 opens: false,
-            };
-            (entry, room)
+            }
         };
-        let mut pending: Vec<(Entry, usize)> = items.into_iter().rev().map(entry).collect();
+        let entries = Listed::of(listed.total, listed.items.into_iter().map(entry));
         // The origins the items taken so far show, each counted once.
         let counted: RefCell<BTreeSet<Option<String>>> = RefCell::default();
         let fit = |mut entry: Entry, room| {
@@ -246,13 +234,12 @@ impl Queue {
             counted.borrow_mut().insert(entry.item.origin.clone());
             Some(entry)
         };
-        let filled = fill(&mut pending, fit, |entry, previous| {
+        let (part, next) = entries.page(room, Section::Queue.more(), fit, |entry, previous| {
             entry.bytes() + usize::from(previous.is_some())
         });
-        let omitted = pending.len();
         if let Some(counts) = counts {
             let mut listed: BTreeMap<Option<String>, usize> = BTreeMap::new();
-            for entry in filled.listed.iter().filter(|entry| entry.opens) {
+            for entry in part.items.iter().filter(|entry| entry.opens) {
                 // clone: a count is keyed by the origin as its items show it.
                 *listed.entry(entry.item.origin.clone()).or_default() += entry.proposed;
             }
@@ -260,13 +247,13 @@ impl Queue {
                 .into_iter()
                 .map(|(origin, proposed)| OriginCount { origin, proposed })
                 .collect();
-            counts.next = pending.pop().map(|(entry, _)| entry.item.decision);
+            counts.next = next.map(|entry| entry.item.decision);
         }
         Part {
-            total,
-            items: filled.listed.into_iter().map(|entry| entry.item).collect(),
-            omitted,
-            more: (omitted > 0).then(|| Section::Queue.more()),
+            total: part.total,
+            items: part.items.into_iter().map(|entry| entry.item).collect(),
+            omitted: part.omitted,
+            more: part.more,
         }
     }
 }
@@ -359,11 +346,14 @@ impl Output for QueueItem {
         });
         let origin = "The change that last wrote its text, as `apply` was given it.";
         fields.optional("origin", origin, &Str, |item| item.origin.as_deref());
-        let asks_first = "Whether it asks the owner first: its component is one `[ownership] \
-                          ask_first` lists.";
-        fields.required("asks_first", asks_first, &Bool, |item| &item.asks_first);
+        fields.required("asks_first", ASKS_FIRST, &Bool, |item| &item.asks_first);
         let revised = "Whether it is a revision of an accepted decision.";
         fields.required("revised", revised, &Bool, |item| &item.revised);
+        let held_by = Tag {
+            all: &ProofKind::ALL,
+            name: ProofKind::as_str,
+        };
+        fields.optional("held_by", HELD_BY, &held_by, |item| item.held_by.as_ref());
         let dependents = "How many decisions name it in `depends_on`, directly.";
         fields.required("dependent_count", dependents, &Count, |item| {
             &item.dependent_count
@@ -425,6 +415,7 @@ mod tests {
                 reason: "Accepted reason".into(),
                 alternatives: Vec::new(),
                 via: None,
+                proof: None,
             }),
         };
         decision
@@ -453,7 +444,12 @@ mod tests {
 
     fn order(state: &ProjectState) -> Vec<String> {
         let (queue, _) = queue(state, None, None).unwrap();
-        queue.items.into_iter().map(|item| item.decision).collect()
+        queue
+            .listed
+            .items
+            .into_iter()
+            .map(|item| item.decision)
+            .collect()
     }
 
     #[test]
@@ -485,7 +481,7 @@ mod tests {
 
         let (queue, _) = queue(&state, None, None).unwrap();
 
-        let c = queue.items.iter().find(|item| item.decision == "c");
+        let c = queue.listed.items.iter().find(|item| item.decision == "c");
         assert_eq!(c.map(|item| item.dependent_count), Some(1));
     }
 

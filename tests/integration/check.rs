@@ -407,18 +407,19 @@ fn the_json_of_each_fixture_matches_golden() {
 }
 
 /// The lists of a page of the verdict, each holding items of one part.
-const LISTS: [&str; 7] = [
+const LISTS: [&str; 8] = [
     "issues",
     "placement_issues",
     "patterns",
     "history",
     "non_canonical",
     "anchors",
+    "rules",
     "unread_worktrees",
 ];
 
 /// Whether `page` lists an item that fails `check`: every item of an
-/// error-only list is one, and a history or anchor item says so.
+/// error-only list is one, and a history, anchor or rule item says so.
 fn lists_an_error(page: &Value) -> bool {
     let errors_only = ["issues", "placement_issues", "patterns"];
     LISTS.iter().any(|list| {

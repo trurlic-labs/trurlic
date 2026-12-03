@@ -1,0 +1,33 @@
+component = "tools"
+choice = "status section rules lists one item a decision that holds a rule, with its choice, what its governing rule finds and apart a revision's rule, the fix prompt when broken, paged by from"
+reason = "The owner reads what holds each decision, so the section lists decisions by name, not imports: each with its choice, what the rule that governs it finds and, on a revision whose rule differs, what that one finds beside it. A result is the first of broken, unknown_node and undecided that applies, else held, and counts.rules counts the decisions by the governing rule's result. Each judgment carries the severity check gives what it comes to, its first finding's, so a broken rule of a decision never accepted reads as the note it is in check. A decision broken carries the fix prompt for an agent, each item paired with its decision by name. An item lists at most ten offences and ten unknown entries of each rule and counts the rest in omitted, since check lists every one; an item past a page's room has its choice and longest paths cut, as a check item's are, and never its fix prompt, which its own bound holds. The section reads the code tree, so status computes it only when section asks for it, git asked nothing, and origin narrows the decisions judged. A page lists the decisions named from or after while they fit and names the first it leaves out in counts.rules.next, by the one paging the queue's pages use."
+alternatives = [
+    "One item an offending import, as check lists them: rejected by the owner, since the section answers what holds each decision, and one broken rule would fill every page",
+    "Every offence of a rule in its item: rejected because one rule broken at hundreds of lines would pass a page alone",
+    "The rules in the default report: rejected because they read every source file of the tree, which most status calls do not need",
+]
+status = "proposed"
+origin = "the rule on the page"
+created = "2026-12-02T16:51:39.511894250Z"
+anchors = [
+    { file = "src/tools/status/part.rs", symbol = "Listed::page" },
+    { file = "src/tools/status/rules.rs", symbol = "JudgmentItem::of" },
+    { file = "src/tools/status/rules.rs", symbol = "RulesItem" },
+    { file = "src/tools/status/rules.rs", symbol = "page" },
+    { file = "src/tools/status/rules.rs", symbol = "rules" },
+    { file = "src/tools/status/section.rs", symbol = "Section::Rules" },
+    { file = "tests/integration/rules.rs", symbol = "the_rules_section_pages_to_completion_with_each_decision_once" },
+]
+depends_on = [
+    "a-queue-page-names-its-next-decision-and-counts-only-its-own-origins",
+    "a-status-section-that-leaves-items-out-says-how-many-and-where-the-rest-is",
+]
+
+[accepted_text]
+choice = "status section rules lists one item a decision that holds a rule, with what its governing rule finds and apart a revision's proposed rule, paged by from"
+reason = "The owner reads what holds each decision, so the section lists decisions by name, not imports: each with what the rule that governs it finds and, on a revision whose proposed rule differs, what that one finds beside it. A result is the first of broken, unknown_node and undecided that applies, else held, and counts.rules counts the decisions by the governing rule's result. An item lists at most ten offences and ten unknown entries of each rule and counts the rest in omitted, since check lists every one; an item past a page's room lists fewer, down to none, which leaves it bounded by the decision's name. The section reads the code tree, so status computes it only when section asks for it, git asked nothing, and origin narrows the decisions judged. A page lists the decisions named from or after while they fit and names the first it leaves out in counts.rules.next, as the queue's pages do."
+alternatives = [
+    "One item an offending import, as check lists them: rejected by the owner, since the section answers what holds each decision, and one broken rule would fill every page",
+    "Every offence of a rule in its item: rejected because one rule broken at hundreds of lines would pass a page alone",
+    "The rules in the default report: rejected because they read every source file of the tree, which most status calls do not need",
+]

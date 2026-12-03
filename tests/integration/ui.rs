@@ -15,7 +15,7 @@ use std::time::{Duration, Instant};
 
 use serde_json::Value;
 
-use crate::harness::{Project, anchored, git, read_lines, trurlic};
+use crate::harness::{Project, anchored, decision, git, read_lines, trurlic};
 
 /// How long a client may take to send its head, and the server to write
 /// its response, before the server closes the connection.
@@ -172,16 +172,19 @@ impl Answer {
 }
 
 /// A tracked project with a crate, decisions anchored in it, one revised
-/// and one on a name two files define, and a stale anchor: every route
-/// has something to say of it.
+/// and one on a name two files define, and a stale anchor; an accepted
+/// rule its `cli` breaks, and one that leaves a script undecided and has
+/// an entry that names no node: every route has something to say of it.
 fn project() -> Project {
     let project = Project::init();
     project.source("Cargo.toml", "[package]\nname = \"app\"\n");
     project.source(
         "src/lib.rs",
-        "//! The app.\npub mod store;\npub fn run() {}\n",
+        "//! The app.\npub mod store;\nmod cli;\npub fn run() {}\n",
     );
     project.source("src/store.rs", "pub fn keep() {}\npub fn run() {}\n");
+    project.source("src/cli.rs", "use crate::store::keep;\n");
+    project.source("scripts/tool.py", "import os\n");
     anchored(&project, "keep-store", &["src/store.rs::keep"], "accepted");
     anchored(
         &project,
@@ -189,6 +192,21 @@ fn project() -> Project {
         &["src/lib.rs::run", "src/gone.rs"],
         "proposed",
     );
+    for (name, rule) in [
+        ("cli-names-nothing", r#"nodes = ["src/cli.rs"]"#),
+        (
+            "scripts-name-the-store",
+            r#"nodes = ["scripts"], names_only = ["src/store.rs", "src/nowhere"]"#,
+        ),
+    ] {
+        let lines =
+            format!("anchors = [{{ file = \"src/lib.rs\" }}]\nproof = {{ rule = {{ {rule} }} }}\n");
+        project.write(
+            &format!("decisions/{name}.toml"),
+            &decision("project", &format!("Rule {name}"), &lines),
+        );
+    }
+    project.run_ok(&["fmt"]);
     git(project.path(), &["add", "--all"]);
     git(
         project.path(),

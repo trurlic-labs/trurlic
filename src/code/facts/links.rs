@@ -14,6 +14,7 @@ use super::crate_graph::{Crate, Endpoint};
 use super::crates::MANIFEST;
 use super::path::join;
 use super::tree::{CodeTree, Node};
+use super::walk::LIBRARY_ROOT;
 use crate::code::index::DependencyKind;
 
 /// A link from one walked file to another.
@@ -131,7 +132,7 @@ fn libraries<'t, 'i>(tree: &'t CodeTree<'i>) -> impl Iterator<Item = Link<'i>> +
         if !target.uses_library() {
             return None;
         }
-        let library = join(place.crate_dir?, "src/lib.rs");
+        let library = join(place.crate_dir?, LIBRARY_ROOT);
         let (&to, _) = tree.places.get_key_value(library.as_str())?;
         Some(Link {
             from,

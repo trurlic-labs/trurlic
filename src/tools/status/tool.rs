@@ -20,6 +20,7 @@ use super::lint::{self, Patterns};
 use super::part::Listed;
 use super::queue::queue;
 use super::report::Report;
+use super::rules::rules;
 use super::section::{SECTIONS, Section};
 
 pub(crate) static STATUS: ToolSpec<StatusArgs, Report> = ToolSpec {
@@ -30,30 +31,29 @@ pub(crate) static STATUS: ToolSpec<StatusArgs, Report> = ToolSpec {
     access: Access::Read(status),
 };
 
-const DESCRIPTION: &str = "The decision graph at a glance: its counts, the write rules \
-`[quality]` in project.toml adds to the built-in ones (counted), the validation issues \
-it holds, what a shared graph's history lacks, the decisions of each component, and \
-`lint`: each rule of the quality bar a stored decision breaks, the decisions whose anchors \
-all name a file and no symbol, and the best pairs of likely duplicate decisions (a TF-IDF \
-cosine of choice and reason of 0.5 or more), counted by kind. The call judges the bar's \
-limits and compares no pair. `section: \"lint\"` compares the pairs too, by decision name \
-within a bound on the work: past it `counts.lint.pairs` says how many decisions it \
-compared, and `origin` narrows it. It also judges the bar's patterns, a `warn` pattern's \
-included, over the decisions by name within a bound on the bytes they read: \
-`counts.lint.patterns` says how many decisions they read and names in `next` the first \
-left unread, and the same call with `from` set to it reads the quality findings on from \
-there, comparing no pair. Each list fits the result budget; one that leaves items out gives \
-`omitted` and `more`, which says where the rest is. `section` returns one section \
-with the whole budget. `origin` narrows the counts and the findings to the decisions \
-whose origin it is. `section: \"anchors\"` alone reads the code tree: the anchors that do \
-not resolve here (unresolved: stale or pending, which `trurlic check` tells apart), are \
-malformed, ambiguous, of a file no resolver reads (unverified), or are one name, not the \
-whole path of what it names, that ten or more files define (weak). \
-`section: \"queue\"` alone: the proposed decisions in the order the owner answers them, \
-with their totals by flag and origin, paged by `from`. `section: \"decision\"` with \
-`name`: that decision whole, its edges, anchors and likely duplicates; past the budget it is \
-cut, `truncated` naming each cut, its file under .trurlic/decisions/ holding the whole. \
-Where the graph sits in the project's git is reported by `trurlic check`.";
+const DESCRIPTION: &str = "The decision graph at a glance: its counts, the `[quality]` rules (counted), its validation \
+issues, what a shared graph's history lacks, the decisions of each component, and `lint`: \
+each rule of the quality bar a stored decision breaks, the decisions with only file anchors, \
+and the best pairs of likely duplicate decisions (TF-IDF cosine 0.5 or more), counted by \
+kind. The call judges the bar's limits and compares no pair. `section: \"lint\"` also \
+compares the pairs within a work bound (`counts.lint.pairs` counts them) and judges the \
+bar's patterns, `warn` ones too, by decision name within a byte bound \
+(`counts.lint.patterns.next`: the first unread, where `from` reads on, comparing no pair). A \
+list past the budget gives `omitted` and `more`, where the rest is; `section` gives one \
+section the whole budget. `origin` narrows counts and findings to its decisions. `section: \
+\"anchors\"` alone reads the code tree: the anchors unresolved here (stale or pending; see \
+`trurlic check`), malformed, ambiguous, unverified (a file no resolver reads) or weak (a \
+bare name ten or more files define). `section: \"queue\"` alone: the proposed decisions in \
+the owner's order, totals by flag and origin, paged by `from`. `section: \"rules\"` alone \
+reads the code tree: each decision a rule holds, the result of its governing rule and apart \
+a revised one (`broken`, by offending name; `unknown_node`; `undecided`, by cause; `held`) \
+and its `check` severity, paged by `from`. A rule reads each `cfg` branch and target apart, \
+no file no resolver reads. It misses macro output, `self`/`super` in `macro_rules!`, 2015 \
+paths, methods, fields, the target-to-library link and registry crates; reads a value a \
+`use` binds outside the crate or file as a type, falsely held where a glob or outer scope \
+binds it as one; and reads past an outside glob or a block macro's `use`: either may break, \
+never hold. `section: \"decision\"` with `name`: that decision whole with its edges, anchors \
+and likely duplicates; `truncated` names each cut past the budget, the file holding all.";
 
 /// The arguments of `status`, and the flags of `trurlic status`.
 #[derive(Debug)]
@@ -82,7 +82,8 @@ impl Args for StatusArgs {
                  or after, the `[quality]` patterns reading on from here: a previous call's \
                  `counts.lint.patterns.next`. A call with it compares no likely duplicate pair. \
                  With `section: \"queue\"`: the queue from this decision on, a previous call's \
-                 `counts.queue.next`.",
+                 `counts.queue.next`. With `section: \"rules\"`: the decisions named this or \
+                 after, a previous call's `counts.rules.next`.",
                 &Text {
                     max_bytes: MAX_LISTED_NAME_BYTES,
                 },
@@ -131,6 +132,7 @@ pub(super) fn status(
         lint: lint_items,
         anchors: None,
         queue: None,
+        rules: None,
         decision: None,
     };
     alone(store, state, asked, origin, (&mut items, &mut counts))?;
@@ -152,19 +154,24 @@ enum Asked<'a> {
     Queue {
         from: Option<&'a str>,
     },
+    Rules {
+        from: Option<&'a str>,
+    },
     Decision {
         name: &'a str,
     },
 }
 
 /// What `arguments` ask for. Refused: `from` beside a section that does
-/// not read on from a decision, `lint` and `queue` alone do; `name` beside
-/// any section but `decision`, and `decision` without `name`.
+/// not read on from a decision, as `lint`, `queue` and `rules` alone do;
+/// `name` beside any section but `decision`, and `decision` without
+/// `name`.
 fn asked(arguments: &StatusArgs) -> Outcome<Asked<'_>> {
     let from = arguments.from.as_deref();
     let asked = match (arguments.section, arguments.name.as_deref()) {
         (Some(Section::Lint), None) => Asked::Lint { from },
         (Some(Section::Queue), None) => Asked::Queue { from },
+        (Some(Section::Rules), None) => Asked::Rules { from },
         (Some(Section::Anchors), None) => Asked::Anchors,
         (Some(Section::Decision), Some(name)) => Asked::Decision { name },
         (Some(Section::Issues | Section::History | Section::Components) | None, None) => {
@@ -181,7 +188,8 @@ fn asked(arguments: &StatusArgs) -> Outcome<Asked<'_>> {
                 | Section::Components
                 | Section::Lint
                 | Section::Anchors
-                | Section::Queue,
+                | Section::Queue
+                | Section::Rules,
             )
             | None,
             Some(_),
@@ -191,22 +199,30 @@ fn asked(arguments: &StatusArgs) -> Outcome<Asked<'_>> {
             return Err(ToolError::invalid("name", message));
         }
     };
+    check_from(asked, from)
+}
+
+/// `asked`, refused when `from` is given beside a section that pages from
+/// no decision.
+fn check_from<'a>(asked: Asked<'a>, from: Option<&str>) -> Outcome<Asked<'a>> {
     match (asked, from) {
-        (Asked::Lint { .. } | Asked::Queue { .. }, _) | (_, None) => Ok(asked),
+        (Asked::Lint { .. } | Asked::Queue { .. } | Asked::Rules { .. }, _) | (_, None) => {
+            Ok(asked)
+        }
         (Asked::Report | Asked::Anchors | Asked::Decision { .. }, Some(_)) => {
             Err(ToolError::invalid(
                 "from",
-                "`from` reads on from a decision, which only `section: \"lint\"` and `section: \
-                 \"queue\"` page: give it with one of them",
+                "`from` reads on from a decision, which only `section: \"lint\"`, `section: \
+                 \"queue\"` and `section: \"rules\"` page: give it with one of them",
             ))
         }
     }
 }
 
 /// Put into `items` and `counts` the section `asked` names when it is one
-/// no other call holds: `anchors`, which reads every source file of the
-/// tree, `queue`, which pages from `from`, and `decision`, the one `name`
-/// names; `origin` narrows the first two.
+/// no other call holds: `anchors` and `rules`, which read every source
+/// file of the tree, `queue` and `rules`, which page from `from`, and
+/// `decision`, the one `name` names; `origin` narrows all but `decision`.
 fn alone(
     store: &Store,
     state: &ProjectState,
@@ -224,6 +240,11 @@ fn alone(
             let (listed, queue_counts) = queue(state, origin, from)?;
             counts.queue = Some(queue_counts);
             items.queue = Some(listed);
+        }
+        Asked::Rules { from } => {
+            let (listed, rule_counts) = rules(store, state, origin, from);
+            counts.rules = Some(rule_counts);
+            items.rules = Some(listed);
         }
         Asked::Decision { name } => items.decision = Some(whole(store, state, name)?),
         // Sections of the default report.
@@ -256,14 +277,14 @@ mod tests {
     }
 
     #[test]
-    fn from_is_refused_beside_any_section_but_lint_and_queue() {
+    fn from_is_refused_beside_any_section_but_lint_queue_and_rules() {
         let sections = [None, Some(Section::Issues), Some(Section::Anchors)];
         for section in sections {
             assert_eq!(refused(&arguments(section, Some("d1"), None)), "from");
         }
         let decision = arguments(Some(Section::Decision), Some("d1"), Some("d1"));
         assert_eq!(refused(&decision), "from");
-        for section in [Section::Lint, Section::Queue] {
+        for section in [Section::Lint, Section::Queue, Section::Rules] {
             assert!(asked(&arguments(Some(section), Some("d1"), None)).is_ok());
         }
     }

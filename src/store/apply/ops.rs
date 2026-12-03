@@ -4,7 +4,7 @@
 
 use std::collections::BTreeMap;
 
-use crate::store::model::Anchor;
+use crate::store::model::{Anchor, ProofInput};
 
 /// The ops of one `apply` call, applied in order, all or none, and the
 /// trailer of its history commit.
@@ -22,6 +22,7 @@ pub(crate) struct Batch {
 pub(crate) enum Op {
     Record(Record),
     Revise(Revise),
+    RemoveProof(RemoveProof),
     Rename(Rename),
     Merge(Merge),
     Remove(Remove),
@@ -38,6 +39,7 @@ impl Op {
         match self {
             Self::Record(_) => OpKind::Record,
             Self::Revise(_) => OpKind::Revise,
+            Self::RemoveProof(_) => OpKind::RemoveProof,
             Self::Rename(_) => OpKind::Rename,
             Self::Merge(_) => OpKind::Merge,
             Self::Remove(_) => OpKind::Remove,
@@ -56,6 +58,7 @@ impl Op {
         match self {
             Self::Record(Record { name, .. })
             | Self::Revise(Revise { name, .. })
+            | Self::RemoveProof(RemoveProof { name })
             | Self::Rename(Rename { name, .. })
             | Self::RenameComponent(Rename { name, .. })
             | Self::Remove(Remove { name, .. })
@@ -71,13 +74,17 @@ impl Op {
     }
 
     /// Whether the op gives a decision's text, the text an `origin` names:
-    /// a record, or a revise with a choice, reason or alternatives.
+    /// a record, a revise with a choice, reason, alternatives or proof, or
+    /// a removal of a proof.
     #[must_use]
     pub(super) fn gives_text(&self) -> bool {
         match self {
-            Self::Record(_) => true,
+            Self::Record(_) | Self::RemoveProof(_) => true,
             Self::Revise(op) => {
-                op.choice.is_some() || op.reason.is_some() || op.alternatives != ListEdit::keep()
+                op.choice.is_some()
+                    || op.reason.is_some()
+                    || op.alternatives != ListEdit::keep()
+                    || op.proof.is_some()
             }
             Self::Rename(_)
             | Self::Merge(_)
@@ -96,6 +103,7 @@ impl Op {
 pub(crate) enum OpKind {
     Record,
     Revise,
+    RemoveProof,
     Rename,
     Merge,
     Remove,
@@ -107,9 +115,10 @@ pub(crate) enum OpKind {
 }
 
 impl OpKind {
-    pub(crate) const ALL: [Self; 10] = [
+    pub(crate) const ALL: [Self; 11] = [
         Self::Record,
         Self::Revise,
+        Self::RemoveProof,
         Self::Rename,
         Self::Merge,
         Self::Remove,
@@ -125,6 +134,7 @@ impl OpKind {
         match self {
             Self::Record => "record",
             Self::Revise => "revise",
+            Self::RemoveProof => "remove_proof",
             Self::Rename => "rename",
             Self::Merge => "merge",
             Self::Remove => "remove",
@@ -147,6 +157,7 @@ pub(crate) struct Record {
     pub(crate) alternatives: Vec<String>,
     pub(crate) anchors: Vec<AnchorInput>,
     pub(crate) depends_on: Vec<String>,
+    pub(crate) proof: Option<ProofInput>,
 }
 
 /// An anchor as a batch writes it, checked by the store.
@@ -167,6 +178,14 @@ pub(crate) struct Revise {
     pub(crate) alternatives: ListEdit<String>,
     pub(crate) anchors: ListEdit<AnchorInput>,
     pub(crate) depends_on: ListEdit<String>,
+    /// The new proof, replacing the one the decision holds.
+    pub(crate) proof: Option<ProofInput>,
+}
+
+/// A decision's proof removed, which changes its text as a revise does.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub(crate) struct RemoveProof {
+    pub(crate) name: String,
 }
 
 /// A change of one list: the whole list, or the elements to remove and
@@ -271,6 +290,7 @@ pub(crate) enum Field {
     DependsOn,
     AddDependsOn,
     RemoveDependsOn,
+    Proof,
     Description,
     Repairs,
 }
@@ -278,13 +298,14 @@ pub(crate) enum Field {
 impl Field {
     /// Every field a revise reports as changed: a decision's, in the order
     /// of the decision file's keys, then a component's description.
-    pub(crate) const CHANGEABLE: [Self; 7] = [
+    pub(crate) const CHANGEABLE: [Self; 8] = [
         Self::Component,
         Self::Choice,
         Self::Reason,
         Self::Alternatives,
         Self::Anchors,
         Self::DependsOn,
+        Self::Proof,
         Self::Description,
     ];
 
@@ -308,6 +329,7 @@ impl Field {
             Self::DependsOn => "depends_on",
             Self::AddDependsOn => "add_depends_on",
             Self::RemoveDependsOn => "remove_depends_on",
+            Self::Proof => "proof",
             Self::Description => "description",
             Self::Repairs => "repairs",
         }
@@ -336,6 +358,7 @@ impl Field {
             | Self::RemoveAnchors
             | Self::AddDependsOn
             | Self::RemoveDependsOn
+            | Self::Proof
             | Self::Description
             | Self::Repairs => None,
         }

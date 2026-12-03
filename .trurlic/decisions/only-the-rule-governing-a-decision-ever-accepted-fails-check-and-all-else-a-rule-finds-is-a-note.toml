@@ -1,0 +1,20 @@
+component = "lint"
+choice = "Of the rule governing a decision ever accepted, a broken rule or an unknown entry is an error and its undecided names a warning; all else a rule finds is a note"
+reason = "Which rule governs is Decision::proofs's: on a revision the accepted rule, which the owner agreed to, so check fails on it until the owner answers, and the revision's rule is judged apart so the owner sees what accepting it would change. A decision never accepted binds no code yet, as a planned anchor does not, so all it finds is a note. Undecided is a warning: a name the index cannot place is no proof the rule is broken, and a rule over a node of an unread language would otherwise fail check whatever its code names. A rule that holds is no finding. This is the one statement of a rule finding's severity: lint::rules::severity states it, check's items read it through RuleJudgment::into_reported, and status gives each judgment the severity of its first finding, the gravest, through RuleJudgment::result_severity."
+alternatives = [
+    "Judge the decision's own rule, proposed or not: rejected because a revision would loosen the rule check holds the code to before the owner accepts it",
+    "Undecided as an error: rejected because a rule over a node of an unread language would fail check whatever its code names",
+    "Every finding of a decision never accepted as an error: rejected because a proposed rule may state a layering the code does not reach yet",
+]
+status = "proposed"
+origin = "a rule over the edges of the code tree as a decision's proof"
+created = "2026-12-02T16:51:39.511894250Z"
+anchors = [
+    { file = "src/lint/rules.rs", symbol = "RuleJudgment::result_severity" },
+    { file = "src/lint/rules.rs", symbol = "judged" },
+    { file = "src/lint/rules.rs", symbol = "severity" },
+    { file = "src/lint/rules.rs", symbol = "tests::only_the_governing_rule_of_a_decision_ever_accepted_fails_check" },
+]
+depends_on = [
+    "decision-proofs-says-which-proof-governs-a-decision-and-every-reader-asks-it",
+]

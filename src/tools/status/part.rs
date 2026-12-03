@@ -1,8 +1,15 @@
 //! A section's items: before the budget cuts them ([`Listed`]), and
-//! those that fit, as the report shows them ([`Part`]).
+//! those that fit, as the report shows them ([`Part`]). A section paged by
+//! decision, the queue and the rules, lists its items from a page's first
+//! while they fit, and names in its counts' `next` the decision of the
+//! first it leaves out ([`Listed::page`]).
 
+use serde_json::Value;
+
+use crate::tools::paging::fill;
 use crate::tools::spec::output::{Count, Items, Nested, Str, Texts};
 use crate::tools::spec::{Output, Shown};
+use crate::tools::truncate::json_len;
 
 /// A section's items before the budget cuts them, out of `total`: every
 /// item but a ranked section's, which holds only the best a result can.
@@ -54,6 +61,39 @@ impl<T> Listed<T> {
             omitted: 0,
             more: None,
         }
+    }
+
+    /// The bytes the counts of a page of a section paged by decision may
+    /// grow by beside its items: its `next`, the longest `decision` of an
+    /// item.
+    pub(super) fn next_reserve(&self, decision: impl Fn(&T) -> &str) -> usize {
+        let names = self.items.iter();
+        let longest = names.map(|item| json_len(&Value::from(decision(item))));
+        r#","next":"#.len() + longest.max().unwrap_or(0)
+    }
+
+    /// The page of a section paged by decision, its items from the first
+    /// on while they fit `room`, each as `fitted` makes it fit and as
+    /// `bytes` measures it after the item listed before it; and the first
+    /// item it leaves out, whose decision the next page starts at.
+    pub(super) fn page(
+        self,
+        room: usize,
+        more: &'static str,
+        fitted: impl Fn(T, usize) -> Option<T>,
+        bytes: impl Fn(&T, Option<&T>) -> usize,
+    ) -> (Part<T>, Option<T>) {
+        let items = self.items.into_iter().rev();
+        let mut pending: Vec<(T, usize)> = items.map(|item| (item, room)).collect();
+        let filled = fill(&mut pending, fitted, bytes);
+        let omitted = pending.len();
+        let part = Part {
+            total: self.total,
+            items: filled.listed,
+            omitted,
+            more: (omitted > 0).then_some(more),
+        };
+        (part, pending.pop().map(|(item, _)| item))
     }
 }
 

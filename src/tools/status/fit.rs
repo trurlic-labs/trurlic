@@ -1,8 +1,8 @@
 //! The fitting of a `status` report to the result budget: the report is
 //! measured with no item shown, then each section keeps the leading items
 //! that fit beside the rest of it, a kind of the `lint` section each
-//! fitted on its own, and counts what it leaves out. The queue, a section
-//! asked alone, is paged as a `map` list is, by [`Queue::page`].
+//! fitted on its own, and counts what it leaves out. The queue and the
+//! rules, sections asked alone, are paged by decision ([`Listed::page`]).
 
 use crate::budget::{self, MAX_TOOL_RESULT_BYTES, Shrinkable};
 use crate::lint::anchors::Unasked;
@@ -20,6 +20,7 @@ use super::lint::{self, LintItem, LintItems, LintKind};
 use super::part::{Listed, Part};
 use super::queue::Queue;
 use super::report::Report;
+use super::rules::{self, RulesItem};
 use super::section::Section;
 
 /// The bytes a report keeps, beyond its frame, for the `truncated`
@@ -38,6 +39,8 @@ pub(super) struct Items<'s> {
     pub(super) anchors: Option<Listed<AnchorItem<Unasked>>>,
     /// Asked alone, and paged in the room the report leaves.
     pub(super) queue: Option<Queue>,
+    /// Asked alone, and paged in the room the report leaves.
+    pub(super) rules: Option<Listed<RulesItem>>,
     /// One decision, its dependents fitted beside the rest of it; past
     /// the budget, cut as any tool result is.
     pub(super) decision: Option<WholeDecision>,
@@ -65,6 +68,7 @@ pub(super) fn frame(
         lint: items.lint.as_ref().map(|lint| lint_frame(&lint.kinds)),
         anchors: items.anchors.as_ref().map(Listed::frame),
         queue: items.queue.as_ref().map(Queue::frame),
+        rules: items.rules.as_ref().map(Listed::frame),
         decision: None,
     }
 }
@@ -90,10 +94,14 @@ pub(super) fn fill(report: &mut Report, items: Items<'_>) {
         lint,
         anchors,
         queue,
+        rules,
         decision,
     } = items;
-    let reserve =
-        lint.as_ref().map_or(0, LintItems::reserve) + queue.as_ref().map_or(0, Queue::reserve);
+    let reserve = lint.as_ref().map_or(0, LintItems::reserve)
+        + queue.as_ref().map_or(0, Queue::reserve)
+        + rules
+            .as_ref()
+            .map_or(0, |rules| rules.next_reserve(|item| &item.decision));
     let fixed = json_len(&to_value(&*report)) + NOTICE_BYTES + reserve;
     let level = budget::level(&sizes, fixed, MAX_TOOL_RESULT_BYTES).unwrap_or(0);
     report.issues = issues.map(|items| Sizes::part(&sizes, Slot::Issues, items, level));
@@ -107,6 +115,10 @@ pub(super) fn fill(report: &mut Report, items: Items<'_>) {
     report.queue = queue.map(|queue| {
         let room = MAX_TOOL_RESULT_BYTES.saturating_sub(fixed + note(Section::Queue));
         queue.page(room, report.counts.queue.as_mut())
+    });
+    report.rules = rules.map(|rules| {
+        let room = MAX_TOOL_RESULT_BYTES.saturating_sub(fixed + note(Section::Rules));
+        rules::page(rules, room, report.counts.rules.as_mut())
     });
     report.lint = lint.map(|lint| {
         let fit = |kind, listed| Sizes::part(&sizes, Slot::Lint(kind), listed, level);

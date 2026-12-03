@@ -60,6 +60,22 @@ pub(super) enum Item {
 }
 
 impl Item {
+    /// Whether it is in the type namespace, where a path's first segment
+    /// with segments after it is read.
+    pub(super) const fn names_a_type(self) -> bool {
+        match self {
+            Self::Struct | Self::Union | Self::Enum | Self::Trait | Self::Module | Self::Type => {
+                true
+            }
+            Self::Function
+            | Self::Constant
+            | Self::Static
+            | Self::AssociatedType
+            | Self::Variant
+            | Self::Field => false,
+        }
+    }
+
     /// The item a node of `kind` is; `None` for a node that defines no
     /// name of its own.
     pub(super) fn of_node(kind: &str) -> Option<Self> {

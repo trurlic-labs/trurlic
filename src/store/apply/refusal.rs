@@ -10,6 +10,7 @@ use crate::store::graph::Issue;
 use crate::store::graph::NodeFile;
 use crate::store::model::AnchorFault;
 use crate::store::model::NameFault;
+use crate::store::model::ProofFault;
 use crate::store::model::limits::MAX_WRITE_PATTERN_BYTES;
 use crate::store::model::{TextFault, TextField};
 use crate::store::quality::{Broken, QualityFault};
@@ -95,6 +96,7 @@ pub(crate) enum Rule {
         fault: TextFault,
     },
     Anchor(AnchorFault),
+    Proof(ProofFault),
     Name(NameFault),
     /// A node of either kind holds the name already.
     NameTaken {
@@ -121,6 +123,9 @@ pub(crate) enum Rule {
     NoChange,
     /// A merge into itself, or a repoint to the decision removed.
     SameNode,
+    /// A merge whose absorbed decision is governed by a proof that does not
+    /// govern the survivor, or proposes one the survivor does not hold.
+    DropsProof,
     /// A decision removed while others depend on it, by name.
     Dependents {
         names: Vec<String>,
@@ -177,6 +182,7 @@ impl Rule {
             Self::EmptyBatch => "empty_batch",
             Self::Text { .. } => "invalid_text",
             Self::Anchor(_) => "invalid_anchor",
+            Self::Proof(_) => "invalid_proof",
             Self::Name(NameFault::Reserved) => "name_reserved",
             Self::Name(NameFault::NotKebab | NameFault::TooLong { .. }) => "name_invalid",
             Self::NameTaken { .. } => "name_taken",
@@ -187,6 +193,7 @@ impl Rule {
             Self::Cycle { .. } => "depends_on_cycle",
             Self::NoChange => "no_change",
             Self::SameNode => "same_node",
+            Self::DropsProof => "drops_proof",
             Self::Dependents { .. } => "has_dependents",
             Self::InUse { .. } => "component_in_use",
             Self::AsksFirst => "component_asks_first",
@@ -207,6 +214,7 @@ impl fmt::Display for Rule {
             Self::EmptyBatch => f.write_str("the batch holds no op"),
             Self::Text { fault, .. } => write!(f, "{fault}"),
             Self::Anchor(fault) => write!(f, "{fault}"),
+            Self::Proof(fault) => write!(f, "{fault}"),
             Self::Name(fault) => write!(f, "the name {fault}"),
             Self::NameTaken { name, holder } => {
                 write!(f, "`{name}` is taken: a {} has that name", holder.as_str())
@@ -226,6 +234,11 @@ impl fmt::Display for Rule {
             }
             Self::NoChange => f.write_str("changes nothing: every file would keep its bytes"),
             Self::SameNode => f.write_str("names the decision the op already names"),
+            Self::DropsProof => f.write_str(
+                "holds a proof the merge would drop: the proof that governs it must \
+                 govern the survivor, which a revision of an accepted survivor does once \
+                 the owner accepts it, and one it only proposes the survivor must hold",
+            ),
             Self::Dependents { names } => write!(
                 f,
                 "{} decision(s) depend on it: {}; give `repoint_to`, or revise them first",

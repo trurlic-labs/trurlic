@@ -1,0 +1,78 @@
+//! The `rules` section of `trurlic status` as text: the decisions that
+//! hold a rule counted by the governing rule's result, then each with
+//! what its rules find and the severity `check` gives it.
+
+use crate::Result;
+use crate::console::out;
+use crate::tools::{JudgmentItem, Report, RuleCounts, RulesItem};
+
+use super::{omitted, read_on};
+
+/// The decisions that hold a rule, counted by result, then each with what
+/// its rules find, when the report has the section: the count line even
+/// with none. The command that reads on keeps the call's `origin`.
+pub(super) fn rules(report: &Report, origin: Option<&str>) -> Result<()> {
+    let (Some(section), Some(counts)) = (&report.rules, &report.counts.rules) else {
+        return Ok(());
+    };
+    let RuleCounts {
+        broken,
+        unknown_node,
+        undecided,
+        held,
+        next,
+    } = counts;
+    out!(
+        "rules: {} decision(s) hold one; governing: {broken} broken, {unknown_node} with an \
+         unknown node, {undecided} undecided, {held} held",
+        section.total
+    )?;
+    for item in &section.items {
+        ruled(item)?;
+    }
+    omitted(section)?;
+    read_on("rules", origin, next.as_deref())
+}
+
+/// One decision that holds a rule: what its governing rule finds, then
+/// what a revision's rule finds.
+pub(super) fn ruled(item: &RulesItem) -> Result<()> {
+    let decision = &item.decision;
+    if let Some(governing) = &item.governing {
+        judged(&format!("`{decision}`"), governing)?;
+    }
+    match &item.revised {
+        Some(revised) => judged(&format!("`{decision}`, revised rule"), revised),
+        None => Ok(()),
+    }
+}
+
+/// What a rule finds, of `label`: its result and the severity `check`
+/// gives it, then a line each offence, unknown entry and cause of its
+/// undecided names.
+fn judged(label: &str, judged: &JudgmentItem) -> Result<()> {
+    let result = judged.result.as_str();
+    match judged.severity {
+        Some(severity) => out!("  {result} {label} ({})", severity.as_str())?,
+        None => out!("  {result} {label}")?,
+    }
+    for offence in &judged.offences {
+        out!(
+            "    `{}:{}` names `{}`, outside what `{}` may name",
+            offence.file,
+            offence.line,
+            offence.named,
+            offence.node
+        )?;
+    }
+    for entry in &judged.unknown_nodes {
+        out!("    `{entry}` is no node of the code tree")?;
+    }
+    for count in &judged.undecided {
+        out!("    unknown: {} `{}`", count.count, count.cause)?;
+    }
+    match judged.omitted {
+        0 => Ok(()),
+        omitted => out!("    and {omitted} more: `trurlic check` lists every one"),
+    }
+}

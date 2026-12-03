@@ -16,6 +16,7 @@ use super::issues::IssueItem;
 use super::lint::LintItem;
 use super::part::Part;
 use super::queue::QueueItem;
+use super::rules::RulesItem;
 
 /// What `status` answers.
 pub(crate) struct Report {
@@ -33,6 +34,7 @@ pub(crate) struct Report {
     pub(crate) lint: Option<Part<LintItem>>,
     pub(crate) anchors: Option<Part<AnchorItem<Unasked>>>,
     pub(crate) queue: Option<Part<QueueItem>>,
+    pub(crate) rules: Option<Part<RulesItem>>,
     pub(crate) decision: Option<WholeDecision>,
 }
 
@@ -102,6 +104,10 @@ fn declare_sections(fields: &mut Shown<'_, Report>) {
                  then by name.";
     let kind = Nested::<Part<QueueItem>>::new();
     fields.optional("queue", queue, &kind, |report| report.queue.as_ref());
+    let rules = "Each decision that holds a rule, by name, with what the rule that governs it \
+                 finds in this tree, and apart what a revision's proposed rule finds.";
+    let kind = Nested::<Part<RulesItem>>::new();
+    fields.optional("rules", rules, &kind, |report| report.rules.as_ref());
     let decision = "The decision `name` names, whole. Past the result budget its longest texts \
                     and lists are cut as any tool result is, `truncated` naming each cut, and its \
                     file under .trurlic/decisions/ holds the whole.";

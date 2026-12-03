@@ -11,7 +11,7 @@ use std::path::{Path, PathBuf};
 use std::process::ExitStatus;
 
 use crate::store::{
-    AnchorFault, FormatVersion, Placement, PlacementDoubt, Refusal, StorePathFault, TimestampError,
+    FormatVersion, PathFault, Placement, PlacementDoubt, Refusal, StorePathFault, TimestampError,
 };
 
 pub(crate) type Result<T> = std::result::Result<T, Error>;
@@ -340,8 +340,8 @@ pub enum Error {
     ReviewOutsideGit { dir: PathBuf },
 
     /// A path `trurlic review` was given that an anchor could not name.
-    #[error("`{path}`: a path to review is spelled as an anchor's: {fault}")]
-    ReviewPath { path: String, fault: AnchorFault },
+    #[error("`{path}`: a path to review is spelled as an anchor's `file`, and {fault}")]
+    ReviewPath { path: String, fault: PathFault },
 
     /// Another server holds the port `trurlic ui` was to bind.
     #[error("port {port} of 127.0.0.1 is in use; give another with `trurlic ui --port <n>`")]

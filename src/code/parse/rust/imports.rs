@@ -1,32 +1,20 @@
 //! A Rust file's imports (`index::Import`): the paths its reading names
-//! ([`Reading::paths`]) that go into its crate, each with the role of the
-//! bytes it stands in, added to its index after the walk of its items.
+//! ([`Reading::paths`]) that a rule or an edge reads, each with the role of
+//! the bytes it stands in, added to its index after the walk of its items,
+//! with what binds their first names in its blocks (`locals.rs`). Which
+//! path is an import, of what kind and lead, is `leads.rs`'s.
 //!
-//! A path goes into the crate when its first segment is `crate`,
-//! `$crate`, `self` or `super`, or the name of a module the file declares
-//! in the module the path stands in (`mod child;` then `child::f()`). No
-//! other path is one: a dependency's, `std`'s, an `extern crate` alias's
-//! (`extern crate self as x`), or the crate's own name from another
-//! target. Nor is a path led by a name a `use` brought into scope: the
-//! `use` is the import (`use crate::store as s; s::x()` imports `store`
-//! once). A trailing `self` of a `use` list is no step: `use a::{self}`
-//! imports `a`. A path in an attribute's string is one, a doc comment's
-//! none, and `$crate` in a `macro_rules!` body is one of the file that
-//! defines the macro. A `use` in a block or among a macro's tokens is an
-//! import that binds nothing in the module, a re-export where a
-//! visibility opens it among a macro's tokens. A path led by a child
-//! module's name where the name may be bound anew is unresolvable
-//! (`rebinding.rs`).
+//! Each path is a chain of steps, each token's step added once: a list's
+//! prefix is one chain for all its entries.
 
-use std::collections::{BTreeMap, BTreeSet};
+use std::collections::BTreeMap;
 use std::ops::Range;
 
-use super::paths::{End, Named, PathKind, Paths, Spelled};
+use super::leads::{Kept, Setting};
+use super::locals;
+use super::paths::Paths;
 use super::reading::Reading;
-use super::rebinding::Rebinding;
-use crate::code::index::{
-    Before, Binds, DefinitionKind, Import, ImportKind, IndexFault, PathStep, Role, ScopeId, Segment,
-};
+use crate::code::index::{Before, Import, IndexFault, PathStep, Role, ScopeId};
 use crate::code::parse::tree_index::TreeIndex;
 
 /// What the walk of a file's items finds of where its bytes stand.
@@ -37,10 +25,13 @@ pub(super) struct Regions<'t> {
     tests: Vec<Range<usize>>,
     /// The scope of each inline module, by the first byte of its `mod`
     /// item.
-    modules: BTreeMap<usize, ScopeId>,
+    pub(super) modules: BTreeMap<usize, ScopeId>,
     /// Each name an item that stands in a block, or a generic parameter
     /// of an item, binds, with the bytes it binds it over.
-    bound: Vec<(&'t str, Range<usize>)>,
+    pub(super) bound: Vec<(&'t str, Range<usize>)>,
+    /// Those of `bound` a type of a block or a generic parameter binds,
+    /// the file's own.
+    pub(super) own: Vec<(&'t str, Range<usize>)>,
 }
 
 impl<'t> Regions<'t> {
@@ -48,6 +39,12 @@ impl<'t> Regions<'t> {
     /// over `bytes`.
     pub(super) fn add_bound(&mut self, name: &'t str, bytes: Range<usize>) {
         self.bound.push((name, bytes));
+    }
+
+    /// Note `name`, which a type of a block or a generic parameter binds
+    /// over `bytes` as the file's own.
+    pub(super) fn add_own(&mut self, name: &'t str, bytes: Range<usize>) {
+        self.own.push((name, bytes));
     }
 
     /// Note `bytes`, an item that is test code where what holds it is not.
@@ -61,8 +58,9 @@ impl<'t> Regions<'t> {
         self.modules.insert(start, scope);
     }
 
-    /// The role of the byte `at`; `tests` sorted by their first byte.
-    fn role_at(&self, at: usize) -> Role {
+    /// The role of the byte `at`, once the test items are sorted by their
+    /// first byte ([`Regions::sorted`]).
+    pub(super) fn role_at(&self, at: usize) -> Role {
         let after = self.tests.partition_point(|bytes| bytes.start <= at);
         let holder = after
             .checked_sub(1)
@@ -72,163 +70,53 @@ impl<'t> Regions<'t> {
             false => Role::Code,
         }
     }
+
+    /// These regions, their test items sorted by their first byte.
+    fn sorted(mut self) -> Self {
+        self.tests.sort_unstable_by_key(|bytes| bytes.start);
+        self
+    }
 }
 
 /// Add to `build` the imports `reading`, the reading of its file, names,
-/// with `regions`, what the walk found of the file's bytes, and each
-/// step of their paths once: a list's prefix is one chain of steps for
-/// all its entries.
+/// with `regions`, what the walk found of the file's bytes: each step of
+/// their paths once, then each import in the order of the file's paths,
+/// its `extern crate`s last.
 pub(super) fn add<'t>(
     reading: &Reading<'t>,
-    mut regions: Regions<'t>,
+    regions: Regions<'t>,
     build: &mut TreeIndex<'_>,
 ) -> Result<(), IndexFault> {
-    regions.tests.sort_unstable_by_key(|bytes| bytes.start);
     let paths = reading.paths();
-    let bound = std::mem::take(&mut regions.bound);
-    let setting = Setting {
-        reading,
-        paths: &paths,
-        regions: &regions,
-        declared: declared_modules(build),
-        rebinding: Rebinding::of(bound),
-    };
+    let regions = regions.sorted();
+    let kept = Setting::of(reading, &paths, &regions, build).imports();
     let mut steps: Vec<Option<usize>> = vec![None; reading.tokens.len()];
-    for named in &paths.named {
-        let Some(kept) = setting.kept(named) else {
-            continue;
-        };
-        let last = add_steps(&kept, (reading, &paths), &mut steps, build)?;
+    let mut lasts = Vec::with_capacity(kept.len());
+    for kept in &kept {
+        lasts.push(match kept {
+            Some(kept) => Some(add_steps(kept, (reading, &paths), &mut steps, build)?),
+            None => None,
+        });
+    }
+    let mut order: Vec<(&Kept, usize)> = kept
+        .iter()
+        .zip(&lasts)
+        .filter_map(|(kept, last)| Some((kept.as_ref()?, (*last)?)))
+        .collect();
+    // An `extern crate` among the paths, in the order of the file.
+    order.sort_by_key(|(kept, _)| kept.first);
+    for (kept, last) in order {
+        let at = reading.tokens.get(kept.last).map_or(0, |token| token.start);
         build.add_import(Import {
             last,
+            line: build.line(at),
             role: kept.role,
-            kind: kept.kind,
+            // clone: the kept path is read again for its first step.
+            kind: kept.kind.clone(),
+            lead: kept.lead,
         })?;
     }
-    Ok(())
-}
-
-/// The names of the modules the file declares, `mod` items inline or in
-/// a file of their own, by the scope they stand in.
-type Declared = BTreeMap<Option<ScopeId>, BTreeSet<String>>;
-
-/// The modules `build` has defined, as [`Declared`] holds them.
-fn declared_modules(build: &TreeIndex<'_>) -> Declared {
-    let mut declared = Declared::new();
-    let modules = build.definitions().iter();
-    for module in modules.filter(|definition| definition.kind == DefinitionKind::Module) {
-        let Some(scope) = build.scopes.get(module.scope) else {
-            continue;
-        };
-        // A module's scope is its name alone; an impl's segment is none.
-        if let [Segment::Name(name)] = scope.name.as_slice() {
-            // clone: the names outlive the borrow of the scope tree, which
-            // adding the steps takes.
-            declared
-                .entry(scope.parent)
-                .or_default()
-                .insert(name.clone());
-        }
-    }
-    declared
-}
-/// What a file's paths are read in: its reading and its paths, where its
-/// test items and inline modules are, the modules it declares, and where
-/// a name may be bound anew.
-struct Setting<'r, 't> {
-    reading: &'r Reading<'t>,
-    paths: &'r Paths,
-    regions: &'r Regions<'r>,
-    declared: Declared,
-    rebinding: Rebinding<'r>,
-}
-
-/// A path that is an import: its last segment's token, the inline module
-/// it stands in, the role of its bytes, and its kind.
-struct Kept {
-    last: usize,
-    module: Option<ScopeId>,
-    role: Role,
-    kind: ImportKind,
-}
-
-impl Setting<'_, '_> {
-    /// `named` as an import; `None` when it goes into no module of the
-    /// crate, or stands in an inline module with no scope. A path led by
-    /// a child module's name where the name may be bound anew is
-    /// unresolvable ([`Rebinding`]).
-    fn kept(&self, named: &Named) -> Option<Kept> {
-        let reading = self.reading;
-        let first = reading.tokens.get(named.first)?;
-        let module = match first.module {
-            None => None,
-            Some(inline) => {
-                let item = reading.modules.get(inline)?;
-                Some(*self.regions.modules.get(&item.start_byte())?)
-            }
-        };
-        let is_self = |at: usize| reading.tokens.get(at).is_some_and(|t| t.text == "self");
-        let last = match is_self(named.last) && named.last != named.first {
-            true => self.paths.before(named.last)?,
-            false => named.last,
-        };
-        // A word alone in code is no path, `self` of `a::self` left out.
-        if named.kind == PathKind::Code && last == named.first {
-            return None;
-        }
-        let kind = match Spelled::of(&first.text) {
-            Spelled::Crate | Spelled::Current | Spelled::Parent => self.kind_of(named),
-            Spelled::Name(name) => {
-                let declared = self.declared.get(&module);
-                if !declared.is_some_and(|names| names.contains(name)) {
-                    return None;
-                }
-                match self.rebinding.may_rebind(name, first.start, reading) {
-                    true => ImportKind::Unresolvable,
-                    false => self.kind_of(named),
-                }
-            }
-        };
-        Some(Kept {
-            last,
-            module,
-            role: self.regions.role_at(first.start),
-            kind,
-        })
-    }
-
-    /// The import kind of `named`, a path into the crate, with what it
-    /// binds if it is a `use` of the module.
-    fn kind_of(&self, named: &Named) -> ImportKind {
-        let binds = || match (bound(named, self.reading, self.paths), named.end) {
-            (_, End::Glob) => Binds::Glob,
-            (Some(_), End::Path) => Binds::Last,
-            (Some(name), End::Alias(_)) => Binds::Alias(name.to_owned()),
-            (None, End::Path | End::Alias(_)) => Binds::Nothing,
-        };
-        match named.kind {
-            PathKind::Code => ImportKind::Code,
-            PathKind::Use => ImportKind::Use(binds()),
-            PathKind::Reexport => ImportKind::Reexport(binds()),
-            PathKind::InMacro { exported: true } => ImportKind::Reexport(Binds::Nothing),
-            PathKind::InBlock | PathKind::InMacro { exported: false } => {
-                ImportKind::Use(Binds::Nothing)
-            }
-        }
-    }
-}
-
-/// The name the `use` leaf `named` binds: its last segment, the segment
-/// before a trailing `self`, or its alias; none for a glob or `as _`.
-fn bound<'r>(named: &Named, reading: &'r Reading<'_>, paths: &Paths) -> Option<&'r str> {
-    let text = |at: usize| reading.tokens.get(at).map(|token| token.text.as_ref());
-    let name = match named.end {
-        End::Path if text(named.last) == Some("self") => text(paths.before(named.last)?),
-        End::Path => text(named.last),
-        End::Alias(alias) => text(alias),
-        End::Glob => None,
-    };
-    name.filter(|name| *name != "_")
+    locals::add((reading, &paths, &regions), &kept, &lasts, &steps, build)
 }
 
 /// Add each step of `kept`'s path that `steps`, the step of each token
@@ -256,6 +144,7 @@ fn add_steps(
     }
     let mut add = |token: usize, above: Option<usize>| {
         let segment = reading.tokens.get(token).map_or("", |token| &token.text);
+        let segment = kept.root.filter(|_| token == kept.first).unwrap_or(segment);
         let before = match above {
             None => Before::Start(kept.module),
             Some(step) => Before::Step(step),
@@ -277,7 +166,7 @@ fn add_steps(
 
 #[cfg(test)]
 mod tests {
-    use crate::code::index::{Before, Binds, FileKind, ImportKind, Scopes};
+    use crate::code::index::{Before, Binds, FileKind, ImportKind, Lead, Scopes};
     use crate::code::testing;
 
     /// Each import of `text`, a Rust file: its path, its kind and what it
@@ -314,7 +203,12 @@ mod tests {
                     ImportKind::Code => "code".to_owned(),
                     ImportKind::Use(bound) => format!("use{}", binds(bound)),
                     ImportKind::Reexport(bound) => format!("reexport{}", binds(bound)),
-                    ImportKind::Unresolvable => "unresolvable".to_owned(),
+                    ImportKind::ExternCrate(bound) => format!("extern crate{}", binds(bound)),
+                };
+                let kind = match import.lead {
+                    Lead::Crate => kind,
+                    Lead::Unresolvable => format!("{kind} unresolvable"),
+                    Lead::Name => format!("{kind} by name"),
                 };
                 let module = module.map_or(String::new(), |scope| {
                     format!(" in {}", testing::path(Scopes(&index.scopes), scope))
@@ -326,7 +220,7 @@ mod tests {
     }
 
     #[test]
-    fn each_path_into_the_crate_is_an_import_with_its_kind_module_and_role() {
+    fn each_path_its_code_writes_is_an_import_with_its_kind_module_and_role() {
         let text = "mod child;\n\
              mod inline { use super::child::A; fn f() { super::super::x(); } }\n\
              use crate::store as s;\n\
@@ -353,13 +247,17 @@ mod tests {
                 "super::child::A use in inline Code",
                 "super::super::x code in inline Code",
                 "crate::store use as s Code",
+                "std::fmt use by name Code",
                 "child use Code",
                 "child::B use Code",
                 "crate::model::C reexport as D Code",
                 "crate::model reexport glob Code",
                 "self::child::E reexport as nothing Code",
+                "s::x code by name Code",
                 "child::f code Code",
                 "crate::a::b code Code",
+                "fmt::write code by name Code",
+                "x::y code by name Code",
                 "crate::serde::with code Code",
                 "$crate::macros::inner code Code",
                 "super use glob in tests Test",
@@ -390,18 +288,19 @@ mod tests {
             imports(text),
             [
                 "y use glob Code",
-                "x::g unresolvable Code",
-                "x::g unresolvable Code",
-                "x::g unresolvable Code",
-                "x::g unresolvable Code",
-                "x::g unresolvable Code",
+                "x::g code unresolvable Code",
+                "x::g code unresolvable Code",
+                "core extern crate as nothing by name Code",
+                "x::g code unresolvable Code",
+                "x::g code unresolvable Code",
+                "x::g code unresolvable Code",
                 "crate::y::x use as nothing Code",
-                "x::g unresolvable Code",
-                "x::g unresolvable Code",
+                "x::g code unresolvable Code",
+                "x::g code unresolvable Code",
                 "x::g code Code",
                 "x::g code Code",
                 "crate::y use as nothing Code",
-                "x::g unresolvable Code",
+                "x::g code unresolvable Code",
             ]
         );
     }
@@ -420,6 +319,85 @@ mod tests {
         assert_eq!(
             imports(text),
             ["crate::a::b use Test", "crate::c::d code Test"]
+        );
+    }
+
+    #[test]
+    fn a_path_led_by_any_other_name_std_core_and_alloc_included_is_an_import_by_name() {
+        let text = "mod m;\nuse std::fmt;\nuse serde::Serialize;\n\
+             fn f() { fmt::x(); m::y(); Vec::new(); core::c(); alloc::d(); }\n";
+
+        assert_eq!(
+            imports(text),
+            [
+                "std::fmt use by name Code",
+                "serde::Serialize use by name Code",
+                "fmt::x code by name Code",
+                "m::y code Code",
+                "Vec::new code by name Code",
+                "core::c code by name Code",
+                "alloc::d code by name Code",
+            ]
+        );
+    }
+
+    #[test]
+    fn a_path_led_by_self_the_type_or_a_metavariable_is_no_import() {
+        let text = "fn f() { Self::e(); }\nmacro_rules! n { ($x:ident) => { $x::y() }; }\n";
+
+        assert_eq!(imports(text), [""; 0]);
+    }
+
+    #[test]
+    fn a_path_led_by_a_name_in_test_code_is_no_import() {
+        let text = "#[test]\nfn t() { tokio::x(); crate::a::b(); }\n";
+
+        assert_eq!(imports(text), ["crate::a::b code Test"]);
+    }
+
+    #[test]
+    fn an_import_is_at_the_line_of_its_last_segment() {
+        let text = "fn f() {\n serde_json::\n a();\n crate::\n b();\n}\n";
+        let index = testing::index(FileKind::Rust, text.as_bytes()).unwrap();
+        let lines: Vec<usize> = index.rust.imports.iter().map(|i| i.line).collect();
+
+        assert_eq!(lines, [3, 5]);
+    }
+
+    #[test]
+    fn an_extern_crate_is_an_import_of_its_name_marked_as_one_that_binds_it_or_its_alias() {
+        let text = "extern crate kit;\nextern crate kit as k;\n\
+             extern crate core;\nfn f() { extern crate tool; }\n";
+
+        assert_eq!(
+            imports(text),
+            [
+                "kit extern crate by name Code",
+                "kit extern crate as k by name Code",
+                "core extern crate by name Code",
+                "tool extern crate as nothing by name Code",
+            ]
+        );
+    }
+
+    #[test]
+    fn extern_crate_self_is_an_extern_crate_of_crate_that_binds_its_alias() {
+        let text = "extern crate self as me;\n";
+
+        assert_eq!(imports(text), ["crate extern crate as me Code"]);
+    }
+
+    #[test]
+    fn imports_are_in_the_order_of_the_file_an_extern_crate_among_the_paths() {
+        let text = "use crate::a;\nextern crate kit;\nuse crate::b;\n";
+
+        assert_eq!(
+            imports(text),
+            [
+                "crate::a use Code",
+                "kit extern crate by name Code",
+                "crate::b use Code"
+            ]
         );
     }
 }

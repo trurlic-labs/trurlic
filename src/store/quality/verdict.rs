@@ -146,8 +146,8 @@ impl fmt::Display for QualityFault {
                  `[quality] patterns[{largest}]` the most; {REMEDY} that pattern"
             ),
             Self::OriginRequired => f.write_str(
-                "is required: the batch records a decision or gives a revise a choice, reason \
-                 or alternatives, and `[quality] require_origin` is set",
+                "is required: the batch records a decision, gives a revise a choice, reason, \
+                 alternatives or proof, or removes a proof, and `[quality] require_origin` is set",
             ),
         }
     }

@@ -1,41 +1,68 @@
 //! What the owner's page marks a decision by beyond its status, and a
-//! decision as a list of `map` shows it. Whether it asks the owner first
-//! is the store's one answer ([`ProjectState::asks_first`]), whether it is
-//! a revision its status's; how many of its anchors do not resolve is
-//! judged against the calling tree with git not asked, as a frame judges
-//! an anchor it cannot span ([`anchors::in_tree`]), by
-//! [`anchors_not_resolving`], which `status` gives a decision whole by too.
+//! decision as a list of `map` shows it. Whether it asks the owner first,
+//! whether it is a revision and what holds it are its label's
+//! ([`Label::of`]); whether it is broken and how many entries of its rule
+//! name no node, what the rules that bind find ([`Ruled`]); how many of
+//! its anchors do not resolve is judged against
+//! the calling tree with git not asked, as a frame judges an anchor it
+//! cannot span ([`anchors::in_tree`]), by [`anchors_not_resolving`],
+//! which `status` gives a decision whole by too.
 
 use crate::code::{CodeFacts, CodeTree, Shape};
 use crate::lint::anchors;
-use crate::store::{Decision, ProjectState, StatusName, Store};
+use crate::store::{Decision, Label, ProjectState, ProofKind, StatusName, Store};
 
 use super::findings::with_code_tree;
 use super::level::{Tallied, holder};
+use super::ruled::Ruled;
 
-/// A decision's status and the three facts the page marks it by.
+/// A decision's status and the facts the page marks it by.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub(crate) struct Marks {
     pub(crate) status: StatusName,
-    /// Whether its component is one `[ownership] ask_first` lists,
-    /// whatever its status.
+    /// [`ProjectState::asks_first`], whatever its status.
     pub(crate) asks_first: bool,
     /// Whether it is a proposed revision of an accepted decision.
     pub(crate) revised: bool,
+    /// The form of the proof that governs it; `None` when nothing but its
+    /// text holds it.
+    pub(crate) held_by: Option<ProofKind>,
+    /// Whether it is broken: ever accepted, and a name breaks the rule
+    /// that governs it.
+    pub(crate) broken: bool,
     /// Its anchors that do not resolve in the calling tree.
     pub(crate) anchors_not_resolving: usize,
+    /// The entries of the rule that binds it that name no node of the
+    /// calling tree.
+    pub(crate) entries_not_resolving: usize,
 }
 
 impl Marks {
-    /// The marks of `decision` of `state`, its anchors judged in the tree
-    /// of `facts`.
-    pub(crate) fn of(facts: &CodeFacts, state: &ProjectState, decision: &Decision) -> Self {
+    /// The marks of `decision` of `state`, named `name`, its anchors
+    /// judged in the tree of `facts` and its rule by `ruled`.
+    pub(crate) fn of(
+        facts: &CodeFacts,
+        state: &ProjectState,
+        ruled: &Ruled<'_>,
+        (name, decision): (&str, &Decision),
+    ) -> Self {
+        let label = Label::of(decision, state.asks_first(decision));
         Self {
-            status: decision.status.kind(),
-            asks_first: state.asks_first(decision),
-            revised: decision.status.is_revision(),
+            status: label.status,
+            asks_first: label.asks_first,
+            revised: label.revised,
+            held_by: label.held_by,
+            broken: ruled.is_broken(name),
             anchors_not_resolving: anchors_not_resolving(facts, decision),
+            entries_not_resolving: ruled.unknown_entries(name),
         }
+    }
+
+    /// Whether something it names does not resolve, an anchor or an entry
+    /// of the rule that binds it: the page's state, which a node counts
+    /// once.
+    pub(crate) const fn is_not_resolving(&self) -> bool {
+        self.anchors_not_resolving > 0 || self.entries_not_resolving > 0
     }
 
     /// Whether it is proposed: the counts of a node tally its flags among
@@ -119,7 +146,8 @@ pub(crate) fn decisions_in<'a>(
         return Err(Unlisted::File(address));
     }
     let level = tree.level(holder);
-    let tallied = Tallied::of(&level, tree, state);
+    let ruled = Ruled::of(tree, state);
+    let tallied = Tallied::of(&level, tree, state, &ruled);
     let listed = tallied
         .anchored
         .into_iter()

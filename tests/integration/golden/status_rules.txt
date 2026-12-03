@@ -1,0 +1,30 @@
+exit status: Some(0)
+--- stdout
+project: rules (tracked)
+components: 0
+decisions: 9 (9 project-wide, 4 proposed; 9 held by a rule, 0 on trust)
+edges: 0
+quality: the built-in rules
+rules: 9 decision(s) hold one; governing: 4 broken, 2 with an unknown node, 2 undecided, 1 held
+  broken `broken` (error)
+    `src/c.rs:2` names `src/b.rs`, outside what `src/c.rs` may name
+  held `held`
+  broken `mixed` (error)
+    `src/a.rs:1` names `src/b.rs`, outside what `src/a.rs` may name
+    unknown: 1 `unread_language`
+  broken `planned` (note)
+    `src/a.rs:1` names `src/b.rs`, outside what `src/a.rs` may name
+  broken `revised` (error)
+    `src/a.rs:1` names `src/b.rs`, outside what `src/a.rs` may name
+    `src/c.rs:2` names `src/b.rs`, outside what `src/c.rs` may name
+  unknown_node `revised`, revised rule (note)
+    `src/nowhere` is no node of the code tree
+  undecided `undecided` (warning)
+    unknown: 1 `unread_language`
+  undecided `undecided-planned` (note)
+    unknown: 1 `unread_language`
+  unknown_node `unknown` (error)
+    `src/gone.rs` is no node of the code tree
+  unknown_node `unknown-proposed` (note)
+    `src/gone` is no node of the code tree
+--- stderr

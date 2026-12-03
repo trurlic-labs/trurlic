@@ -45,7 +45,7 @@ pub(super) fn test_files<'i>(
 /// declaration on the way is, and code once any walk reaches it as code.
 /// It rises once, from test to code, so a file is followed at most twice
 /// each way it is reached ([`walk`]).
-#[derive(Debug, PartialEq, Eq)]
+#[derive(Debug, Clone, PartialEq, Eq)]
 struct ReachedAs(Role);
 
 impl<'i> Reach<'i> for ReachedAs {
@@ -65,13 +65,13 @@ impl<'i> Reach<'i> for ReachedAs {
         None
     }
 
-    fn join(&mut self, other: Self) -> bool {
+    fn join(&mut self, other: Self) -> Option<Self> {
         match (self.0, other.0) {
             (Role::Test, Role::Code) => {
                 self.0 = Role::Code;
-                true
+                Some(Self(Role::Code))
             }
-            (Role::Code, _) | (Role::Test, Role::Test) => false,
+            (Role::Code, _) | (Role::Test, Role::Test) => None,
         }
     }
 }

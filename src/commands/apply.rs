@@ -167,6 +167,7 @@ fn line(done: &Done) -> String {
     let mut line = match done.op {
         OpKind::Record => format!("recorded `{name}`"),
         OpKind::Revise => format!("revised `{name}`: {}", fields(&done.changed)),
+        OpKind::RemoveProof => format!("removed the proof of `{name}`"),
         OpKind::Rename => format!("renamed `{name}` to `{}`", shown(done.to.as_ref())),
         OpKind::Merge => format!("merged `{}` into `{name}`", shown(done.absorbed.as_ref())),
         OpKind::Remove => match &done.repoint_to {

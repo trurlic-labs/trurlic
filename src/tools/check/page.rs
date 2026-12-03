@@ -7,23 +7,24 @@
 //! `next` lists each item once.
 //!
 //! No item is too large for a page. One that passes a page's room alone
-//! has its longest texts cut until it fits, each ending in
-//! the marker [`cut`] writes, its other fields whole: those are bounded, a
-//! name by the file system, an anchor and a repair by the anchor's limits,
-//! a kind and a severity by their names.
-
-use std::cmp::Reverse;
+//! has its longest texts cut until it fits ([`cut_to_fit`]), each ending
+//! in the count of the bytes it left out, its other fields whole: those
+//! are bounded, a name and a rule's paths by the file system, an anchor
+//! and a repair by the anchor's limits, a rule's entry by the path
+//! grammar's, a kind and a severity by their names, a rule's causes by
+//! their four names.
 
 use crate::budget::MAX_TOOL_RESULT_BYTES;
-use crate::lint::anchors::Severity;
+use crate::lint::Severity;
 use crate::store::Placement;
-use crate::tools::paging::{cut, fill, position};
+use crate::tools::paging::{cut_to_fit, fill, position};
 use crate::tools::result::ToolError;
 use crate::tools::spec::output::{Count, Items, Nested, Str};
 use crate::tools::spec::{Output, Shown, to_value};
 use crate::tools::status::{AnchorItem, HistoryItem, IssueItem, PLACEMENT};
 use crate::tools::truncate::json_len;
 
+use super::rules::RuleItem;
 use super::verdict::{Counts, FileItem, Item, Judged, PatternItem, UnreadItem, Verdict};
 
 /// What `trurlic check --json` prints: a page of the verdict.
@@ -40,6 +41,7 @@ pub(crate) struct CheckPage {
     history: Vec<Judged<HistoryItem>>,
     non_canonical: Vec<Judged<FileItem>>,
     anchors: Vec<AnchorItem<Severity>>,
+    rules: Vec<RuleItem>,
     unread_worktrees: Vec<Judged<UnreadItem>>,
     repair_prompt: Option<String>,
     /// The items after the page.
@@ -64,6 +66,7 @@ impl CheckPage {
             Item::History(finding) => self.history.push(finding),
             Item::NonCanonical(file) => self.non_canonical.push(file),
             Item::Anchor(anchor) => self.anchors.push(anchor),
+            Item::Rule(rule) => self.rules.push(rule),
             Item::Unread(unread) => self.unread_worktrees.push(unread),
         }
     }
@@ -86,6 +89,7 @@ pub(crate) fn page(verdict: Verdict, from: Option<usize>) -> Result<CheckPage, T
         history: Vec::new(),
         non_canonical: Vec::new(),
         anchors: Vec::new(),
+        rules: Vec::new(),
         unread_worktrees: Vec::new(),
         repair_prompt: verdict.repair_prompt(),
         // The widest values, so the room measured holds every page's notes.
@@ -97,7 +101,7 @@ pub(crate) fn page(verdict: Verdict, from: Option<usize>) -> Result<CheckPage, T
     let mut pending: Vec<(Item, usize)> = items.map(|item| (item, room)).collect();
     let filled = fill(
         &mut pending,
-        |item, room| Some(fitted(item, room)),
+        |item, room| Some(cut_to_fit(item, room, texts, bytes)),
         |item, _| bytes(item),
     );
     page.omitted = pending.len();
@@ -117,13 +121,14 @@ fn bytes(item: &Item) -> usize {
         Item::History(finding) => to_value(finding),
         Item::NonCanonical(file) => to_value(file),
         Item::Anchor(anchor) => to_value(anchor),
+        Item::Rule(rule) => to_value(rule),
         Item::Unread(unread) => to_value(unread),
     };
     json_len(&value) + 1
 }
 
 /// The texts of `item` a page may cut: each but a name, a path under the
-/// graph, a kind, an anchor or a repair.
+/// graph, a kind, an anchor, a repair or a rule's finding.
 fn texts(item: &mut Item) -> Vec<&mut String> {
     match item {
         Item::Issue(issue) | Item::Placement(issue) => {
@@ -131,7 +136,7 @@ fn texts(item: &mut Item) -> Vec<&mut String> {
         }
         Item::Pattern(pattern) => vec![&mut pattern.item.message],
         Item::History(finding) => vec![&mut finding.item.message],
-        Item::NonCanonical(_) => Vec::new(),
+        Item::NonCanonical(_) | Item::Rule(_) => Vec::new(),
         Item::Anchor(anchor) => vec![&mut anchor.finding.cause],
         Item::Unread(unread) => {
             let worktree = unread.item.worktree.as_mut();
@@ -141,27 +146,6 @@ fn texts(item: &mut Item) -> Vec<&mut String> {
                 .collect()
         }
     }
-}
-
-/// `item` within `room` bytes: whole, or its texts cut, the longest
-/// first, each once, until it fits.
-fn fitted(mut item: Item, room: usize) -> Item {
-    let mut lengths: Vec<(usize, usize)> = texts(&mut item)
-        .iter()
-        .map(|text| text.len())
-        .enumerate()
-        .collect();
-    lengths.sort_by_key(|&(_, length)| Reverse(length));
-    for (at, _) in lengths {
-        let over = bytes(&item).saturating_sub(room);
-        if over == 0 {
-            break;
-        }
-        if let Some(text) = texts(&mut item).into_iter().nth(at) {
-            cut(text, over);
-        }
-    }
-    item
 }
 
 impl Output for CheckPage {
@@ -228,6 +212,12 @@ fn declare_lists(fields: &mut Shown<'_, CheckPage>) {
                    severity, then kind, decision and anchor.";
     let kind = list::<AnchorItem<Severity>>();
     fields.required("anchors", anchors, &kind, |page| &page.anchors);
+    let rules = "The findings of the rules the decisions hold, each decision's governing \
+                 rule judged and a revision's rule apart: one item an offending name, an \
+                 entry that names no node or a rule's undecided names; by severity, then \
+                 decision, the governing rule first.";
+    let kind = list::<RuleItem>();
+    fields.required("rules", rules, &kind, |page| &page.rules);
     let unread = "The other worktrees that went unread, where an anchor stale here may be \
                   pending; each a warning.";
     let kind = list::<Judged<UnreadItem>>();
@@ -320,13 +310,14 @@ mod tests {
     }
 
     /// The lists of a page, in the order [`listed`] reads them.
-    const PARTS: [&str; 7] = [
+    const PARTS: [&str; 8] = [
         "issues",
         "placement_issues",
         "patterns",
         "history",
         "non_canonical",
         "anchors",
+        "rules",
         "unread_worktrees",
     ];
 
@@ -339,7 +330,8 @@ mod tests {
             Item::History(_) => 3,
             Item::NonCanonical(_) => 4,
             Item::Anchor(_) => 5,
-            Item::Unread(_) => 6,
+            Item::Rule(_) => 6,
+            Item::Unread(_) => 7,
         }
     }
 
@@ -364,7 +356,8 @@ mod tests {
                 [&json!(1), &json!(600)]
             );
             let counts = json!({
-                "errors": 500, "warnings": 100, "notes": 0, "anchor_errors": 500, "graph_errors": 0
+                "errors": 500, "warnings": 100, "notes": 0, "anchor_errors": 500,
+                "broken_errors": 0, "unknown_node_errors": 0, "graph_errors": 0
             });
             assert_eq!(page["counts"], counts);
             let prompt = page["repair_prompt"].as_str().unwrap();
@@ -384,6 +377,7 @@ mod tests {
             Item::History(finding) => to_value(&finding),
             Item::NonCanonical(file) => to_value(&file),
             Item::Anchor(anchor) => to_value(&anchor),
+            Item::Rule(rule) => to_value(&rule),
             Item::Unread(unread) => to_value(&unread),
         }
     }

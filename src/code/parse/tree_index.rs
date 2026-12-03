@@ -10,8 +10,8 @@ use std::ops::Range;
 
 use super::units::Leaves;
 use crate::code::index::{
-    Definition, Doc, FileIndex, Import, IndexFault, Lines, ModuleFile, PathStep, ScopeId,
-    ScopeTree, Span, SpanHash, What,
+    Binders, Definition, Doc, FileIndex, FirstStep, Import, IndexFault, Lines, LocalBinding,
+    ModuleFile, PathStep, ScopeId, ScopeTree, Span, SpanHash, What,
 };
 
 /// The hash a definition holds until the end of the walk.
@@ -126,7 +126,7 @@ impl<'t> TreeIndex<'t> {
     /// charged to the file's room.
     pub(super) fn add_macro_module(&mut self, module: Option<ScopeId>) -> Result<(), IndexFault> {
         self.scopes.admit_macro_module(module)?;
-        self.index.rust.macro_modules.push(module);
+        self.binders()?.macro_modules.push(module);
         Ok(())
     }
 
@@ -134,6 +134,49 @@ impl<'t> TreeIndex<'t> {
         self.scopes.admit_import(&import)?;
         self.index.rust.imports.push(import);
         Ok(())
+    }
+
+    /// Add a local scope that stands in the one at `outer`, charged to the
+    /// file's room; its place.
+    pub(super) fn add_local_scope(&mut self, outer: Option<usize>) -> Result<usize, IndexFault> {
+        self.scopes.admit_local_scope(outer)?;
+        let scopes = &mut self.binders()?.local_scopes;
+        scopes.push(outer);
+        Ok(scopes.len() - 1)
+    }
+
+    /// The local scope the one at `place` stands in; `None` for its module
+    /// or no such scope.
+    pub(super) fn local_scope_outer(&self, place: usize) -> Option<usize> {
+        self.index.rust.local_scopes().get(place).copied().flatten()
+    }
+
+    /// Add `binding`, charged to the file's room.
+    pub(super) fn add_local_binding(&mut self, binding: LocalBinding) -> Result<(), IndexFault> {
+        self.scopes.admit_local_binding(&binding)?;
+        self.binders()?.local_bindings.push(binding);
+        Ok(())
+    }
+
+    /// Add `first`, charged to the file's room.
+    pub(super) fn add_first_step(&mut self, first: FirstStep) -> Result<(), IndexFault> {
+        self.scopes.admit_first_step(first)?;
+        self.binders()?.first_steps.push(first);
+        Ok(())
+    }
+
+    /// The file's [`Binders`], the box charged to its room when it is
+    /// made.
+    fn binders(&mut self) -> Result<&mut Binders, IndexFault> {
+        if self.index.rust.binders.is_none() {
+            self.scopes.admit_binders()?;
+        }
+        Ok(self.index.rust.binders.get_or_insert_with(Box::default))
+    }
+
+    /// The line of the byte at offset `at`.
+    pub(super) fn line(&self, at: usize) -> usize {
+        self.lines.line(at)
     }
 
     /// The tokens within bytes `bytes` as their hash holds them, a space

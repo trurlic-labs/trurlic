@@ -640,3 +640,103 @@ fn two_units_or_a_start_of_another_unit_s_kind_is_a_usage_error() {
         assert!(stderr.contains(flag), "{stderr}");
     }
 }
+
+/// A crate whose `ui` names `Thing` through the facade `api`, which
+/// re-exports it from `store`, beside a script of a language whose
+/// imports the index does not read. One accepted rule lets `ui` name
+/// `store` alone, so its line 1 names a node the rule forbids; another
+/// judges the scripts, whose names no index tells.
+fn ruled() -> Project {
+    let project = Project::init();
+    for (path, text) in [
+        ("Cargo.toml", "[package]\nname = \"app\"\n"),
+        ("src/lib.rs", "mod api;\nmod store;\nmod ui;\n"),
+        ("src/api.rs", "pub use crate::store::Thing;\n"),
+        ("src/store.rs", "pub struct Thing;\n"),
+        (
+            "src/ui.rs",
+            "use crate::api::Thing;\npub fn show(_: Thing) {}\n",
+        ),
+        ("scripts/tool.py", "import os\n"),
+    ] {
+        project.source(path, text);
+    }
+    for (name, anchor, rule) in [
+        (
+            "ui-names-the-store",
+            "src/ui.rs",
+            r#"nodes = ["src/ui.rs"], names_only = ["src/store.rs"]"#,
+        ),
+        ("scripts-name-nothing", "scripts", r#"nodes = ["scripts"]"#),
+    ] {
+        let extra =
+            format!("anchors = [{{ file = \"{anchor}\" }}]\nproof = {{ rule = {{ {rule} }} }}\n");
+        let text = crate::harness::decision("project", &format!("Rule {name}"), &extra);
+        project.write(&format!("decisions/{name}.toml"), &text);
+    }
+    project.run_ok(&["fmt"]);
+    project
+}
+
+/// The import of `ui` resolves to `store`, which the rule allows, and
+/// names `api`, which it forbids. The forbidden name counts on the edge
+/// from `ui` to `api`, where no resolved import runs; the edge to `store`
+/// carries the import alone.
+#[test]
+fn a_forbidden_name_counts_on_the_edge_to_the_node_it_names_not_where_it_resolves() {
+    let project = ruled();
+
+    let level = map(&project, &["src"]);
+
+    let ui = &level["children"][3];
+    assert_eq!(ui["address"], "src/ui.rs");
+    assert_eq!(
+        ui["edges"]["siblings"],
+        serde_json::json!([
+            { "to": "src/api.rs", "forbidden_names": 1 },
+            { "to": "src/store.rs", "imports": { "count": 1, "reexports": 0, "test_only": false } },
+        ])
+    );
+}
+
+#[test]
+fn a_child_counts_the_decision_whose_rule_its_forbidden_name_breaks_as_broken() {
+    let project = ruled();
+
+    let level = map(&project, &["src"]);
+
+    let ui = &level["children"][3];
+    assert_eq!(ui["address"], "src/ui.rs");
+    assert_eq!(ui["decisions"]["broken"], 1);
+}
+
+#[test]
+fn each_end_of_a_forbidden_edge_carries_its_names_and_the_decisions_they_break() {
+    let project = ruled();
+
+    let level = map(&project, &["src"]);
+
+    let children = level["children"].as_array().unwrap();
+    let forbidden = |address: &str| {
+        let child = children.iter().find(|child| child["address"] == address);
+        child.unwrap()["forbidden"].clone()
+    };
+    let decisions = serde_json::json!(["ui-names-the-store"]);
+    assert_eq!(
+        [forbidden("src/ui.rs"), forbidden("src/api.rs")],
+        [
+            serde_json::json!({ "names": 1, "named": 0, "decisions": decisions }),
+            serde_json::json!({ "names": 0, "named": 1, "decisions": decisions }),
+        ]
+    );
+}
+
+#[test]
+fn a_level_of_a_forbidden_import_and_an_undecided_node_matches_golden() {
+    let project = ruled();
+    let levels = [map(&project, &[]), map(&project, &["src"])];
+
+    let rendered = serde_json::to_string_pretty(&levels).unwrap() + "\n";
+
+    assert_golden("map_rules.json", &rendered);
+}

@@ -12,7 +12,7 @@
 //! refused: its frame lists the decisions on it.
 
 use crate::sources::{self, ListedDecision, NodeDecision, Unlisted};
-use crate::store::{ProjectState, StatusName, Store};
+use crate::store::{ASKS_FIRST, HELD_BY, ProjectState, ProofKind, StatusName, Store};
 use crate::tools::paging::{DecisionsPage, PagedDecision, cut, decisions_page};
 use crate::tools::result::ToolError;
 use crate::tools::spec::kinds::{Position, Text};
@@ -136,18 +136,37 @@ fn declare_listed<T>(fields: &mut Shown<'_, T>, of: fn(&T) -> &ListedDecision) {
     fields.required("status", "Its status.", &status, move |t| {
         &of(t).marks.status
     });
-    let asks_first = "Whether it asks the owner first, whatever its status: its component is one \
-                      `[ownership] ask_first` lists.";
-    fields.required("asks_first", asks_first, &Bool, move |t| {
+    fields.required("asks_first", ASKS_FIRST, &Bool, move |t| {
         &of(t).marks.asks_first
     });
     let revised = "Whether it is a proposed revision of an accepted decision.";
     fields.required("revised", revised, &Bool, move |t| &of(t).marks.revised);
+    declare_held(fields, of);
+}
+
+/// The fields of what holds the [`ListedDecision`] `of` reaches in a `T`
+/// and what of it does not resolve or is broken.
+fn declare_held<T>(fields: &mut Shown<'_, T>, of: fn(&T) -> &ListedDecision) {
+    let held_by = Tag {
+        all: &ProofKind::ALL,
+        name: ProofKind::as_str,
+    };
+    fields.optional("held_by", HELD_BY, &held_by, move |t| {
+        of(t).marks.held_by.as_ref()
+    });
+    let broken = "Whether it is broken: ever accepted, and a name breaks the rule that \
+                  governs it, which `trurlic check` fails on.";
+    fields.required("broken", broken, &Bool, move |t| &of(t).marks.broken);
     let not_resolving = "Its anchors that do not resolve in this tree: missing on a decision ever \
                       accepted, malformed or ambiguous. `check` tells a stale one from a pending \
                       one.";
     fields.required("anchors_not_resolving", not_resolving, &Count, move |t| {
         &of(t).marks.anchors_not_resolving
+    });
+    let entries = "The entries of the rule that governs it, where it was ever accepted, that \
+                   name no node of this tree.";
+    fields.required("entries_not_resolving", entries, &Count, move |t| {
+        &of(t).marks.entries_not_resolving
     });
 }
 
@@ -170,7 +189,10 @@ mod tests {
                     status: StatusName::Proposed,
                     asks_first: false,
                     revised: false,
+                    held_by: None,
+                    broken: false,
                     anchors_not_resolving: 0,
+                    entries_not_resolving: 0,
                 },
             },
             children: vec!["src/a".to_owned()],
