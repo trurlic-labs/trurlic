@@ -41,7 +41,7 @@ function placeOf(route) {
     case 'decision': return decision(route.name);
     case 'system':
     case 'decisions': return system(route);
-    case 'file': return file(route.file, route.line);
+    case 'file': return file(route);
     default: return exhausted(route);
   }
 }

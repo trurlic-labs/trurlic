@@ -24,7 +24,7 @@ This project records its architecture decisions in `.trurlic/`, one TOML file pe
 
 Every agent that changed a file does this before it reports, a delegated agent too:
 
-1. Run `trurlic review`, or `trurlic review --staged` for the staged change; it lists the decisions your change touched.
+1. Run `trurlic review`. It reviews your work tree against where its branch forked from the main work tree's `HEAD`, your commits included; in the main work tree it reviews against `HEAD`, so pass `--base` there. It lists the decisions your change touched, the rules it breaks and the anchors it leaves stale; `trurlic review --staged` reviews what the index stages.
 2. Make the change follow each decision listed, or revise that decision through `apply`.
 3. Run `trurlic check` until it passes. It checks the decisions, and no build, lint or test command of the project stands in for it.
 

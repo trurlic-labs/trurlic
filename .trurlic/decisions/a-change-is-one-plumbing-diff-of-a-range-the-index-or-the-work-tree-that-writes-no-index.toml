@@ -24,7 +24,7 @@ anchors = [
     { file = "src/git/diff.rs", symbol = "under" },
     { file = "src/git/diff.rs", symbol = "work_tree" },
     { file = "src/git/patch.rs" },
-    { file = "src/sources/sides.rs", symbol = "sides" },
+    { file = "src/sources/change.rs", symbol = "changes" },
 ]
 depends_on = [
     "every-git-invocation-clears-the-variables-that-redirect-git",

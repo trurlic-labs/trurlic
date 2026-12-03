@@ -6,20 +6,21 @@
 
 use serde_json::Value;
 
+use crate::budget::{self, Shrinkable};
 use crate::tools::paging::fill;
 use crate::tools::spec::output::{Count, Items, Nested, Str, Texts};
-use crate::tools::spec::{Output, Shown};
+use crate::tools::spec::{Output, Shown, to_value};
 use crate::tools::truncate::json_len;
 
 /// A section's items before the budget cuts them, out of `total`: every
 /// item but a ranked section's, which holds only the best a result can.
-pub(super) struct Listed<T> {
-    pub(super) total: usize,
-    pub(super) items: Vec<T>,
+pub(crate) struct Listed<T> {
+    pub(crate) total: usize,
+    pub(crate) items: Vec<T>,
 }
 
 impl<T> Listed<T> {
-    pub(super) fn all(items: impl IntoIterator<Item = T>) -> Self {
+    pub(crate) fn all(items: impl IntoIterator<Item = T>) -> Self {
         let items: Vec<T> = items.into_iter().collect();
         Self {
             total: items.len(),
@@ -28,7 +29,7 @@ impl<T> Listed<T> {
     }
 
     /// The first `items` of `total`.
-    pub(super) fn of(total: usize, items: impl IntoIterator<Item = T>) -> Self {
+    pub(crate) fn of(total: usize, items: impl IntoIterator<Item = T>) -> Self {
         Self {
             total,
             items: items.into_iter().collect(),
@@ -38,7 +39,7 @@ impl<T> Listed<T> {
     /// The section of the first `keep` items, every one when `None`, with
     /// the count of the rest and `more`, where they are, when it leaves
     /// any out.
-    pub(super) fn cut(self, keep: Option<usize>, more: &'static str) -> Part<T> {
+    pub(crate) fn cut(self, keep: Option<usize>, more: &'static str) -> Part<T> {
         let Self { total, mut items } = self;
         if let Some(keep) = keep {
             items.truncate(keep);
@@ -54,7 +55,7 @@ impl<T> Listed<T> {
 
     /// The section with none of its items shown: what a report measures
     /// before it is filled.
-    pub(super) const fn frame(&self) -> Part<T> {
+    pub(crate) const fn frame(&self) -> Part<T> {
         Part {
             total: self.total,
             items: Vec::new(),
@@ -66,7 +67,7 @@ impl<T> Listed<T> {
     /// The bytes the counts of a page of a section paged by decision may
     /// grow by beside its items: its `next`, the longest `decision` of an
     /// item.
-    pub(super) fn next_reserve(&self, decision: impl Fn(&T) -> &str) -> usize {
+    pub(crate) fn next_reserve(&self, decision: impl Fn(&T) -> &str) -> usize {
         let names = self.items.iter();
         let longest = names.map(|item| json_len(&Value::from(decision(item))));
         r#","next":"#.len() + longest.max().unwrap_or(0)
@@ -76,7 +77,7 @@ impl<T> Listed<T> {
     /// on while they fit `room`, each as `fitted` makes it fit and as
     /// `bytes` measures it after the item listed before it; and the first
     /// item it leaves out, whose decision the next page starts at.
-    pub(super) fn page(
+    pub(crate) fn page(
         self,
         room: usize,
         more: &'static str,
@@ -136,5 +137,82 @@ impl<T: Output> Output for Part<T> {
             &part.items
         });
         declare_cut(fields);
+    }
+}
+
+/// The bytes of the note of what a part leaves out, its `more` being
+/// `more`: `,"omitted":N,"more":"..."`, N at most 20 digits.
+pub(crate) fn note(more: &str) -> usize {
+    41 + more.len()
+}
+
+/// The sizes of a section's items as JSON, the section keyed by `K`: what
+/// [`budget::level`] cuts.
+pub(crate) struct Sizes<K> {
+    key: K,
+    /// Where the items the section leaves out are.
+    more: &'static str,
+    /// The bytes of the first `k + 1` items with the commas between them.
+    ends: Vec<usize>,
+    /// Whether the section has items beyond those given, so that even
+    /// whole it carries the note of what it leaves out.
+    beyond: bool,
+}
+
+impl<K: Copy + Eq> Sizes<K> {
+    /// The sizes of `listed`, the items of the section `key`, whose items
+    /// left out are where `more` says.
+    pub(crate) fn of<T: Output>(key: K, more: &'static str, listed: &Listed<T>) -> Self {
+        let mut ends = Vec::with_capacity(listed.items.len());
+        let mut end = 0usize;
+        for (index, item) in listed.items.iter().enumerate() {
+            end = end
+                .saturating_add(usize::from(index > 0))
+                .saturating_add(json_len(&to_value(item)));
+            ends.push(end);
+        }
+        Self {
+            key,
+            more,
+            ends,
+            beyond: listed.total > listed.items.len(),
+        }
+    }
+
+    /// The items of `key` kept at `level`, with the count of the rest.
+    pub(crate) fn part<T>(all: &[Self], key: K, listed: Listed<T>, level: usize) -> Part<T> {
+        let sizes = all.iter().find(|sizes| sizes.key == key);
+        let kept = sizes
+            .and_then(|sizes| budget::limit(sizes, level).map(|limit| sizes.count_within(limit)));
+        let more = sizes.map_or("", |sizes| sizes.more);
+        listed.cut(kept, more)
+    }
+
+    fn count_within(&self, limit: usize) -> usize {
+        self.ends.partition_point(|&end| end <= limit)
+    }
+}
+
+impl<K> Shrinkable for Sizes<K> {
+    fn full(&self) -> usize {
+        let items = self.ends.last().copied().unwrap_or(0);
+        if self.beyond {
+            items.saturating_add(self.note())
+        } else {
+            items
+        }
+    }
+
+    fn note(&self) -> usize {
+        note(self.more)
+    }
+
+    fn kept(&self, limit: usize) -> usize {
+        self.ends
+            .partition_point(|&end| end <= limit)
+            .checked_sub(1)
+            .and_then(|last| self.ends.get(last))
+            .copied()
+            .unwrap_or(0)
     }
 }

@@ -6,7 +6,7 @@ use clap::builder::PossibleValuesParser;
 use clap::{Parser, Subcommand};
 
 use crate::console::diag;
-use crate::store::Placement;
+use crate::store::{Placement, visible_lines};
 use crate::tools::{self, ToolError};
 use crate::{Error, Result, commands};
 
@@ -112,21 +112,6 @@ enum ProjectCommand {
     /// Rewrite every file of `.trurlic/` that is not in canonical form.
     Fmt,
 
-    /// Print the decisions a change touched, each with how, its choice and
-    /// what it rejected: the working tree against `HEAD`, files git does
-    /// not track and does not ignore included, or with `--staged` the
-    /// index. It reports and fails for nothing it finds: the exit status is
-    /// 0 unless the review could not run.
-    Review {
-        /// Review what the index stages, not the working tree.
-        #[arg(long)]
-        staged: bool,
-
-        /// Review only the changes at or under these paths, relative to
-        /// the code root.
-        paths: Vec<String>,
-    },
-
     /// Migrate `.trurlic/` to the current format version.
     Migrate {
         /// Show what would change without writing.
@@ -215,6 +200,67 @@ enum ToolCommand {
         /// Print the tool's JSON result.
         #[arg(long)]
         json: bool,
+    },
+
+    /// Print what a change did to the architecture: the decisions whose
+    /// code it touched, each with how, its choice and what it rejected,
+    /// the rules it breaks, the anchors it leaves unresolved, what it did
+    /// to the decisions themselves, those near it and depending on it, and
+    /// the changed definitions no decision covers. The change is the work
+    /// tree, untracked files included, against where its branch forked
+    /// from the main work tree's (`HEAD` itself there). It fails for
+    /// nothing it finds: the exit status is 0 unless the review could not
+    /// run.
+    Review {
+        /// Review what the index stages, against `HEAD` or `--base`.
+        #[arg(long, conflicts_with = "range")]
+        staged: bool,
+
+        /// The commit the work tree or the index is compared with.
+        #[arg(long, conflicts_with = "range")]
+        base: Option<String>,
+
+        /// Two commits, `from..to`: review `to` against `from`.
+        #[arg(long)]
+        range: Option<String>,
+
+        /// Narrow the accepted decisions changed, the interdiff and the
+        /// queue to this origin; under `shared` with no `--since`, read the
+        /// interdiff from the graph's commits of this origin.
+        #[arg(long)]
+        origin: Option<String>,
+
+        /// Under `shared`: the commit of the graph's history the interdiff
+        /// starts after, by default the last `accept`'s.
+        #[arg(long)]
+        since: Option<String>,
+
+        /// Show this section alone, with the whole result budget.
+        #[arg(long, value_parser = PossibleValuesParser::new(tools::review_sections()))]
+        section: Option<String>,
+
+        /// With `--section`: the position of the first item to list, a
+        /// page's `next`.
+        #[arg(long, value_name = "N", requires = "section")]
+        from_position: Option<usize>,
+
+        /// With `--section hunks`, which needs it: the changed file whose
+        /// hunks to show.
+        #[arg(long)]
+        path: Option<String>,
+
+        /// Print the tool's JSON result.
+        #[arg(long)]
+        json: bool,
+
+        /// With `--json`: every item of every section, past the result
+        /// budget, for a renderer.
+        #[arg(long, requires = "json")]
+        full: bool,
+
+        /// Review only the changes at or under these paths, relative to
+        /// the code root.
+        paths: Vec<String>,
     },
 
     /// Validate `.trurlic/`, its placement in git, its anchors in the code
@@ -400,6 +446,36 @@ fn run_tool(command: ToolCommand) -> std::result::Result<(), ToolError> {
     match command {
         // `--json` is required: the JSON is the one form `brief` prints.
         ToolCommand::Brief(brief) => commands::brief(&cwd, brief.flags()),
+        ToolCommand::Review {
+            staged,
+            base,
+            range,
+            origin,
+            since,
+            section,
+            from_position,
+            path,
+            json,
+            full,
+            paths,
+        } => commands::review(
+            &cwd,
+            commands::ReviewFlags {
+                staged,
+                base: base.as_deref(),
+                range: range.as_deref(),
+                origin: origin.as_deref(),
+                since: since.as_deref(),
+                section: section.as_deref(),
+                from_position,
+                path: path.as_deref(),
+                paths: &paths,
+            },
+            match full {
+                true => commands::ReviewFormat::Full,
+                false => commands::ReviewFormat::Fitted(format(json)),
+            },
+        ),
         ToolCommand::Apply { file, json } => commands::apply(&cwd, &file, format(json)),
         ToolCommand::Accept {
             names,
@@ -438,12 +514,13 @@ fn run_tool(command: ToolCommand) -> std::result::Result<(), ToolError> {
 
 /// The exit status of a finished command, its error printed on stderr. Every
 /// command's error type goes through here, so all fail with status 1 and
-/// `error: <message>`.
+/// `error: <message>`, each line shown as a terminal may print it: a
+/// message quotes paths and node files, a parse error their lines.
 fn report(outcome: std::result::Result<(), impl Display>) -> ExitCode {
     match outcome {
         Ok(()) => ExitCode::SUCCESS,
         Err(e) => {
-            diag!("error: {e}");
+            diag!("error: {}", visible_lines(&e.to_string()));
             ExitCode::FAILURE
         }
     }
@@ -456,14 +533,6 @@ fn run(command: ProjectCommand) -> Result<()> {
         ProjectCommand::Serve => commands::serve(&cwd),
         ProjectCommand::Ui { port } => commands::ui(&cwd, port),
         ProjectCommand::Fmt => commands::fmt(&cwd),
-        ProjectCommand::Review {
-            staged: true,
-            paths,
-        } => commands::review_staged(&cwd, &paths),
-        ProjectCommand::Review {
-            staged: false,
-            paths,
-        } => commands::review(&cwd, &paths),
         ProjectCommand::Migrate { dry_run, placement } => {
             let mode = if dry_run {
                 commands::DryRun::Yes

@@ -1,0 +1,23 @@
+component = "commands"
+choice = "The page reads the change from review over its default range, a section at a time: a file's hunks, the files and coverage for the tree, the touched decisions, the accepted ones taken away"
+reason = "The page computes no fact, so what a change did is review's: the same call the twin makes with no argument, the work tree against where its branch forked under tracked, the graph's commits since the last accept under shared. Each section is asked alone and read whole by position, as a fitted call cuts every section to one level and would drop lines of a file's gutter or rows of the tree. With changes only, kept in the address so a reload keeps it, every stretch beyond three lines of a hunk folds into one row, whose lines are still fetched, as the lines after them are coloured from them. An accepted decision the change removed, merged away or deleted is shown with the restore command review composes. A review that is no result is shown where its fact would be."
+alternatives = [
+    "One fitted call for every section: rejected because the budget cuts the hunks and the files the gutter and the tree must show whole",
+    "Fold by the page's own diff of the file against git: rejected because the page asks git nothing and holds no fact of its own",
+]
+status = "proposed"
+origin = "each fact of the staged read and the commit's rules stated in one decision, the page's change anchored on its reads, and the tests that hold three decisions named as their proofs"
+created = "2026-12-03T13:51:17.339143972Z"
+anchors = [
+    { file = "ui/change.js", symbol = "acceptedChanges" },
+    { file = "ui/change.js", symbol = "hunksOf" },
+    { file = "ui/change.js", symbol = "touchedDecisions" },
+    { file = "ui/change.js", symbol = "touchedFiles" },
+    { file = "ui/logic/fold.js", symbol = "CONTEXT" },
+    { file = "ui/logic/fold.js", symbol = "Rows" },
+    { file = "ui/test/fold.test.js" },
+]
+depends_on = [
+    "a-file-s-text-is-coloured-from-the-line-above-and-a-window-above-recolours-below",
+    "a-review-lists-each-accepted-decision-a-change-changed-with-the-command-that-restores-it",
+]

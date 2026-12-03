@@ -18,6 +18,11 @@ test('a target names its arguments by name, one absent left out, the text percen
   equal(target('/api/text', { from_position: 40, file: 'src/a b.rs' }), '/api/text?file=src%2Fa%20b.rs&from_position=40');
 });
 
+test('an array is one pair an item in its order, and a boolean its word, as the server types them', () => {
+  equal(target('/api/review', { staged: true, paths: ['src/b.rs', 'src/a b.rs'] }),
+    '/api/review?paths=src%2Fb.rs&paths=src%2Fa%20b.rs&staged=true');
+});
+
 /**
  * A queue page whose counts name `next`, or none.
  * @param {string | undefined} next
@@ -180,11 +185,13 @@ const ROUTES = {
   decision: { place: 'decision', name: 'a b%/c' },
   system: { place: 'system', node: null },
   decisions: { place: 'decisions', node: 'src/a b' },
-  file: { place: 'file', file: 'src/a b%.rs', line: 12 },
+  file: { place: 'file', file: 'src/a b%.rs', line: 12, changes: false },
 };
 
 test('every route is read back from its hash', () => {
-  for (const route of Object.values(ROUTES)) deepEqual(parse(href(route)), route);
+  /** @type {Route[]} */
+  const changes = [{ place: 'file', file: 'src/a.rs', line: 3, changes: true }, { place: 'file', file: 'src/a.rs', line: null, changes: true }];
+  for (const route of [...Object.values(ROUTES), ...changes]) deepEqual(parse(href(route)), route);
 });
 
 test('a hash of no place, a malformed escape or a decision or a file with no name is Review', () => {

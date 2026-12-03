@@ -11,8 +11,9 @@ import { exhausted } from './state.js';
 
 /**
  * A route: Review; a decision, by name; a node's map or its decisions,
- * the top for `null`; a file, at a line or at none.
- * @typedef {{ place: 'review' } | { place: 'decision', name: string } | { place: 'system' | 'decisions', node: string | null } | { place: 'file', file: string, line: number | null }} Route
+ * the top for `null`; a file, at a line or at none, whole or its changes
+ * only.
+ * @typedef {{ place: 'review' } | { place: 'decision', name: string } | { place: 'system' | 'decisions', node: string | null } | { place: 'file', file: string, line: number | null, changes: boolean }} Route
  */
 
 /** @type {Route} */
@@ -41,8 +42,10 @@ export function parse(hash) {
     case 'decisions': return { place, node: target === ROOT ? null : target };
     case 'decision': return target === null ? REVIEW : { place, name: target };
     case 'file': {
-      const line = Number(/^line=(\d+)$/.exec(query)?.[1]);
-      return target === null ? REVIEW : { place, file: target, line: Number.isInteger(line) && line > 0 ? line : null };
+      const parts = query.split('&');
+      const line = Number(parts.map((part) => /^line=(\d+)$/.exec(part)?.[1]).find((at) => at !== undefined));
+      const changes = parts.includes('changes');
+      return target === null ? REVIEW : { place, file: target, line: Number.isInteger(line) && line > 0 ? line : null, changes };
     }
     default: return REVIEW;
   }
@@ -60,8 +63,9 @@ export function href(route) {
     case 'system':
     case 'decisions': return route.node === null ? `#/${route.place}` : `#/${route.place}/${encodeURIComponent(route.node)}`;
     case 'file': {
+      const query = [route.line === null ? null : `line=${route.line}`, route.changes ? 'changes' : null].filter((part) => part !== null);
       const shown = `#/file/${encodeURIComponent(route.file)}`;
-      return route.line === null ? shown : `${shown}?line=${route.line}`;
+      return query.length === 0 ? shown : `${shown}?${query.join('&')}`;
     }
     default: return exhausted(route);
   }
@@ -73,7 +77,7 @@ export function href(route) {
  * @returns {string}
  */
 export function childHref(child) {
-  return href(enterable(child) ? { place: 'system', node: child.address } : { place: 'file', file: child.address, line: null });
+  return href(enterable(child) ? { place: 'system', node: child.address } : { place: 'file', file: child.address, line: null, changes: false });
 }
 
 /**

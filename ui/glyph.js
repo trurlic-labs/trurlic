@@ -47,6 +47,21 @@ export function glyph(state) {
   return h('span', { class: `g ${state}`, role: 'img', 'aria-label': WORD[state], title: WORD[state] }, GLYPH[state]);
 }
 
+/** The word of an accepted decision whose code the change under review touched. */
+const CHANGED = 'accepted, its code changed';
+
+/**
+ * The chip of `state`, or, for an accepted decision whose code the change
+ * under review touched (`touched`), `~`.
+ * @param {State} state
+ * @param {boolean} touched
+ * @returns {HTMLElement}
+ */
+export function stateGlyph(state, touched) {
+  if (state !== 'acc' || !touched) return glyph(state);
+  return h('span', { class: 'g acc', role: 'img', 'aria-label': CHANGED, title: CHANGED }, '~');
+}
+
 /**
  * The chip of an accepted decision taken away: removed or merged, the
  * owner's answer waiting, or its file deleted.

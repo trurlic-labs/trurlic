@@ -39,8 +39,11 @@
 mod anchored;
 mod blobs;
 mod cache;
+mod change;
 mod findings;
 mod frame;
+mod graph_files;
+mod held;
 mod indexer;
 mod level;
 mod lexical;
@@ -52,7 +55,6 @@ mod ruled;
 mod search;
 mod sides;
 mod source;
-mod staged;
 mod text;
 mod walk;
 mod worktrees;
@@ -61,6 +63,7 @@ pub(crate) use anchored::{
     AnchorDefinition, AnchorReading, MAX_LISTED_DEFINITIONS, Reading, Resolved, TargetKind,
     TestReadings, anchor_readings,
 };
+pub(crate) use change::{ChangeFacts, ChangeSources, Compare, Written, change, judged_side};
 pub(crate) use findings::{checked_findings, checked_tree, planned, tree_findings, tree_rules};
 pub(crate) use frame::{
     AnchoredDecision, DEFINITION_KINDS, FileDefinition, Frame, ImplBlock, Impls, IndexState,
@@ -82,7 +85,6 @@ pub(crate) use search::{
     Hit, HitDefinition, HitKind, MAX_QUERY_BYTES, MIN_QUERY_BYTES, Match, Query, QueryFault,
     Search, Window, search,
 };
-pub(crate) use sides::sides;
 pub(crate) use text::served_bytes;
 pub(crate) use walk::tree_sources;
 pub(crate) use worktrees::{UnreadLine, UnreadWorktree};

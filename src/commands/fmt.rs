@@ -3,6 +3,7 @@ use std::path::Path;
 use crate::Result;
 use crate::console::out;
 use crate::discovery::discover;
+use crate::store::visible;
 
 use super::graph_name;
 
@@ -17,7 +18,7 @@ pub(crate) fn fmt(cwd: &Path) -> Result<()> {
         return Ok(());
     }
     for file in &formatted {
-        out!("formatted {file}")?;
+        out!("formatted {}", visible(&file.to_string()))?;
     }
     Ok(())
 }

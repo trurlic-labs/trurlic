@@ -827,6 +827,468 @@ export type MapSearchResult = {
   truncated?: Array<{ [key: string]: unknown }>;
 };
 
+/** The query of `/api/review`. */
+export type ReviewQuery = {
+  /** The commit the work tree or the index is compared with, a revision git resolves. */
+  base?: string;
+  /** With `section`: the position of the first item to list, a previous call's `next`. */
+  from_position?: number;
+  /** Narrow `accepted_changes`, `interdiff` and `queue` to the decisions whose origin is this; under `shared` with no `since`, `interdiff` reads the graph's commits of this origin. */
+  origin?: string;
+  /** With `section: "hunks"`, which needs it: the changed file whose hunks to give. */
+  path?: string;
+  /** Review only the changes at or under these paths, relative to the code root. */
+  paths?: Array<string>;
+  /** Two commits, `from..to`: the change is `to` against `from`. */
+  range?: string;
+  /** The one section to return, with the whole budget. */
+  section?: "accepted_changes" | "files" | "rules" | "anchors" | "touched" | "interdiff" | "nearby" | "dependents" | "coverage" | "hunks";
+  /** Under `shared`: the commit of the graph's history `interdiff` starts after, a revision of the graph's repository; by default the last `accept`'s. */
+  since?: string;
+  /** Review what the index stages, against HEAD or `base`. */
+  staged?: boolean;
+};
+
+/** What `/api/review` answers. */
+export type ReviewResult = {
+  /** The decisions the owner accepted whose file the change wrote with a revision or a removal that waits for the owner, and those whose file it deleted with no removal waiting, each with the command that restores the accepted text, by name. */
+  accepted_changes?: {
+    /** The items that fit, in order. */
+    items: Array<{
+      /** The choice the owner accepted. */
+      accepted_choice: string;
+      /** The answer to give `restore` where it asks: `reject`. */
+      answer?: string;
+      /** `revised`, `removed` or `merged`, each waiting for the owner, or `deleted`: its file gone with no removal waiting. */
+      change: "revised" | "removed" | "merged" | "deleted";
+      /** A revision's choice, which replaces the accepted one if taken. */
+      choice?: string;
+      /** A deleted one's: the commit that still holds its file. */
+      commit?: string;
+      /** Its name. */
+      decision: string;
+      /** A removal's or a merge's: whether the decision governs until the owner answers. */
+      governs?: boolean;
+      /** The decision a merge folds it into, or a removal moves its edges to. */
+      into?: string;
+      /** The `origin` of the change: a removal's own, else the decision's. */
+      origin?: string;
+      /** The command that brings the accepted text back, from the code root. */
+      restore?: string;
+    }>;
+    /** Where the items left out are. */
+    more?: string;
+    /** The items left out. */
+    omitted?: number;
+    /** The section's items. */
+    total: number;
+  };
+  /** The anchor findings on the changed paths in the side after, as `check` gives them, each with its carried repair. */
+  anchors?: {
+    /** The items that fit, in order. */
+    items: Array<{
+      /** The anchor, `file` or `file::symbol`. */
+      anchor: string;
+      /** The decision. */
+      decision: string;
+      /** The finding. */
+      finding: {
+        /** What makes it one, as a sentence after the anchor: the cause, or the count. */
+        cause: string;
+        /** `stale`: it names nothing in this tree and no other worktree holds it, on a decision ever accepted; `unresolved`: the same where git was not asked, so stale or pending, which only `trurlic check` tells apart; `malformed`: a symbol out of the grammar or on a directory; `not_test`: named by a proof, it names a definition outside test code, or only ones in it that are no test, a helper of a test module among them; `ambiguous`: its symbol names definitions of several paths; `unverified`: its file is of a kind no resolver reads or cannot be indexed, or, named by a proof, its language has forms of a test the index does not read or an attribute the index does not expand is on it; `weak`: its symbol is one name, not the whole path of what it names, that 10 or more files of its kind define; `pending`: it names nothing here and another worktree holds what it names; `planned`: it names nothing here, on a decision never accepted. `stale` and `pending` only where git was asked, `unresolved` only where it was not. */
+        kind: "stale" | "unresolved" | "malformed" | "not_test" | "ambiguous" | "unverified" | "weak" | "pending" | "planned";
+        /** Whether the anchor counts as not resolving in this tree, as a `map` list counts it: a kind `trurlic check` fails on, `stale`, `malformed`, `not_test` or `ambiguous`, or `unresolved`, which it finds stale or pending. A `pending` one resolves in another worktree; an `unverified`, `weak` or `planned` one is no fault of the anchor. */
+        not_resolving: boolean;
+        /** Present on a stale anchor the tree and git's history show moved: the anchor `repair_anchors` replaces it by. */
+        repair?: string;
+        /** Where git was asked, `trurlic check`: `error` for `stale`, `malformed`, `not_test` and `ambiguous`, which fail it; `warning` for `unverified` and `weak`; `note` for `pending` and `planned`. */
+        severity?: "error" | "warning" | "note";
+      };
+      /** Which part of the decision names it: `anchor`, one of its anchors, or `proof`, the test its proof names, judged as an anchor is, the one a revision proposes as a decision never accepted's. */
+      part: "anchor" | "proof";
+    }>;
+    /** Where the items left out are. */
+    more?: string;
+    /** The items left out. */
+    omitted?: number;
+    /** The section's items. */
+    total: number;
+  };
+  /** The changed definitions no decision covers. */
+  coverage?: {
+    /** The changed definitions of code that is not a test. */
+    definitions: number;
+    /** Each file with uncovered code, by path. */
+    files: {
+      /** The items that fit, in order. */
+      items: Array<{
+        /** The change added it. */
+        added: boolean;
+        /** Its uncovered definitions, those the change wrote whole first. */
+        definitions: Array<{
+          /** Its first line. */
+          first_line: number;
+          /** Its kind. */
+          kind: string;
+          /** Its last line. */
+          last_line: number;
+          /** Its path in the file, as a symbol anchor names it. */
+          name: string;
+          /** Every line of it is the change's. */
+          written: boolean;
+        }>;
+        /** The entries of its lists left out, from their ends, so it fits a page alone. */
+        omitted?: number;
+        /** Its changed lines outside every definition. */
+        outside_lines: number;
+        /** Its path. */
+        path: string;
+      }>;
+      /** Where the items left out are. */
+      more?: string;
+      /** The items left out. */
+      omitted?: number;
+      /** The section's items. */
+      total: number;
+    };
+    /** The changed paths the index does not read as code. */
+    not_code: number;
+    /** The files with a changed line outside every definition. */
+    outside: number;
+    /** The changed files of code the walk passes over. */
+    passed_over: number;
+    /** The changed files under a crate depended on by path. */
+    path_dependency: number;
+    /** The changed definitions of test code. */
+    test_definitions: number;
+    /** Of them, those no symbol anchor covers. */
+    uncovered: number;
+  };
+  /** The decisions that depend on a touched one within 2 edges, the nearest first. */
+  dependents?: {
+    /** The items that fit, in order. */
+    items: Array<{
+      /** Its choice. */
+      choice: string;
+      /** Its name. */
+      decision: string;
+      /** The `depends_on` edges to the nearest touched decision. */
+      hops: number;
+      /** The touched decision it depends on. */
+      on: string;
+    }>;
+    /** Where the items left out are. */
+    more?: string;
+    /** The items left out. */
+    omitted?: number;
+    /** The section's items. */
+    total: number;
+  };
+  /** The changed paths, by path, a renamed file's old path deleted and its new one added. */
+  files?: {
+    /** The items that fit, in order. */
+    items: Array<{
+      /** `added`, `deleted` or `modified`. */
+      edit: string;
+      /** A file of the graph, which only an anchor that names it reaches. */
+      graph: boolean;
+      /** Its path. */
+      path: string;
+      /** Named in bytes that are not UTF-8: `path` is the longest directory above it that is, which only a directory anchor there reaches. */
+      unread: boolean;
+    }>;
+    /** Where the items left out are. */
+    more?: string;
+    /** The items left out. */
+    omitted?: number;
+    /** The section's items. */
+    total: number;
+  };
+  /** With `section: "hunks"` and `path`: that file's hunks on the side after. */
+  hunks?: {
+    /** The items that fit, in order. */
+    items: Array<{
+      /** Its lines on the side after. */
+      count: number;
+      /** The entries of its lists left out, from their ends, so it fits a page alone. */
+      omitted?: number;
+      /** Its first line on the side after; where `count` is 0, the line before which lines were taken out. */
+      start: number;
+      /** The runs of it no decision covers. */
+      uncovered: Array<{
+        /** Its lines. */
+        count: number;
+        /** Its first line. */
+        start: number;
+      }>;
+    }>;
+    /** Where the items left out are. */
+    more?: string;
+    /** The items left out. */
+    omitted?: number;
+    /** The section's items. */
+    total: number;
+  };
+  /** What the change did to the decisions themselves, by `origin`, those under none first, then by name. */
+  interdiff?: {
+    /** The items that fit, in order. */
+    items: Array<{
+      /** Removed or merged: whether the owner had accepted it. */
+      accepted?: boolean;
+      /** Alternatives added. */
+      alternatives_added: Array<string>;
+      /** Alternatives removed. */
+      alternatives_removed: Array<string>;
+      /** Anchors added. */
+      anchors_added: Array<string>;
+      /** Anchors removed. */
+      anchors_removed: Array<string>;
+      /** The other fields a revision changed: `reason`, `proof`, `component`, `status`. */
+      changed: Array<string>;
+      /** Its choice after the change, or before where it is gone. */
+      choice?: string;
+      /** A revision's choice before, where it changed. */
+      choice_before?: string;
+      /** Its name. */
+      decision: string;
+      /** Edges added. */
+      depends_on_added: Array<string>;
+      /** Edges removed. */
+      depends_on_removed: Array<string>;
+      /** `added`, `removed`, `merged` (removed, its anchors gained by `merged_into`), `revised` or `unread` (its file before is no decision). */
+      kind: string;
+      /** The decision that gained its anchors. */
+      merged_into?: string;
+      /** The entries of its lists left out, from their ends, so it fits a page alone. */
+      omitted?: number;
+      /** The `origin` it carries. */
+      origin?: string;
+      /** Removed or merged: `waits` for the owner, its file keeping it; `confirmed` by the owner; or `deleted` with no removal waiting before. */
+      removal?: "waits" | "confirmed" | "deleted";
+      /** The name its file had. */
+      renamed_from?: string;
+    }>;
+    /** Where the items left out are. */
+    more?: string;
+    /** The items left out. */
+    omitted?: number;
+    /** The section's items. */
+    total: number;
+  };
+  /** The decisions the change reached by their files or directories alone. */
+  nearby?: {
+    /** The items that fit, in order. */
+    items: Array<{
+      /** The accepted choice a pending revision changes. */
+      accepted_choice?: string;
+      /** What it rejected; a touched decision's alone. */
+      alternatives: Array<string>;
+      /** It asks the owner first. */
+      asks_first: boolean;
+      /** Its choice. */
+      choice: string;
+      /** Its name. */
+      decision: string;
+      /** `rule` or `test`, what holds it beyond its text; absent: on trust. */
+      held_by?: string;
+      /** The entries of its lists left out, from their ends, so it fits a page alone. */
+      omitted?: number;
+      /** The `origin` of a proposed decision. */
+      origin?: string;
+      /** A removal or a merge of it waits for the owner. */
+      removal: boolean;
+      /** A proposed revision of accepted text. */
+      revised: boolean;
+      /** `proposed` or `accepted`. */
+      status: string;
+      /** Each anchor touched, the nearest first. */
+      touches: Array<{
+        /** The anchor, `file` or `file::symbol`. */
+        anchor: string;
+        /** Why its code cannot be judged. */
+        cause?: string;
+        /** `code_changed`, `code_added`, `code_removed`, `unjudged`, `file_added`, `file_deleted`, `file_modified` or `under_directory`. */
+        how: string;
+        /** The changed paths under the directory. */
+        paths?: number;
+        /** The test the decision's proof names, not one of its anchors. */
+        proof: boolean;
+      }>;
+    }>;
+    /** Where the items left out are. */
+    more?: string;
+    /** The items left out. */
+    omitted?: number;
+    /** The section's items. */
+    total: number;
+  };
+  /** With `section`: the position of the first item left out, where `from_position` lists on. */
+  next?: number;
+  /** The owner's queue under the call's `origin`, counted. */
+  queue?: {
+    /** Of them, those that ask the owner first. */
+    asks_first: number;
+    /** Where the queue is listed. */
+    more: string;
+    /** Of them, the removals and merges of accepted decisions. */
+    removals: number;
+    /** Of them, the proposed revisions of accepted text. */
+    revised: number;
+    /** What waits for the owner's answer: the proposed decisions, the revisions of accepted ones and the removals and merges of accepted ones, as `status` section `queue` counts them. */
+    waiting: number;
+  };
+  /** The decisions whose rule the side after breaks or leaves undecided, as `status` section `rules` lists them. */
+  rules?: {
+    /** The items that fit, in order. */
+    items: Array<{
+      /** Its choice. */
+      choice: string;
+      /** The decision. */
+      decision: string;
+      /** Present exactly when the decision is broken: ever accepted, and a name breaks the rule that governs it, which `trurlic check` fails on. The text to give an agent so it changes the code, never the decision: the choice the owner accepted, the first offending names with their files, lines and nodes, each path and name a JSON string, the rest counted, then `trurlic check` to run. Never cut: at most 6144 bytes. */
+      fix_prompt?: string;
+      /** What the rule that governs the decision finds: its own, or on a revision of an accepted decision the accepted one. Absent where only a revision holds a rule. */
+      governing?: {
+        /** The first offending names, by judged node, file, line and node named. */
+        offences: Array<{
+          /** The file that writes it, by its path from the code root. */
+          file: string;
+          /** The line that writes it: an import's last segment, a dependency's key. */
+          line: number;
+          /** The node it names, by its address: the module file its steps reach before a re-export, or a crate's directory. */
+          named: string;
+          /** The judged node whose code writes the name, by its address. */
+          node: string;
+        }>;
+        /** The offences and unknown entries left out: `trurlic check` lists every one. */
+        omitted?: number;
+        /** The first of `broken`, a name its code writes outside what the rule allows; `unknown_node`, an entry that names no node of the code tree; `undecided`, a name whose node the index cannot tell; else `held`. */
+        result: "broken" | "unknown_node" | "undecided" | "held";
+        /** How `trurlic check` reports `result`: `error`, which fails it, `warning` or `note`. Absent where the rule holds. */
+        severity?: "error" | "warning" | "note";
+        /** How many names under the judged nodes have no node the index can tell, by cause. */
+        undecided: Array<{
+          /** `unknown_name`, a path whose named node the resolver cannot tell; `refused_file`, a source file the index refused; `unread_language`, a source file of a language whose imports the index does not read; `unknown_crate`, a crate whose manifest is unread or a dependency's crate the walk does not hold. */
+          cause: string;
+          /** The names of that cause, a file whose names are all unknown counted once. */
+          count: number;
+        }>;
+        /** The first entries of the rule that name no node of the code tree, sorted. */
+        unknown_nodes: Array<string>;
+      };
+      /** On a revision of an accepted decision that proposes another rule: what that rule finds, which binds once the owner accepts it. */
+      revised?: {
+        /** The first offending names, by judged node, file, line and node named. */
+        offences: Array<{
+          /** The file that writes it, by its path from the code root. */
+          file: string;
+          /** The line that writes it: an import's last segment, a dependency's key. */
+          line: number;
+          /** The node it names, by its address: the module file its steps reach before a re-export, or a crate's directory. */
+          named: string;
+          /** The judged node whose code writes the name, by its address. */
+          node: string;
+        }>;
+        /** The offences and unknown entries left out: `trurlic check` lists every one. */
+        omitted?: number;
+        /** The first of `broken`, a name its code writes outside what the rule allows; `unknown_node`, an entry that names no node of the code tree; `undecided`, a name whose node the index cannot tell; else `held`. */
+        result: "broken" | "unknown_node" | "undecided" | "held";
+        /** How `trurlic check` reports `result`: `error`, which fails it, `warning` or `note`. Absent where the rule holds. */
+        severity?: "error" | "warning" | "note";
+        /** How many names under the judged nodes have no node the index can tell, by cause. */
+        undecided: Array<{
+          /** `unknown_name`, a path whose named node the resolver cannot tell; `refused_file`, a source file the index refused; `unread_language`, a source file of a language whose imports the index does not read; `unknown_crate`, a crate whose manifest is unread or a dependency's crate the walk does not hold. */
+          cause: string;
+          /** The names of that cause, a file whose names are all unknown counted once. */
+          count: number;
+        }>;
+        /** The first entries of the rule that name no node of the code tree, sorted. */
+        unknown_nodes: Array<string>;
+      };
+    }>;
+    /** Where the items left out are. */
+    more?: string;
+    /** The items left out. */
+    omitted?: number;
+    /** The section's items. */
+    total: number;
+  };
+  /** The change compared. */
+  summary: {
+    /** Whether `base` is the commit `HEAD` names, as it is for the index by default and for the work tree in the main work tree. */
+    at_head: boolean;
+    /** The commit compared from; absent for the empty tree. */
+    base?: string;
+    /** The changed paths but the graph's own files. */
+    changed: number;
+    /** `work_tree`, `index` or `range`. */
+    compared: string;
+    /** The graph's own files the change changed. */
+    graph_files: number;
+    /** Under `shared`, the commit of the graph's history `interdiff` starts after: the last `accept`'s, or `since`'s. */
+    graph_since?: string;
+    /** Under `shared`, whether the walk of the graph's history stopped at its bound before the stretch's start. */
+    history_cut: boolean;
+    /** Why `interdiff` was not read where the change holds it: a graph file of the side after that does not read as its kind, the side and the file named; the code is judged against the graph on disk. */
+    interdiff_cause?: string;
+    /** Whether `interdiff` was read: under `tracked`, from the project's diff over the change; under `shared`, from the graph's history after the last `accept`, after `since`, or of `origin`. */
+    interdiff_read: boolean;
+    /** The changed paths named in bytes that are not UTF-8, which only a directory anchor above reaches. */
+    unread_paths: number;
+  };
+  /** With `section`: the items between the page's first and `next` that no page holds, each passing a page alone. */
+  too_large?: number;
+  /** The decisions whose code the change touched, a symbol's or a proof's test, those that ask first first, then the nearest. */
+  touched?: {
+    /** The items that fit, in order. */
+    items: Array<{
+      /** The accepted choice a pending revision changes. */
+      accepted_choice?: string;
+      /** What it rejected; a touched decision's alone. */
+      alternatives: Array<string>;
+      /** It asks the owner first. */
+      asks_first: boolean;
+      /** Its choice. */
+      choice: string;
+      /** Its name. */
+      decision: string;
+      /** `rule` or `test`, what holds it beyond its text; absent: on trust. */
+      held_by?: string;
+      /** The entries of its lists left out, from their ends, so it fits a page alone. */
+      omitted?: number;
+      /** The `origin` of a proposed decision. */
+      origin?: string;
+      /** A removal or a merge of it waits for the owner. */
+      removal: boolean;
+      /** A proposed revision of accepted text. */
+      revised: boolean;
+      /** `proposed` or `accepted`. */
+      status: string;
+      /** Each anchor touched, the nearest first. */
+      touches: Array<{
+        /** The anchor, `file` or `file::symbol`. */
+        anchor: string;
+        /** Why its code cannot be judged. */
+        cause?: string;
+        /** `code_changed`, `code_added`, `code_removed`, `unjudged`, `file_added`, `file_deleted`, `file_modified` or `under_directory`. */
+        how: string;
+        /** The changed paths under the directory. */
+        paths?: number;
+        /** The test the decision's proof names, not one of its anchors. */
+        proof: boolean;
+      }>;
+    }>;
+    /** Where the items left out are. */
+    more?: string;
+    /** The items left out. */
+    omitted?: number;
+    /** The section's items. */
+    total: number;
+  };
+  /** Present only when the result was cut to fit the result budget: each cut, by JSON pointer, with what it omitted. */
+  truncated?: Array<{ [key: string]: unknown }>;
+};
+
 /** The query of `/api/stamp`. */
 export type StampQuery = {
 };
@@ -1648,6 +2110,7 @@ export interface Routes {
   "/api/map/decisions": { query: MapDecisionsQuery; result: MapDecisionsResult };
   "/api/map/frame": { query: MapFrameQuery; result: MapFrameResult };
   "/api/map/search": { query: MapSearchQuery; result: MapSearchResult };
+  "/api/review": { query: ReviewQuery; result: ReviewResult };
   "/api/stamp": { query: StampQuery; result: StampResult };
   "/api/status": { query: StatusQuery; result: StatusResult };
   "/api/text": { query: TextQuery; result: TextResult };

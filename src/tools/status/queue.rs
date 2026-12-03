@@ -42,8 +42,8 @@ use crate::tools::spec::tool::Outcome;
 use crate::tools::spec::{Output, Shown, to_value};
 use crate::tools::truncate::json_len;
 
-use super::part::{Listed, Part};
 use super::section::Section;
+use crate::tools::part::{Listed, Part};
 
 /// What waits for the owner's answer, as the queue lists it.
 pub(crate) struct QueueItem {
@@ -125,16 +125,23 @@ pub(super) fn queue(
     from: Option<&str>,
 ) -> Outcome<(Queue, QueueCounts)> {
     let (items, accepted) = ranked(state, origin);
-    let counts = QueueCounts {
+    let counts = counted(&items, accepted);
+    let start = start(&items, from)?;
+    Ok((Queue::of(items, start), counts))
+}
+
+/// The totals of the queue `items`, in [`ranked`]'s order, beside the
+/// `accepted` decisions with nothing waiting: the one count of the queue
+/// `status` and `review` give.
+pub(in crate::tools) fn counted(items: &[QueueItem], accepted: usize) -> QueueCounts {
+    QueueCounts {
         accepted,
         asks_first: items.iter().filter(|item| item.asks_first).count(),
         revised: items.iter().filter(|item| item.revised).count(),
         removals: items.iter().filter(|item| item.removal.is_some()).count(),
         origins: Vec::new(),
         next: None,
-    };
-    let start = start(&items, from)?;
-    Ok((Queue::of(items, start), counts))
+    }
 }
 
 /// What in `state` waits for the owner whose origin is `origin`, or all

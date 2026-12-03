@@ -409,7 +409,7 @@ function anchorRow(anchor, checked) {
     const label = [h('b', {}, visible(anchor.anchor)), h('span', {}, spans.join(', ') || resolved.target), checked ? findingOf(checked) : null];
     const row = checked ? `srow ${tone(checked)}` : 'srow';
     if (resolved.file === undefined) return h('p', { class: row }, label);
-    return h('a', { class: row, href: href({ place: 'file', file: resolved.file, line: resolved.definitions?.[0]?.first_line ?? null }) }, label);
+    return h('a', { class: row, href: href({ place: 'file', file: resolved.file, line: resolved.definitions?.[0]?.first_line ?? null, changes: false }) }, label);
   }
   return exhausted(anchor);
 }

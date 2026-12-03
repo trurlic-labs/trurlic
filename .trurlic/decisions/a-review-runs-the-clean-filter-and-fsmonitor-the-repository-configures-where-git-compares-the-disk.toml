@@ -1,0 +1,19 @@
+component = "git"
+choice = "Where a review or the commit gate compares the disk, the clean filter, filter process and core.fsmonitor the project's repository configures run as under git status; trurlic overrides none"
+reason = "A file on disk whose stat moved is compared by its content as git cleans it, so where a review or the commit gate compares the disk (the work tree's diff-index and ls-files, the index's ls-files --modified, a range's diff-index of its end) git runs the clean filter or filter process the repository's attributes and configuration name for the file, and asks the core.fsmonitor it configures which files moved, as under git status. They are the user's own configuration, run by the user's git on the user's files. check asks the same core.fsmonitor through its ls-files and runs no filter, as it reads the disk. No test holds this: it is git's behaviour, which trurlic leaves as it is."
+alternatives = [
+    "Override the attributes with an empty --attr-source or an info/attributes of trurlic's own: rejected because eol and LFS attributes would then change the bytes compared, so every such file would differ, and --attr-source needs git 2.40",
+    "Pin core.fsmonitor=false: rejected because it changes no fact and only makes git stat every file, which the user's monitor is there to spare, and check asks it too",
+]
+status = "proposed"
+origin = "a clean filter or fsmonitor the repository configures stated as the user's own, run where git compares the disk"
+created = "2026-12-03T15:46:47.804039723Z"
+anchors = [
+    { file = "src/git/diff.rs", symbol = "PINNED" },
+    { file = "src/git/diff.rs", symbol = "work_tree" },
+    { file = "src/git/held.rs", symbol = "committed" },
+    { file = "src/git/held.rs", symbol = "staged_asked" },
+]
+depends_on = [
+    "a-change-is-one-plumbing-diff-of-a-range-the-index-or-the-work-tree-that-writes-no-index",
+]

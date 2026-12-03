@@ -17,11 +17,11 @@ use super::fit::{Items, fill, frame};
 use super::history::history_item;
 use super::issues::issue_item;
 use super::lint::{self, Patterns};
-use super::part::Listed;
 use super::queue::queue;
 use super::report::Report;
 use super::rules::rules;
 use super::section::{SECTIONS, Section};
+use crate::tools::part::Listed;
 
 pub(crate) static STATUS: ToolSpec<StatusArgs, Report> = ToolSpec {
     name: "status",

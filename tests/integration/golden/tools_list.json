@@ -3894,6 +3894,1392 @@
         "type": "object"
       },
       "title": "Status"
+    },
+    {
+      "annotations": {
+        "destructiveHint": false,
+        "idempotentHint": true,
+        "openWorldHint": false,
+        "readOnlyHint": true,
+        "title": "Review"
+      },
+      "description": "What a change did to the architecture: run it before handing a change over. The change is the work tree against where its branch forked from the main work tree's (HEAD itself there), untracked files included; `staged` the index against HEAD; `base` another base; `range` `a..b` two commits. `paths` narrows it. Sections: `files`, the changed paths; `rules`, each decision whose rule the side after breaks or leaves undecided (as `status` section `rules` judges); `anchors`, the anchor findings on the changed paths as `check` gives them; `touched`, each decision whose code the change touched (a symbol anchor's definitions, or its proof's test, differ between the sides), with what holds it (`held_by`, absent: on trust), its choice and what it rejected; `interdiff`, what the change did to the decisions, by `origin`: under `tracked` over the change, under `shared` from the graph's history after the last `accept` (`since` another commit of it; `origin` alone, that origin's commits); `accepted_changes`, each accepted decision the change gave a revision, removal or merge that waits for the owner, or whose file it deleted, with the command that restores it; `nearby`, decisions reached by a file or directory anchor alone; `dependents`, those depending on a touched one within 2 edges; `coverage`, the changed definitions no symbol anchor covers, test code counted apart; `queue`, the owner's queue as `status` counts it. `touched` and `accepted_changes` come first, within half the budget, a touched decision too large cut to fit, its lists' entries left out counted in `omitted`; the other sections share the rest. A section past the budget gives `omitted` and `more`; `section` gives it alone the whole budget, paged by `from_position` from `next`, an item no page holds counted in `too_large`. `section: \"hunks\"` with `path`: that file's changed lines, each with its runs no decision covers. `origin` narrows `interdiff`, `accepted_changes` and `queue`. Writes nothing but the index cache.",
+      "inputSchema": {
+        "additionalProperties": false,
+        "properties": {
+          "base": {
+            "description": "The commit the work tree or the index is compared with, a revision git resolves.",
+            "maxLength": 256,
+            "type": "string"
+          },
+          "from_position": {
+            "description": "With `section`: the position of the first item to list, a previous call's `next`.",
+            "minimum": 0,
+            "type": "integer"
+          },
+          "origin": {
+            "description": "Narrow `accepted_changes`, `interdiff` and `queue` to the decisions whose origin is this; under `shared` with no `since`, `interdiff` reads the graph's commits of this origin.",
+            "maxLength": 200,
+            "type": "string"
+          },
+          "path": {
+            "description": "With `section: \"hunks\"`, which needs it: the changed file whose hunks to give.",
+            "minLength": 1,
+            "type": "string"
+          },
+          "paths": {
+            "description": "Review only the changes at or under these paths, relative to the code root.",
+            "items": {
+              "minLength": 1,
+              "type": "string"
+            },
+            "maxItems": 100,
+            "minItems": 1,
+            "type": "array"
+          },
+          "range": {
+            "description": "Two commits, `from..to`: the change is `to` against `from`.",
+            "maxLength": 514,
+            "type": "string"
+          },
+          "section": {
+            "description": "The one section to return, with the whole budget.",
+            "enum": [
+              "accepted_changes",
+              "files",
+              "rules",
+              "anchors",
+              "touched",
+              "interdiff",
+              "nearby",
+              "dependents",
+              "coverage",
+              "hunks"
+            ],
+            "type": "string"
+          },
+          "since": {
+            "description": "Under `shared`: the commit of the graph's history `interdiff` starts after, a revision of the graph's repository; by default the last `accept`'s.",
+            "maxLength": 256,
+            "type": "string"
+          },
+          "staged": {
+            "description": "Review what the index stages, against HEAD or `base`.",
+            "type": "boolean"
+          }
+        },
+        "type": "object"
+      },
+      "name": "review",
+      "outputSchema": {
+        "additionalProperties": false,
+        "properties": {
+          "accepted_changes": {
+            "additionalProperties": false,
+            "description": "The decisions the owner accepted whose file the change wrote with a revision or a removal that waits for the owner, and those whose file it deleted with no removal waiting, each with the command that restores the accepted text, by name.",
+            "properties": {
+              "items": {
+                "description": "The items that fit, in order.",
+                "items": {
+                  "additionalProperties": false,
+                  "properties": {
+                    "accepted_choice": {
+                      "description": "The choice the owner accepted.",
+                      "type": "string"
+                    },
+                    "answer": {
+                      "description": "The answer to give `restore` where it asks: `reject`.",
+                      "type": "string"
+                    },
+                    "change": {
+                      "description": "`revised`, `removed` or `merged`, each waiting for the owner, or `deleted`: its file gone with no removal waiting.",
+                      "enum": [
+                        "revised",
+                        "removed",
+                        "merged",
+                        "deleted"
+                      ],
+                      "type": "string"
+                    },
+                    "choice": {
+                      "description": "A revision's choice, which replaces the accepted one if taken.",
+                      "type": "string"
+                    },
+                    "commit": {
+                      "description": "A deleted one's: the commit that still holds its file.",
+                      "type": "string"
+                    },
+                    "decision": {
+                      "description": "Its name.",
+                      "type": "string"
+                    },
+                    "governs": {
+                      "description": "A removal's or a merge's: whether the decision governs until the owner answers.",
+                      "type": "boolean"
+                    },
+                    "into": {
+                      "description": "The decision a merge folds it into, or a removal moves its edges to.",
+                      "type": "string"
+                    },
+                    "origin": {
+                      "description": "The `origin` of the change: a removal's own, else the decision's.",
+                      "type": "string"
+                    },
+                    "restore": {
+                      "description": "The command that brings the accepted text back, from the code root.",
+                      "type": "string"
+                    }
+                  },
+                  "required": [
+                    "decision",
+                    "change",
+                    "accepted_choice"
+                  ],
+                  "type": "object"
+                },
+                "type": "array"
+              },
+              "more": {
+                "description": "Where the items left out are.",
+                "type": "string"
+              },
+              "omitted": {
+                "description": "The items left out.",
+                "minimum": 0,
+                "type": "integer"
+              },
+              "total": {
+                "description": "The section's items.",
+                "minimum": 0,
+                "type": "integer"
+              }
+            },
+            "required": [
+              "total",
+              "items"
+            ],
+            "type": "object"
+          },
+          "anchors": {
+            "additionalProperties": false,
+            "description": "The anchor findings on the changed paths in the side after, as `check` gives them, each with its carried repair.",
+            "properties": {
+              "items": {
+                "description": "The items that fit, in order.",
+                "items": {
+                  "additionalProperties": false,
+                  "properties": {
+                    "anchor": {
+                      "description": "The anchor, `file` or `file::symbol`.",
+                      "type": "string"
+                    },
+                    "decision": {
+                      "description": "The decision.",
+                      "type": "string"
+                    },
+                    "finding": {
+                      "additionalProperties": false,
+                      "description": "The finding.",
+                      "properties": {
+                        "cause": {
+                          "description": "What makes it one, as a sentence after the anchor: the cause, or the count.",
+                          "type": "string"
+                        },
+                        "kind": {
+                          "description": "`stale`: it names nothing in this tree and no other worktree holds it, on a decision ever accepted; `unresolved`: the same where git was not asked, so stale or pending, which only `trurlic check` tells apart; `malformed`: a symbol out of the grammar or on a directory; `not_test`: named by a proof, it names a definition outside test code, or only ones in it that are no test, a helper of a test module among them; `ambiguous`: its symbol names definitions of several paths; `unverified`: its file is of a kind no resolver reads or cannot be indexed, or, named by a proof, its language has forms of a test the index does not read or an attribute the index does not expand is on it; `weak`: its symbol is one name, not the whole path of what it names, that 10 or more files of its kind define; `pending`: it names nothing here and another worktree holds what it names; `planned`: it names nothing here, on a decision never accepted. `stale` and `pending` only where git was asked, `unresolved` only where it was not.",
+                          "enum": [
+                            "stale",
+                            "unresolved",
+                            "malformed",
+                            "not_test",
+                            "ambiguous",
+                            "unverified",
+                            "weak",
+                            "pending",
+                            "planned"
+                          ],
+                          "type": "string"
+                        },
+                        "not_resolving": {
+                          "description": "Whether the anchor counts as not resolving in this tree, as a `map` list counts it: a kind `trurlic check` fails on, `stale`, `malformed`, `not_test` or `ambiguous`, or `unresolved`, which it finds stale or pending. A `pending` one resolves in another worktree; an `unverified`, `weak` or `planned` one is no fault of the anchor.",
+                          "type": "boolean"
+                        },
+                        "repair": {
+                          "description": "Present on a stale anchor the tree and git's history show moved: the anchor `repair_anchors` replaces it by.",
+                          "type": "string"
+                        },
+                        "severity": {
+                          "description": "Where git was asked, `trurlic check`: `error` for `stale`, `malformed`, `not_test` and `ambiguous`, which fail it; `warning` for `unverified` and `weak`; `note` for `pending` and `planned`.",
+                          "enum": [
+                            "error",
+                            "warning",
+                            "note"
+                          ],
+                          "type": "string"
+                        }
+                      },
+                      "required": [
+                        "kind",
+                        "cause",
+                        "not_resolving"
+                      ],
+                      "type": "object"
+                    },
+                    "part": {
+                      "description": "Which part of the decision names it: `anchor`, one of its anchors, or `proof`, the test its proof names, judged as an anchor is, the one a revision proposes as a decision never accepted's.",
+                      "enum": [
+                        "anchor",
+                        "proof"
+                      ],
+                      "type": "string"
+                    }
+                  },
+                  "required": [
+                    "decision",
+                    "part",
+                    "anchor",
+                    "finding"
+                  ],
+                  "type": "object"
+                },
+                "type": "array"
+              },
+              "more": {
+                "description": "Where the items left out are.",
+                "type": "string"
+              },
+              "omitted": {
+                "description": "The items left out.",
+                "minimum": 0,
+                "type": "integer"
+              },
+              "total": {
+                "description": "The section's items.",
+                "minimum": 0,
+                "type": "integer"
+              }
+            },
+            "required": [
+              "total",
+              "items"
+            ],
+            "type": "object"
+          },
+          "coverage": {
+            "additionalProperties": false,
+            "description": "The changed definitions no decision covers.",
+            "properties": {
+              "definitions": {
+                "description": "The changed definitions of code that is not a test.",
+                "minimum": 0,
+                "type": "integer"
+              },
+              "files": {
+                "additionalProperties": false,
+                "description": "Each file with uncovered code, by path.",
+                "properties": {
+                  "items": {
+                    "description": "The items that fit, in order.",
+                    "items": {
+                      "additionalProperties": false,
+                      "properties": {
+                        "added": {
+                          "description": "The change added it.",
+                          "type": "boolean"
+                        },
+                        "definitions": {
+                          "description": "Its uncovered definitions, those the change wrote whole first.",
+                          "items": {
+                            "additionalProperties": false,
+                            "properties": {
+                              "first_line": {
+                                "description": "Its first line.",
+                                "minimum": 0,
+                                "type": "integer"
+                              },
+                              "kind": {
+                                "description": "Its kind.",
+                                "type": "string"
+                              },
+                              "last_line": {
+                                "description": "Its last line.",
+                                "minimum": 0,
+                                "type": "integer"
+                              },
+                              "name": {
+                                "description": "Its path in the file, as a symbol anchor names it.",
+                                "type": "string"
+                              },
+                              "written": {
+                                "description": "Every line of it is the change's.",
+                                "type": "boolean"
+                              }
+                            },
+                            "required": [
+                              "name",
+                              "kind",
+                              "first_line",
+                              "last_line",
+                              "written"
+                            ],
+                            "type": "object"
+                          },
+                          "type": "array"
+                        },
+                        "omitted": {
+                          "description": "The entries of its lists left out, from their ends, so it fits a page alone.",
+                          "minimum": 0,
+                          "type": "integer"
+                        },
+                        "outside_lines": {
+                          "description": "Its changed lines outside every definition.",
+                          "minimum": 0,
+                          "type": "integer"
+                        },
+                        "path": {
+                          "description": "Its path.",
+                          "type": "string"
+                        }
+                      },
+                      "required": [
+                        "path",
+                        "added",
+                        "outside_lines",
+                        "definitions"
+                      ],
+                      "type": "object"
+                    },
+                    "type": "array"
+                  },
+                  "more": {
+                    "description": "Where the items left out are.",
+                    "type": "string"
+                  },
+                  "omitted": {
+                    "description": "The items left out.",
+                    "minimum": 0,
+                    "type": "integer"
+                  },
+                  "total": {
+                    "description": "The section's items.",
+                    "minimum": 0,
+                    "type": "integer"
+                  }
+                },
+                "required": [
+                  "total",
+                  "items"
+                ],
+                "type": "object"
+              },
+              "not_code": {
+                "description": "The changed paths the index does not read as code.",
+                "minimum": 0,
+                "type": "integer"
+              },
+              "outside": {
+                "description": "The files with a changed line outside every definition.",
+                "minimum": 0,
+                "type": "integer"
+              },
+              "passed_over": {
+                "description": "The changed files of code the walk passes over.",
+                "minimum": 0,
+                "type": "integer"
+              },
+              "path_dependency": {
+                "description": "The changed files under a crate depended on by path.",
+                "minimum": 0,
+                "type": "integer"
+              },
+              "test_definitions": {
+                "description": "The changed definitions of test code.",
+                "minimum": 0,
+                "type": "integer"
+              },
+              "uncovered": {
+                "description": "Of them, those no symbol anchor covers.",
+                "minimum": 0,
+                "type": "integer"
+              }
+            },
+            "required": [
+              "definitions",
+              "uncovered",
+              "test_definitions",
+              "outside",
+              "not_code",
+              "path_dependency",
+              "passed_over",
+              "files"
+            ],
+            "type": "object"
+          },
+          "dependents": {
+            "additionalProperties": false,
+            "description": "The decisions that depend on a touched one within 2 edges, the nearest first.",
+            "properties": {
+              "items": {
+                "description": "The items that fit, in order.",
+                "items": {
+                  "additionalProperties": false,
+                  "properties": {
+                    "choice": {
+                      "description": "Its choice.",
+                      "type": "string"
+                    },
+                    "decision": {
+                      "description": "Its name.",
+                      "type": "string"
+                    },
+                    "hops": {
+                      "description": "The `depends_on` edges to the nearest touched decision.",
+                      "minimum": 0,
+                      "type": "integer"
+                    },
+                    "on": {
+                      "description": "The touched decision it depends on.",
+                      "type": "string"
+                    }
+                  },
+                  "required": [
+                    "decision",
+                    "hops",
+                    "on",
+                    "choice"
+                  ],
+                  "type": "object"
+                },
+                "type": "array"
+              },
+              "more": {
+                "description": "Where the items left out are.",
+                "type": "string"
+              },
+              "omitted": {
+                "description": "The items left out.",
+                "minimum": 0,
+                "type": "integer"
+              },
+              "total": {
+                "description": "The section's items.",
+                "minimum": 0,
+                "type": "integer"
+              }
+            },
+            "required": [
+              "total",
+              "items"
+            ],
+            "type": "object"
+          },
+          "files": {
+            "additionalProperties": false,
+            "description": "The changed paths, by path, a renamed file's old path deleted and its new one added.",
+            "properties": {
+              "items": {
+                "description": "The items that fit, in order.",
+                "items": {
+                  "additionalProperties": false,
+                  "properties": {
+                    "edit": {
+                      "description": "`added`, `deleted` or `modified`.",
+                      "type": "string"
+                    },
+                    "graph": {
+                      "description": "A file of the graph, which only an anchor that names it reaches.",
+                      "type": "boolean"
+                    },
+                    "path": {
+                      "description": "Its path.",
+                      "type": "string"
+                    },
+                    "unread": {
+                      "description": "Named in bytes that are not UTF-8: `path` is the longest directory above it that is, which only a directory anchor there reaches.",
+                      "type": "boolean"
+                    }
+                  },
+                  "required": [
+                    "path",
+                    "edit",
+                    "graph",
+                    "unread"
+                  ],
+                  "type": "object"
+                },
+                "type": "array"
+              },
+              "more": {
+                "description": "Where the items left out are.",
+                "type": "string"
+              },
+              "omitted": {
+                "description": "The items left out.",
+                "minimum": 0,
+                "type": "integer"
+              },
+              "total": {
+                "description": "The section's items.",
+                "minimum": 0,
+                "type": "integer"
+              }
+            },
+            "required": [
+              "total",
+              "items"
+            ],
+            "type": "object"
+          },
+          "hunks": {
+            "additionalProperties": false,
+            "description": "With `section: \"hunks\"` and `path`: that file's hunks on the side after.",
+            "properties": {
+              "items": {
+                "description": "The items that fit, in order.",
+                "items": {
+                  "additionalProperties": false,
+                  "properties": {
+                    "count": {
+                      "description": "Its lines on the side after.",
+                      "minimum": 0,
+                      "type": "integer"
+                    },
+                    "omitted": {
+                      "description": "The entries of its lists left out, from their ends, so it fits a page alone.",
+                      "minimum": 0,
+                      "type": "integer"
+                    },
+                    "start": {
+                      "description": "Its first line on the side after; where `count` is 0, the line before which lines were taken out.",
+                      "minimum": 0,
+                      "type": "integer"
+                    },
+                    "uncovered": {
+                      "description": "The runs of it no decision covers.",
+                      "items": {
+                        "additionalProperties": false,
+                        "properties": {
+                          "count": {
+                            "description": "Its lines.",
+                            "minimum": 0,
+                            "type": "integer"
+                          },
+                          "start": {
+                            "description": "Its first line.",
+                            "minimum": 0,
+                            "type": "integer"
+                          }
+                        },
+                        "required": [
+                          "start",
+                          "count"
+                        ],
+                        "type": "object"
+                      },
+                      "type": "array"
+                    }
+                  },
+                  "required": [
+                    "start",
+                    "count",
+                    "uncovered"
+                  ],
+                  "type": "object"
+                },
+                "type": "array"
+              },
+              "more": {
+                "description": "Where the items left out are.",
+                "type": "string"
+              },
+              "omitted": {
+                "description": "The items left out.",
+                "minimum": 0,
+                "type": "integer"
+              },
+              "total": {
+                "description": "The section's items.",
+                "minimum": 0,
+                "type": "integer"
+              }
+            },
+            "required": [
+              "total",
+              "items"
+            ],
+            "type": "object"
+          },
+          "interdiff": {
+            "additionalProperties": false,
+            "description": "What the change did to the decisions themselves, by `origin`, those under none first, then by name.",
+            "properties": {
+              "items": {
+                "description": "The items that fit, in order.",
+                "items": {
+                  "additionalProperties": false,
+                  "properties": {
+                    "accepted": {
+                      "description": "Removed or merged: whether the owner had accepted it.",
+                      "type": "boolean"
+                    },
+                    "alternatives_added": {
+                      "description": "Alternatives added.",
+                      "items": {
+                        "type": "string"
+                      },
+                      "type": "array"
+                    },
+                    "alternatives_removed": {
+                      "description": "Alternatives removed.",
+                      "items": {
+                        "type": "string"
+                      },
+                      "type": "array"
+                    },
+                    "anchors_added": {
+                      "description": "Anchors added.",
+                      "items": {
+                        "type": "string"
+                      },
+                      "type": "array"
+                    },
+                    "anchors_removed": {
+                      "description": "Anchors removed.",
+                      "items": {
+                        "type": "string"
+                      },
+                      "type": "array"
+                    },
+                    "changed": {
+                      "description": "The other fields a revision changed: `reason`, `proof`, `component`, `status`.",
+                      "items": {
+                        "type": "string"
+                      },
+                      "type": "array"
+                    },
+                    "choice": {
+                      "description": "Its choice after the change, or before where it is gone.",
+                      "type": "string"
+                    },
+                    "choice_before": {
+                      "description": "A revision's choice before, where it changed.",
+                      "type": "string"
+                    },
+                    "decision": {
+                      "description": "Its name.",
+                      "type": "string"
+                    },
+                    "depends_on_added": {
+                      "description": "Edges added.",
+                      "items": {
+                        "type": "string"
+                      },
+                      "type": "array"
+                    },
+                    "depends_on_removed": {
+                      "description": "Edges removed.",
+                      "items": {
+                        "type": "string"
+                      },
+                      "type": "array"
+                    },
+                    "kind": {
+                      "description": "`added`, `removed`, `merged` (removed, its anchors gained by `merged_into`), `revised` or `unread` (its file before is no decision).",
+                      "type": "string"
+                    },
+                    "merged_into": {
+                      "description": "The decision that gained its anchors.",
+                      "type": "string"
+                    },
+                    "omitted": {
+                      "description": "The entries of its lists left out, from their ends, so it fits a page alone.",
+                      "minimum": 0,
+                      "type": "integer"
+                    },
+                    "origin": {
+                      "description": "The `origin` it carries.",
+                      "type": "string"
+                    },
+                    "removal": {
+                      "description": "Removed or merged: `waits` for the owner, its file keeping it; `confirmed` by the owner; or `deleted` with no removal waiting before.",
+                      "enum": [
+                        "waits",
+                        "confirmed",
+                        "deleted"
+                      ],
+                      "type": "string"
+                    },
+                    "renamed_from": {
+                      "description": "The name its file had.",
+                      "type": "string"
+                    }
+                  },
+                  "required": [
+                    "decision",
+                    "kind",
+                    "changed",
+                    "alternatives_added",
+                    "alternatives_removed",
+                    "anchors_added",
+                    "anchors_removed",
+                    "depends_on_added",
+                    "depends_on_removed"
+                  ],
+                  "type": "object"
+                },
+                "type": "array"
+              },
+              "more": {
+                "description": "Where the items left out are.",
+                "type": "string"
+              },
+              "omitted": {
+                "description": "The items left out.",
+                "minimum": 0,
+                "type": "integer"
+              },
+              "total": {
+                "description": "The section's items.",
+                "minimum": 0,
+                "type": "integer"
+              }
+            },
+            "required": [
+              "total",
+              "items"
+            ],
+            "type": "object"
+          },
+          "nearby": {
+            "additionalProperties": false,
+            "description": "The decisions the change reached by their files or directories alone.",
+            "properties": {
+              "items": {
+                "description": "The items that fit, in order.",
+                "items": {
+                  "additionalProperties": false,
+                  "properties": {
+                    "accepted_choice": {
+                      "description": "The accepted choice a pending revision changes.",
+                      "type": "string"
+                    },
+                    "alternatives": {
+                      "description": "What it rejected; a touched decision's alone.",
+                      "items": {
+                        "type": "string"
+                      },
+                      "type": "array"
+                    },
+                    "asks_first": {
+                      "description": "It asks the owner first.",
+                      "type": "boolean"
+                    },
+                    "choice": {
+                      "description": "Its choice.",
+                      "type": "string"
+                    },
+                    "decision": {
+                      "description": "Its name.",
+                      "type": "string"
+                    },
+                    "held_by": {
+                      "description": "`rule` or `test`, what holds it beyond its text; absent: on trust.",
+                      "type": "string"
+                    },
+                    "omitted": {
+                      "description": "The entries of its lists left out, from their ends, so it fits a page alone.",
+                      "minimum": 0,
+                      "type": "integer"
+                    },
+                    "origin": {
+                      "description": "The `origin` of a proposed decision.",
+                      "type": "string"
+                    },
+                    "removal": {
+                      "description": "A removal or a merge of it waits for the owner.",
+                      "type": "boolean"
+                    },
+                    "revised": {
+                      "description": "A proposed revision of accepted text.",
+                      "type": "boolean"
+                    },
+                    "status": {
+                      "description": "`proposed` or `accepted`.",
+                      "type": "string"
+                    },
+                    "touches": {
+                      "description": "Each anchor touched, the nearest first.",
+                      "items": {
+                        "additionalProperties": false,
+                        "properties": {
+                          "anchor": {
+                            "description": "The anchor, `file` or `file::symbol`.",
+                            "type": "string"
+                          },
+                          "cause": {
+                            "description": "Why its code cannot be judged.",
+                            "type": "string"
+                          },
+                          "how": {
+                            "description": "`code_changed`, `code_added`, `code_removed`, `unjudged`, `file_added`, `file_deleted`, `file_modified` or `under_directory`.",
+                            "type": "string"
+                          },
+                          "paths": {
+                            "description": "The changed paths under the directory.",
+                            "minimum": 0,
+                            "type": "integer"
+                          },
+                          "proof": {
+                            "description": "The test the decision's proof names, not one of its anchors.",
+                            "type": "boolean"
+                          }
+                        },
+                        "required": [
+                          "anchor",
+                          "proof",
+                          "how"
+                        ],
+                        "type": "object"
+                      },
+                      "type": "array"
+                    }
+                  },
+                  "required": [
+                    "decision",
+                    "status",
+                    "revised",
+                    "asks_first",
+                    "removal",
+                    "touches",
+                    "choice",
+                    "alternatives"
+                  ],
+                  "type": "object"
+                },
+                "type": "array"
+              },
+              "more": {
+                "description": "Where the items left out are.",
+                "type": "string"
+              },
+              "omitted": {
+                "description": "The items left out.",
+                "minimum": 0,
+                "type": "integer"
+              },
+              "total": {
+                "description": "The section's items.",
+                "minimum": 0,
+                "type": "integer"
+              }
+            },
+            "required": [
+              "total",
+              "items"
+            ],
+            "type": "object"
+          },
+          "next": {
+            "description": "With `section`: the position of the first item left out, where `from_position` lists on.",
+            "minimum": 0,
+            "type": "integer"
+          },
+          "queue": {
+            "additionalProperties": false,
+            "description": "The owner's queue under the call's `origin`, counted.",
+            "properties": {
+              "asks_first": {
+                "description": "Of them, those that ask the owner first.",
+                "minimum": 0,
+                "type": "integer"
+              },
+              "more": {
+                "description": "Where the queue is listed.",
+                "type": "string"
+              },
+              "removals": {
+                "description": "Of them, the removals and merges of accepted decisions.",
+                "minimum": 0,
+                "type": "integer"
+              },
+              "revised": {
+                "description": "Of them, the proposed revisions of accepted text.",
+                "minimum": 0,
+                "type": "integer"
+              },
+              "waiting": {
+                "description": "What waits for the owner's answer: the proposed decisions, the revisions of accepted ones and the removals and merges of accepted ones, as `status` section `queue` counts them.",
+                "minimum": 0,
+                "type": "integer"
+              }
+            },
+            "required": [
+              "waiting",
+              "asks_first",
+              "revised",
+              "removals",
+              "more"
+            ],
+            "type": "object"
+          },
+          "rules": {
+            "additionalProperties": false,
+            "description": "The decisions whose rule the side after breaks or leaves undecided, as `status` section `rules` lists them.",
+            "properties": {
+              "items": {
+                "description": "The items that fit, in order.",
+                "items": {
+                  "additionalProperties": false,
+                  "properties": {
+                    "choice": {
+                      "description": "Its choice.",
+                      "type": "string"
+                    },
+                    "decision": {
+                      "description": "The decision.",
+                      "type": "string"
+                    },
+                    "fix_prompt": {
+                      "description": "Present exactly when the decision is broken: ever accepted, and a name breaks the rule that governs it, which `trurlic check` fails on. The text to give an agent so it changes the code, never the decision: the choice the owner accepted, the first offending names with their files, lines and nodes, each path and name a JSON string, the rest counted, then `trurlic check` to run. Never cut: at most 6144 bytes.",
+                      "type": "string"
+                    },
+                    "governing": {
+                      "additionalProperties": false,
+                      "description": "What the rule that governs the decision finds: its own, or on a revision of an accepted decision the accepted one. Absent where only a revision holds a rule.",
+                      "properties": {
+                        "offences": {
+                          "description": "The first offending names, by judged node, file, line and node named.",
+                          "items": {
+                            "additionalProperties": false,
+                            "properties": {
+                              "file": {
+                                "description": "The file that writes it, by its path from the code root.",
+                                "type": "string"
+                              },
+                              "line": {
+                                "description": "The line that writes it: an import's last segment, a dependency's key.",
+                                "minimum": 0,
+                                "type": "integer"
+                              },
+                              "named": {
+                                "description": "The node it names, by its address: the module file its steps reach before a re-export, or a crate's directory.",
+                                "type": "string"
+                              },
+                              "node": {
+                                "description": "The judged node whose code writes the name, by its address.",
+                                "type": "string"
+                              }
+                            },
+                            "required": [
+                              "node",
+                              "file",
+                              "line",
+                              "named"
+                            ],
+                            "type": "object"
+                          },
+                          "type": "array"
+                        },
+                        "omitted": {
+                          "description": "The offences and unknown entries left out: `trurlic check` lists every one.",
+                          "minimum": 0,
+                          "type": "integer"
+                        },
+                        "result": {
+                          "description": "The first of `broken`, a name its code writes outside what the rule allows; `unknown_node`, an entry that names no node of the code tree; `undecided`, a name whose node the index cannot tell; else `held`.",
+                          "enum": [
+                            "broken",
+                            "unknown_node",
+                            "undecided",
+                            "held"
+                          ],
+                          "type": "string"
+                        },
+                        "severity": {
+                          "description": "How `trurlic check` reports `result`: `error`, which fails it, `warning` or `note`. Absent where the rule holds.",
+                          "enum": [
+                            "error",
+                            "warning",
+                            "note"
+                          ],
+                          "type": "string"
+                        },
+                        "undecided": {
+                          "description": "How many names under the judged nodes have no node the index can tell, by cause.",
+                          "items": {
+                            "additionalProperties": false,
+                            "properties": {
+                              "cause": {
+                                "description": "`unknown_name`, a path whose named node the resolver cannot tell; `refused_file`, a source file the index refused; `unread_language`, a source file of a language whose imports the index does not read; `unknown_crate`, a crate whose manifest is unread or a dependency's crate the walk does not hold.",
+                                "type": "string"
+                              },
+                              "count": {
+                                "description": "The names of that cause, a file whose names are all unknown counted once.",
+                                "minimum": 0,
+                                "type": "integer"
+                              }
+                            },
+                            "required": [
+                              "cause",
+                              "count"
+                            ],
+                            "type": "object"
+                          },
+                          "type": "array"
+                        },
+                        "unknown_nodes": {
+                          "description": "The first entries of the rule that name no node of the code tree, sorted.",
+                          "items": {
+                            "type": "string"
+                          },
+                          "type": "array"
+                        }
+                      },
+                      "required": [
+                        "result",
+                        "offences",
+                        "unknown_nodes",
+                        "undecided"
+                      ],
+                      "type": "object"
+                    },
+                    "revised": {
+                      "additionalProperties": false,
+                      "description": "On a revision of an accepted decision that proposes another rule: what that rule finds, which binds once the owner accepts it.",
+                      "properties": {
+                        "offences": {
+                          "description": "The first offending names, by judged node, file, line and node named.",
+                          "items": {
+                            "additionalProperties": false,
+                            "properties": {
+                              "file": {
+                                "description": "The file that writes it, by its path from the code root.",
+                                "type": "string"
+                              },
+                              "line": {
+                                "description": "The line that writes it: an import's last segment, a dependency's key.",
+                                "minimum": 0,
+                                "type": "integer"
+                              },
+                              "named": {
+                                "description": "The node it names, by its address: the module file its steps reach before a re-export, or a crate's directory.",
+                                "type": "string"
+                              },
+                              "node": {
+                                "description": "The judged node whose code writes the name, by its address.",
+                                "type": "string"
+                              }
+                            },
+                            "required": [
+                              "node",
+                              "file",
+                              "line",
+                              "named"
+                            ],
+                            "type": "object"
+                          },
+                          "type": "array"
+                        },
+                        "omitted": {
+                          "description": "The offences and unknown entries left out: `trurlic check` lists every one.",
+                          "minimum": 0,
+                          "type": "integer"
+                        },
+                        "result": {
+                          "description": "The first of `broken`, a name its code writes outside what the rule allows; `unknown_node`, an entry that names no node of the code tree; `undecided`, a name whose node the index cannot tell; else `held`.",
+                          "enum": [
+                            "broken",
+                            "unknown_node",
+                            "undecided",
+                            "held"
+                          ],
+                          "type": "string"
+                        },
+                        "severity": {
+                          "description": "How `trurlic check` reports `result`: `error`, which fails it, `warning` or `note`. Absent where the rule holds.",
+                          "enum": [
+                            "error",
+                            "warning",
+                            "note"
+                          ],
+                          "type": "string"
+                        },
+                        "undecided": {
+                          "description": "How many names under the judged nodes have no node the index can tell, by cause.",
+                          "items": {
+                            "additionalProperties": false,
+                            "properties": {
+                              "cause": {
+                                "description": "`unknown_name`, a path whose named node the resolver cannot tell; `refused_file`, a source file the index refused; `unread_language`, a source file of a language whose imports the index does not read; `unknown_crate`, a crate whose manifest is unread or a dependency's crate the walk does not hold.",
+                                "type": "string"
+                              },
+                              "count": {
+                                "description": "The names of that cause, a file whose names are all unknown counted once.",
+                                "minimum": 0,
+                                "type": "integer"
+                              }
+                            },
+                            "required": [
+                              "cause",
+                              "count"
+                            ],
+                            "type": "object"
+                          },
+                          "type": "array"
+                        },
+                        "unknown_nodes": {
+                          "description": "The first entries of the rule that name no node of the code tree, sorted.",
+                          "items": {
+                            "type": "string"
+                          },
+                          "type": "array"
+                        }
+                      },
+                      "required": [
+                        "result",
+                        "offences",
+                        "unknown_nodes",
+                        "undecided"
+                      ],
+                      "type": "object"
+                    }
+                  },
+                  "required": [
+                    "decision",
+                    "choice"
+                  ],
+                  "type": "object"
+                },
+                "type": "array"
+              },
+              "more": {
+                "description": "Where the items left out are.",
+                "type": "string"
+              },
+              "omitted": {
+                "description": "The items left out.",
+                "minimum": 0,
+                "type": "integer"
+              },
+              "total": {
+                "description": "The section's items.",
+                "minimum": 0,
+                "type": "integer"
+              }
+            },
+            "required": [
+              "total",
+              "items"
+            ],
+            "type": "object"
+          },
+          "summary": {
+            "additionalProperties": false,
+            "description": "The change compared.",
+            "properties": {
+              "at_head": {
+                "description": "Whether `base` is the commit `HEAD` names, as it is for the index by default and for the work tree in the main work tree.",
+                "type": "boolean"
+              },
+              "base": {
+                "description": "The commit compared from; absent for the empty tree.",
+                "type": "string"
+              },
+              "changed": {
+                "description": "The changed paths but the graph's own files.",
+                "minimum": 0,
+                "type": "integer"
+              },
+              "compared": {
+                "description": "`work_tree`, `index` or `range`.",
+                "type": "string"
+              },
+              "graph_files": {
+                "description": "The graph's own files the change changed.",
+                "minimum": 0,
+                "type": "integer"
+              },
+              "graph_since": {
+                "description": "Under `shared`, the commit of the graph's history `interdiff` starts after: the last `accept`'s, or `since`'s.",
+                "type": "string"
+              },
+              "history_cut": {
+                "description": "Under `shared`, whether the walk of the graph's history stopped at its bound before the stretch's start.",
+                "type": "boolean"
+              },
+              "interdiff_cause": {
+                "description": "Why `interdiff` was not read where the change holds it: a graph file of the side after that does not read as its kind, the side and the file named; the code is judged against the graph on disk.",
+                "type": "string"
+              },
+              "interdiff_read": {
+                "description": "Whether `interdiff` was read: under `tracked`, from the project's diff over the change; under `shared`, from the graph's history after the last `accept`, after `since`, or of `origin`.",
+                "type": "boolean"
+              },
+              "unread_paths": {
+                "description": "The changed paths named in bytes that are not UTF-8, which only a directory anchor above reaches.",
+                "minimum": 0,
+                "type": "integer"
+              }
+            },
+            "required": [
+              "compared",
+              "at_head",
+              "changed",
+              "graph_files",
+              "unread_paths",
+              "interdiff_read",
+              "history_cut"
+            ],
+            "type": "object"
+          },
+          "too_large": {
+            "description": "With `section`: the items between the page's first and `next` that no page holds, each passing a page alone.",
+            "minimum": 0,
+            "type": "integer"
+          },
+          "touched": {
+            "additionalProperties": false,
+            "description": "The decisions whose code the change touched, a symbol's or a proof's test, those that ask first first, then the nearest.",
+            "properties": {
+              "items": {
+                "description": "The items that fit, in order.",
+                "items": {
+                  "additionalProperties": false,
+                  "properties": {
+                    "accepted_choice": {
+                      "description": "The accepted choice a pending revision changes.",
+                      "type": "string"
+                    },
+                    "alternatives": {
+                      "description": "What it rejected; a touched decision's alone.",
+                      "items": {
+                        "type": "string"
+                      },
+                      "type": "array"
+                    },
+                    "asks_first": {
+                      "description": "It asks the owner first.",
+                      "type": "boolean"
+                    },
+                    "choice": {
+                      "description": "Its choice.",
+                      "type": "string"
+                    },
+                    "decision": {
+                      "description": "Its name.",
+                      "type": "string"
+                    },
+                    "held_by": {
+                      "description": "`rule` or `test`, what holds it beyond its text; absent: on trust.",
+                      "type": "string"
+                    },
+                    "omitted": {
+                      "description": "The entries of its lists left out, from their ends, so it fits a page alone.",
+                      "minimum": 0,
+                      "type": "integer"
+                    },
+                    "origin": {
+                      "description": "The `origin` of a proposed decision.",
+                      "type": "string"
+                    },
+                    "removal": {
+                      "description": "A removal or a merge of it waits for the owner.",
+                      "type": "boolean"
+                    },
+                    "revised": {
+                      "description": "A proposed revision of accepted text.",
+                      "type": "boolean"
+                    },
+                    "status": {
+                      "description": "`proposed` or `accepted`.",
+                      "type": "string"
+                    },
+                    "touches": {
+                      "description": "Each anchor touched, the nearest first.",
+                      "items": {
+                        "additionalProperties": false,
+                        "properties": {
+                          "anchor": {
+                            "description": "The anchor, `file` or `file::symbol`.",
+                            "type": "string"
+                          },
+                          "cause": {
+                            "description": "Why its code cannot be judged.",
+                            "type": "string"
+                          },
+                          "how": {
+                            "description": "`code_changed`, `code_added`, `code_removed`, `unjudged`, `file_added`, `file_deleted`, `file_modified` or `under_directory`.",
+                            "type": "string"
+                          },
+                          "paths": {
+                            "description": "The changed paths under the directory.",
+                            "minimum": 0,
+                            "type": "integer"
+                          },
+                          "proof": {
+                            "description": "The test the decision's proof names, not one of its anchors.",
+                            "type": "boolean"
+                          }
+                        },
+                        "required": [
+                          "anchor",
+                          "proof",
+                          "how"
+                        ],
+                        "type": "object"
+                      },
+                      "type": "array"
+                    }
+                  },
+                  "required": [
+                    "decision",
+                    "status",
+                    "revised",
+                    "asks_first",
+                    "removal",
+                    "touches",
+                    "choice",
+                    "alternatives"
+                  ],
+                  "type": "object"
+                },
+                "type": "array"
+              },
+              "more": {
+                "description": "Where the items left out are.",
+                "type": "string"
+              },
+              "omitted": {
+                "description": "The items left out.",
+                "minimum": 0,
+                "type": "integer"
+              },
+              "total": {
+                "description": "The section's items.",
+                "minimum": 0,
+                "type": "integer"
+              }
+            },
+            "required": [
+              "total",
+              "items"
+            ],
+            "type": "object"
+          },
+          "truncated": {
+            "description": "Present only when the result was cut to fit the result budget: each cut, by JSON pointer, with what it omitted.",
+            "items": {
+              "type": "object"
+            },
+            "type": "array"
+          }
+        },
+        "required": [
+          "summary"
+        ],
+        "type": "object"
+      },
+      "title": "Review"
     }
   ]
 }

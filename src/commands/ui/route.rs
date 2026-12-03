@@ -21,8 +21,8 @@ use crate::discovery::discover;
 use crate::git::{self, DotGit};
 use crate::tools::check::{CheckArgs, DecisionArgs};
 use crate::tools::{
-    DECISIONS, FRAME, GitFacts, GivenArgs, MAP, ResultKind, SEARCH, STATUS, Stamp, StampArgs, TEXT,
-    Tool, ToolError, ToolResult, Via, given, input_schema, parsed, stamp,
+    DECISIONS, FRAME, GitFacts, GivenArgs, MAP, REVIEW, ResultKind, SEARCH, STATUS, Stamp,
+    StampArgs, TEXT, Tool, ToolError, ToolResult, Via, given, input_schema, parsed, stamp,
 };
 
 use super::super::check::{decision_json, json_page};
@@ -37,7 +37,7 @@ const SCRIPT: &str = "text/javascript; charset=utf-8";
 /// files of `ui/` and of `ui/logic/`, compiled into the binary as they
 /// are, so nothing is read from disk for them and no build step stands
 /// between.
-const PAGE: [(&str, &str, &[u8]); 28] = [
+const PAGE: [(&str, &str, &[u8]); 30] = [
     (
         "/",
         "text/html; charset=utf-8",
@@ -54,6 +54,11 @@ const PAGE: [(&str, &str, &[u8]); 28] = [
         include_bytes!("../../../ui/answers.js"),
     ),
     ("/api.js", SCRIPT, include_bytes!("../../../ui/api.js")),
+    (
+        "/change.js",
+        SCRIPT,
+        include_bytes!("../../../ui/change.js"),
+    ),
     (
         "/decision.js",
         SCRIPT,
@@ -91,6 +96,11 @@ const PAGE: [(&str, &str, &[u8]); 28] = [
         "/logic/edges.js",
         SCRIPT,
         include_bytes!("../../../ui/logic/edges.js"),
+    ),
+    (
+        "/logic/fold.js",
+        SCRIPT,
+        include_bytes!("../../../ui/logic/fold.js"),
     ),
     (
         "/logic/layout.js",
@@ -161,6 +171,9 @@ pub(super) enum Route {
     Frame,
     /// `trurlic map --search --json`.
     Search,
+    /// `trurlic review --json`: by default the work tree against where its
+    /// branch forked from the main work tree's.
+    Review,
     /// The change stamp.
     Stamp,
     /// A file's text by a window of lines.
@@ -170,7 +183,7 @@ pub(super) enum Route {
 }
 
 impl Route {
-    pub(super) const ALL: [Self; 10] = [
+    pub(super) const ALL: [Self; 11] = [
         Self::Status,
         Self::Check,
         Self::CheckDecision,
@@ -178,6 +191,7 @@ impl Route {
         Self::Decisions,
         Self::Frame,
         Self::Search,
+        Self::Review,
         Self::Stamp,
         Self::Text,
         Self::Accept,
@@ -192,6 +206,7 @@ impl Route {
             Self::Decisions => "/api/map/decisions",
             Self::Frame => "/api/map/frame",
             Self::Search => "/api/map/search",
+            Self::Review => "/api/review",
             Self::Stamp => "/api/stamp",
             Self::Text => "/api/text",
             Self::Accept => ANSWERS_PATH,
@@ -208,6 +223,7 @@ impl Route {
             Self::Decisions => Value::Object(DECISIONS.input_schema()),
             Self::Frame => Value::Object(FRAME.input_schema()),
             Self::Search => Value::Object(SEARCH.input_schema()),
+            Self::Review => Value::Object(REVIEW.input_schema()),
             Self::Stamp => Value::Object(input_schema::<StampArgs>()),
             Self::Text => Value::Object(TEXT.input_schema()),
             Self::Accept => Value::Object(input_schema::<GivenArgs>()),
@@ -225,6 +241,7 @@ impl Route {
             Self::Decisions => fitted(&DECISIONS.run(cwd, arguments)),
             Self::Frame => fitted(&FRAME.run(cwd, arguments)),
             Self::Search => fitted(&SEARCH.run(cwd, arguments)),
+            Self::Review => fitted(&REVIEW.run(cwd, arguments)),
             Self::Stamp => fitted(&stamp_of(cwd, arguments)),
             Self::Text => fitted(&TEXT.run(cwd, arguments)),
             Self::Accept => fitted(&given(cwd, arguments, Via::Ui)),
@@ -267,8 +284,13 @@ pub(super) fn answer(cwd: &Path, path: &str, query: &[(String, String)], token: 
         let message = format!("`{path}` is no route and no file of the page");
         return Response::text(Status::NotFound, message);
     };
-    let arguments = arguments(query, &route.input_schema());
-    json(route.answer(cwd, &arguments))
+    match arguments(query, &route.input_schema()) {
+        Ok(arguments) => json(route.answer(cwd, &arguments)),
+        Err(key) => {
+            let message = format!("the query gives `{key}` twice, which is no array");
+            Response::text(Status::BadRequest, message)
+        }
+    }
 }
 
 /// The answer to the owner's answers, `body` the JSON of their arguments,
@@ -296,22 +318,45 @@ fn json(result: ToolResult) -> Response {
     Response::json(status, text)
 }
 
-/// The arguments `query` gives, each value a string but where `schema`
-/// declares an integer and the text is one: a value of another type is
-/// the spec's to refuse.
-fn arguments(query: &[(String, String)], schema: &Value) -> Map<String, Value> {
-    let typed = |(key, text): &(String, String)| {
+/// The arguments `query` gives, each typed as `schema` declares it: an
+/// integer or a boolean where the text is one, an array of the texts of
+/// every pair that names it, in order, and else the text; a value of
+/// another type is the spec's to refuse. `Err` names a key given twice
+/// that the schema declares no array.
+fn arguments<'q>(
+    query: &'q [(String, String)],
+    schema: &Value,
+) -> Result<Map<String, Value>, &'q str> {
+    let mut arguments = Map::new();
+    for (key, text) in query {
         let declared = schema
             .get("properties")
-            .and_then(|properties| properties.get(key));
-        let integer = declared.and_then(|field| field.get("type")) == Some(&Value::from("integer"));
-        let number = integer.then(|| text.parse::<u64>().ok()).flatten();
+            .and_then(|properties| properties.get(key))
+            .and_then(|field| field.get("type"))
+            .and_then(Value::as_str);
+        if declared != Some("array") && arguments.contains_key(key) {
+            return Err(key);
+        }
+        let value = match (declared, text.as_str()) {
+            (Some("integer"), _) => text
+                .parse::<u64>()
+                .map_or_else(|_| Value::from(text.as_str()), Value::from),
+            (Some("boolean"), "true") => Value::Bool(true),
+            (Some("boolean"), "false") => Value::Bool(false),
+            (Some("array"), _) => {
+                let mut items = match arguments.remove(key) {
+                    Some(Value::Array(items)) => items,
+                    Some(_) | None => Vec::new(),
+                };
+                items.push(Value::from(text.as_str()));
+                Value::Array(items)
+            }
+            _ => Value::from(text.as_str()),
+        };
         // clone: the arguments own their keys, the request keeps its query.
-        let value = number.map_or_else(|| Value::from(text.clone()), Value::from);
-        // clone: as the value, the key is the arguments' own.
-        (key.clone(), value)
-    };
-    query.iter().map(typed).collect()
+        arguments.insert(key.clone(), value);
+    }
+    Ok(arguments)
 }
 
 /// The change stamp of the graph found from `cwd` and of its project's
@@ -351,6 +396,45 @@ mod tests {
     use crate::tools::testing::assert_golden;
     use crate::tools::{Accepted, result_schema};
 
+    /// A query's booleans and integers are typed as the schema declares
+    /// them, and every pair of an array's key is one of its items, in
+    /// order; a text of another type stays text, for the spec to refuse.
+    #[test]
+    fn a_query_is_typed_as_the_route_s_schema_declares_each_argument() {
+        let query = [
+            ("staged", "true"),
+            ("paths", "src/a.rs"),
+            ("from_position", "3"),
+            ("paths", "src/b.rs"),
+            ("base", "HEAD~1"),
+        ];
+        let query: Vec<(String, String)> = query
+            .map(|(key, text)| (key.to_owned(), text.to_owned()))
+            .to_vec();
+
+        let typed = arguments_of(&query);
+
+        let expected = serde_json::json!({
+            "staged": true,
+            "paths": ["src/a.rs", "src/b.rs"],
+            "from_position": 3,
+            "base": "HEAD~1",
+        });
+        assert_eq!(Value::Object(typed), expected);
+        let odd = [("staged".to_owned(), "yes".to_owned())];
+        let odd = arguments_of(&odd);
+        assert_eq!(odd.get("staged"), Some(&Value::from("yes")));
+        let twice = [("base", "a"), ("base", "b")].map(|(k, t)| (k.to_owned(), t.to_owned()));
+        assert_eq!(
+            arguments(&twice, &Route::Review.input_schema()),
+            Err("base")
+        );
+    }
+
+    fn arguments_of(query: &[(String, String)]) -> Map<String, Value> {
+        arguments(query, &Route::Review.input_schema()).unwrap()
+    }
+
     /// The schemas of every route, by path: what the page's types are
     /// generated from, and the routes an integration test asks, each
     /// beside the command whose `--json` it equals.
@@ -367,6 +451,7 @@ mod tests {
                     Route::Decisions => DECISIONS.output_schema(),
                     Route::Frame => FRAME.output_schema(),
                     Route::Search => SEARCH.output_schema(),
+                    Route::Review => REVIEW.output_schema(),
                     Route::Stamp => result_schema::<Stamp>(),
                     Route::Text => TEXT.output_schema(),
                     Route::Accept => result_schema::<Accepted>(),
@@ -557,8 +642,8 @@ mod tests {
             .map(|(key, value)| (key.to_owned(), value.to_owned()));
         let not_a_number = [("from_position".to_owned(), "three".to_owned())];
 
-        let typed = arguments(&query, &schema);
-        let untyped = arguments(&not_a_number, &schema);
+        let typed = arguments(&query, &schema).unwrap();
+        let untyped = arguments(&not_a_number, &schema).unwrap();
 
         assert_eq!(typed["file"], "12");
         assert_eq!(typed["from_position"], 3);

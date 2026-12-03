@@ -11,7 +11,7 @@ use std::path::{Path, PathBuf};
 use std::process::ExitStatus;
 
 use crate::store::{
-    FormatVersion, PathFault, Placement, PlacementDoubt, Refusal, StorePathFault, TimestampError,
+    FormatVersion, Placement, PlacementDoubt, Refusal, StorePathFault, TimestampError,
 };
 
 pub(crate) type Result<T> = std::result::Result<T, Error>;
@@ -348,17 +348,28 @@ pub enum Error {
     #[error("{0} consistency error(s) found")]
     CheckFailed(usize),
 
-    /// `trurlic review` where no git work tree holds the code root `dir`.
+    /// A graph file a load was handed as bytes, `file` from the graph's
+    /// root, that does not read as its kind: the bytes of a side of a
+    /// change, which name no file on disk.
+    #[error("`{file}` does not read as its kind: {message}")]
+    OverlayUnread { file: String, message: String },
+
+    /// A revision of the project's repository that names no commit.
+    #[error("`{revision}` names no commit of the project's repository")]
+    UnknownRevision { revision: String },
+
+    /// A revision of the shared graph's own repository that names no
+    /// commit.
+    #[error("`{revision}` names no commit of the graph's own history")]
+    UnknownGraphRevision { revision: String },
+
+    /// A review where no git work tree holds the code root `dir`.
     #[error(
-        "trurlic review reads the change from git, and no git work tree holds {}; \
+        "a review reads the change from git, and no git work tree holds {}; \
          run it in the project's work tree",
         dir.display()
     )]
     ReviewOutsideGit { dir: PathBuf },
-
-    /// A path `trurlic review` was given that an anchor could not name.
-    #[error("`{path}`: a path to review is spelled as an anchor's `file`, and {fault}")]
-    ReviewPath { path: String, fault: PathFault },
 
     /// Another server holds the port `trurlic ui` was to bind.
     #[error("port {port} of 127.0.0.1 is in use; give another with `trurlic ui --port <n>`")]

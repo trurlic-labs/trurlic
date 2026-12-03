@@ -27,6 +27,9 @@ pub(in crate::tools) type Outcome<O> = Result<O, ToolError>;
 pub(crate) enum Access<A, O> {
     /// The graph loaded under the shared lock, and the store it came from.
     Read(fn(&Store, &ProjectState, A) -> Outcome<O>),
+    /// The store alone, read-only: the handler loads the graph of the side
+    /// it reads, which may not be the disk's.
+    ReadSide(fn(&Store, A) -> Outcome<O>),
     /// A writer, `write`: the graph loaded under the exclusive lock, which
     /// the handler may let go of once it has written, for a read of the
     /// graph its write left that needs no lock. Before
@@ -72,6 +75,7 @@ impl<A: Args, O: Output> ToolSpec<A, O> {
         let arguments = parsed::<A>(arguments)?;
         match self.access {
             Access::Read(run) => run(store, &store.load_state()?, arguments),
+            Access::ReadSide(run) => run(store, arguments),
             Access::Write { read, write } => {
                 let arguments = read(store, arguments)?;
                 write(store.begin_write()?, arguments)
@@ -134,7 +138,7 @@ where
     }
 
     fn is_read_only(&self) -> bool {
-        matches!(self.access, Access::Read(_))
+        matches!(self.access, Access::Read(_) | Access::ReadSide(_))
     }
 
     fn destructive(&self) -> Destructive {

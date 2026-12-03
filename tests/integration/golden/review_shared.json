@@ -1,0 +1,250 @@
+{
+  "accepted_changes": {
+    "items": [
+      {
+        "accepted_choice": "Choice of deleted",
+        "change": "deleted",
+        "commit": "<commit>",
+        "decision": "deleted",
+        "restore": "git -C .trurlic restore --staged --worktree --source=<commit> -- decisions/deleted.toml"
+      },
+      {
+        "accepted_choice": "Choice of merged",
+        "answer": "reject",
+        "change": "merged",
+        "decision": "merged",
+        "governs": true,
+        "into": "kept",
+        "origin": "work",
+        "restore": "trurlic accept merged"
+      },
+      {
+        "accepted_choice": "Choice of removed",
+        "answer": "reject",
+        "change": "removed",
+        "decision": "removed",
+        "governs": true,
+        "origin": "work",
+        "restore": "trurlic accept removed"
+      },
+      {
+        "accepted_choice": "Choice of revised",
+        "answer": "reject",
+        "change": "revised",
+        "choice": "The revised choice",
+        "decision": "revised",
+        "origin": "work",
+        "restore": "trurlic accept revised"
+      }
+    ],
+    "total": 4
+  },
+  "anchors": {
+    "items": [],
+    "total": 0
+  },
+  "coverage": {
+    "definitions": 1,
+    "files": {
+      "items": [],
+      "total": 0
+    },
+    "not_code": 0,
+    "outside": 0,
+    "passed_over": 0,
+    "path_dependency": 0,
+    "test_definitions": 0,
+    "uncovered": 0
+  },
+  "dependents": {
+    "items": [],
+    "total": 0
+  },
+  "files": {
+    "items": [
+      {
+        "edit": "modified",
+        "graph": false,
+        "path": "src/store.rs",
+        "unread": false
+      }
+    ],
+    "total": 1
+  },
+  "interdiff": {
+    "items": [
+      {
+        "accepted": true,
+        "alternatives_added": [],
+        "alternatives_removed": [],
+        "anchors_added": [],
+        "anchors_removed": [],
+        "changed": [],
+        "choice": "Choice of deleted",
+        "decision": "deleted",
+        "depends_on_added": [],
+        "depends_on_removed": [],
+        "kind": "removed",
+        "removal": "deleted"
+      },
+      {
+        "accepted": true,
+        "alternatives_added": [],
+        "alternatives_removed": [],
+        "anchors_added": [],
+        "anchors_removed": [],
+        "changed": [],
+        "choice": "Choice of merged",
+        "decision": "merged",
+        "depends_on_added": [],
+        "depends_on_removed": [],
+        "kind": "merged",
+        "merged_into": "kept",
+        "origin": "work",
+        "removal": "waits"
+      },
+      {
+        "alternatives_added": [],
+        "alternatives_removed": [],
+        "anchors_added": [],
+        "anchors_removed": [],
+        "changed": [],
+        "choice": "A choice recorded since",
+        "decision": "recorded",
+        "depends_on_added": [],
+        "depends_on_removed": [],
+        "kind": "added",
+        "origin": "work"
+      },
+      {
+        "accepted": true,
+        "alternatives_added": [],
+        "alternatives_removed": [],
+        "anchors_added": [],
+        "anchors_removed": [],
+        "changed": [],
+        "choice": "Choice of removed",
+        "decision": "removed",
+        "depends_on_added": [],
+        "depends_on_removed": [],
+        "kind": "removed",
+        "origin": "work",
+        "removal": "waits"
+      },
+      {
+        "alternatives_added": [],
+        "alternatives_removed": [],
+        "anchors_added": [],
+        "anchors_removed": [],
+        "changed": [
+          "status"
+        ],
+        "choice": "The revised choice",
+        "choice_before": "Choice of revised",
+        "decision": "revised",
+        "depends_on_added": [],
+        "depends_on_removed": [],
+        "kind": "revised",
+        "origin": "work"
+      }
+    ],
+    "total": 5
+  },
+  "nearby": {
+    "items": [],
+    "total": 0
+  },
+  "queue": {
+    "asks_first": 4,
+    "more": "`status` with `section: \"queue\"` lists the queue",
+    "removals": 2,
+    "revised": 1,
+    "waiting": 4
+  },
+  "rules": {
+    "items": [],
+    "total": 0
+  },
+  "summary": {
+    "at_head": true,
+    "base": "<commit>",
+    "changed": 1,
+    "compared": "work_tree",
+    "graph_files": 0,
+    "graph_since": "<commit>",
+    "history_cut": false,
+    "interdiff_read": true,
+    "unread_paths": 0
+  },
+  "touched": {
+    "items": [
+      {
+        "alternatives": [],
+        "asks_first": true,
+        "choice": "Choice of kept",
+        "decision": "kept",
+        "removal": false,
+        "revised": false,
+        "status": "accepted",
+        "touches": [
+          {
+            "anchor": "src/store.rs::load",
+            "how": "code_changed",
+            "proof": false
+          }
+        ]
+      },
+      {
+        "alternatives": [],
+        "asks_first": true,
+        "choice": "Choice of merged",
+        "decision": "merged",
+        "removal": true,
+        "revised": false,
+        "status": "accepted",
+        "touches": [
+          {
+            "anchor": "src/store.rs::load",
+            "how": "code_changed",
+            "proof": false
+          }
+        ]
+      },
+      {
+        "alternatives": [],
+        "asks_first": true,
+        "choice": "Choice of removed",
+        "decision": "removed",
+        "removal": true,
+        "revised": false,
+        "status": "accepted",
+        "touches": [
+          {
+            "anchor": "src/store.rs::load",
+            "how": "code_changed",
+            "proof": false
+          }
+        ]
+      },
+      {
+        "accepted_choice": "Choice of revised",
+        "alternatives": [],
+        "asks_first": true,
+        "choice": "The revised choice",
+        "decision": "revised",
+        "origin": "work",
+        "removal": false,
+        "revised": true,
+        "status": "proposed",
+        "touches": [
+          {
+            "anchor": "src/store.rs::load",
+            "how": "code_changed",
+            "proof": false
+          }
+        ]
+      }
+    ],
+    "total": 4
+  }
+}

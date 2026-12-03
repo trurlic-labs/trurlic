@@ -9,9 +9,9 @@ status = "accepted"
 origin = "a rule over the edges of the code tree as a decision's proof"
 created = "2026-11-24T03:12:39.892717421Z"
 anchors = [
-    { file = "src/tools/status/fit.rs", symbol = "Sizes" },
+    { file = "src/tools/part.rs", symbol = "Part" },
+    { file = "src/tools/part.rs", symbol = "Sizes" },
     { file = "src/tools/status/fit.rs", symbol = "fill" },
-    { file = "src/tools/status/part.rs", symbol = "Part" },
     { file = "tests/integration/budget.rs", symbol = "status_fits_the_budget_and_counts_what_it_leaves_out" },
     { file = "tests/integration/status.rs", symbol = "a_decision_at_every_limit_is_cut_to_the_budget_naming_each_cut" },
 ]

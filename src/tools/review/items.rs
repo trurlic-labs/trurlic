@@ -1,0 +1,370 @@
+//! The items of the review's sections, made from what `review` and
+//! `sources` return: a change of an accepted decision with its restore, a
+//! decision touched, a revision, an uncovered file, a hunk, and the
+//! queue's counts.
+
+use std::collections::BTreeMap;
+
+use crate::lint::Severity;
+use crate::lint::anchors::{Checked, Finding};
+use crate::review::{
+    self, AcceptedChange, AcceptedKind, Change, CodeEdit, Edit, Fields, Gone, How, RevisionKind,
+    Touch, Touched, Touches, Unjudged, Unread,
+};
+use crate::store::{Anchor, DECISIONS_DIR, Label, ProjectState};
+use crate::tools::status::{AnchorItem, counted, ranked};
+
+use super::code::{CoverageReport, DefinitionItem, HunkItem, RunItem, UncoveredItem};
+use super::fit::Items;
+use super::report::{
+    AcceptedItem, DependentItem, FileItem, QUEUE_MORE, QueueCounts, RevisionItem, TouchItem,
+    TouchedItem,
+};
+
+/// Where a decision file deleted is restored from: the project's own
+/// repository under `tracked`, or the graph's under `shared`, in the
+/// graph directory `dir` names from the code root.
+#[derive(Debug, Clone, Copy)]
+pub(super) enum Restorer<'a> {
+    Project { dir: &'a str },
+    Graph { dir: &'a str },
+}
+
+/// What a `git restore` of a deleted decision restores: the index too, so
+/// a deletion staged is undone as well as one of the work tree alone.
+const BOTH: &str = "--staged --worktree";
+
+/// `change` as `accepted_changes` lists it, with the command that restores
+/// the text the owner accepted: `trurlic accept` answered `reject` where
+/// the change waits, a `git restore` from the revision that holds the file
+/// where it was deleted.
+pub(super) fn accepted_item(change: &AcceptedChange<'_>, restorer: Restorer<'_>) -> AcceptedItem {
+    let mut item = AcceptedItem {
+        decision: change.name.to_owned(),
+        origin: change.origin.map(str::to_owned),
+        change: "",
+        accepted_choice: change.accepted_choice.to_owned(),
+        choice: None,
+        into: None,
+        governs: None,
+        commit: None,
+        restore: Some(format!("trurlic accept {}", change.name)),
+        answer: Some("reject"),
+    };
+    match change.kind {
+        AcceptedKind::Revised { choice } => {
+            item.change = "revised";
+            item.choice = Some(choice.to_owned());
+        }
+        AcceptedKind::Removed { heir, stopped } => {
+            item.change = "removed";
+            item.into = heir.map(str::to_owned);
+            item.governs = Some(!stopped);
+        }
+        AcceptedKind::Merged { into, stopped } => {
+            item.change = "merged";
+            item.into = Some(into.to_owned());
+            item.governs = Some(!stopped);
+        }
+        AcceptedKind::Deleted { into, holder } => {
+            item.change = "deleted";
+            item.into = into.map(str::to_owned);
+            item.commit = holder.map(str::to_owned);
+            item.answer = None;
+            item.restore = holder.map(|holder| restore(change.name, holder, restorer));
+        }
+    }
+    item
+}
+
+/// The `git restore` of the file of the decision `name` from `holder`, the
+/// commit that holds it, in the repository `restorer` names.
+fn restore(name: &str, holder: &str, restorer: Restorer<'_>) -> String {
+    match restorer {
+        Restorer::Project { dir } => {
+            format!("git restore {BOTH} --source={holder} -- {dir}/{DECISIONS_DIR}/{name}.toml")
+        }
+        Restorer::Graph { dir } => {
+            format!("git -C {dir} restore {BOTH} --source={holder} -- {DECISIONS_DIR}/{name}.toml")
+        }
+    }
+}
+
+pub(super) fn edit(edit: Edit) -> &'static str {
+    match edit {
+        Edit::Added => "added",
+        Edit::Deleted => "deleted",
+        Edit::Modified => "modified",
+    }
+}
+
+/// `touched` as a section lists it, with what it rejected where
+/// `alternatives`.
+pub(super) fn touched_item(touched: &Touched<'_>, alternatives: bool) -> TouchedItem {
+    let decision = touched.reached.decision;
+    let label = Label::of(decision, touched.reached.asks_first);
+    let touches = touched.touches.iter().map(touch_item);
+    TouchedItem {
+        decision: touched.reached.name.to_owned(),
+        status: label.status,
+        revised: label.revised,
+        asks_first: label.asks_first,
+        removal: label.removal.is_some(),
+        held_by: label.held_by,
+        origin: label.origin.map(str::to_owned),
+        touches: touches.collect(),
+        // clone: the item outlives the state it reads.
+        choice: decision.choice.clone(),
+        accepted_choice: label
+            .accepted_choice
+            .filter(|&choice| choice != decision.choice)
+            .map(str::to_owned),
+        alternatives: match alternatives {
+            // clone: the item outlives the state it reads.
+            true => decision.alternatives.clone(),
+            false => Vec::new(),
+        },
+        omitted: 0,
+    }
+}
+
+/// `touch` as a touched decision lists it: its anchor and how.
+fn touch_item(touch: &Touch<'_>) -> TouchItem {
+    let (how, cause, paths) = match &touch.how {
+        How::Code(CodeEdit::Changed) => ("code_changed", None, None),
+        How::Code(CodeEdit::Added) => ("code_added", None, None),
+        How::Code(CodeEdit::Removed) => ("code_removed", None, None),
+        How::Unjudged(unjudged) => ("unjudged", Some(cause(unjudged)), None),
+        How::File(Edit::Added) => ("file_added", None, None),
+        How::File(Edit::Deleted) => ("file_deleted", None, None),
+        How::File(Edit::Modified) => ("file_modified", None, None),
+        How::Directory(paths) => ("under_directory", None, Some(*paths)),
+    };
+    TouchItem {
+        anchor: touch.anchor.to_string(),
+        proof: touch.proof,
+        how,
+        cause,
+        paths,
+    }
+}
+
+/// Why a symbol's code cannot be judged, in words.
+pub(super) fn cause(unjudged: &Unjudged) -> String {
+    match unjudged {
+        Unjudged::Path(Unread::Link) => "its file is a symbolic link on a side".to_owned(),
+        Unjudged::Path(Unread::Submodule) => "its path is a submodule on a side".to_owned(),
+        Unjudged::Path(Unread::Unmerged) => "the index holds its file unmerged".to_owned(),
+        Unjudged::Resolution(resolution) => resolution.to_string(),
+        Unjudged::Undefined => "neither side defines what it names".to_owned(),
+    }
+}
+
+pub(super) fn revision_item(revision: &review::Revision<'_>) -> RevisionItem {
+    let mut item = RevisionItem {
+        decision: revision.name.to_owned(),
+        origin: revision.origin.map(str::to_owned),
+        ..RevisionItem::default()
+    };
+    match &revision.kind {
+        RevisionKind::Added { choice } => {
+            item.kind = "added";
+            item.choice = Some((*choice).to_owned());
+        }
+        RevisionKind::Removed {
+            choice,
+            accepted,
+            gone,
+        } => {
+            item.kind = "removed";
+            item.choice = Some((*choice).to_owned());
+            item.accepted = Some(*accepted);
+            item.removal = Some(gone_name(*gone));
+        }
+        RevisionKind::Merged {
+            into,
+            choice,
+            accepted,
+            gone,
+        } => {
+            item.kind = "merged";
+            item.choice = Some((*choice).to_owned());
+            item.accepted = Some(*accepted);
+            item.merged_into = Some((*into).to_owned());
+            item.removal = Some(gone_name(*gone));
+        }
+        RevisionKind::Unread => item.kind = "unread",
+        RevisionKind::Revised { from, fields } => revised(&mut item, *from, fields),
+    }
+    item
+}
+
+/// `item`, a revision, renamed `from` and its `fields` changed as they say.
+fn revised(item: &mut RevisionItem, from: Option<&str>, fields: &Fields<'_>) {
+    let owned = |texts: &[&str]| texts.iter().map(|text| (*text).to_owned()).collect();
+    item.kind = "revised";
+    item.renamed_from = from.map(str::to_owned);
+    if let Some([before, after]) = fields.choice {
+        item.choice_before = Some(before.to_owned());
+        item.choice = Some(after.to_owned());
+    }
+    let changed = [
+        ("reason", fields.reason),
+        ("proof", fields.proof),
+        ("component", fields.component.is_some()),
+        ("status", fields.status.is_some()),
+    ];
+    item.changed = changed
+        .into_iter()
+        .filter(|(_, changed)| *changed)
+        .map(|(name, _)| name.to_owned())
+        .collect();
+    item.alternatives_added = owned(&fields.alternatives.added);
+    item.alternatives_removed = owned(&fields.alternatives.removed);
+    // clone: the item outlives the revision it reads.
+    item.anchors_added = fields.anchors.added.clone();
+    item.anchors_removed = fields.anchors.removed.clone();
+    item.depends_on_added = owned(&fields.depends_on.added);
+    item.depends_on_removed = owned(&fields.depends_on.removed);
+}
+
+/// Where a removed decision is, in a word.
+const fn gone_name(gone: Gone) -> &'static str {
+    match gone {
+        Gone::Waits => "waits",
+        Gone::Confirmed => "confirmed",
+        Gone::Deleted => "deleted",
+    }
+}
+
+pub(super) fn coverage_items(coverage: &review::Coverage) -> Vec<UncoveredItem> {
+    let files = coverage.files.iter().map(|file| UncoveredItem {
+        // clone: the item outlives the coverage it reads.
+        path: file.path.clone(),
+        added: file.added,
+        outside_lines: file.outside_lines,
+        definitions: file
+            .definitions
+            .iter()
+            .map(|definition| DefinitionItem {
+                // clone: the item outlives the coverage it reads.
+                name: definition.name.clone(),
+                kind: definition.kind.name(),
+                first_line: definition.first_line,
+                last_line: definition.last_line,
+                written: definition.written,
+            })
+            .collect(),
+        omitted: 0,
+    });
+    files.collect()
+}
+
+/// The counts of `coverage`, with no file listed yet.
+pub(super) fn coverage_counts(coverage: review::Coverage) -> CoverageReport {
+    CoverageReport {
+        definitions: coverage.definitions,
+        uncovered: coverage.uncovered,
+        test_definitions: coverage.test_definitions,
+        outside: coverage.outside,
+        not_code: coverage.not_code,
+        path_dependency: coverage.path_dependency,
+        passed_over: coverage.passed_over,
+        files: crate::tools::part::Listed::all(Vec::new()).cut(None, ""),
+    }
+}
+
+pub(super) fn hunk_item(hunk: &review::Hunk) -> HunkItem {
+    let run = |run: &review::Run| RunItem {
+        start: run.start,
+        count: run.count,
+    };
+    HunkItem {
+        start: hunk.run.start,
+        count: hunk.run.count,
+        uncovered: hunk.uncovered.iter().map(run).collect(),
+        omitted: 0,
+    }
+}
+
+/// The owner's queue of what waits in `state` under `origin`, or of all of
+/// it, counted as `status` counts it.
+pub(super) fn queue(state: &ProjectState, origin: Option<&str>) -> QueueCounts {
+    let (items, accepted) = ranked(state, origin);
+    let counts = counted(&items, accepted);
+    QueueCounts {
+        waiting: items.len(),
+        asks_first: counts.asks_first,
+        revised: counts.revised,
+        removals: counts.removals,
+        more: QUEUE_MORE,
+    }
+}
+
+/// The findings of `findings` on an anchor that reaches a path of
+/// `changes`, as items.
+pub(super) fn anchor_items(
+    findings: &[Finding<'_, Checked>],
+    changes: &BTreeMap<String, Change>,
+) -> Vec<AnchorItem<Severity>> {
+    let reaches = |anchor: &Anchor| changes.keys().any(|path| anchor.reach(path).is_some());
+    let findings = findings.iter().filter(|finding| reaches(finding.anchor));
+    let items = findings.map(|finding| AnchorItem::of(finding, finding.kind.severity()));
+    items.collect()
+}
+
+/// The sections of the decisions, the code's left empty: `accepted` and
+/// `interdiff`; the decisions `touches` holds, touched and nearby, and
+/// those that depend on the touched, of `state`; and the queue under
+/// `origin`.
+pub(super) fn decision_items(
+    state: &ProjectState,
+    touches: &Touches<'_>,
+    accepted: Vec<AcceptedItem>,
+    interdiff: Vec<RevisionItem>,
+    origin: Option<&str>,
+) -> Items {
+    let names: Vec<&str> = touches.touched.iter().map(|t| t.reached.name).collect();
+    let dependents = review::dependents(state, &names);
+    let dependents = dependents.iter().filter_map(|dependent| {
+        let decision = state.decisions.get(dependent.name)?;
+        Some(DependentItem {
+            decision: dependent.name.to_owned(),
+            hops: dependent.hops,
+            on: dependent.on.to_owned(),
+            // clone: the item outlives the state it reads.
+            choice: decision.choice.clone(),
+        })
+    });
+    let touched = touches.touched.iter().map(|t| touched_item(t, true));
+    let nearby = touches.nearby.iter().map(|t| touched_item(t, false));
+    Items {
+        accepted_changes: accepted,
+        files: Vec::new(),
+        rules: Vec::new(),
+        anchors: Vec::new(),
+        touched: touched.collect(),
+        interdiff,
+        nearby: nearby.collect(),
+        dependents: dependents.collect(),
+        coverage: Vec::new(),
+        hunks: None,
+        queue: queue(state, origin),
+    }
+}
+
+/// A changed path as `files` lists it: a path named in bytes that are not
+/// UTF-8, which the change keys by its directory and a NUL, as that
+/// directory and `unread`.
+pub(super) fn file_item(path: &str, change: &Change) -> FileItem {
+    let (path, unread) = match path.split_once('\0') {
+        Some((directory, _)) => (directory.trim_end_matches('/'), true),
+        None => (path, false),
+    };
+    FileItem {
+        path: path.to_owned(),
+        edit: edit(change.edit),
+        graph: change.graph,
+        unread,
+    }
+}

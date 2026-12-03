@@ -11,12 +11,17 @@
 //! review or a repair runs beside the owner's own `git add` and `commit`:
 //! `git diff` against the work tree rewrites a stale index. A file on disk
 //! whose stat moved is compared by its content, as git cleans it, and a
-//! pair with no line, mode or path that differs is no change. The index
+//! pair with no line, mode or path that differs is no change. That clean
+//! runs the clean filter or filter process the repository configures for
+//! the file, and git asks the `core.fsmonitor` it configures which files
+//! moved, as under `git status`: in every form, where the disk is compared
+//! (the work tree's `diff-index` and `ls-files`, the index's `ls-files
+//! --modified`, a range's `diff-index` of its end against the disk). They
+//! are the user's own configuration: `check` asks the same
+//! `core.fsmonitor`, and runs no filter, as it reads the disk. The index
 //! holds no intent-to-add entry, which a commit leaves out. The work tree
-//! adds, in one `ls-files`, the files git does not track that no ignore
-//! rule matches, the paths the index holds unmerged, which `diff-index`
-//! compares as the disk's file, and the paths whose disk no patch reads
-//! ([`work_tree`]). Every setting plumbing reads that would change a fact is
+//! adds what one `ls-files` lists beside the diff ([`work_tree`],
+//! `beside.rs`). Every setting plumbing reads that would change a fact is
 //! pinned ([`RAW`], [`PATCHED`], [`PINNED`]); renames are paired at git's
 //! default similarity, among the paths the diff compares. The output is
 //! read as git prints it, its changed lines never kept (`patch.rs`).
@@ -35,31 +40,39 @@ use std::process::Command;
 
 use crate::{Error, Result};
 
-use super::encoding;
+use super::beside::{beside, pathspec};
+use super::held::{hook_index, named_index};
+use super::layout::worktrees;
 use super::patch::{Lines, MAX_DIFF_FILES, MAX_DIFF_HUNKS, Pair, Unread, pairs};
 use super::process::{command, run, shown, streamed, with_index};
+use super::raw::{Changes, Raw, changes, facts, side, take_apart};
 use super::renames::Change;
-use super::revisions::{HeadAndIndex, head_and_index};
-use super::staged::{hook_index, named_index};
+use super::revisions::{HeadAndIndex, head_and_index, merge_base};
 
 /// What a change is: the side after it, compared with the side before.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub(crate) enum Compared<'r> {
-    /// The files on disk against `HEAD`, those git does not track and
-    /// does not ignore among them.
-    WorkTree,
-    /// What the index stages against `HEAD`: inside a `pre-commit` hook,
+    /// The files on disk against `base`, those git does not track and does
+    /// not ignore among them.
+    WorkTree(Base<'r>),
+    /// What the index stages against `base`: inside a `pre-commit` hook,
     /// the index of the commit being made ([`named_index`]).
-    Index,
+    Index(Base<'r>),
     /// Commit `to` against commit `from`, each a revision git resolves.
-    #[cfg_attr(
-        not(test),
-        expect(
-            dead_code,
-            reason = "no command reviews a range of commits until review takes one"
-        )
-    )]
     Range { from: &'r str, to: &'r str },
+}
+
+/// The commit the work tree or the index is compared with.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub(crate) enum Base<'r> {
+    /// The commit `HEAD` names.
+    Head,
+    /// Where the line of `HEAD` forked from that of the main work tree's
+    /// `HEAD` ([`fork_of_main`]): `HEAD` itself in the main work tree, and
+    /// in a linked one the commit before every commit made there.
+    Fork,
+    /// The commit a revision git resolves names.
+    Commit(&'r str),
 }
 
 /// What a path is in a tree, by its git mode.
@@ -113,6 +126,9 @@ pub(crate) struct DiffFacts {
     /// The commit the side before is: `HEAD`'s, or a range's first; `None`
     /// on a branch with no commit, whose side before is the empty tree.
     pub(crate) base: Option<String>,
+    /// Whether `base` is the commit `HEAD` names, as it is for the index
+    /// and for the work tree of the main work tree.
+    pub(crate) at_head: bool,
     /// Each changed file once, by its path after the change, a deleted one
     /// by its path before.
     pub(crate) files: BTreeMap<String, FileChange>,
@@ -219,46 +235,32 @@ pub(super) fn under(paths: &[String]) -> Vec<OsString> {
 /// `paths`, each a literal path relative to `dir`, or under `dir` when
 /// none is given.
 pub(crate) fn diff(dir: &Path, compared: Compared<'_>, paths: &[String]) -> Result<DiffFacts> {
+    diff_asked(dir, compared, paths, None)
+}
+
+/// [`diff`], `asked` the commit `HEAD` names and the index where the
+/// caller asked git for them already.
+pub(super) fn diff_asked(
+    dir: &Path,
+    compared: Compared<'_>,
+    paths: &[String],
+    asked: Option<&HeadAndIndex>,
+) -> Result<DiffFacts> {
     let pathspecs = under(paths);
-    let located = located(dir, compared)?;
+    let located = located(dir, compared, asked)?;
     let changes = match compared {
-        Compared::WorkTree => work_tree(dir, &located, pathspecs)?,
-        Compared::Index | Compared::Range { .. } => located.diffed(dir, &pathspecs)?,
+        Compared::WorkTree(_) => work_tree(dir, &located, pathspecs)?,
+        Compared::Index(_) | Compared::Range { .. } => located.diffed(dir, &pathspecs)?,
     };
-    Ok(facts(located.base, changes))
+    Ok(facts(located.base, located.at_head, changes))
 }
-
-/// One file pair before its paths are read as text: the raw path it was
-/// renamed from, and what it made of the file.
-#[derive(Debug)]
-struct Raw {
-    from: Option<Vec<u8>>,
-    before: Side,
-    after: Side,
-    lines: Lines,
-}
-
-impl Raw {
-    /// A file a change made of `before` and `after` whose lines no patch
-    /// compares.
-    fn whole(before: Side, after: Side) -> Self {
-        Self {
-            from: None,
-            before,
-            after,
-            lines: Lines::Whole,
-        }
-    }
-}
-
-/// The changes by raw path.
-type Changes = BTreeMap<Vec<u8>, Raw>;
 
 /// A diff to run: the commit the side before is, the index it reads in
 /// place of the work tree's own, the command and its options, and the
 /// trees it compares.
 struct Located {
     base: Option<String>,
+    at_head: bool,
     index: Option<PathBuf>,
     options: &'static [&'static str],
     trees: Vec<String>,
@@ -282,17 +284,28 @@ impl Located {
 }
 
 /// The diff of `compared` in the repository holding `dir`: a `rev-parse`
-/// of `HEAD` and the index, or of a range's commits, and a `hash-object` of
-/// the empty tree on a branch with no commit. Fails where a hook's index is
-/// named elsewhere ([`hook_index`]).
-fn located(dir: &Path, compared: Compared<'_>) -> Result<Located> {
-    let (base, index, options): (_, _, &[&str]) = match compared {
-        Compared::WorkTree => (head_and_index(dir)?.head, None, &["diff-index"]),
-        Compared::Index => {
-            let HeadAndIndex { head, index } = head_and_index(dir)?;
+/// of `HEAD` and the index, and of a base it names, or of a range's
+/// commits; the questions of [`fork_of_main`] for a fork; and a
+/// `hash-object` of the empty tree on a branch with no commit. Fails where
+/// a hook's index is named elsewhere ([`hook_index`]). `asked`, where
+/// given, stands for the `rev-parse` of `HEAD` and the index.
+fn located(dir: &Path, compared: Compared<'_>, asked: Option<&HeadAndIndex>) -> Result<Located> {
+    let asked = |dir: &Path| match asked {
+        Some(asked) => Ok(asked.clone()),
+        None => head_and_index(dir),
+    };
+    let (head, base, index, options): (_, _, _, &[&str]) = match compared {
+        Compared::WorkTree(base) => {
+            let head = asked(dir)?.head;
+            // clone: the facts say whether the base is `HEAD`.
+            (head.clone(), based(dir, head, base)?, None, &["diff-index"])
+        }
+        Compared::Index(base) => {
+            let HeadAndIndex { head, index } = asked(dir)?;
             let index = hook_index(named_index().as_deref(), &index)?;
             let options = &["diff-index", "--cached", "--ita-invisible-in-index"];
-            (head, index, options)
+            // clone: the facts say whether the base is `HEAD`.
+            (head.clone(), based(dir, head, base)?, index, options)
         }
         Compared::Range { from, to } => {
             let (from, to) = (commit(dir, from)?, commit(dir, to)?);
@@ -300,6 +313,7 @@ fn located(dir: &Path, compared: Compared<'_>) -> Result<Located> {
             let trees = vec![from.clone(), to];
             return Ok(Located {
                 base: Some(from),
+                at_head: false,
                 index: None,
                 options: &["diff-tree", "-r"],
                 trees,
@@ -308,11 +322,44 @@ fn located(dir: &Path, compared: Compared<'_>) -> Result<Located> {
     };
     let trees = vec![tree_of(dir, base.as_deref())?];
     Ok(Located {
+        at_head: base == head,
         base,
         index,
         options,
         trees,
     })
+}
+
+/// The commit `base` names, `head` the commit `HEAD` names; `None` where
+/// it names `HEAD` or a fork on a branch with no commit, whose side before
+/// is the empty tree.
+fn based(dir: &Path, head: Option<String>, base: Base<'_>) -> Result<Option<String>> {
+    match (base, head) {
+        (Base::Commit(revision), _) => commit(dir, revision).map(Some),
+        (Base::Head | Base::Fork, None) => Ok(None),
+        (Base::Head, Some(head)) => Ok(Some(head)),
+        (Base::Fork, Some(head)) => fork_of_main(dir, &head).map(Some),
+    }
+}
+
+/// Where the line of `head`, the commit the work tree holding `dir` has
+/// checked out, forked from the line of the main work tree's `HEAD`: their
+/// merge base, from `git worktree list` and, where the two differ, `git
+/// merge-base`. It is `head` itself where the main work tree has `head`
+/// checked out, has no commit or is a bare repository, and where the two
+/// lines share no commit, so a review never reaches past the line of the
+/// work tree holding `dir`.
+fn fork_of_main(dir: &Path, head: &str) -> Result<String> {
+    let main = worktrees(dir)?
+        .into_iter()
+        .next()
+        .and_then(|main| main.commit);
+    let fork = match main {
+        Some(main) if main != head => merge_base(dir, head, &main)?,
+        // The main work tree holds `head`, no commit, or no work tree.
+        Some(_) | None => None,
+    };
+    Ok(fork.unwrap_or_else(|| head.to_owned()))
 }
 
 /// The file pairs `git <PINNED> <options> <RAW> <trees> -- <pathspecs>`
@@ -365,12 +412,18 @@ pub(super) fn tree_of(dir: &Path, base: Option<&str>) -> Result<String> {
     }
 }
 
-/// The commit `revision` names in the repository holding `dir`; git's
-/// failure, with its message, for one that names none.
+/// The commit `revision` names in the repository holding `dir`;
+/// [`Error::UnknownRevision`] for one that names none.
 fn commit(dir: &Path, revision: &str) -> Result<String> {
     let name = format!("{revision}^{{commit}}");
     let args = ["rev-parse", "--verify", "--end-of-options", &name].map(OsStr::new);
-    text(run(command(dir), dir, &args, None)?, &args)
+    let stdout = run(command(dir), dir, &args, None).map_err(|error| match error {
+        Error::GitFailed { .. } => Error::UnknownRevision {
+            revision: revision.to_owned(),
+        },
+        error => error,
+    })?;
+    text(stdout, &args)
 }
 
 /// The id a command printed on one line.
@@ -382,77 +435,6 @@ fn text(stdout: Vec<u8>, args: &[&OsStr]) -> Result<String> {
             detail: "an object id that is not UTF-8",
         }),
     }
-}
-
-/// The changes of `pairs`, by raw path; `None` for a pair of another
-/// shape. A pair with no section and no mode changed is a file on disk
-/// whose content is as it was, and no change.
-fn changes(pairs: Vec<Pair>) -> Option<Changes> {
-    let mut changes = Changes::new();
-    for pair in pairs {
-        let before = side(&pair.modes[0], &pair.ids[0])?;
-        let after = side(&pair.modes[1], &pair.ids[1])?;
-        let lines = match pair.lines {
-            Some(lines) => lines,
-            None if is_unchanged(&pair, &after) => continue,
-            None => return None,
-        };
-        let (path, raw) = match (pair.status, pair.renamed) {
-            (b'U', None) => (pair.path, Raw::whole(Side::Unmerged, Side::Unmerged)),
-            (b'R', Some(to)) => {
-                let from = Some(pair.path);
-                let raw = Raw {
-                    from,
-                    before,
-                    after,
-                    lines,
-                };
-                (to, raw)
-            }
-            (b'A' | b'D' | b'M' | b'T', None) => {
-                let raw = Raw {
-                    from: None,
-                    before,
-                    after,
-                    lines,
-                };
-                (pair.path, raw)
-            }
-            _ => return None,
-        };
-        changes.insert(path, raw);
-    }
-    Some(changes)
-}
-
-/// Whether `pair`, which the patch has no section for, is no change: a
-/// file on disk git did not hash, of the mode it had, whose content git
-/// found as it was.
-fn is_unchanged(pair: &Pair, after: &Side) -> bool {
-    let on_disk = match after {
-        Side::Disk(_) => true,
-        Side::Absent | Side::Blob(..) | Side::Untracked | Side::Unmerged => false,
-    };
-    pair.status == b'M' && on_disk && pair.modes[0] == pair.modes[1]
-}
-
-/// The side of a mode and a blob id as a raw record prints them: nothing
-/// for mode `000000`, the file on disk for the id of zeros; `None` for a
-/// field of another shape.
-fn side(mode: &[u8], id: &[u8]) -> Option<Side> {
-    let mode = match mode {
-        b"000000" => return Some(Side::Absent),
-        b"120000" => Mode::Link,
-        b"160000" => Mode::Submodule,
-        b"100644" => Mode::File { executable: false },
-        b"100755" => Mode::File { executable: true },
-        _ => return None,
-    };
-    if id.iter().all(|&byte| byte == b'0') {
-        return Some(Side::Disk(mode));
-    }
-    let id = std::str::from_utf8(id).ok()?;
-    Some(Side::Blob(mode, id.to_owned()))
 }
 
 /// What the work tree changed against the tree `located` names, at or
@@ -509,153 +491,6 @@ fn work_tree(dir: &Path, located: &Located, mut pathspecs: Vec<OsString>) -> Res
     Ok(changes)
 }
 
-/// `magic` and `path`, a pathspec.
-fn pathspec(magic: &str, path: &[u8]) -> OsString {
-    let mut pathspec = OsString::from(magic);
-    pathspec.push(encoding::path(path));
-    pathspec
-}
-
-/// What the work tree holds beside what `diff-index` compares, by raw
-/// path.
-#[derive(Debug, Default)]
-struct Beside {
-    /// Each file git does not track and no ignore rule matches, a file
-    /// taken out of the index and kept among them, and each path the index
-    /// holds unmerged, with what the work tree holds there.
-    held: Vec<(Vec<u8>, Side)>,
-    /// Each path the index holds a file at, by its mode and blob, at any
-    /// stage, whose disk is neither a file, a link nor a directory: a FIFO,
-    /// a socket or a device, which no patch reads.
-    odd: Vec<(Vec<u8>, Mode, String)>,
-}
-
-/// What the work tree holds beside what `diff-index` compares, at or
-/// under `pathspecs`, from one `ls-files` of the untracked, the unmerged
-/// and the changed paths, the last of which `lstat` tells apart.
-fn beside(dir: &Path, pathspecs: &[OsString]) -> Result<Beside> {
-    let options = [
-        "--no-optional-locks",
-        "ls-files",
-        "-z",
-        "-t",
-        "--others",
-        "--exclude-standard",
-        "--unmerged",
-        "--modified",
-        "--",
-    ];
-    let mut args: Vec<&OsStr> = options.iter().map(OsStr::new).collect();
-    args.extend(pathspecs.iter().map(OsString::as_os_str));
-    let stdout = run(command(dir), dir, &args, None)?;
-    listed(dir, &stdout).ok_or_else(|| Error::GitOutput {
-        args: shown(&args),
-        detail: "a file record of another tag, or with no path",
-    })
-}
-
-/// What `stdout`'s records list beside the diff under `dir`, each tagged:
-/// `? <path>` for a file git does not track, and `<tag> <mode> <blob>
-/// <stage>\t<path>` for an entry, `M` for each stage of an unmerged path
-/// and `C` for a file the disk changed. `None` for a record of another
-/// shape.
-fn listed(dir: &Path, stdout: &[u8]) -> Option<Beside> {
-    let mut beside = Beside::default();
-    for record in stdout.split(|&byte| byte == 0).filter(|r| !r.is_empty()) {
-        let (&tag, rest) = record.split_first()?;
-        let rest = rest.strip_prefix(b" ")?;
-        if tag == b'?' {
-            beside.held.push((rest.to_vec(), Side::Untracked));
-            continue;
-        }
-        let at = rest.iter().position(|&byte| byte == b'\t')?;
-        let (entry, path) = (rest.get(..at)?, rest.get(at + 1..)?);
-        let mut fields = entry.split(|&byte| byte == b' ');
-        let (mode, id) = (fields.next()?, fields.next()?);
-        match (tag, side(mode, id)?) {
-            (b'M', _) => beside.held.push((path.to_vec(), Side::Unmerged)),
-            (b'C', Side::Blob(mode, id)) if is_odd(dir, path) => {
-                beside.odd.push((path.to_vec(), mode, id));
-            }
-            (b'C', _) => {}
-            _ => return None,
-        }
-    }
-    Some(beside)
-}
-
-/// Whether something is at `path` under `dir` that is neither a file, a
-/// link nor a directory.
-fn is_odd(dir: &Path, path: &[u8]) -> bool {
-    let metadata = std::fs::symlink_metadata(dir.join(encoding::path(path)));
-    metadata.is_ok_and(|metadata| {
-        let kind = metadata.file_type();
-        !kind.is_file() && !kind.is_symlink() && !kind.is_dir()
-    })
-}
-
-/// Take apart each rename of `changes` for which `split` holds, given its
-/// path after and its path before: its file deleted at the path it left
-/// and added at the path it reached, every line of each changed.
-fn take_apart(changes: &mut Changes, split: impl Fn(&[u8], &[u8]) -> bool) {
-    let renames: Vec<Vec<u8>> = changes
-        .iter()
-        .filter(|(to, raw)| raw.from.as_deref().is_some_and(|from| split(to, from)))
-        // clone: the renames are taken out of the map they key.
-        .map(|(to, _)| to.clone())
-        .collect();
-    for to in renames {
-        let Some(Raw {
-            from: Some(from),
-            before,
-            after,
-            ..
-        }) = changes.remove(&to)
-        else {
-            continue;
-        };
-        changes.insert(to, Raw::whole(Side::Absent, after));
-        changes.insert(from, Raw::whole(before, Side::Absent));
-    }
-}
-
-/// The facts of `changes` from `base`, each path read as text: a path
-/// that is not UTF-8 kept as its longest directory that is, and a rename
-/// one of whose paths is not UTF-8 taken apart into its two paths.
-fn facts(base: Option<String>, mut changes: Changes) -> DiffFacts {
-    let is_text = |path: &[u8]| std::str::from_utf8(path).is_ok();
-    take_apart(&mut changes, |to, from| !is_text(to) || !is_text(from));
-    let mut facts = DiffFacts {
-        base,
-        ..DiffFacts::default()
-    };
-    for (path, raw) in changes {
-        // Every rename left has paths of text.
-        let from = raw.from.and_then(|from| String::from_utf8(from).ok());
-        let change = FileChange {
-            from,
-            before: raw.before,
-            after: raw.after,
-            lines: raw.lines,
-        };
-        match String::from_utf8(path) {
-            Ok(path) => {
-                facts.files.insert(path, change);
-            }
-            Err(error) => {
-                let path = error.as_bytes();
-                let valid = path.get(..error.utf8_error().valid_up_to());
-                let valid = valid.unwrap_or_default();
-                let directory = valid.iter().rposition(|&byte| byte == b'/');
-                let directory = valid.get(..directory.unwrap_or(0)).unwrap_or_default();
-                let directory = String::from_utf8_lossy(directory).into_owned();
-                facts.unread.push((directory, change));
-            }
-        }
-    }
-    facts
-}
-
 /// What the work tree and the index changed under `dir` against `HEAD`,
 /// as a commit of every tracked file's disk would, from one diff of raw
 /// records, which hashes no file and pairs no rename: each tracked path
@@ -667,7 +502,7 @@ fn facts(base: Option<String>, mut changes: Changes) -> DiffFacts {
 /// which follows a file by its blob, never by a pairing. Untracked files
 /// and paths that are not UTF-8 are left out.
 pub(crate) fn uncommitted(dir: &Path) -> Result<(Option<String>, Vec<Change>)> {
-    let located = located(dir, Compared::WorkTree)?;
+    let located = located(dir, Compared::WorkTree(Base::Head), None)?;
     let (options, trees) = (located.options, &located.trees);
     let pairs = diffed_by(command(dir), dir, options, trees, &under(&[]))?;
     let blob = |mode: &[u8], id: &[u8]| match side(mode, id)? {
@@ -808,8 +643,8 @@ mod tests {
         staged_change(dir);
         let first = head_and_index(dir).unwrap().head.unwrap();
 
-        let staged = diff(dir, Compared::Index, &[]).unwrap();
-        let worked = diff(dir, Compared::WorkTree, &[]).unwrap();
+        let staged = diff(dir, Compared::Index(Base::Head), &[]).unwrap();
+        let worked = diff(dir, Compared::WorkTree(Base::Head), &[]).unwrap();
         commit(dir);
         let range = Compared::Range {
             from: &first,
@@ -817,8 +652,17 @@ mod tests {
         };
         let ranged = diff(dir, range, &[]).unwrap();
 
+        assert!(staged.at_head && worked.at_head && !ranged.at_head);
+        let ranged = DiffFacts {
+            at_head: true,
+            ..ranged
+        };
         assert_eq!(staged, ranged);
-        assert_eq!(worked, on_disk(diff(dir, range, &[]).unwrap()));
+        let worked_range = DiffFacts {
+            at_head: true,
+            ..on_disk(diff(dir, range, &[]).unwrap())
+        };
+        assert_eq!(worked, worked_range);
         assert_eq!(ranged.base.as_deref(), Some(first.as_str()));
         let found: Vec<(&str, Option<&str>, String, &Lines)> = ranged
             .files
@@ -903,7 +747,7 @@ mod tests {
         git(dir, &[&link[..], &[&gitlink(&"2".repeat(40))]].concat());
         fs::write(dir.join(".git/info/attributes"), "* diff=x\n").unwrap();
         let all = |dir: &Path| {
-            let sources = [Compared::Index, Compared::WorkTree];
+            let sources = [Compared::Index(Base::Head), Compared::WorkTree(Base::Head)];
             sources.map(|compared| diff(dir, compared, &[]).unwrap())
         };
         let plain = all(dir);
@@ -948,8 +792,8 @@ mod tests {
         fs::write(dir.join(".gitignore"), "/ignored.rs\n").unwrap();
         fs::write(dir.join("ignored.rs"), "").unwrap();
 
-        let staged = diff(dir, Compared::Index, &[]).unwrap();
-        let worked = diff(dir, Compared::WorkTree, &[]).unwrap();
+        let staged = diff(dir, Compared::Index(Base::Head), &[]).unwrap();
+        let worked = diff(dir, Compared::WorkTree(Base::Head), &[]).unwrap();
 
         assert_eq!(sides(&staged), [("edited.rs", "ff".to_owned())]);
         let worked = sides(&worked);
@@ -989,8 +833,8 @@ mod tests {
         };
         let before = written();
 
-        let staged = diff(dir, Compared::Index, &[]).unwrap();
-        let worked = diff(dir, Compared::WorkTree, &[]).unwrap();
+        let staged = diff(dir, Compared::Index(Base::Head), &[]).unwrap();
+        let worked = diff(dir, Compared::WorkTree(Base::Head), &[]).unwrap();
 
         assert_eq!((staged.files.len(), worked.files.len()), (0, 0));
         assert!(written() == before, "the index was written");
@@ -1014,8 +858,8 @@ mod tests {
         git(dir, &["add", "a.rs"]);
         fs::write(dir.join("b.rs"), "").unwrap();
 
-        let staged = diff(dir, Compared::Index, &[]).unwrap();
-        let worked = diff(dir, Compared::WorkTree, &[]).unwrap();
+        let staged = diff(dir, Compared::Index(Base::Head), &[]).unwrap();
+        let worked = diff(dir, Compared::WorkTree(Base::Head), &[]).unwrap();
 
         assert!(staged.base.is_none() && worked.base.is_none());
         assert_eq!(sides(&staged), [("a.rs", "-f".to_owned())]);
@@ -1042,8 +886,8 @@ mod tests {
         fs::create_dir_all(dir.join(OsStr::from_bytes(b"src/\xfe"))).unwrap();
         fs::write(dir.join(OsStr::from_bytes(b"src/\xfe/a.rs")), "").unwrap();
 
-        let staged = diff(dir, Compared::Index, &[]).unwrap();
-        let worked = diff(dir, Compared::WorkTree, &[]).unwrap();
+        let staged = diff(dir, Compared::Index(Base::Head), &[]).unwrap();
+        let worked = diff(dir, Compared::WorkTree(Base::Head), &[]).unwrap();
 
         assert_eq!(sides(&staged), [("line\nbreak.rs", "-f".to_owned())]);
         let directories = |diff: &DiffFacts| {
@@ -1071,8 +915,8 @@ mod tests {
         }
         let sub = dir.join("sub");
 
-        let narrowed = diff(dir, Compared::WorkTree, &["*.rs".to_owned()]).unwrap();
-        let below = diff(&sub, Compared::WorkTree, &[]).unwrap();
+        let narrowed = diff(dir, Compared::WorkTree(Base::Head), &["*.rs".to_owned()]).unwrap();
+        let below = diff(&sub, Compared::WorkTree(Base::Head), &[]).unwrap();
 
         assert_eq!(sides(&narrowed), [("*.rs", "-u".to_owned())]);
         let below: Vec<&str> = below.files.keys().map(String::as_str).collect();
@@ -1109,7 +953,7 @@ mod tests {
         let dir = tmp.path();
         conflicted(dir);
 
-        for compared in [Compared::Index, Compared::WorkTree] {
+        for compared in [Compared::Index(Base::Head), Compared::WorkTree(Base::Head)] {
             let found = diff(dir, compared, &[]).unwrap();
             assert_eq!(sides(&found), [("edited.rs", "!!".to_owned())]);
             assert_eq!(found.files["edited.rs"].lines, Lines::Whole);
@@ -1127,7 +971,7 @@ mod tests {
         fs::write(sub.join("a.rs"), "edited").unwrap();
         git(&sub, &["add", "a.rs"]);
 
-        for compared in [Compared::Index, Compared::WorkTree] {
+        for compared in [Compared::Index(Base::Head), Compared::WorkTree(Base::Head)] {
             let found = diff(&sub, compared, &[]).unwrap();
             assert_eq!(sides(&found), [("a.rs", "ff".to_owned())]);
         }
@@ -1153,7 +997,7 @@ mod tests {
             assert!(made.unwrap().success());
         }
 
-        let worked = diff(dir, Compared::WorkTree, &[]).unwrap();
+        let worked = diff(dir, Compared::WorkTree(Base::Head), &[]).unwrap();
         let (_, changes) = uncommitted(dir).unwrap();
 
         assert_eq!(
@@ -1182,8 +1026,8 @@ mod tests {
         fs::write(dir.join("other.rs"), "fn other() {}\n").unwrap();
         git(dir, &["add", "-N", "new.rs", "other.rs"]);
 
-        let staged = diff(dir, Compared::Index, &[]).unwrap();
-        let worked = diff(dir, Compared::WorkTree, &[]).unwrap();
+        let staged = diff(dir, Compared::Index(Base::Head), &[]).unwrap();
+        let worked = diff(dir, Compared::WorkTree(Base::Head), &[]).unwrap();
 
         assert!(staged.files.is_empty(), "{staged:?}");
         assert_eq!(
@@ -1211,8 +1055,8 @@ mod tests {
         fs::remove_file(dir.join("gone.rs")).unwrap();
         std::os::unix::fs::symlink("edited.rs", dir.join("gone.rs")).unwrap();
 
-        let staged = diff(dir, Compared::Index, &[]).unwrap();
-        let worked = diff(dir, Compared::WorkTree, &[]).unwrap();
+        let staged = diff(dir, Compared::Index(Base::Head), &[]).unwrap();
+        let worked = diff(dir, Compared::WorkTree(Base::Head), &[]).unwrap();
 
         assert_eq!(sides(&staged), [("kept.rs", "fl".to_owned())]);
         assert_eq!(worked.files["gone.rs"].after, Side::Disk(Mode::Link));
@@ -1238,7 +1082,7 @@ mod tests {
         git(dir, &["mv", "gone.rs", "moved.rs"]);
         fs::write(dir.join("gone.rs"), "gone.rs").unwrap();
 
-        let worked = diff(dir, Compared::WorkTree, &[]).unwrap();
+        let worked = diff(dir, Compared::WorkTree(Base::Head), &[]).unwrap();
         let (_, changes) = uncommitted(dir).unwrap();
 
         assert_eq!(
@@ -1287,8 +1131,8 @@ mod tests {
         fs::set_permissions(&edited, fs::Permissions::from_mode(0o755)).unwrap();
         fs::write(dir.join("gone.rs"), "unstaged").unwrap();
 
-        let worked = diff(dir, Compared::WorkTree, &[]).unwrap();
-        let staged = diff(dir, Compared::Index, &[]).unwrap();
+        let worked = diff(dir, Compared::WorkTree(Base::Head), &[]).unwrap();
+        let staged = diff(dir, Compared::Index(Base::Head), &[]).unwrap();
 
         assert_eq!(
             sides(&worked),
@@ -1299,7 +1143,7 @@ mod tests {
         assert_eq!(worked.restorable().count(), 0);
     }
 
-    /// A revision that names no commit is git's failure.
+    /// A revision that names no commit is refused as that revision.
     #[test]
     fn a_range_from_a_revision_that_names_no_commit_fails() {
         let tmp = TempDir::new().unwrap();
@@ -1312,6 +1156,7 @@ mod tests {
 
         let found = diff(dir, range, &[]);
 
-        assert!(matches!(found, Err(Error::GitFailed { .. })), "{found:?}");
+        let unknown = matches!(&found, Err(Error::UnknownRevision { revision }) if revision == "no-such-branch");
+        assert!(unknown, "{found:?}");
     }
 }

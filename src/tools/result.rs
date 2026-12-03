@@ -44,6 +44,11 @@ enum ErrorKind {
     /// The store refused a batch whole and wrote nothing: `rule` names the
     /// rule, `op` the op at fault when one is, `field` the argument.
     BatchRefused,
+    /// A review where no git work tree holds the code root.
+    NotInGit,
+    /// A change past the most a review reads of its lines: `message` says
+    /// how to review it in parts.
+    ChangeTooLarge,
 }
 
 /// A refused call.
@@ -126,6 +131,11 @@ impl From<Error> for ToolError {
             | Error::BadFormatVersion { .. }
             | Error::MissingFormatVersion { .. }
             | Error::NoMigration { .. } => ErrorKind::UnsupportedFormat,
+            Error::UnknownRevision { .. } | Error::UnknownGraphRevision { .. } => {
+                ErrorKind::InvalidArgument
+            }
+            Error::ReviewOutsideGit { .. } => ErrorKind::NotInGit,
+            Error::GitDiffTooLarge { .. } => ErrorKind::ChangeTooLarge,
             // Every other failure to find, read or write the store.
             _ => ErrorKind::StoreError,
         };

@@ -127,7 +127,7 @@ fn an_unknown_tool_is_a_protocol_error() {
 }
 
 /// One call of each listed tool.
-fn every_tool() -> [(&'static str, Value); 4] {
+fn every_tool() -> [(&'static str, Value); 5] {
     [
         ("brief", json!({ "component": "project" })),
         ("accept", json!({ "names": ["gone"] })),
@@ -136,6 +136,7 @@ fn every_tool() -> [(&'static str, Value); 4] {
             json!({ "ops": [{ "op": "remove", "name": "gone" }] }),
         ),
         ("status", json!({})),
+        ("review", json!({})),
     ]
 }
 
@@ -148,7 +149,7 @@ fn a_server_without_a_store_lists_its_tools_and_names_init() {
     let (mut client, _) = McpClient::connect(&project);
 
     let listed = client.request("tools/list", json!({}));
-    assert_eq!(listed["tools"].as_array().unwrap().len(), 4, "{listed}");
+    assert_eq!(listed["tools"].as_array().unwrap().len(), 5, "{listed}");
     for (tool, arguments) in every_tool() {
         let refusal = client.call_tool_refusal(tool, arguments);
         assert_eq!(refusal["kind"], "no_project", "{tool}: {refusal}");
@@ -173,7 +174,7 @@ fn assert_format_refused(version_line: &str, named: &str) {
 
     let (mut client, _) = McpClient::connect(&project);
     let listed = client.request("tools/list", json!({}));
-    assert_eq!(listed["tools"].as_array().unwrap().len(), 4, "{listed}");
+    assert_eq!(listed["tools"].as_array().unwrap().len(), 5, "{listed}");
     for (tool, arguments) in every_tool() {
         let refusal = client.call_tool_refusal(tool, arguments);
         assert_eq!(refusal["kind"], "unsupported_format", "{tool}: {refusal}");
@@ -294,13 +295,15 @@ fn every_listed_tool_round_trips() {
     );
     let status = client.call_tool("status", json!({}));
     assert_eq!(status["counts"]["decisions"], 1, "{status}");
+    let review = client.call_tool("review", json!({}));
+    assert_eq!(review["summary"]["compared"], "work_tree", "{review}");
 
     // The client declares no elicitation: `accept` is refused before any
     // form, as `tests/integration/accept.rs` holds.
     let accept = client.call_tool_refusal("accept", json!({ "names": ["use-jwt"] }));
     assert_eq!(accept["kind"], "cannot_ask", "{accept}");
 
-    let called: BTreeSet<String> = ["accept", "apply", "status", "brief"]
+    let called: BTreeSet<String> = ["accept", "apply", "status", "brief", "review"]
         .map(String::from)
         .into();
     assert_eq!(called, listed, "tools called vs tools listed");

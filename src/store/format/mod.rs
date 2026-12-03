@@ -22,8 +22,8 @@ pub(in crate::store) use canonical::{Canonical, canonical};
 pub(crate) use key::TextKey;
 pub use layout::Store;
 pub(crate) use layout::StorePathFault;
-#[cfg(test)]
 pub(in crate::store) use load::list_toml_stems;
+pub(crate) use load::{Overlay, parse_decision};
 pub(in crate::store) use load::{read_dir_if_present, read_table};
 pub(crate) use migration::PlacementDoubt;
 pub(crate) use migration::{

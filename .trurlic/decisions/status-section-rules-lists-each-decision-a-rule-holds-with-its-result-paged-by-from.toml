@@ -10,7 +10,7 @@ status = "proposed"
 origin = "the rule on the page"
 created = "2026-12-02T16:51:39.511894250Z"
 anchors = [
-    { file = "src/tools/status/part.rs", symbol = "Listed::page" },
+    { file = "src/tools/part.rs", symbol = "Listed::page" },
     { file = "src/tools/status/rules.rs", symbol = "JudgmentItem::of" },
     { file = "src/tools/status/rules.rs", symbol = "RulesItem" },
     { file = "src/tools/status/rules.rs", symbol = "page" },

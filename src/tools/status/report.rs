@@ -14,9 +14,9 @@ use super::decision::WholeDecision;
 use super::history::HistoryItem;
 use super::issues::IssueItem;
 use super::lint::LintItem;
-use super::part::Part;
 use super::queue::QueueItem;
 use super::rules::RulesItem;
+use crate::tools::part::Part;
 
 /// What `status` answers.
 pub(crate) struct Report {

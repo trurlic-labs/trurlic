@@ -24,7 +24,7 @@ pub(crate) use install::code_spans;
 pub(crate) use install::{InstallError, InstructionFile, Scope, install, uninstall};
 pub(crate) use map::{MapUnit, map};
 pub(crate) use migrate::migrate;
-pub(crate) use review::{review, review_staged};
+pub(crate) use review::{ReviewFlags, ReviewFormat, review};
 pub(crate) use serve::serve;
 pub(crate) use status::{StatusFlags, status};
 pub(crate) use ui::{DEFAULT_PORT, ui};

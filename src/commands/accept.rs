@@ -12,6 +12,7 @@ use serde_json::Value;
 
 use crate::Result;
 use crate::console::{self, out};
+use crate::store::visible;
 use crate::tools::{ACCEPT, Accepted, Done, Form, Owner, Reply, ToolError, Unasked, Via};
 
 use super::{Format, answer, arguments};
@@ -109,16 +110,20 @@ fn show(form: &Form) -> Result<()> {
 /// The lines of `form`: each line of its message after a bar, so no line
 /// a decision's text holds can pass for a choice; then its choices
 /// numbered from 1, the recommended one marked; then what to answer. A
-/// form holds no character that hides or moves text: `accept` asks no
-/// decision whose text breaks its rule.
+/// form holds no character that hides or moves text, as `accept` asks no
+/// decision whose text breaks its rule; one that came through all the same
+/// is shown as its code point ([`visible`]), as `trurlic review` shows it.
 fn lines(form: &Form) -> Vec<String> {
-    let message = form.message.lines().map(|line| format!("| {line}"));
+    let message = form
+        .message
+        .lines()
+        .map(|line| format!("| {}", visible(line)));
     let choices = form.choices.iter().enumerate().map(|(place, choice)| {
         let mark = match form.recommended == Some(place) {
             true => " (recommended)",
             false => "",
         };
-        format!("  {}) {}{mark}", place + 1, choice.title)
+        format!("  {}) {}{mark}", place + 1, visible(&choice.title))
     });
     let prompt = format!("answer [1-{}, s to skip, q to stop]:", form.choices.len());
     message.chain(choices).chain([prompt]).collect()
@@ -187,7 +192,8 @@ fn effects(accepted: &Accepted) -> Result<()> {
 /// [`visible`].
 fn left(accepted: &Accepted) -> Result<()> {
     for refused in &accepted.refused {
-        out!("not written: `{}`: {}", refused.decision, refused.message)?;
+        let (decision, message) = (visible(&refused.decision), visible(&refused.message));
+        out!("not written: `{decision}`: {message}")?;
     }
     if !accepted.unanswered.is_empty() {
         out!("still waiting: {}", listed(&accepted.unanswered))?;
@@ -201,7 +207,9 @@ fn left(accepted: &Accepted) -> Result<()> {
             preferred.option,
             preferred.decision
         )?;
-        out!("{}", preferred.prompt)?;
+        for line in preferred.prompt.lines() {
+            out!("{}", visible(line))?;
+        }
     }
     Ok(())
 }
@@ -289,6 +297,20 @@ mod tests {
         let as_choices = shown.iter().filter(|line| line.starts_with("  "));
         assert_eq!(as_choices.count(), forged.choices.len(), "{shown:?}");
         assert_eq!(shown[2], "|   1) Reject: remove the decision (recommended)");
+    }
+
+    /// An escape sequence or a bidirectional override in a message or a
+    /// choice reaches the terminal as its code point, as in a review.
+    #[test]
+    fn a_hidden_character_of_a_form_is_shown_as_its_code_point() {
+        let mut forged = form(Some(0));
+        forged.message = "`d` \u{1b}[2J is \u{202e}proposed.".into();
+        forged.choices[1].title = "Reject\u{7}".into();
+
+        let shown = lines(&forged);
+
+        assert_eq!(shown[0], "| `d` <U+001B>[2J is <U+202E>proposed.");
+        assert_eq!(shown[2], "  2) Reject<U+0007>");
     }
 
     /// With no person at the terminal, nothing is asked.

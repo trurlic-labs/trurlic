@@ -68,7 +68,8 @@ pub(super) enum Request {
     /// A `GET`.
     Get {
         path: String,
-        /// Each pair of the query, decoded, in order; no key twice.
+        /// Each pair of the query, decoded, in order; a key given twice is
+        /// the route's to judge, as only an array's may be.
         query: Vec<(String, String)>,
     },
     /// The `POST` of the owner's answers, its body of this many bytes yet
@@ -141,8 +142,6 @@ pub(super) enum QueryFault {
     NotUtf8,
     /// A NUL byte.
     Nul,
-    /// A key given twice.
-    Twice,
 }
 
 /// What a 400 says of the fault.
@@ -161,7 +160,6 @@ impl fmt::Display for Malformed {
             }
             Self::Query(QueryFault::NotUtf8) => f.write_str("the query decodes to no UTF-8"),
             Self::Query(QueryFault::Nul) => f.write_str("the query holds a NUL byte"),
-            Self::Query(QueryFault::Twice) => f.write_str("the query gives a key twice"),
         }
     }
 }
@@ -517,9 +515,6 @@ fn decoded_query(query: &str) -> Result<Vec<(String, String)>, QueryFault> {
         if key.is_empty() {
             return Err(QueryFault::Pair);
         }
-        if pairs.iter().any(|(given, _)| *given == key) {
-            return Err(QueryFault::Twice);
-        }
         pairs.push((key, decoded(value)?));
     }
     Ok(pairs)
@@ -857,8 +852,6 @@ mod tests {
             ("/?a=%00", QueryFault::Nul),
             ("/?a=%C3", QueryFault::NotUtf8),
             ("/?a=x%FF", QueryFault::NotUtf8),
-            ("/?a=1&a=2", QueryFault::Twice),
-            ("/?%61=1&a=2", QueryFault::Twice),
         ];
         for (target, fault) in cases {
             assert_eq!(
@@ -869,6 +862,8 @@ mod tests {
         }
         assert_eq!(got(get("/?")).1, []);
         assert_eq!(got(get("/?a=")).1, [("a".into(), String::new())]);
+        let twice = [("a".into(), "1".into()), ("a".into(), "2".into())];
+        assert_eq!(got(get("/?%61=1&a=2")).1, twice);
     }
 
     /// How far `bytes` go, read at once.

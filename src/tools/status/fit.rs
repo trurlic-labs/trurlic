@@ -4,7 +4,7 @@
 //! fitted on its own, and counts what it leaves out. The queue and the
 //! rules, sections asked alone, are paged by decision ([`Listed::page`]).
 
-use crate::budget::{self, MAX_TOOL_RESULT_BYTES, Shrinkable};
+use crate::budget::{self, MAX_TOOL_RESULT_BYTES};
 use crate::lint::anchors::Unasked;
 use crate::store::{ProjectState, Store};
 use crate::tools::spec::{Output, to_value};
@@ -17,11 +17,11 @@ use super::decision::WholeDecision;
 use super::history::HistoryItem;
 use super::issues::IssueItem;
 use super::lint::{self, LintItem, LintItems, LintKind};
-use super::part::{Listed, Part};
 use super::queue::Queue;
 use super::report::Report;
 use super::rules::{self, RulesItem};
 use super::section::Section;
+use crate::tools::part::{self, Listed, Part, Sizes};
 
 /// The bytes a report keeps, beyond its frame, for the `truncated`
 /// notice of a cut, which no report needs unless its frame alone, its
@@ -128,21 +128,21 @@ pub(super) fn fill(report: &mut Report, items: Items<'_>) {
 
 /// The sizes of each section `items` holds, a kind of the `lint` section
 /// each apart.
-fn sizes(items: &Items<'_>) -> Vec<Sizes> {
-    let mut sizes: Vec<Sizes> = [
-        items.issues.as_ref().map(|l| Sizes::of(Slot::Issues, l)),
-        items.history.as_ref().map(|l| Sizes::of(Slot::History, l)),
+fn sizes(items: &Items<'_>) -> Vec<Sizes<Slot>> {
+    let mut sizes: Vec<Sizes<Slot>> = [
+        items.issues.as_ref().map(|l| sizes_of(Slot::Issues, l)),
+        items.history.as_ref().map(|l| sizes_of(Slot::History, l)),
         items
             .components
             .as_ref()
-            .map(|l| Sizes::of(Slot::Components, l)),
-        items.anchors.as_ref().map(|l| Sizes::of(Slot::Anchors, l)),
+            .map(|l| sizes_of(Slot::Components, l)),
+        items.anchors.as_ref().map(|l| sizes_of(Slot::Anchors, l)),
     ]
     .into_iter()
     .flatten()
     .collect();
     let kinds = items.lint.iter().flat_map(|lint| &lint.kinds);
-    sizes.extend(kinds.map(|(kind, listed)| Sizes::of(Slot::Lint(*kind), listed)));
+    sizes.extend(kinds.map(|(kind, listed)| sizes_of(Slot::Lint(*kind), listed)));
     sizes
 }
 
@@ -168,83 +168,20 @@ impl Slot {
     }
 }
 
-/// The bytes of the note of what a part of `section` leaves out:
-/// `,"omitted":N,"more":"..."`, N at most 20 digits.
+/// The bytes of the note of what a part of `section` leaves out.
 fn note(section: Section) -> usize {
-    41 + section.more().len()
+    part::note(section.more())
 }
 
-/// The sizes of a section's items as JSON: what [`budget::level`] cuts.
-struct Sizes {
-    slot: Slot,
-    /// The bytes of the first `k + 1` items with the commas between them.
-    ends: Vec<usize>,
-    /// Whether the section has items beyond those given, so that even
-    /// whole it carries the note of what it leaves out.
-    beyond: bool,
-}
-
-impl Sizes {
-    fn of<T: Output>(slot: Slot, listed: &Listed<T>) -> Self {
-        let mut ends = Vec::with_capacity(listed.items.len());
-        let mut end = 0usize;
-        for (index, item) in listed.items.iter().enumerate() {
-            end = end
-                .saturating_add(usize::from(index > 0))
-                .saturating_add(json_len(&to_value(item)));
-            ends.push(end);
-        }
-        Self {
-            slot,
-            ends,
-            beyond: listed.total > listed.items.len(),
-        }
-    }
-
-    /// The items of `slot` kept at `level`, with the count of the rest.
-    fn part<T>(all: &[Self], slot: Slot, listed: Listed<T>, level: usize) -> Part<T> {
-        listed.cut(Self::kept(all, slot, level), slot.section().more())
-    }
-
-    /// How many of `slot`'s items `level` keeps; `None` when it keeps
-    /// every one.
-    fn kept(all: &[Self], slot: Slot, level: usize) -> Option<usize> {
-        all.iter()
-            .find(|sizes| sizes.slot == slot)
-            .and_then(|sizes| budget::limit(sizes, level).map(|limit| sizes.count_within(limit)))
-    }
-
-    fn count_within(&self, limit: usize) -> usize {
-        self.ends.partition_point(|&end| end <= limit)
-    }
-}
-
-impl Shrinkable for Sizes {
-    fn full(&self) -> usize {
-        let items = self.ends.last().copied().unwrap_or(0);
-        if self.beyond {
-            items.saturating_add(self.note())
-        } else {
-            items
-        }
-    }
-
-    fn note(&self) -> usize {
-        note(self.slot.section())
-    }
-
-    fn kept(&self, limit: usize) -> usize {
-        self.count_within(limit)
-            .checked_sub(1)
-            .and_then(|last| self.ends.get(last))
-            .copied()
-            .unwrap_or(0)
-    }
+/// The sizes of `listed`, the items of `slot`.
+fn sizes_of<T: Output>(slot: Slot, listed: &Listed<T>) -> Sizes<Slot> {
+    Sizes::of(slot, slot.section().more(), listed)
 }
 
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::budget::Shrinkable;
 
     fn item(name: &str) -> ComponentItem {
         ComponentItem {
@@ -259,7 +196,7 @@ mod tests {
     #[test]
     fn a_cut_section_keeps_a_prefix_and_counts_the_rest() {
         let items = Listed::all((0..100).map(|i| item(&format!("c{i:02}"))));
-        let sizes = [Sizes::of(Slot::Components, &items)];
+        let sizes = [sizes_of(Slot::Components, &items)];
         let whole = sizes[0].full();
         let level = budget::level(&sizes, 0, whole / 2).unwrap();
 
@@ -283,8 +220,9 @@ mod tests {
             total: 1000,
             items: vec![item("c00"), item("c01")],
         };
-        let sizes = Sizes::of(Slot::Lint(LintKind::Duplicate), &best);
-        assert_eq!(sizes.full(), sizes.ends[1] + sizes.note());
+        let sizes = sizes_of(Slot::Lint(LintKind::Duplicate), &best);
+        let items = json_len(&to_value(&best.items[0])) + 1 + json_len(&to_value(&best.items[1]));
+        assert_eq!(sizes.full(), items + sizes.note());
 
         let part = Sizes::part(
             &[sizes],

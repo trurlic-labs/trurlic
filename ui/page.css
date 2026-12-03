@@ -109,6 +109,12 @@ del { color: var(--faint); text-decoration: line-through; text-decoration-color:
 .ask { --st-edge: var(--ask); --st-text: var(--ask-text); --st-fill: var(--ask); --st-ink: var(--on-ask); --st-rim: var(--ask-rim); --st-line: var(--ask-line); --st-border: color-mix(in srgb, var(--ask) 60%, transparent); --st-wash: var(--ask-bg); }
 .rev { --st-edge: var(--rev); --st-text: var(--rev); --st-fill: var(--rev-bg); --st-ink: var(--rev); --st-rim: var(--rev-line); --st-line: var(--rev-line); --st-border: var(--rev-line); --st-wash: var(--rev-bg); }
 .prop { --st-edge: var(--acc); --st-text: var(--acc); --st-fill: var(--acc-bg); --st-ink: var(--acc); --st-rim: transparent; --st-wash: var(--acc-bg); }
+.g.gone { background: transparent; box-shadow: inset 0 0 0 1px var(--line2); color: var(--muted); }
+.gone .ch { text-decoration: line-through; color: var(--muted); }
+.grs { display: flex; align-items: center; gap: 12px; margin: -4px 10px 8px 42px; font-size: 12px; }
+.grs code { min-width: 0; overflow-wrap: anywhere; font-size: 12px; color: var(--text); }
+.grs .pcopy { margin-left: auto; }
+.grs .quiet { color: var(--faint); }
 .acc { --st-edge: var(--line2); --st-text: var(--text); --st-fill: transparent; --st-ink: var(--faint); --st-rim: var(--line2); --st-wash: transparent; }
 .g { flex: none; display: inline-grid; place-items: center; width: 20px; height: 20px; border-radius: 5px; background: var(--st-fill); box-shadow: inset 0 0 0 1px var(--st-rim); font-family: var(--mono); font-size: 11.5px; font-weight: 700; line-height: 1; color: var(--st-ink); }
 .g.acc { font-weight: 400; }
@@ -276,8 +282,10 @@ a.srow:hover > b { text-decoration: underline; text-underline-offset: 3px; }
 .tree { flex: none; width: 240px; height: 100%; overflow-y: auto; padding: 22px 8px 32px; border-right: 1px solid var(--line); }
 .tr { position: relative; display: flex; align-items: center; gap: 6px; height: 28px; padding: 0 6px 0 calc(6px + var(--d) * 14px); border-radius: 6px; font-family: var(--mono); font-size: 13px; color: var(--muted); white-space: nowrap; }
 .tr .tname { flex: 0 1 auto; min-width: 0; overflow: hidden; text-overflow: ellipsis; }
-.tr .mch, .tr .tnone, .tr .und { margin-left: auto; }
-.tr .und + .mch, .tr .und + .tnone { margin-left: 6px; }
+.tr .mch, .tr .tnone, .tr .und, .tr .tdot { margin-left: auto; }
+.tr .und + .mch, .tr .und + .tnone, .tr .und + .tdot, .tr .tdot + .mch, .tr .tdot + .tnone { margin-left: 6px; }
+.tdot { flex: none; width: 7px; height: 7px; border-radius: 50%; background: var(--spine); }
+.tdot.uncovered { background: var(--ask); box-shadow: 0 0 0 1px var(--ask-rim); }
 .tr .mch { height: 18px; font-size: 11px; }
 .tr:hover, .tr.path { background: var(--panel); color: var(--text); }
 .tr.sel { background: var(--raised); color: var(--text); box-shadow: inset 0 0 0 1px var(--line2); }
@@ -372,6 +380,12 @@ a.dgo:hover { text-decoration: underline; text-underline-offset: 4px; }
 .frows, .frails { position: absolute; inset: 0; }
 .fn { position: absolute; left: 0; width: 48px; height: 20px; padding-right: 10px; font-family: var(--mono); font-size: 12px; line-height: 20px; text-align: right; color: var(--faint); user-select: none; }
 .fn.hl { color: var(--text); background: var(--hl); }
+.fn.written { color: var(--text); box-shadow: inset 3px 0 0 var(--spine); }
+.fn.uncovered { color: var(--text); box-shadow: inset 3px 0 0 var(--ask); background: repeating-linear-gradient(135deg, var(--ask-bg) 0 2px, transparent 2px 5px); }
+.fn.fold { color: var(--faint); }
+.cl.fold { right: 0; background: var(--raised); font-family: var(--sans); font-size: 12px; font-style: italic; color: var(--faint); }
+.fchg { font-size: 13px; color: var(--brand); text-decoration: none; }
+.fchg.on { font-weight: 600; text-decoration: underline; }
 .frl { position: absolute; left: calc(52px + var(--lane) * 7px); width: 4px; border-radius: 2px; background: var(--st-edge); }
 .fsrc { position: relative; flex: 1 0 auto; font-family: var(--mono); font-size: 13px; font-weight: var(--code-w); line-height: 20px; color: var(--syn-text); font-variant-ligatures: none; tab-size: 4; }
 .cl { position: absolute; left: 0; height: 20px; padding: 0 24px 0 10px; white-space: pre; }

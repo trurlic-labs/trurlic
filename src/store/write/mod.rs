@@ -15,6 +15,7 @@ mod journal;
 mod lock;
 mod message;
 mod migrate;
+mod past;
 mod recovery;
 
 pub(crate) use access::Writer;
@@ -25,3 +26,4 @@ pub(in crate::store) use history::History;
 pub(crate) use history::HistoryFinding;
 pub(super) use lock::StoreLock;
 pub(in crate::store) use message::{CommitMessage, Tool};
+pub(crate) use past::GraphRange;

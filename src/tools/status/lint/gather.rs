@@ -6,9 +6,9 @@
 use crate::lint::quality::{self, Found};
 use crate::store::limits::MAX_NAME_BYTES;
 use crate::store::{Bar, Decision, ProjectState, Shortfall};
+use crate::tools::part::{Listed, Part};
 use crate::tools::spec::output::{Count, Nested};
 use crate::tools::spec::{Output, Shown};
-use crate::tools::status::part::{Listed, Part};
 
 use super::finding::{LintItem, LintKind, lint_limit, quality_item};
 use super::pairs::{PairCounts, compared, is_under};

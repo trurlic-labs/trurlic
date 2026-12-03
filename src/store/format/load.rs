@@ -89,6 +89,18 @@ pub(in crate::store) fn list_toml_stems(dir: &Path) -> Result<Vec<String>> {
     Ok(names)
 }
 
+/// The bytes of graph files that stand in for the disk's in a load, by
+/// path from the graph's root (`decisions/<name>.toml`): `None` where the
+/// side read has no file there. A node file it does not name is read from
+/// disk.
+pub(crate) type Overlay = BTreeMap<String, Option<Vec<u8>>>;
+
+/// A decision read from the bytes of its file, as a load reads it; `None`
+/// where they are not one. No file is read.
+pub(crate) fn parse_decision(bytes: &[u8]) -> Option<Decision> {
+    toml::from_slice(bytes).ok()
+}
+
 /// A node file read as `T`, and whether its bytes are `T`'s canonical form.
 struct NodeRead<T> {
     name: String,
@@ -104,10 +116,11 @@ impl Store {
         &self,
         project: Project,
         project_bytes: &[u8],
+        overlay: &Overlay,
     ) -> Result<ProjectState> {
         let (components, decisions) = rayon::join(
-            || self.read_nodes::<Component>(COMPONENTS_DIR),
-            || self.read_nodes::<Decision>(DECISIONS_DIR),
+            || self.read_nodes::<Component>(COMPONENTS_DIR, overlay),
+            || self.read_nodes::<Decision>(DECISIONS_DIR, overlay),
         );
         let (components, decisions) = (components?, decisions?);
         let mut non_canonical = Vec::new();
@@ -124,27 +137,21 @@ impl Store {
         ))
     }
 
-    /// Every file of `dir` read as `T`, in name order, in parallel. When
-    /// several fail, the error is the first file's by name, whichever thread
-    /// met it first.
+    /// Every file of `dir` read as `T`, in name order, in parallel, as
+    /// `overlay` gives it where it names the file, whose bytes that are not
+    /// `T` fail as [`Error::OverlayUnread`], naming the file from the
+    /// graph's root. When several fail, the error is the first file's by
+    /// name, whichever thread met it first.
     fn read_nodes<T: DeserializeOwned + Canonical + Send>(
         &self,
-        dir: &str,
+        kind: &str,
+        overlay: &Overlay,
     ) -> Result<Vec<NodeRead<T>>> {
-        let dir = self.root.join(dir);
-        let reads: Vec<Result<NodeRead<T>>> = list_toml_stems(&dir)?
+        let dir = self.root.join(kind);
+        let stems = stems(&dir, kind, overlay)?;
+        let reads: Vec<Result<NodeRead<T>>> = stems
             .into_par_iter()
-            .map(|name| {
-                let path = dir.join(format!("{name}.toml"));
-                let bytes = read_node_bytes(&path)?;
-                let node: T = toml::from_slice(&bytes).map_err(Error::toml(&path))?;
-                let canonical = is_canonical(&node, &bytes);
-                Ok(NodeRead {
-                    name,
-                    node,
-                    canonical,
-                })
-            })
+            .map(|name| read_node(&dir, kind, name, overlay))
             .collect();
         reads.into_iter().collect()
     }
@@ -181,6 +188,58 @@ fn by_name<T>(
             (read.name, read.node)
         })
         .collect()
+}
+
+/// The stems of the node files of `kind` in `dir`, as `overlay` changes
+/// them: one it holds none at taken out, one it adds put in, by name.
+fn stems(dir: &Path, kind: &str, overlay: &Overlay) -> Result<Vec<String>> {
+    let mut stems = list_toml_stems(dir)?;
+    stems.retain(|stem| !matches!(overlay.get(&format!("{kind}/{stem}.toml")), Some(None)));
+    let added = overlay.iter().filter_map(|(path, bytes)| {
+        bytes.as_ref()?;
+        let stem = path.strip_prefix(kind)?.strip_prefix('/')?;
+        stem.strip_suffix(".toml")
+            .filter(|stem| !stem.contains('/'))
+    });
+    stems.extend(added.map(str::to_owned));
+    stems.sort_unstable();
+    stems.dedup();
+    Ok(stems)
+}
+
+/// The node file `name` of `kind` read as `T`: from `overlay` where it
+/// holds the file, whose bytes that are not `T` fail as
+/// [`Error::OverlayUnread`], and else from `dir`.
+fn read_node<T: DeserializeOwned + Canonical>(
+    dir: &Path,
+    kind: &str,
+    name: String,
+    overlay: &Overlay,
+) -> Result<NodeRead<T>> {
+    let file = format!("{kind}/{name}.toml");
+    let node_bytes;
+    let (bytes, node) = match overlay.get(&file) {
+        Some(Some(bytes)) => {
+            let node = toml::from_slice(bytes).map_err(|error| Error::OverlayUnread {
+                file,
+                message: error.message().to_owned(),
+            })?;
+            (bytes, node)
+        }
+        Some(None) | None => {
+            let path = dir.join(format!("{name}.toml"));
+            node_bytes = read_node_bytes(&path)?;
+            let node = toml::from_slice(&node_bytes).map_err(Error::toml(&path))?;
+            (&node_bytes, node)
+        }
+    };
+    let node: T = node;
+    let canonical = is_canonical(&node, bytes);
+    Ok(NodeRead {
+        name,
+        node,
+        canonical,
+    })
 }
 
 #[cfg(test)]

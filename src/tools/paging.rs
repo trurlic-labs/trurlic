@@ -1,12 +1,16 @@
 //! One order of items cut into pages within the result budget: what a page
 //! takes of the items from its first on ([`fill`]), where a page that a
-//! position names starts ([`position`]), and how an item's texts are cut
-//! so a page holds it ([`cut_to_fit`], [`cut`]). A level of the code tree, a file's frame, a
-//! search, `check`'s verdict and `status`'s queue page through them. A
-//! list of decisions by position, `brief`'s and a node's, is one page of
-//! them all ([`decisions_page`]).
+//! position names starts ([`position`]), the page of an order from a
+//! position ([`page_from`]), and how an item is made to fit a page: its
+//! texts cut ([`cut_to_fit`], [`cut`]), its lists shortened first
+//! ([`shortened`]). A level of the code tree, a file's frame, a search,
+//! `check`'s verdict, `status`'s queue and `review`'s sections page through
+//! them. A list of decisions by position, `brief`'s and a node's, is one
+//! page of them all ([`decisions_page`]).
 
 use std::cmp::Reverse;
+
+use serde_json::Value;
 
 use crate::budget::MAX_TOOL_RESULT_BYTES;
 use crate::tools::result::ToolError;
@@ -60,6 +64,91 @@ pub(super) fn cut_to_fit<T>(
         }
     }
     item
+}
+
+/// A list inside an item that a page may shorten from its end.
+pub(super) trait Entries {
+    /// The bytes of each of its entries as JSON, in order.
+    fn sizes(&self) -> Vec<usize>;
+
+    /// Keep its first `count` entries.
+    fn keep(&mut self, count: usize);
+}
+
+impl<T: Output> Entries for Vec<T> {
+    fn sizes(&self) -> Vec<usize> {
+        self.iter()
+            .map(|entry| json_len(&to_value(entry)))
+            .collect()
+    }
+
+    fn keep(&mut self, count: usize) {
+        self.truncate(count);
+    }
+}
+
+impl Entries for Vec<String> {
+    fn sizes(&self) -> Vec<usize> {
+        let entries = self
+            .iter()
+            .map(|entry| json_len(&Value::from(entry.as_str())));
+        entries.collect()
+    }
+
+    fn keep(&mut self, count: usize) {
+        self.truncate(count);
+    }
+}
+
+/// An item whose lists a page shortens from their ends, counting each
+/// entry it leaves out, before it cuts the item's texts.
+pub(super) trait Shortened {
+    /// The lists a page may shorten.
+    fn lists(&mut self) -> Vec<&mut dyn Entries>;
+
+    /// The count of the entries left out.
+    fn omitted(&mut self) -> &mut usize;
+
+    /// The texts a page may cut; none by default.
+    fn texts(&mut self) -> Vec<&mut String> {
+        Vec::new()
+    }
+}
+
+/// `item` cut toward `room` bytes, as `bytes` measures it: whole where it
+/// fits; else its lists shortened from their ends, the one with the most
+/// bytes left first, each entry left out counted, and then its texts cut
+/// as [`cut_to_fit`] cuts them. It may pass `room` still, where what is
+/// left is more than that.
+pub(super) fn shortened<T: Shortened>(mut item: T, room: usize, bytes: impl Fn(&T) -> usize) -> T {
+    if bytes(&item) <= room {
+        return item;
+    }
+    let before = std::mem::replace(item.omitted(), usize::MAX);
+    // Measured with the count at its widest, so the count set fits.
+    let mut over = bytes(&item).saturating_sub(room);
+    let mut sizes: Vec<Vec<usize>> = item.lists().iter().map(|list| list.sizes()).collect();
+    let mut totals: Vec<usize> = sizes.iter().map(|list| list.iter().sum()).collect();
+    let mut dropped = 0;
+    while over > 0 {
+        let longest = totals.iter().enumerate().max_by_key(|&(_, total)| *total);
+        let Some((at, _)) = longest.filter(|&(_, total)| *total > 0) else {
+            break;
+        };
+        let (Some(list), Some(total)) = (sizes.get_mut(at), totals.get_mut(at)) else {
+            break;
+        };
+        let size = list.pop().unwrap_or(0);
+        let freed = size + usize::from(!list.is_empty());
+        *total = total.saturating_sub(size);
+        over = over.saturating_sub(freed);
+        dropped += 1;
+    }
+    for (list, kept) in item.lists().into_iter().zip(&sizes) {
+        list.keep(kept.len());
+    }
+    *item.omitted() = before.saturating_add(dropped);
+    cut_to_fit(item, room, T::texts, bytes)
 }
 
 /// What a page lists of the items a walk offers it.
@@ -120,6 +209,52 @@ pub(super) fn position(from: Option<usize>, total: usize) -> Outcome<usize> {
     }
 }
 
+/// A page of one order of items, from a position.
+pub(super) struct Paged<T> {
+    /// Every item of the order, on every page.
+    pub(super) total: usize,
+    /// The page's, in the order.
+    pub(super) listed: Vec<T>,
+    /// The items after the page.
+    pub(super) after: usize,
+    /// The items between the page's first and `next` that no page lists.
+    pub(super) too_large: usize,
+    /// The position of the first item after the page.
+    pub(super) next: Option<usize>,
+}
+
+/// The page of `items` from the position `from`, the argument
+/// `from_position`, within `room` bytes: the items from there while they
+/// fit, each as `fitted` makes it fit the page alone and as `bytes`
+/// measures it after the item listed before it, so a walk from `next` to
+/// `next` lists each once. A first item that passes the page all the
+/// same, `fitted` broken, is counted in `too_large`, so every page that
+/// leaves items after it moves past its first.
+pub(super) fn page_from<T>(
+    items: Vec<T>,
+    from: Option<usize>,
+    room: usize,
+    fitted: impl Fn(T, usize) -> Option<T>,
+    bytes: impl Fn(&T, Option<&T>) -> usize,
+) -> Outcome<Paged<T>> {
+    let total = items.len();
+    let start = position(from, total)?;
+    let pending = items.into_iter().skip(start).rev();
+    let mut pending: Vec<(T, usize)> = pending.map(|item| (item, room)).collect();
+    let mut filled = fill(&mut pending, fitted, bytes);
+    if filled.listed.is_empty() && filled.too_large == 0 && pending.pop().is_some() {
+        filled.too_large = 1;
+    }
+    let next = start + filled.listed.len() + filled.too_large;
+    Ok(Paged {
+        total,
+        after: pending.len(),
+        too_large: filled.too_large,
+        listed: filled.listed,
+        next: (next < total).then_some(next),
+    })
+}
+
 /// A decision of a list paged by position: what the page says of the
 /// list, and how one is made to fit a page.
 pub(crate) trait PagedDecision: Output + Sized {
@@ -157,10 +292,8 @@ pub(super) fn decisions_page<T: PagedDecision>(
     listed: Vec<T>,
     from: Option<usize>,
 ) -> Outcome<DecisionsPage<T>> {
-    let total = listed.len();
-    let start = position(from, total)?;
     let empty = DecisionsPage::<T> {
-        total,
+        total: listed.len(),
         decisions: Vec::new(),
         // The widest values, so the room measured holds every page's notes.
         omitted: usize::MAX,
@@ -168,21 +301,15 @@ pub(super) fn decisions_page<T: PagedDecision>(
         next: Some(usize::MAX),
     };
     let room = MAX_TOOL_RESULT_BYTES.saturating_sub(json_len(&to_value(&empty)));
-    let pending = listed.into_iter().skip(start).rev();
-    let mut pending: Vec<(T, usize)> = pending.map(|item| (item, room)).collect();
-    let mut filled = fill(&mut pending, T::fitted, |item, previous| {
+    let page = page_from(listed, from, room, T::fitted, |item, previous| {
         json_len(&to_value(item)) + usize::from(previous.is_some())
-    });
-    if filled.listed.is_empty() && filled.too_large == 0 && pending.pop().is_some() {
-        filled.too_large = 1;
-    }
-    let after = start + filled.listed.len() + filled.too_large;
+    })?;
     Ok(DecisionsPage {
-        total,
-        decisions: filled.listed,
-        omitted: pending.len(),
-        too_large: filled.too_large,
-        next: (after < total).then_some(after),
+        total: page.total,
+        decisions: page.listed,
+        omitted: page.after,
+        too_large: page.too_large,
+        next: page.next,
     })
 }
 

@@ -1,0 +1,21 @@
+component = "sources"
+choice = "Under tracked a review reads each side's graph from the project's diff: the base's node blobs before, and after the disk's graph with the index's or range end's blobs, parsed from bytes"
+reason = "A change of the code and of its decisions is one change, and under tracked both are paths of one diff. The decisions of the side before are the base's blobs of the decision files the diff changed, and the side after is the disk's graph with the blobs the index or the range's end holds in place of the files that differ, so review --staged judges the graph the next commit holds. sources reads those blobs in the cat-file batch it runs for code and hands them to Store::load_state_overlaid as bytes, which parses them as a load parses a file, under the shared lock: the store asks git nothing about the project's repository. The review tool's access, ReadSide, gives the handler the store alone, as only it knows the side it loads. A file of a side that does not read as its type, of an older format or broken, leaves that side's graph unread: the report says interdiff_read false with a cause naming the side and the file, never a disk path for a blob, and the code is still judged against the disk's graph, while the commit gate judges no such commit. Under shared the project's diff holds no node file, and the graph's own history gives the side before instead. The interdiff lists each decision added, revised field by field, removed or merged, grouped by origin, a removal marked as waiting in its file for the owner, confirmed by the owner, or deleted by hand. A removal is confirmed when the side before held its [removal]; a removal both proposed and confirmed between the range's ends is read as deleted, since neither end holds the [removal] and the commits between are not read."
+alternatives = [
+    "Load the disk's graph for every form: rejected because review --staged would judge decisions the commit does not hold",
+    "Let the store read the blobs itself: rejected because the store would then ask git about the project's repository",
+    "Fail the review on a side's graph that does not parse: rejected because a range ending before a format migration could never be reviewed, and its code is judged without the graph",
+]
+status = "proposed"
+origin = "the review's fix round: every item on a page and the touched first, a submodule's anchors, a side's graph left unread, code points on the terminal, the route's typed query, the gate's one rev-parse"
+created = "2026-12-03T11:45:37.846343127Z"
+anchors = [
+    { file = "src/review/interdiff.rs", symbol = "interdiff" },
+    { file = "src/review/interdiff.rs", symbol = "revision" },
+    { file = "src/sources/graph_files.rs", symbol = "GraphFiles" },
+    { file = "src/store/format/load.rs", symbol = "parse_decision" },
+    { file = "src/store/write/access.rs", symbol = "Store::load_state_overlaid" },
+    { file = "src/tools/spec/tool.rs", symbol = "Access" },
+    { file = "tests/integration/review.rs", symbol = "a_range_reviews_the_decisions_its_commits_changed_and_an_origin_narrows_them" },
+    { file = "tests/integration/review.rs", symbol = "a_staged_graph_file_that_does_not_parse_leaves_the_graph_unread" },
+]

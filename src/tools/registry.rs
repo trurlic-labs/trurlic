@@ -5,11 +5,12 @@
 use super::accept::ACCEPT;
 use super::apply::APPLY;
 use super::brief::BRIEF;
+use super::review::REVIEW;
 use super::spec::Tool;
 use super::status::STATUS;
 
 /// Every tool, in the order a surface lists them.
-pub(crate) static TOOLS: [&dyn Tool; 4] = [&BRIEF, &APPLY, &ACCEPT, &STATUS];
+pub(crate) static TOOLS: [&dyn Tool; 5] = [&BRIEF, &APPLY, &ACCEPT, &STATUS, &REVIEW];
 
 /// The tool listed under `name`, if one is.
 pub(crate) fn listed(name: &str) -> Option<&'static dyn Tool> {

@@ -106,6 +106,35 @@ fn anchor_findings<'s>(
     }
 }
 
+/// The anchor findings of `decisions` in `facts`, a review's side after,
+/// read through `reads`: where `ask`, the side is the disk and a missing
+/// anchor is looked for in the other worktrees and git's history, as
+/// `check` does; else in no other tree. Decisions with no anchor have
+/// none.
+pub(super) fn side_findings<'s>(
+    store: &Store,
+    decisions: &Decisions<'s>,
+    facts: &CodeFacts,
+    reads: &mut Reads,
+    ask: bool,
+) -> CheckedFindings<'s> {
+    let mut decisions = decisions.to_vec();
+    decisions.retain(|(_, decision)| anchors::named(decision).next().is_some());
+    match (decisions.is_empty(), ask) {
+        (true, _) => CheckedFindings::default(),
+        (false, true) => anchor_findings(store, &decisions, facts, reads),
+        (false, false) => {
+            let here = Here::of(&decisions, facts);
+            let asked = Asked::new(here.unresolved(&decisions));
+            CheckedFindings {
+                findings: anchors::findings(&decisions, &here, &asked),
+                unread: Vec::new(),
+                head: None,
+            }
+        }
+    }
+}
+
 /// The anchor findings of `decisions` that `status` reports, judged in
 /// the tree at `store`'s code root alone: the project's git is asked
 /// nothing. Decisions with no anchor read no file.

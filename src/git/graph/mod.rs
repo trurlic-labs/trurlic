@@ -18,8 +18,10 @@
 
 mod index;
 mod isolation;
+mod log;
 mod oid;
 mod repository;
 
+pub(crate) use log::{FileBlobs, LogCommit};
 pub(crate) use oid::Oid;
 pub(crate) use repository::{Committed, Repository, Status};

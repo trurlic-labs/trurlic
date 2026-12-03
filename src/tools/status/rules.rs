@@ -28,8 +28,8 @@ use crate::tools::truncate::json_len;
 use super::SEVERITY;
 use super::fix::fix_prompt;
 use super::lint::is_under;
-use super::part::{Listed, Part};
 use super::section::Section;
+use crate::tools::part::{Listed, Part};
 
 /// The offences, and the unknown entries, an item lists of one rule.
 const MAX_LISTED: usize = 10;
@@ -132,7 +132,7 @@ pub(super) fn page(
 
 impl RulesItem {
     /// The item of `rules`, of `decision`.
-    pub(super) fn of(rules: DecisionRules<'_>, decision: &Decision) -> Self {
+    pub(in crate::tools) fn of(rules: DecisionRules<'_>, decision: &Decision) -> Self {
         let broken = rules.governing.as_ref().filter(|judged| judged.breaks());
         let offences = broken.map(|judged| {
             let found = judged.findings.iter();
@@ -158,14 +158,14 @@ impl RulesItem {
     }
 
     /// The bytes it takes on a page.
-    fn bytes(&self) -> usize {
+    pub(in crate::tools) fn bytes(&self) -> usize {
         json_len(&to_value(self))
     }
 
     /// The texts it lists, which a page may cut: its choice, and each
     /// path of an offence and each unknown entry, of both rules; never its
     /// fix prompt, which its own bound holds.
-    fn paths(&mut self) -> Vec<&mut String> {
+    pub(in crate::tools) fn paths(&mut self) -> Vec<&mut String> {
         let judged = [self.governing.as_mut(), self.revised.as_mut()];
         let judged = judged.into_iter().flatten();
         let paths = judged.flat_map(|judged| {

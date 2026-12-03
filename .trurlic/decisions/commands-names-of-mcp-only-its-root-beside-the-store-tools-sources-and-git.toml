@@ -1,0 +1,28 @@
+component = "commands"
+choice = "commands names of mcp only its root, beside the store, tools, sources, git, discovery, budget, the console and the root's error"
+reason = "A command is the shell of one invocation. It asks git about the project's repository, gathers the tree, loads the graph and hands all of it as data to the tools, which run no git; a review is the review tool's, which its twin runs, so commands names no review. From mcp it needs run_server alone, which serve starts, so the session's internals stay mcp's to change. src/mcp/mod.rs admits whatever mcp's root binds, as src/lib.rs does for the crate's."
+alternatives = [
+    "List src/mcp whole: rejected because serve could then reach the session's parts past run_server, and the server could not change them alone",
+]
+status = "accepted"
+origin = "the report of a change as decisions, a tool and its twin"
+created = "2026-12-02T19:17:39.313320890Z"
+anchors = [
+    { file = "src/commands" },
+]
+
+[proof.rule]
+nodes = [
+    "src/commands",
+]
+names_only = [
+    "src/budget.rs",
+    "src/console.rs",
+    "src/discovery.rs",
+    "src/git",
+    "src/lib.rs",
+    "src/mcp/mod.rs",
+    "src/sources",
+    "src/store",
+    "src/tools",
+]

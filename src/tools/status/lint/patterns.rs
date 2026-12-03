@@ -423,9 +423,9 @@ mod tests {
     /// first `room`: the decisions listed, what was omitted, and the counts.
     fn page_of(decisions: Vec<&'static str>, room: usize) -> (Vec<String>, usize, PatternCounts) {
         use crate::store::Level;
+        use crate::tools::part::{Listed, Part};
         use crate::tools::status::lint::finding::{LintItem, LintKind, QualityItem};
         use crate::tools::status::lint::gather::{LintCounts, LintItems, Page, fitted};
-        use crate::tools::status::part::{Listed, Part};
 
         let item = |decision: &str| {
             LintItem::Quality(QualityItem {

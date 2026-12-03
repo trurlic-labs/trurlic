@@ -40,6 +40,7 @@ pub(crate) use format::TextKey;
 pub(crate) use format::{
     Fact, Loss, MigrationReport, PatternRecord, PlacementBasis, PlacementSource,
 };
+pub(crate) use format::{Overlay, parse_decision};
 pub(crate) use format::{PlacementDoubt, StorePathFault};
 pub(crate) use format::{ReadFailure, read_regular, read_regular_nofollow};
 pub use graph::ProjectState;
@@ -49,14 +50,15 @@ pub(crate) use graph::{
 };
 pub(crate) use model::limits;
 pub(crate) use model::{
-    AcceptedVia, Anchor, Decision, EdgeRule, FormatVersion, Level, PROJECT_COMPONENT, PROJECT_FILE,
-    PathFault, Proof, ProofInput, ProofKind, Quality, Reach, Removal, RemovalKind, RuleInput,
-    STORE_DIR, Status, StatusName, TestInput, Timestamp, TimestampError,
+    AcceptedVia, Anchor, DECISIONS_DIR, Decision, EdgeRule, FormatVersion, Level,
+    PROJECT_COMPONENT, PROJECT_FILE, PathFault, Proof, ProofInput, ProofKind, Quality, Reach,
+    Removal, RemovalKind, RuleInput, STORE_DIR, Status, StatusName, TestInput, Timestamp,
+    TimestampError, visible, visible_lines,
 };
 pub use model::{FORMAT_VERSION, Placement};
 pub(crate) use quality::Bar;
 pub(crate) use quality::{PreparedBar, QualityFault, Shortfall};
-pub(crate) use write::{HistoryFinding, Writer};
+pub(crate) use write::{GraphRange, HistoryFinding, Writer};
 pub(crate) use write::{replace_file, sync_dir};
 
 #[cfg(test)]

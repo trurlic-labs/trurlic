@@ -33,6 +33,6 @@ pub(crate) use schema::{
 };
 pub use schema::{FORMAT_VERSION, Placement};
 pub(in crate::store) use text::fault;
-pub(crate) use text::{TextFault, TextField};
+pub(crate) use text::{TextFault, TextField, visible, visible_lines};
 pub(crate) use time::{Timestamp, TimestampError};
 pub(crate) use version::FormatVersion;

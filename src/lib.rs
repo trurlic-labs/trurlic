@@ -81,6 +81,7 @@ mod tests {
                 "store",
                 "lint",
                 "sources",
+                "review",
                 "budget",
                 "discovery",
                 "Error",
@@ -98,7 +99,6 @@ mod tests {
                 "store",
                 "tools",
                 "mcp::run_server",
-                "review",
                 "sources",
                 "git",
                 "discovery",
@@ -115,7 +115,9 @@ mod tests {
         ("discovery", &["store", "git", "Error", "Result"]),
         (
             "sources",
-            &["code", "lint", "store", "git", "Error", "Result", "console"],
+            &[
+                "code", "lint", "review", "store", "git", "Error", "Result", "console",
+            ],
         ),
         ("git", &["Error", "Result"]),
         ("budget", &[]),
@@ -440,7 +442,7 @@ mod tests {
             "src/store/mod.rs",
         ),
         (
-            "commands-names-of-mcp-only-its-root-beside-the-store-tools-review-sources-and-git",
+            "commands-names-of-mcp-only-its-root-beside-the-store-tools-sources-and-git",
             "src/commands/mod.rs",
             "crate::code::INDEX_FORMAT",
             "src/code/mod.rs",
@@ -458,7 +460,7 @@ mod tests {
             "src/sources/mod.rs",
         ),
         (
-            "sources-names-the-code-index-lint-the-store-git-and-the-console-and-no-tool",
+            "sources-names-the-code-index-lint-review-the-store-git-and-the-console-and-no-tool",
             "src/sources/mod.rs",
             "crate::tools::ToolError",
             "src/tools/mod.rs",

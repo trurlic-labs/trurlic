@@ -1,11 +1,13 @@
-//! `trurlic review`: the decisions a change touched, the working tree or
-//! the index against `HEAD`, over repositories built here. Which code a
-//! change touches is `review`'s unit tests'; these hold what crosses the
-//! binary: git's two sides, the files read of each, the report's text and
-//! bound, and the refusals.
+//! `trurlic review`: what a change did to the decisions, the working tree,
+//! the index or a range against a base, over repositories built here.
+//! Which code a change touches is `review`'s unit tests'; these hold what
+//! crosses the binary: git's two sides, the files read of each, the
+//! report's text, JSON and bound, and the refusals.
 
-use crate::golden::assert_golden;
-use crate::harness::{Project, git, trurlic, trurlic_ok, trurlic_refused};
+use crate::golden::{assert_golden, redacted};
+use serde_json::json;
+
+use crate::harness::{McpClient, Project, git, trurlic, trurlic_ok, trurlic_refused};
 
 /// Two functions in a Rust file and two in a Python file.
 const RUST: &str = "pub fn load() -> u32 {\n    1\n}\n\npub fn save() -> u32 {\n    2\n}\n";
@@ -52,13 +54,34 @@ fn commit(project: &Project) {
     );
 }
 
-/// The names of the decisions a report lists, in its order.
+/// The names of the decisions a report lists as touched, in its order.
 fn listed(report: &str) -> Vec<&str> {
     report
         .split("\n\n")
         .skip(1)
+        .filter(|block| block.contains("\n  touched: "))
         .filter_map(|block| block.split(" (").next())
         .collect()
+}
+
+/// The names of the decisions a report lists as nearby, in its order.
+fn nearby(report: &str) -> Vec<&str> {
+    let Some((_, section)) =
+        report.split_once("\nnearby, reached by a file or a directory anchor alone:\n")
+    else {
+        return Vec::new();
+    };
+    section
+        .lines()
+        .take_while(|line| line.starts_with("  "))
+        .filter_map(|line| line.trim_start().split(" (").next())
+        .collect()
+}
+
+/// The JSON report of `trurlic review --json` with `args` after.
+fn json(project: &Project, args: &[&str]) -> serde_json::Value {
+    let args: Vec<&str> = ["review", "--json"].iter().chain(args).copied().collect();
+    serde_json::from_str(&trurlic_ok(project.path(), &args)).unwrap()
 }
 
 /// A decision on each function of `src/store.rs`.
@@ -204,12 +227,13 @@ fn a_script_s_edit_and_a_new_file_under_an_anchored_directory_are_reported() {
     assert!(ran.success());
 
     let report = trurlic_ok(project.path(), &["review"]);
+    let reported = json(&project, &[]);
 
-    assert_eq!(listed(&report), ["on-render", "on-app"]);
-    assert!(
-        report.contains("`app`, 2 changed paths under it"),
-        "{report}"
-    );
+    assert_eq!(listed(&report), ["on-render"], "{report}");
+    assert_eq!(nearby(&report), ["on-app"], "{report}");
+    let touch = &reported["nearby"]["items"][0]["touches"][0];
+    assert_eq!(touch["how"], "under_directory", "{reported}");
+    assert_eq!(touch["paths"], 2, "{reported}");
 }
 
 /// The same change reviewed by two processes prints the same bytes.
@@ -241,14 +265,12 @@ fn a_moved_anchored_file_is_reported_on_its_old_path() {
         report.contains("`src/store.rs::load`, its definition was removed"),
         "{report}"
     );
-    assert!(
-        report.contains("`src/store.rs`, the file was deleted"),
-        "{report}"
-    );
+    assert_eq!(nearby(&report), ["on-file"], "{report}");
 }
 
 /// On a branch with no commit every file is added, compared with the
-/// empty tree; the graph's own files are left out and counted.
+/// empty tree; the graph's own files are left out and counted, and a
+/// decision the change records is listed as added, not as touched.
 #[test]
 fn on_a_branch_with_no_commit_every_file_is_added() {
     let project = Project::init_uncommitted();
@@ -270,8 +292,11 @@ fn on_a_branch_with_no_commit_every_file_is_added() {
         report.starts_with("Review of the staged changes against the empty tree"),
         "{report}"
     );
-    assert_eq!(listed(&report), ["on-load"]);
-    assert!(report.contains("its definition was added"), "{report}");
+    assert_eq!(listed(&report), Vec::<&str>::new(), "{report}");
+    assert!(
+        report.contains("\n  added: on-load: Load returns one\n"),
+        "{report}"
+    );
 }
 
 /// No change, and a change no decision is anchored on, are one line each;
@@ -312,7 +337,11 @@ fn paths_given_narrow_the_review() {
 
     assert_eq!(
         narrowed,
-        "Review of the working tree against HEAD: 1 changed path, no decision touched.\n"
+        "Review of the working tree against HEAD: 1 changed path, no decision touched.\n\
+         \n\
+         1 of 1 changed definition under no decision; 0 test definitions apart\n  \
+         app/view.py\n    \
+         function parse (1-2)\n"
     );
 }
 
@@ -323,10 +352,7 @@ fn a_path_outside_the_code_root_is_refused() {
 
     let refused = trurlic_refused(project.path(), &["review", "../elsewhere"]);
 
-    assert!(
-        refused.contains("`../elsewhere`: a path to review"),
-        "{refused}"
-    );
+    assert!(refused.contains("`paths[0]`"), "{refused}");
     assert!(refused.contains("`..` segment"), "{refused}");
 }
 
@@ -341,12 +367,13 @@ fn a_project_outside_git_is_refused() {
 }
 
 /// More decisions touched than the report's budget holds are listed while
-/// they fit, and the rest counted, with the call that narrows the review.
+/// they fit, and the rest counted, with the call that lists them.
 #[test]
 fn a_report_past_its_budget_counts_the_decisions_it_leaves_out() {
     let long = "word ".repeat(45);
     let alternatives = format!("alternatives = [\"{long}\", \"{long}\", \"{long}\"]\n");
-    let extra = format!("{alternatives}anchors = [{{ file = \"src\" }}]\n");
+    let anchors = "anchors = [{ file = \"src/lib.rs\", symbol = \"changed\" }]\n";
+    let extra = format!("{alternatives}{anchors}");
     let project = Project::init();
     for n in 0..60 {
         let text = crate::harness::decision("project", &format!("Rule {n}"), &extra);
@@ -358,15 +385,14 @@ fn a_report_past_its_budget_counts_the_decisions_it_leaves_out() {
 
     let report = trurlic_ok(project.path(), &["review"]);
 
-    let shown = listed(&report).len() - 1;
+    let shown = listed(&report).len();
     assert!(report.len() <= 24 * 1024, "{}", report.len());
     assert!(shown > 0 && shown < 60, "{shown}");
-    let more = format!("{} more decisions touched", 60 - shown);
-    assert!(report.contains(&more), "{report}");
-    assert!(
-        report.trim_end().ends_with("trurlic review -- <path>..."),
-        "{report}"
+    let more = format!(
+        "  {} more items not shown within the result budget; trurlic review --section touched\n",
+        60 - shown
     );
+    assert!(report.contains(&more), "{report}");
 }
 
 /// The report of a change that touches each kind of anchor, a decision
@@ -423,12 +449,150 @@ fn the_report_lists_each_touch_and_label_in_order() {
     assert_golden("review.txt", &report);
 }
 
-/// Neither review writes the project's index, though a file whose time
-/// moved leaves git's view of it stale, nor the code index's cache.
+/// A tracked graph's change that fills every section of the report: the
+/// code of the decisions on `src/store.rs` and `app/view.py` changed, an
+/// uncovered function added, a decision added, one revised and one
+/// removed by hand in the work tree, one depending on a touched decision,
+/// a stale anchor and a rule its tree cannot decide.
+fn every_section() -> Project {
+    let held = format!("{ACCEPTED}proof = {{ rule = {{ nodes = [\"app\"] }} }}\n");
+    let depends = format!("{ACCEPTED}depends_on = [\"b-load\"]\n");
+    let project = project(&[
+        ("a-dir", "project", &["app"], ACCEPTED),
+        ("b-load", "store", &["src/store.rs::load"], ACCEPTED),
+        (
+            "c-save",
+            "store",
+            &["src/store.rs::save"],
+            "status = \"proposed\"\n",
+        ),
+        ("d-depends", "store", &["src/store.rs"], &depends),
+        ("e-rule", "store", &["app/view.py"], &held),
+        ("f-gone", "store", &["src/store.rs::gone"], ACCEPTED),
+        ("g-removed", "store", &["app/view.py::render"], ACCEPTED),
+    ]);
+    project.source(
+        "src/store.rs",
+        &RUST.replace("    1", "    10").replace("    2", "    20"),
+    );
+    project.source("app/view.py", &PYTHON.replace("return 1", "return 0"));
+    project.source("src/new.rs", "pub fn fresh() {}\n\npub fn extra() {}\n");
+    let revised = project.read("decisions/c-save.toml");
+    project.write(
+        "decisions/c-save.toml",
+        &revised.replace("Choice of c-save", "The revised choice of c-save"),
+    );
+    std::fs::remove_file(project.node("decisions/g-removed.toml")).unwrap();
+    project.write(
+        "decisions/h-added.toml",
+        &crate::harness::decision(
+            "store",
+            "Fresh stands alone",
+            "anchors = [{ file = \"src/new.rs\", symbol = \"fresh\" }]\n",
+        ),
+    );
+    project.run_ok(&["fmt"]);
+    project
+}
+
+/// Every section of a tracked graph's change, in the text and in the
+/// tool's JSON, matches its golden; a file's hunks are asked by path.
 #[test]
-fn a_review_writes_neither_the_index_nor_the_cache() {
+fn every_section_of_a_tracked_change_matches_golden() {
+    let project = every_section();
+
+    let text = trurlic_ok(project.path(), &["review"]);
+    let reported = json(&project, &[]);
+    let hunks = json(&project, &["--section", "hunks", "--path", "src/new.rs"]);
+
+    assert_golden("review_tracked.txt", &redacted(&text));
+    let pretty = serde_json::to_string_pretty(&reported).unwrap();
+    assert_golden("review_tracked.json", &format!("{}\n", redacted(&pretty)));
+    let hunk = &hunks["hunks"]["items"][0];
+    assert_eq!(
+        (&hunk["start"], &hunk["count"]),
+        (&1.into(), &3.into()),
+        "{hunks}"
+    );
+}
+
+/// The whole report of `--json --full` holds every item the fitted
+/// result counts as cut.
+#[test]
+fn the_full_report_holds_every_item_the_fitted_one_cuts() {
+    let long = "word ".repeat(45);
+    let alternatives = format!("alternatives = [\"{long}\", \"{long}\", \"{long}\"]\n");
+    let anchors = "anchors = [{ file = \"src/lib.rs\", symbol = \"changed\" }]\n";
+    let project = Project::init();
+    for n in 0..60 {
+        let extra = format!("{alternatives}{anchors}");
+        let text = crate::harness::decision("project", &format!("Rule {n}"), &extra);
+        project.write(&format!("decisions/rule-{n:02}.toml"), &text);
+    }
+    project.run_ok(&["fmt"]);
+    commit(&project);
+    project.source("src/lib.rs", "pub fn changed() {}\n");
+
+    let fitted = json(&project, &[]);
+    let full = json(&project, &["--full"]);
+
+    let names = |report: &serde_json::Value| -> Vec<String> {
+        let items = report["touched"]["items"].as_array().unwrap();
+        let names = items.iter().map(|item| item["decision"].as_str().unwrap());
+        names.map(str::to_owned).collect()
+    };
+    let (shown, whole) = (names(&fitted), names(&full));
+    let omitted = fitted["touched"]["omitted"].as_u64().unwrap();
+    assert_eq!(fitted["touched"]["total"], 60);
+    assert_eq!(whole.len(), 60);
+    assert_eq!(shown.len() as u64 + omitted, 60);
+    assert_eq!(whole[..shown.len()], shown[..]);
+    assert!(full["touched"].get("omitted").is_none(), "{full}");
+}
+
+/// Under `tracked` the range names the change: a range over the last two
+/// of three commits lists the decisions they added alone, and an origin
+/// narrows them to those it names.
+#[test]
+fn a_range_reviews_the_decisions_its_commits_changed_and_an_origin_narrows_them() {
     let project = on_both_functions();
-    project.run_ok(&["check"]);
+    let record = |name: &str, origin: &str| {
+        let text = crate::harness::decision("store", &format!("Choice of {name}"), "");
+        let proposed = format!("status = \"proposed\"\norigin = \"{origin}\"\n");
+        let text = text.replace("status = \"accepted\"\n", &proposed);
+        project.write(&format!("decisions/{name}.toml"), &text);
+        project.run_ok(&["fmt"]);
+        commit(&project);
+    };
+    record("first", "one");
+    let first = git(project.path(), &["rev-parse", "HEAD"]).stdout;
+    record("second", "two");
+    record("third", "one");
+    let range = format!("{}..HEAD", String::from_utf8(first).unwrap().trim());
+
+    let ranged = json(&project, &["--range", &range]);
+    let narrowed = json(&project, &["--range", &range, "--origin", "one"]);
+
+    let changed = |report: &serde_json::Value| -> Vec<String> {
+        let items = report["interdiff"]["items"].as_array().unwrap();
+        let item = |item: &serde_json::Value| format!("{} {}", item["kind"], item["decision"]);
+        items.iter().map(item).collect()
+    };
+    assert_eq!(ranged["summary"]["compared"], "range");
+    let both = ["\"added\" \"second\"", "\"added\" \"third\""];
+    let mut listed = changed(&ranged);
+    listed.sort();
+    assert_eq!(listed, both, "{ranged}");
+    assert_eq!(changed(&narrowed), ["\"added\" \"third\""], "{narrowed}");
+}
+
+/// No review writes the project's index, though a file whose time moved
+/// leaves git's view of it stale; and the work tree's writes no entry of
+/// the code index's cache that `check` would not: the side before is read
+/// uncached.
+#[test]
+fn a_review_writes_neither_the_index_nor_a_cache_entry_check_would_not() {
+    let project = on_both_functions();
     // A time before any test ran: the file's stat no longer matches the index.
     let old = std::time::UNIX_EPOCH + std::time::Duration::from_secs(1_000_000_000);
     for file in ["src/store.rs", ".git/index"] {
@@ -438,6 +602,7 @@ fn a_review_writes_neither_the_index_nor_the_cache() {
         file.unwrap().set_modified(old).unwrap();
     }
     project.source("app/view.py", &PYTHON.replace("return 1", "return 0"));
+    project.run_ok(&["check"]);
     let index = project.path().join(".git/index");
     let symbols = project.path().join(".trurlic/.state/symbols");
     let written = || {
@@ -451,9 +616,16 @@ fn a_review_writes_neither_the_index_nor_the_cache() {
     let before = written();
 
     trurlic_ok(project.path(), &["review"]);
-    trurlic_ok(project.path(), &["review", "--staged"]);
-
-    assert!(written() == before, "the index or the cache was written");
+    let (index, entries) = written();
+    assert!(index == before.0, "the review wrote the index");
+    assert_eq!(entries, before.1, "the review wrote the cache");
+    for args in [
+        &["review", "--staged"][..],
+        &["review", "--range", "HEAD..HEAD"],
+    ] {
+        trurlic_ok(project.path(), args);
+        assert!(written().0 == before.0, "{args:?} wrote the index");
+    }
 }
 
 /// A symbol no side defines, as one a macro expands to, is reported when
@@ -518,33 +690,26 @@ fn a_path_that_is_not_utf8_touches_the_directories_above_it() {
 
     let report = trurlic_ok(project.path(), &["review"]);
 
-    assert_eq!(listed(&report), ["on-app"]);
-    assert!(report.starts_with("Review of the working tree against HEAD: 1 changed path, 1 decision touched.\nOf them: 1 path named in bytes that are not UTF-8"), "{report}");
-    assert!(
-        report.contains("`app`, 1 changed path under it"),
-        "{report}"
-    );
+    assert_eq!(nearby(&report), ["on-app"], "{report}");
+    assert!(report.starts_with("Review of the working tree against HEAD: 1 changed path, no decision touched.\nOf them: 1 path named in bytes that are not UTF-8"), "{report}");
 }
 
 /// A decision that passes the report's budget alone is shown with its
-/// alternatives counted, and the decisions after it still are.
+/// texts cut to fit, and the decisions after it still are.
 #[test]
-fn a_decision_past_the_budget_alone_is_shown_with_its_alternatives_counted() {
+fn a_decision_past_the_budget_alone_is_shown_with_its_texts_cut() {
     let long = format!("Rejected {}", "word ".repeat(180).trim_end());
     let alternatives: Vec<String> = (0..60).map(|n| format!("\"{n} {long}\"")).collect();
-    let huge = format!(
-        "alternatives = [{}]\nanchors = [{{ file = \"src\" }}]\n",
-        alternatives.join(", ")
-    );
+    let anchors = "anchors = [{ file = \"src/lib.rs\", symbol = \"changed\" }]\n";
+    let huge = format!("alternatives = [{}]\n{anchors}", alternatives.join(", "));
     let project = Project::init();
     project.write(
         "decisions/a-huge.toml",
         &crate::harness::decision("project", "Huge", &huge),
     );
-    let small = "anchors = [{ file = \"src\" }]\n";
     project.write(
         "decisions/b-small.toml",
-        &crate::harness::decision("project", "Small", small),
+        &crate::harness::decision("project", "Small", anchors),
     );
     project.run_ok(&["fmt"]);
     commit(&project);
@@ -552,11 +717,10 @@ fn a_decision_past_the_budget_alone_is_shown_with_its_alternatives_counted() {
 
     let report = trurlic_ok(project.path(), &["review"]);
 
-    assert_eq!(listed(&report), ["a-huge", "b-small"]);
-    assert!(
-        report.contains("  choice: Huge\n  rejected: 60 alternatives left out to fit the report"),
-        "{report}"
-    );
+    assert_eq!(listed(&report), ["a-huge", "b-small"], "{report}");
+    assert!(report.contains("  choice: Huge\n  rejected: "), "{report}");
+    let left_out = "of its touches and alternatives left out to fit the page";
+    assert!(report.contains(left_out), "{report}");
     assert!(report.len() <= 24 * 1024);
 }
 
@@ -686,8 +850,9 @@ fn a_file_taken_out_of_the_index_and_kept_is_judged_by_the_disk() {
         worked,
         "Review of the working tree against HEAD: no change.\n"
     );
-    assert_eq!(listed(&staged), ["on-load", "on-file"], "{staged}");
-    assert!(staged.contains("the file was deleted"), "{staged}");
+    assert_eq!(listed(&staged), ["on-load"], "{staged}");
+    assert_eq!(nearby(&staged), ["on-file"], "{staged}");
+    assert!(staged.contains("its definition was removed"), "{staged}");
 }
 
 /// A file staged and then restored on disk to `HEAD`'s bytes is no change
@@ -709,7 +874,8 @@ fn a_file_restored_to_head_s_bytes_is_no_change_of_the_working_tree() {
         worked,
         "Review of the working tree against HEAD: no change.\n"
     );
-    assert_eq!(listed(&staged), ["on-load", "on-file"], "{staged}");
+    assert_eq!(listed(&staged), ["on-load"], "{staged}");
+    assert_eq!(nearby(&staged), ["on-file"], "{staged}");
 }
 
 /// A name a quote or a carriage return apart from another's is its own
@@ -743,13 +909,10 @@ fn a_name_a_quote_or_a_carriage_return_apart_from_another_is_its_own_file() {
     let report = trurlic_ok(project.path(), &["review"]);
 
     assert!(
-        report.starts_with("Review of the working tree against HEAD: 2 changed paths, 1 decision"),
+        report.starts_with("Review of the working tree against HEAD: 2 changed paths, no decision"),
         "{report}"
     );
-    assert!(
-        report.contains("`src`, 2 changed paths under it"),
-        "{report}"
-    );
+    assert_eq!(nearby(&report), ["on-src"], "{report}");
 }
 
 /// A FIFO put at a path staged with an edit is a change, and the review
@@ -787,7 +950,7 @@ fn a_fifo_at_a_staged_path_is_a_change_answered_at_once() {
 
     assert!(output.status.success());
     let report = String::from_utf8(output.stdout).unwrap();
-    assert_eq!(listed(&report), ["on-file"], "{report}");
+    assert_eq!(nearby(&report), ["on-file"], "{report}");
 }
 
 /// Under `core.fileMode=false` a file taken out of the index and kept with
@@ -814,4 +977,149 @@ fn a_kept_file_whose_executable_bit_git_ignores_is_no_change() {
         worked,
         "Review of the working tree against HEAD: no change.\n"
     );
+}
+
+/// A revision that names no commit is refused as the argument that names
+/// it, never as a failure of the store; so are a page's position and a
+/// file's path given without the section they belong to.
+#[test]
+fn an_argument_that_names_nothing_is_refused_as_that_argument() {
+    let project = on_both_functions();
+    let (mut client, _) = McpClient::connect(&project);
+    let cases = [
+        (json!({ "base": "nope" }), "base"),
+        (json!({ "range": "nope..HEAD" }), "range"),
+        (json!({ "range": "HEAD..nope" }), "range"),
+        (json!({ "from_position": 1 }), "from_position"),
+        (json!({ "path": "src/store.rs" }), "path"),
+    ];
+
+    for (arguments, field) in cases {
+        let refusal = client.call_tool_refusal("review", arguments.clone());
+        assert_eq!(refusal["kind"], "invalid_argument", "{arguments} {refusal}");
+        assert_eq!(refusal["field"], field, "{arguments} {refusal}");
+    }
+}
+
+/// `--section files` lists the changed paths, and a path or a text of the
+/// graph holding an escape sequence or a bidirectional override reaches
+/// the terminal as code points, never raw.
+#[cfg(unix)]
+#[test]
+fn the_text_shows_a_hidden_character_of_a_path_or_a_decision_as_its_code_point() {
+    let project = project(&[("on-src", "store", &["src"], ACCEPTED)]);
+    let text = project.read("decisions/on-src.toml");
+    let choice = "choice = \"Choice of on-src\"";
+    project.write(
+        "decisions/on-src.toml",
+        &text.replace(
+            choice,
+            "choice = \"Choice \\u202E of \\u001B]0;owned\\u0007 src\"",
+        ),
+    );
+    commit(&project);
+    project.source("src/\u{1b}[2Jcleared.rs", "pub fn f() {}\n");
+
+    let files = trurlic_ok(project.path(), &["review", "--section", "files"]);
+    let report = trurlic_ok(project.path(), &["review"]);
+
+    assert!(
+        files.contains("\n  added src/<U+001B>[2Jcleared.rs\n"),
+        "{files}"
+    );
+    assert!(
+        report.contains("Choice <U+202E> of <U+001B>]0;owned<U+0007> src"),
+        "{report}"
+    );
+    for printed in [&files, &report] {
+        assert!(
+            !printed.contains(['\u{1b}', '\u{202e}', '\u{7}']),
+            "{printed:?}"
+        );
+    }
+}
+
+/// A decision file the index stages as bytes that do not read as a
+/// decision leaves the graph's change unread, said with the side and the
+/// file, and the code is judged all the same: the call succeeds.
+#[test]
+fn a_staged_graph_file_that_does_not_parse_leaves_the_graph_unread() {
+    let project = on_both_functions();
+    let path = project.node("decisions/on-load.toml");
+    let text = std::fs::read_to_string(&path).unwrap();
+    std::fs::write(&path, "choice = [unclosed\n").unwrap();
+    git(project.path(), &["add", "--all"]);
+    std::fs::write(&path, text).unwrap();
+    project.source("src/store.rs", &RUST.replace("    1", "    10"));
+    git(project.path(), &["add", "src/store.rs"]);
+
+    let report = json(&project, &["--staged"]);
+    let text = trurlic_ok(project.path(), &["review", "--staged"]);
+
+    let summary = &report["summary"];
+    assert_eq!(summary["interdiff_read"], false, "{report}");
+    let cause = summary["interdiff_cause"].as_str().unwrap();
+    assert!(
+        cause.starts_with(
+            "the index holds `.trurlic/decisions/on-load.toml`, which does not read as its kind"
+        ),
+        "{cause}"
+    );
+    assert!(
+        !cause.contains(&*project.path().to_string_lossy()),
+        "{cause}"
+    );
+    assert_eq!(listed(&text), ["on-load"], "{text}");
+    assert!(
+        text.contains("The graph's changes are not read: the index holds"),
+        "{text}"
+    );
+}
+
+/// The work tree of a linked worktree is reviewed against where its
+/// branch forked from the main work tree's `HEAD`, so a commit made on the
+/// branch is part of the change.
+#[test]
+fn a_linked_worktree_is_reviewed_from_where_its_branch_forked() {
+    let project = on_both_functions();
+    let linked = project.path().join("linked");
+    git(
+        project.path(),
+        &["worktree", "add", "--quiet", "-b", "feature", "linked"],
+    );
+    std::fs::write(linked.join("src/store.rs"), RUST.replace("    1", "    10")).unwrap();
+    git(&linked, &["add", "--all"]);
+    git(
+        &linked,
+        &["commit", "--quiet", "--no-verify", "-m", "on the branch"],
+    );
+
+    let report = trurlic_ok(&linked, &["review"]);
+    let at_head = trurlic_ok(&linked, &["review", "--base", "HEAD"]);
+
+    assert_eq!(listed(&report), ["on-load"], "{report}");
+    assert!(!report.contains("against HEAD"), "{report}");
+    assert_eq!(
+        at_head,
+        "Review of the working tree against HEAD: no change.\n"
+    );
+}
+
+/// A decision file on disk the index does not hold is no decision of the
+/// staged side: the staged review touches no decision it alone holds.
+#[test]
+fn a_decision_file_left_unstaged_is_no_decision_of_the_staged_side() {
+    let project = project(&[]);
+    let text = "component = \"store\"\nchoice = \"Choice of unstaged\"\nreason = \"Reason\"\n\
+         alternatives = [\"Nothing: rejected\"]\nstatus = \"accepted\"\n\
+         created = \"2026-01-01T00:00:00Z\"\n\
+         anchors = [{ file = \"src/store.rs\", symbol = \"load\" }]\n";
+    project.write("decisions/unstaged.toml", text);
+    project.run_ok(&["fmt"]);
+    project.source("src/store.rs", &RUST.replace("    1", "    10"));
+    git(project.path(), &["add", "src/store.rs"]);
+
+    let staged = trurlic_ok(project.path(), &["review", "--staged"]);
+
+    assert_eq!(listed(&staged), Vec::<&str>::new(), "{staged}");
 }

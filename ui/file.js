@@ -5,22 +5,28 @@
 // a rail along each run of lines a decision's symbol anchors cover, in the
 // decision's state; in the margin, each decision of the file as a note at
 // the first line it covers, a decision on the file whole at the first line.
-// A strip names the definition at the top line. A file the index refused
-// is shown unread, with why; a file the walk does not take, which an
-// anchor names, is its text alone.
+// A strip names the definition at the top line. In the gutter, the lines
+// the change under review wrote, amber and hatched where no decision covers
+// them, and with its changes only every other stretch folded into one row.
+// An accepted decision whose code the change touched is drawn `~`. A file
+// the index refused is shown unread, with why; a file the walk does not
+// take, which an anchor names, is its text alone.
 
 /** @import { MapFrameResult } from './types/routes.js' */
-/** @import { View } from './shell.js' */
+/** @import { Run } from './logic/fold.js' */
+/** @import { Key, View } from './shell.js' */
 /** @import { Token } from './logic/lex.js' */
 /** @import { Drawn, Span } from './logic/margin.js' */
-/** @import { Shown } from './logic/lines.js' */
+/** @import { Shown as LineShown } from './logic/lines.js' */
 /** @import { State } from './logic/state.js' */
 /** @import { Stop } from './logic/query.js' */
 
 import { ask } from './api.js';
+import { hunksOf, touchedDecisions, touchedFiles } from './change.js';
 import { h } from './dom.js';
-import { glyph } from './glyph.js';
+import { stateGlyph } from './glyph.js';
 import { chainOf, nameOf } from './logic/address.js';
+import { Rows, changedLines } from './logic/fold.js';
 import { languageOf } from './logic/lex.js';
 import { Lines } from './logic/lines.js';
 import { LANES, LINE, PAD, definitionAt, lanes, lineOf, linesToDraw, pinned, spans, stepTop, topOf } from './logic/margin.js';
@@ -72,39 +78,54 @@ function joined(pages) {
 }
 
 /**
- * The File place of the file at `address`, opened at `line` or at its top:
- * its code with its notes where the frame says its text is given, its
- * notes alone where it is not.
- * @param {string} address
- * @param {number | null} line
+ * The File place of the file `route` names, opened at its line or at its
+ * top, whole or its changes only: its code with its notes where the frame
+ * says its text is given, its notes alone where it is not.
+ * @param {{ file: string, line: number | null, changes: boolean }} route
  * @returns {Promise<View>}
  */
-export async function file(address, line) {
-  const read = await readAll('/api/map/frame', { file: address }, afterPosition);
+export async function file(route) {
+  const address = route.file;
+  const [read, change, hunks, touched] = await Promise.all([
+    readAll('/api/map/frame', { file: address }, afterPosition), touchedFiles(), hunksOf(address), touchedDecisions()]);
   const chain = chainOf(address);
   const levels = await readLevels(chain.slice(0, -1));
   const where = standing(chain, levels);
   const above = upFrom(chain, levels);
   const up = above === null ? {} : { up: above };
   /** @param {Node[]} content */
-  const page = (...content) => h('div', { class: 'sysw' }, tree(chain, levels),
+  const page = (...content) => h('div', { class: 'sysw' }, tree(chain, levels, change),
     h('div', { class: 'scroll fsc' }, h('div', { class: 'mpage fpage' }, content)));
   if (read.kind !== 'result') return { where, node: page(stopped(read)), keys: [['esc', 'up']], ...up };
   const frame = joined(read.results);
+  const changed = Array.isArray(hunks) && hunks.length > 0 ? hunks : null;
   const head = h('div', { class: 'mhead' },
     h('div', { class: 'mh1' }, h('h1', {}, h('b', {}, visible(nameOf(frame.address)))),
       h('span', { class: 'mmk' }, marks(frame).join(' \u00b7 ')),
-      h('span', { class: 'unread' }, UNREAD[frame.index_state])),
+      h('span', { class: 'unread' }, UNREAD[frame.index_state]),
+      changed === null ? null : h('a', { class: `fchg${route.changes ? ' on' : ''}`, href: href({ ...route, place: 'file', changes: !route.changes }), 'aria-pressed': route.changes ? 'true' : 'false' }, 'Changes only')),
     frame.cause ? h('p', { class: 'mread' }, frame.cause) : null,
-    cuts(read.results));
+    cuts(read.results),
+    Array.isArray(hunks) ? null : stopped(hunks),
+    touched instanceof Set || !Array.isArray(hunks) ? null : stopped(touched));
+  const shown = { states: statesOf(frame), touched: touched instanceof Set ? touched : new Set() };
   if (!frame.text_given) {
-    const notes = frame.decisions.map((decision) => note({ decision: decision.decision, line: 1 }, frame, statesOf(frame)));
+    const notes = frame.decisions.map((decision) => note({ decision: decision.decision, line: 1 }, frame, shown));
     return { where, node: page(head, h('div', { class: 'fno' }, h('b', {}, 'No text'), frame.cause ?? ''), h('div', { class: 'fnolist' }, notes)), keys: [['esc', 'up']], ...up };
   }
   const count = frame.line_count ?? await lineCount(address);
   if (typeof count !== 'number') return { where, node: page(head, stopped(count)), keys: [['esc', 'up']], ...up };
-  const view = codeView(frame, count, address, line);
-  return { where, node: page(head, view.node), keys: [['n', 'next note'], ['p', 'previous note'], ['esc', 'up']], ...up, onKey: view.onKey, mounted: view.mounted };
+  const rows = new Rows(count, route.changes ? changed : null);
+  const view = codeView(frame, count, address, route.line, rows, changed ?? [], shown);
+  /** @type {Key[]} */
+  const keys = [['n', 'next note'], ['p', 'previous note'], ...(changed === null ? [] : [/** @type {Key} */ (['c', 'changes only'])]), ['esc', 'up']];
+  /** @param {string} key */
+  const onKey = (key) => {
+    if (key !== 'c' || changed === null) return view.onKey(key);
+    location.hash = href({ ...route, place: 'file', changes: !route.changes });
+    return true;
+  };
+  return { where, node: page(head, view.node), keys, ...up, onKey, mounted: view.mounted };
 }
 
 /**
@@ -120,6 +141,12 @@ async function lineCount(address) {
 }
 
 /**
+ * How the decisions of a file are drawn: each one's state, by name, and
+ * those whose code the change touched.
+ * @typedef {{ states: Map<string, State>, touched: Set<string> }} Shown
+ */
+
+/**
  * The state of each decision `frame` names, by name.
  * @param {MapFrameResult} frame
  * @returns {Map<string, State>}
@@ -129,21 +156,25 @@ function statesOf(frame) {
 }
 
 /**
- * The code, its rails and its notes, for a file of `count` lines.
+ * The code, its rails and its notes, for a file of `count` lines shown as
+ * `rows`, the lines `hunks` wrote marked.
  * @param {MapFrameResult} frame
  * @param {number} count
  * @param {string} address
  * @param {number | null} line the line to open at
+ * @param {Rows} rows
+ * @param {Array<Run & { uncovered: Run[] }>} hunks
+ * @param {Shown} shown
  * @returns {{ node: HTMLElement, onKey: (key: string) => boolean, mounted: () => void }}
  */
-function codeView(frame, count, address, line) {
+function codeView(frame, count, address, line, rows, hunks, shown) {
   const runs = spans(frame.ranges);
-  const states = statesOf(frame);
+  const { written, uncovered } = changedLines(hunks);
   const numbers = h('div', { class: 'frows' });
   const source = h('div', { class: 'fsrc' });
   const notes = h('div', { class: 'fnotes' });
-  const inner = h('div', { class: 'fin' }, h('div', { class: 'fgut' }, numbers, rails(runs, states)), source, notes);
-  inner.style.height = `${count * LINE + 2 * PAD}px`;
+  const inner = h('div', { class: 'fin' }, h('div', { class: 'fgut' }, numbers, rails(runs, shown.states, rows)), source, notes);
+  inner.style.height = `${rows.length * LINE + 2 * PAD}px`;
   const scroller = h('div', { class: 'fcode', tabindex: 0, 'data-scroll': true }, inner);
   const strip = h('div', { class: 'fstrip' });
   const box = h('div', { class: 'fmain' }, strip, scroller);
@@ -151,12 +182,20 @@ function codeView(frame, count, address, line) {
   /** @type {Drawn | null} */
   let drawn = null;
   let top = 0;
-  /** Draw the lines of `lines`. @param {Drawn} lines */
-  const draw = (lines) => {
-    drawn = lines;
-    const shown = Array.from({ length: lines.last - lines.first }, (_, at) => lines.first + at);
-    numbers.replaceChildren(...shown.map((at) => placed(h('span', { class: `fn${at + 1 === line ? ' hl' : ''}` }, String(at + 1)), at)));
-    source.replaceChildren(...shown.map((at) => placed(codeLine(text.lines.shown(at)), at)));
+  /** The class of line `at`'s number: where the page opened, what the change wrote. @param {number} at */
+  const numberClass = (at) => `fn${at === line ? ' hl' : ''}${uncovered.has(at) ? ' uncovered' : written.has(at) ? ' written' : ''}`;
+  /** Draw the rows of `drawing`. @param {Drawn} drawing */
+  const draw = (drawing) => {
+    drawn = drawing;
+    const all = Array.from({ length: drawing.last - drawing.first }, (_, at) => drawing.first + at);
+    numbers.replaceChildren(...all.map((at) => {
+      const row = rows.row(at);
+      return placed('line' in row ? h('span', { class: numberClass(row.line) }, String(row.line)) : h('span', { class: 'fn fold' }, '\u22ef'), at);
+    }));
+    source.replaceChildren(...all.map((at) => {
+      const row = rows.row(at);
+      return placed('line' in row ? codeLine(text.lines.shown(row.line - 1)) : h('div', { class: 'cl fold' }, `${row.last - row.first + 1} lines unchanged`), at);
+    }));
   };
   /** Draw what the scroll shows where it changed, and ask for the lines it lacks; `fresh` when lines came. @param {boolean} fresh */
   const paint = (fresh) => {
@@ -164,20 +203,24 @@ function codeView(frame, count, address, line) {
       box.replaceChildren(stopped(text.stop));
       return;
     }
-    const lines = linesToDraw(drawn, scroller.scrollTop, scroller.clientHeight, count);
-    if (fresh || lines !== drawn) draw(lines);
-    const shownTop = lineOf(scroller.scrollTop);
+    const drawing = linesToDraw(drawn, scroller.scrollTop, scroller.clientHeight, rows.length);
+    if (fresh || drawing !== drawn) draw(drawing);
+    const shownTop = rows.firstLine(lineOf(scroller.scrollTop) - 1);
     if (shownTop !== top) {
       top = shownTop;
       const at = definitionAt(frame.definitions, top);
       strip.replaceChildren(h('span', { class: 'fsp' }, at ? [h('i', {}, `${at.kind} `), h('b', {}, visible(at.path.join('::')))] : ''),
         h('span', { class: 'fsl' }, count === 0 ? 'empty' : `line ${Math.min(top, count)} of ${count}`));
     }
-    text.need(lines.first, lines.last, () => paint(true));
+    // The lines of the rows drawn, the folded among them, which colour the lines after.
+    const last = drawing.last < rows.length ? rows.firstLine(drawing.last) - 1 : count;
+    text.need(rows.firstLine(drawing.first) - 1, last, () => paint(true));
   };
   const pins = noteLines(frame, runs);
+  /** The row of `line`, counted from 1, as a line's place is. @param {number} at */
+  const rowOf = (at) => rows.of(at) + 1;
   const go = (/** @type {1 | -1} */ way) => {
-    const to = stepTop(pins.map((pin) => pin.line), scroller.scrollTop, way);
+    const to = stepTop(pins.map((pin) => rowOf(pin.line)), scroller.scrollTop, way);
     if (to === undefined) return false;
     scroller.scrollTop = to;
     return true;
@@ -186,15 +229,15 @@ function codeView(frame, count, address, line) {
     node: h('div', { class: 'fbox' }, box),
     onKey: (key) => (key === 'n' ? go(1) : key === 'p' ? go(-1) : false),
     mounted: () => {
-      notes.replaceChildren(...pins.map((pin) => note(pin, frame, states)));
+      notes.replaceChildren(...pins.map((pin) => note(pin, frame, shown)));
       const heights = [...notes.children].map((child) => child.getBoundingClientRect().height);
-      const tops = pinned(pins.map((pin, at) => ({ top: topOf(pin.line), height: heights[at] ?? LINE })), NOTE_GAP);
+      const tops = pinned(pins.map((pin, at) => ({ top: topOf(rowOf(pin.line)), height: heights[at] ?? LINE })), NOTE_GAP);
       [...notes.children].forEach((child, at) => {
         if (child instanceof HTMLElement) child.style.top = `${tops[at] ?? 0}px`;
       });
-      const bottom = Math.max(count * LINE + 2 * PAD, ...tops.map((top, at) => top + (heights[at] ?? 0)));
+      const bottom = Math.max(rows.length * LINE + 2 * PAD, ...tops.map((top, at) => top + (heights[at] ?? 0)));
       inner.style.height = `${bottom}px`;
-      if (line !== null) scroller.scrollTop = topOf(Math.max(1, line - 3));
+      if (line !== null) scroller.scrollTop = topOf(Math.max(1, rowOf(line) - 3));
       scroller.addEventListener('scroll', () => paint(false), { passive: true });
       paint(true);
     },
@@ -216,7 +259,7 @@ function placed(element, at) {
  * A line of code: its tokens coloured, plain while what the line before
  * leaves open is not known, empty until its window comes; a line a window
  * cut says how many bytes of it are not shown.
- * @param {Shown | null} shown
+ * @param {LineShown | null} shown
  * @returns {HTMLElement}
  */
 function codeLine(shown) {
@@ -273,17 +316,19 @@ class Text {
 
 /**
  * The rails of the decisions' runs of lines, each in its lane and its
- * decision's state; a run past the lanes is not drawn.
+ * decision's state, from the row of its first line to the row of its
+ * last; a run past the lanes is not drawn.
  * @param {Map<string, Span[]>} runs
  * @param {Map<string, State>} states
+ * @param {Rows} rows
  * @returns {HTMLElement}
  */
-function rails(runs, states) {
+function rails(runs, states, rows) {
   const all = [...runs].flatMap(([decision, own]) => own.map((span) => ({ ...span, decision })));
   const drawn = lanes(all).filter((rail) => rail.lane < LANES).map((rail) => {
     const element = h('a', { class: `frl ${states.get(rail.decision) ?? 'acc'}`, href: href({ place: 'decision', name: rail.decision }), title: visible(rail.decision), 'aria-label': visible(rail.decision) });
-    element.style.top = `${topOf(rail.first)}px`;
-    element.style.height = `${(rail.last - rail.first + 1) * LINE}px`;
+    element.style.top = `${topOf(rows.of(rail.first) + 1)}px`;
+    element.style.height = `${(rows.of(rail.last) - rows.of(rail.first) + 1) * LINE}px`;
     element.style.setProperty('--lane', String(rail.lane));
     return element;
   });
@@ -307,19 +352,20 @@ function noteLines(frame, runs) {
 }
 
 /**
- * A decision's note: its state, its name and its choice, and an anchor
- * of it that spans no line, struck with its finding.
+ * A decision's note: its state, `~` where it is accepted and the change
+ * touched its code, its name and its choice, and an anchor of it that
+ * spans no line, struck with its finding.
  * @param {Pin} pin
  * @param {MapFrameResult} frame
- * @param {Map<string, State>} states
+ * @param {Shown} shown
  * @returns {HTMLElement}
  */
-function note(pin, frame, states) {
+function note(pin, frame, shown) {
   const decision = frame.decisions.find((listed) => listed.decision === pin.decision);
-  const state = states.get(pin.decision) ?? 'acc';
+  const state = shown.states.get(pin.decision) ?? 'acc';
   const loose = frame.unspanned_anchors.filter((anchor) => anchor.decision === pin.decision)
     .map((anchor) => h('span', { class: 'nu' }, h('s', {}, visible(anchor.anchor)), ` ${anchor.finding.kind}`));
   return h('a', { class: `fnote ${state}`, href: href({ place: 'decision', name: pin.decision }) },
-    h('span', { class: 'nh' }, glyph(state), h('span', { class: 'cp' }, visible(pin.decision))),
+    h('span', { class: 'nh' }, stateGlyph(state, shown.touched.has(pin.decision)), h('span', { class: 'cp' }, visible(pin.decision))),
     h('span', { class: 'nc' }, decision?.choice ?? ''), loose);
 }

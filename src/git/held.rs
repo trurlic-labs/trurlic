@@ -1,8 +1,9 @@
-//! What the index stages, read where git puts it: the work tree's own
-//! index, or inside a `pre-commit` hook the index of the commit being
-//! made, which `git commit -a` and `git commit <path>` write apart and
-//! name in `GIT_INDEX_FILE`; and where the disk cannot stand for it, which
-//! the code tree of the staged side reads the index's blob in place of.
+//! What a tree git holds beside the disk: the index, read where git puts
+//! it, the work tree's own or inside a `pre-commit` hook the index of the
+//! commit being made, which `git commit -a` and `git commit <path>` write
+//! apart and name in `GIT_INDEX_FILE`; or a commit's tree. Each says which
+//! paths it holds and where the disk cannot stand for it, which the code
+//! tree of that side reads the tree's blob in place of.
 
 use std::collections::{BTreeMap, BTreeSet};
 use std::ffi::{OsStr, OsString};
@@ -10,7 +11,7 @@ use std::path::{Path, PathBuf};
 
 use crate::{Error, Result};
 
-use super::diff::{diffed_by, tree_of, under};
+use super::diff::{Base, Compared, DiffFacts, diff_asked, diffed_by, tree_of, under};
 use super::patch::Pair;
 use super::process::{command, run, shown, with_index};
 use super::revisions::{HeadAndIndex, head_and_index};
@@ -49,23 +50,61 @@ pub(super) fn hook_index(named: Option<&OsStr>, own: &Path) -> Result<Option<Pat
     })
 }
 
-/// What the index holds under a directory, and where the disk cannot stand
-/// for it.
+/// What a tree git holds under a directory, the index's or a commit's,
+/// and where the disk cannot stand for it.
 #[derive(Debug, Default, PartialEq, Eq)]
-pub(crate) struct Staged {
-    /// Each path a commit of the index holds.
+pub(crate) struct Held {
+    /// Each path a commit of the tree holds.
     pub(crate) tracked: BTreeSet<String>,
     /// Each of those paths whose file on disk is not known to be the
-    /// index's, gone from disk included, with the blob of the index's file
-    /// there; `None` where the index holds a link or a submodule.
+    /// tree's, gone from disk included, with the blob of the tree's file
+    /// there; `None` where the tree holds a link or a submodule.
     pub(crate) differ: BTreeMap<String, Option<String>>,
+    /// Each of those paths that is a submodule's gitlink, whose files the
+    /// tree does not list and the disk stands for, as `check` reads them.
+    pub(crate) gitlinks: BTreeSet<String>,
+}
+
+impl Held {
+    /// Whether the tree holds `path`: lists it or a file below it, or
+    /// holds it inside a submodule.
+    pub(crate) fn holds(&self, path: &str) -> bool {
+        let below = format!("{path}/");
+        let inside = path
+            .match_indices('/')
+            .any(|(at, _)| path.get(..at).is_some_and(|up| self.gitlinks.contains(up)));
+        // clone: a range of `String`s is bounded by one.
+        self.tracked.contains(path)
+            || inside
+            || self
+                .tracked
+                .range(below.clone()..)
+                .next()
+                .is_some_and(|p| p.starts_with(&below))
+    }
+}
+
+/// The change the index of the work tree holding `dir` stages against
+/// `base`, at or under `paths` ([`diff`](super::diff)), and what a commit
+/// of it holds where the disk cannot stand for it ([`staged_asked`]), from
+/// one `rev-parse` of `HEAD` and the index for both.
+pub(crate) fn staged_change(
+    dir: &Path,
+    base: Base<'_>,
+    paths: &[String],
+) -> Result<(DiffFacts, Held)> {
+    let asked = head_and_index(dir)?;
+    let diff = diff_asked(dir, Compared::Index(base), paths, Some(&asked))?;
+    let held = staged_asked(dir, named_index().as_deref(), asked)?;
+    Ok((diff, held))
 }
 
 /// What a commit of the index of the work tree holding `dir`, or of the one
-/// a hook names ([`named_index`], [`hook_index`]), holds under `dir`, and
-/// where the disk cannot stand for it.
+/// `named` ([`named_index`], [`hook_index`]), holds under `dir`, and where
+/// the disk cannot stand for it, `asked` what `HEAD` names and the work
+/// tree's own index.
 ///
-/// One `rev-parse` names the work tree's own index and `HEAD`. One
+/// One
 /// `ls-files` lists the index's entries: where git found the disk changed
 /// or gone, where an entry is marked skip-worktree or assume-unchanged,
 /// whose disk git never compares, so a sparse checkout's absent files and a
@@ -75,13 +114,8 @@ pub(crate) struct Staged {
 /// which a commit leaves out, from an empty file staged: a path they
 /// disagree on is one. An unmerged path is taken as the disk holds it, and
 /// a path that is not UTF-8 is left out, as the walk never takes one.
-pub(crate) fn staged(dir: &Path) -> Result<Staged> {
-    staged_in(dir, named_index().as_deref())
-}
-
-/// [`staged`], `named` the index file the environment names.
-fn staged_in(dir: &Path, named: Option<&OsStr>) -> Result<Staged> {
-    let HeadAndIndex { head, index } = head_and_index(dir)?;
+fn staged_asked(dir: &Path, named: Option<&OsStr>, asked: HeadAndIndex) -> Result<Held> {
+    let HeadAndIndex { head, index } = asked;
     let index = hook_index(named, &index)?;
     let git = || match &index {
         Some(index) => with_index(dir, index),
@@ -99,7 +133,7 @@ fn staged_in(dir: &Path, named: Option<&OsStr>) -> Result<Staged> {
     ];
     let args = options.map(OsStr::new);
     let stdout = run(git(), dir, &args, None)?;
-    let mut staged = parsed(&stdout).ok_or_else(|| Error::GitOutput {
+    let mut held = parsed(&stdout).ok_or_else(|| Error::GitOutput {
         args: shown(&args),
         detail: "an index entry of another shape",
     })?;
@@ -115,11 +149,11 @@ fn staged_in(dir: &Path, named: Option<&OsStr>) -> Result<Staged> {
         if hidden.get(&path) != Some(&pair)
             && let Ok(path) = std::str::from_utf8(&path)
         {
-            staged.tracked.remove(path);
-            staged.differ.remove(path);
+            held.tracked.remove(path);
+            held.differ.remove(path);
         }
     }
-    Ok(staged)
+    Ok(held)
 }
 
 /// What `stdout`'s records say of the index, each `<tag> <mode> <blob>
@@ -129,8 +163,8 @@ fn staged_in(dir: &Path, named: Option<&OsStr>) -> Result<Staged> {
 /// otherwise than `H` differs: changed, gone, or marked so git never
 /// compares it, `S` skip-worktree and a lowercase tag assume-unchanged.
 /// `None` for a record of another shape.
-fn parsed(stdout: &[u8]) -> Option<Staged> {
-    let mut staged = Staged::default();
+fn parsed(stdout: &[u8]) -> Option<Held> {
+    let mut held = Held::default();
     for record in stdout.split(|&byte| byte == 0).filter(|r| !r.is_empty()) {
         let (&tag, rest) = record.split_first()?;
         let rest = rest.strip_prefix(b" ")?;
@@ -142,14 +176,109 @@ fn parsed(stdout: &[u8]) -> Option<Staged> {
         let Ok(path) = std::str::from_utf8(path) else {
             continue;
         };
-        staged.tracked.insert(path.to_owned());
+        held.tracked.insert(path.to_owned());
+        if mode == GITLINK {
+            held.gitlinks.insert(path.to_owned());
+        }
         // A stage of an unmerged path, whose disk stands, is no change.
         if tag != b'H' && stage == b"0" {
-            let file = matches!(mode, b"100644" | b"100755").then(|| id.to_owned());
-            staged.differ.insert(path.to_owned(), file);
+            held.differ.insert(path.to_owned(), file_blob(mode, id));
         }
     }
-    Some(staged)
+    Some(held)
+}
+
+/// The mode of a submodule's gitlink entry.
+const GITLINK: &[u8] = b"160000";
+
+/// The blob `id` of a tree entry of `mode` as a file's; `None` for a link
+/// or a submodule.
+fn file_blob(mode: &[u8], id: &str) -> Option<String> {
+    matches!(mode, b"100644" | b"100755").then(|| id.to_owned())
+}
+
+/// What commit `commit`'s tree holds under `dir`, in the repository
+/// holding it, and where the disk differs, from two children: an
+/// `ls-tree` of its entries, and a `diff-index` of the work tree against
+/// it, which names each path whose disk, read through the index's stat,
+/// differs from the commit's file, a path gone from disk or from the
+/// index among them. A path that is not UTF-8 is left out, as the walk
+/// never takes one.
+pub(crate) fn committed(dir: &Path, commit: &str) -> Result<Held> {
+    let listed = [
+        "--no-optional-locks",
+        "ls-tree",
+        "-r",
+        "-z",
+        "--end-of-options",
+        commit,
+    ];
+    let args = listed.map(OsStr::new);
+    let stdout = run(command(dir), dir, &args, None)?;
+    let (entries, gitlinks) = tree_entries(&stdout).ok_or_else(|| Error::GitOutput {
+        args: shown(&args),
+        detail: "a tree entry of another shape",
+    })?;
+    let stdout = differing(dir, commit)?;
+    let mut held = Held::default();
+    for path in stdout.split(|&byte| byte == 0).filter(|p| !p.is_empty()) {
+        let Some((path, blob)) = std::str::from_utf8(path)
+            .ok()
+            .and_then(|path| entries.get_key_value(path))
+        else {
+            continue;
+        };
+        // clone: the tree's paths key its entries too.
+        held.differ.insert(path.clone(), blob.clone());
+    }
+    held.tracked = entries.into_keys().collect();
+    held.gitlinks = gitlinks;
+    Ok(held)
+}
+
+/// The paths under `dir` whose disk, read through the index's stat,
+/// differs from commit `commit`'s file, as `diff-index` names them,
+/// NUL-separated.
+fn differing(dir: &Path, commit: &str) -> Result<Vec<u8>> {
+    let compared = [
+        "--no-optional-locks",
+        "diff-index",
+        "--name-only",
+        "-z",
+        "--relative",
+        "--no-renames",
+        "--ignore-submodules=none",
+        "--end-of-options",
+        commit,
+        "--",
+    ];
+    run(command(dir), dir, &compared.map(OsStr::new), None)
+}
+
+/// A tree's entries by path, a file's with its blob, and the paths of the
+/// gitlinks among them.
+type Entries = (BTreeMap<String, Option<String>>, BTreeSet<String>);
+
+/// The entries `stdout`'s records list, each `<mode> <type> <id>\t<path>`;
+/// `None` for a record of another shape.
+fn tree_entries(stdout: &[u8]) -> Option<Entries> {
+    let mut entries = BTreeMap::new();
+    let mut gitlinks = BTreeSet::new();
+    for record in stdout.split(|&byte| byte == 0).filter(|r| !r.is_empty()) {
+        let at = record.iter().position(|&byte| byte == b'\t')?;
+        let (entry, path) = (record.get(..at)?, record.get(at + 1..)?);
+        let mut fields = entry.split(|&byte| byte == b' ');
+        let (mode, _, id) = (fields.next()?, fields.next()?, fields.next()?);
+        let id = std::str::from_utf8(id).ok()?;
+        let Ok(path) = std::str::from_utf8(path) else {
+            continue;
+        };
+        if mode == GITLINK {
+            gitlinks.insert(path.to_owned());
+        }
+        entries.insert(path.to_owned(), file_blob(mode, id));
+    }
+    Some((entries, gitlinks))
 }
 
 #[cfg(test)]
@@ -160,6 +289,16 @@ mod tests {
 
     use super::super::testing::{git, isolated};
     use super::*;
+
+    /// What a commit of the index holds, as a staged change reads it.
+    fn staged(dir: &Path) -> Result<Held> {
+        staged_in(dir, named_index().as_deref())
+    }
+
+    /// [`staged`], `named` the index file the environment names.
+    fn staged_in(dir: &Path, named: Option<&OsStr>) -> Result<Held> {
+        staged_asked(dir, named, head_and_index(dir)?)
+    }
 
     /// A repository at `dir` whose one commit holds `a.rs`, `b.rs`,
     /// `c.rs` and a link `l.rs`.
@@ -191,14 +330,14 @@ mod tests {
         String::from_utf8(output.stdout).unwrap().trim().to_owned()
     }
 
-    fn differ(found: &Staged) -> Vec<(&str, Option<&str>)> {
+    fn differ(found: &Held) -> Vec<(&str, Option<&str>)> {
         let differ = found.differ.iter();
         differ
             .map(|(path, id)| (path.as_str(), id.as_deref()))
             .collect()
     }
 
-    fn tracked(found: &Staged) -> Vec<&str> {
+    fn tracked(found: &Held) -> Vec<&str> {
         found.tracked.iter().map(String::as_str).collect()
     }
 
@@ -307,6 +446,80 @@ mod tests {
 
         assert!(found.tracked.contains("a.rs"));
         assert!(found.differ.is_empty(), "{:?}", found.differ);
+    }
+
+    /// A commit's tree differs from the disk where its file changed, went
+    /// or was taken out of the index since, its blob given, a link's
+    /// none; a file the commit lacks is not tracked, staged or not.
+    #[cfg(unix)]
+    #[test]
+    fn a_commit_s_tree_differs_from_the_disk_where_its_file_changed_or_went() {
+        let tmp = TempDir::new().unwrap();
+        let dir = tmp.path();
+        committed(dir);
+        let commit = head(dir);
+        let (a, b, c) = (blob(dir, "a.rs"), blob(dir, "b.rs"), blob(dir, "c.rs"));
+        fs::write(dir.join("a.rs"), "edited").unwrap();
+        git(dir, &["add", "a.rs"]);
+        fs::remove_file(dir.join("b.rs")).unwrap();
+        git(dir, &["rm", "--cached", "--quiet", "c.rs"]);
+        fs::remove_file(dir.join("l.rs")).unwrap();
+        fs::write(dir.join("new.rs"), "").unwrap();
+        git(dir, &["add", "new.rs"]);
+
+        let found = held_in(dir, &commit);
+
+        assert_eq!(
+            found.0,
+            [
+                ("a.rs".to_owned(), Some(a)),
+                ("b.rs".to_owned(), Some(b)),
+                ("c.rs".to_owned(), Some(c)),
+                ("l.rs".to_owned(), None),
+            ]
+        );
+        assert_eq!(found.1, ["a.rs", "b.rs", "c.rs", "l.rs"]);
+    }
+
+    /// Read from a directory below the top, a commit's tree is that
+    /// directory's, by paths from it.
+    #[test]
+    fn a_commit_s_tree_read_below_the_top_is_that_directory_s() {
+        let tmp = TempDir::new().unwrap();
+        let dir = tmp.path();
+        committed(dir);
+        fs::create_dir(dir.join("sub")).unwrap();
+        fs::write(dir.join("sub/x.rs"), "x").unwrap();
+        git(dir, &["add", "sub/x.rs"]);
+        let identity = ["-c", "user.name=t", "-c", "user.email=t@t.invalid"];
+        git(
+            dir,
+            &[&identity[..], &["commit", "--quiet", "-m", "sub"]].concat(),
+        );
+        let commit = head(dir);
+        fs::write(dir.join("sub/x.rs"), "edited").unwrap();
+
+        let found = held_in(&dir.join("sub"), &commit);
+
+        let x = blob(dir, "sub/x.rs");
+        assert_eq!(found.0, [("x.rs".to_owned(), Some(x))]);
+        assert_eq!(found.1, ["x.rs"]);
+    }
+
+    /// The commit `HEAD` names in `dir`.
+    fn head(dir: &Path) -> String {
+        let output = isolated(dir).args(["rev-parse", "HEAD"]).output().unwrap();
+        String::from_utf8(output.stdout).unwrap().trim().to_owned()
+    }
+
+    /// What [`committed`] says of `commit` in `dir`: the paths that
+    /// differ with their blobs, and the paths held.
+    fn held_in(dir: &Path, commit: &str) -> (Vec<(String, Option<String>)>, Vec<String>) {
+        let held = super::committed(dir, commit).unwrap();
+        (
+            held.differ.into_iter().collect(),
+            held.tracked.into_iter().collect(),
+        )
     }
 
     /// The index a hook names is read in place of the work tree's own

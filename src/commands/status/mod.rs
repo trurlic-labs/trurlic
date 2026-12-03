@@ -11,7 +11,7 @@ use serde_json::{Map, Value};
 
 use crate::Result;
 use crate::console::out;
-use crate::store::{Removal, RemovalKind};
+use crate::store::{Removal, RemovalKind, visible};
 use crate::tools::{
     AnchorCounts, Cut, LintItem, OriginCount, PairCounts, Part, PatternCounts, QualityCounts,
     QueueCounts, QueueItem, Report, STATUS, ToolError,
@@ -19,6 +19,7 @@ use crate::tools::{
 
 use super::{Format, answer};
 use decision::whole;
+pub(super) use rules::ruled;
 use rules::rules;
 
 /// The arguments of `status` that `trurlic status` takes as flags.
@@ -95,12 +96,12 @@ fn print(report: &Report, origin: Option<&str>) -> Result<()> {
     if let Some(issues) = report.issues.as_ref().filter(|issues| issues.total > 0) {
         out!("issues: {}", issues.total)?;
         for issue in &issues.items {
-            out!("  {}", issue.message)?;
+            out!("  {}", visible(&issue.message))?;
         }
         omitted(issues)?;
     }
     for finding in report.history.iter().flat_map(|history| &history.items) {
-        out!("history: {}", finding.message)?;
+        out!("history: {}", visible(&finding.message))?;
     }
     lint(report)?;
     alone(report, origin)
@@ -174,20 +175,19 @@ fn queued(item: &QueueItem) -> Result<()> {
         true => format!("ask first, {change}"),
         false => change.to_owned(),
     };
-    let origin = item
-        .origin
-        .as_ref()
-        .map_or_else(String::new, |origin| format!(", origin `{origin}`"));
+    let origin = item.origin.as_ref().map_or_else(String::new, |origin| {
+        format!(", origin `{}`", visible(origin))
+    });
     out!(
         "  {flag} `{}` ({}, {}, {} dependent(s){origin}): {}",
         item.decision,
         item.component,
         item.created,
         item.dependent_count,
-        item.choice
+        visible(&item.choice)
     )?;
     if let Some(accepted) = &item.accepted_choice {
-        out!("    accepted: {accepted}")?;
+        out!("    accepted: {}", visible(accepted))?;
     }
     if let Some(removal) = &item.removal {
         out!("    {}", removal_text(removal))?;
@@ -209,7 +209,7 @@ pub(super) fn removal_text(removal: &Removal) -> String {
 /// An origin and how many of the queue it holds.
 fn origin_count(count: &OriginCount) -> String {
     match &count.origin {
-        Some(origin) => format!("`{origin}` {}", count.proposed),
+        Some(origin) => format!("`{}` {}", visible(origin), count.proposed),
         None => format!("no origin {}", count.proposed),
     }
 }
@@ -238,7 +238,7 @@ fn anchors(report: &Report) -> Result<()> {
         let part = if item.is_proof() { "proof " } else { "" };
         out!(
             "  {kind}: {part}`{anchor}` of `{decision}`: {}",
-            item.finding.cause
+            visible(&item.finding.cause)
         )?;
     }
     omitted(section)

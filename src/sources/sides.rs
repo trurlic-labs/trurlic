@@ -1,18 +1,18 @@
-//! The code of the two sides of a change, at the paths asked: a blob git
+//! The code of the side before a change, at the paths asked: a blob git
 //! holds, a commit's or the index's, read in one bounded `cat-file
-//! --batch` for both sides, and a file on disk read without following a
-//! symlink at its name, so no side reads a file outside the code root;
-//! each indexed through the index's cache by content, so a revision, the
-//! index and the work tree are read alike, and which a review reads and
-//! does not write: its files are a few of the tree, and the disk's change
-//! on every edit. A link, a submodule or an unmerged path is read on no
-//! side. Only the paths asked are read: the tree is walked for no other
-//! file, unless one asked is a C or C++ file, whose index its tree's
-//! headers change ([`Reads::of_files`]).
+//! --batch`, indexed through the index's cache by content, so a revision,
+//! the index and the work tree are read alike, and which a review reads
+//! and does not write: its files are a few of the tree. A link, a
+//! submodule or an unmerged path is read on no side. Only the paths asked
+//! are read: the tree is walked for no other file, unless one asked is a C
+//! or C++ file, whose index its tree's headers change
+//! ([`Reads::of_files`]). The side after is the code tree of its walk
+//! (`change.rs`). A file on disk is read without following a symlink at
+//! its name, so no read leaves the code root.
 //!
 //! A file taken out of the index and kept on disk ([`DiffFacts::restorable`])
-//! is read on both sides by the same reads, `HEAD`'s blob added to the
-//! batch, and is no change where the bytes are equal. They are compared
+//! is read against `HEAD`'s blob, added to the batch, and is no change
+//! where the bytes are equal. They are compared
 //! raw, and no filter git's configuration names is run: a disk git would
 //! clean to `HEAD`'s blob, its line ends rewritten, is a change, and one
 //! holding `HEAD`'s very bytes, which git would rewrite on a commit, is
@@ -24,20 +24,13 @@ use std::borrow::Cow;
 use std::collections::{BTreeMap, BTreeSet};
 
 use crate::Result;
-use crate::code::{CodeFacts, Entry, FileKind, MAX_SOURCE_BYTES, ReadFault, Sides};
+use crate::code::{CodeFacts, Entry, FileKind, MAX_SOURCE_BYTES, ReadFault};
 use crate::git::renames::{Blobs, blobs};
 use crate::git::{DiffFacts, Mode, Side};
 use crate::store::{ReadFailure, Store, read_regular_nofollow};
 
 use super::reads::Reads;
 use super::source::{Sourced, Unread, unread};
-
-/// The code of both sides of a change, and the paths the change marked
-/// whose disk holds `HEAD`'s file again: no change.
-pub(crate) struct Reading {
-    pub(crate) sides: Sides,
-    pub(crate) restored: BTreeSet<String>,
-}
 
 /// What one side holds at a path, to read.
 #[derive(Clone, Copy)]
@@ -58,53 +51,41 @@ impl<'d> Read<'d> {
     }
 }
 
-/// The code of each of `paths`, paths `diff` changed, on both sides of
-/// the change, but those whose disk holds `HEAD`'s file again, which are
-/// told apart. A path absent from a side, a link, a submodule, an
-/// unmerged path, or a blob git names none for, is absent from its facts.
-/// Fails when git cannot read the blobs.
-pub(crate) fn sides(store: &Store, diff: &DiffFacts, paths: &BTreeSet<&str>) -> Result<Reading> {
+/// The code of each of `paths`, paths `diff` changed, on the side before
+/// the change, and the paths whose disk holds `HEAD`'s file again: no
+/// change, read on no side. A path absent from the side, a link, a
+/// submodule, an unmerged path, or a blob git names none for, is absent
+/// from its facts. Fails when git cannot read the blobs.
+pub(crate) fn before(
+    store: &Store,
+    diff: &DiffFacts,
+    paths: &BTreeSet<&str>,
+) -> Result<(CodeFacts, BTreeSet<String>)> {
     let kinds = paths.iter().filter_map(|path| FileKind::of(path));
     let mut reads = Reads::of_files(store, kinds);
     let changes = diff.paths();
-    let (mut before, mut after) = (Vec::new(), Vec::new());
+    let mut before = Vec::new();
     for (&path, changed) in paths
         .iter()
         .filter_map(|path| Some((path, changes.get(path)?)))
     {
         before.extend(read(changed.before).map(|read| (path, read)));
-        after.extend(read(changed.after).map(|read| (path, read)));
     }
     let restorable: Vec<(&str, &str)> = diff.restorable().collect();
-    let ids = before
-        .iter()
-        .chain(&after)
-        .filter_map(|(_, read)| read.blob());
+    let ids = before.iter().filter_map(|(_, read)| read.blob());
     let blobs = read_blobs(store, ids.chain(restorable.iter().map(|(_, id)| *id)))?;
-    // The disk of a changed path its sides read again is kept, and only it.
-    let (mut disk, mut restored) = (BTreeMap::new(), BTreeSet::new());
+    let mut restored = BTreeSet::new();
     for (path, id) in restorable {
         let Ok(bytes) = on_disk(store, path) else {
             continue;
         };
         if blobs.get(id) == Some(&bytes[..]) {
             restored.insert(path.to_owned());
-        } else if paths.contains(path) {
-            disk.insert(path, bytes);
         }
     }
-    let kept = |(path, _): &(&str, Read<'_>)| !restored.contains(*path);
-    before.retain(kept);
-    after.retain(kept);
-    let mut facts = |files| {
-        let entries = entries(store, &mut reads, &blobs, &disk, files);
-        CodeFacts::new(entries, BTreeSet::new())
-    };
-    let sides = Sides {
-        before: facts(before),
-        after: facts(after),
-    };
-    Ok(Reading { sides, restored })
+    before.retain(|(path, _)| !restored.contains(*path));
+    let entries = entries(store, &mut reads, &blobs, &BTreeMap::new(), before);
+    Ok((CodeFacts::new(entries, BTreeSet::new()), restored))
 }
 
 /// The blobs `ids` name, each once, read in one bounded batch in the
@@ -185,7 +166,7 @@ fn bytes<'b>(
 
 /// The bytes of the file at `path` on disk, a symlink at its name
 /// refused and no FIFO waited on, unread past [`MAX_SOURCE_BYTES`].
-fn on_disk(store: &Store, path: &str) -> std::result::Result<Vec<u8>, ReadFailure> {
+pub(super) fn on_disk(store: &Store, path: &str) -> std::result::Result<Vec<u8>, ReadFailure> {
     read_regular_nofollow(&store.code_root().join(path), MAX_SOURCE_BYTES)
 }
 
