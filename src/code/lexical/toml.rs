@@ -171,21 +171,22 @@ unsafe_code = 'forbid'
             named(MANIFEST, "profile::release"),
             ["[profile.release]\npanic = 'abort'\nlto = true"]
         );
-        let lints = named(MANIFEST, "workspace::lints");
-        assert_eq!(lints.len(), 1, "{lints:?}");
-        assert!(
-            lints[0].starts_with("[workspace.lints.clippy]"),
-            "{lints:?}"
+        let lints = "[workspace.lints.clippy]\nunwrap_used = 'deny'\n# panic = 'deny'\n\n[workspace.lints.rust]\nunsafe_code = 'forbid'";
+
+        assert_eq!(named(MANIFEST, "workspace::lints"), [lints]);
+        assert_eq!(
+            named(MANIFEST, "workspace"),
+            [format!("[workspace]\nmembers = ['a']\n\n{lints}")]
         );
-        assert!(lints[0].ends_with("unsafe_code = 'forbid'"));
-        assert!(named(MANIFEST, "workspace")[0].starts_with("[workspace]\nmembers"));
     }
 
     #[test]
     fn each_element_of_an_array_of_tables_defines_its_keys() {
         assert_eq!(named(MANIFEST, "bin::name"), ["name = 'a'", "name = 'b'"]);
-        assert_eq!(named(MANIFEST, "bin").len(), 1);
-        assert!(named(MANIFEST, "bin")[0].starts_with("[[bin]]\nname = 'a'"));
+        assert_eq!(
+            named(MANIFEST, "bin"),
+            ["[[bin]]\nname = 'a'\n\n[[bin]]\nname = 'b'\ntables = [{ key = 1 }, { key = 2 }]"]
+        );
         assert_eq!(named(MANIFEST, "tables::key"), ["key = 1", "key = 2"]);
     }
 

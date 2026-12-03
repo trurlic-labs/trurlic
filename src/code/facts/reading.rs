@@ -629,29 +629,20 @@ mod tests {
     }
 
     #[test]
-    fn a_name_a_glob_target_binds_to_a_value_leads_no_path_and_the_reading_goes_on() {
-        let files = modules(
-            "pub use crate::store::g as kit;\n",
+    fn a_name_a_glob_target_of_a_module_or_a_block_binds_to_a_value_leads_no_path() {
+        let users = [
             "use crate::api::*;\nfn f() {\n    kit::x();\n}\n",
-        );
-
-        assert!(
-            names_in(&files, "crates/app/src/b.rs")
-                .contains(&"crates/app/src/b.rs:3 Ok(\"crates/kit\")".to_owned())
-        );
-    }
-
-    #[test]
-    fn a_name_the_target_of_a_block_glob_binds_to_a_value_leads_no_path() {
-        let files = modules(
-            "pub use crate::store::g as kit;\n",
             "fn f() {\n    use crate::api::*;\n    kit::x();\n}\n",
-        );
+        ];
 
-        assert!(
-            names_in(&files, "crates/app/src/b.rs")
-                .contains(&"crates/app/src/b.rs:3 Ok(\"crates/kit\")".to_owned())
-        );
+        for user in users {
+            let files = modules("pub use crate::store::g as kit;\n", user);
+            assert!(
+                names_in(&files, "crates/app/src/b.rs")
+                    .contains(&"crates/app/src/b.rs:3 Ok(\"crates/kit\")".to_owned()),
+                "{user}"
+            );
+        }
     }
 
     #[test]
@@ -689,55 +680,33 @@ mod tests {
         );
     }
 
-    /// `app`'s library `lib` and binary `main`, which share `src`, and
-    /// `cli.rs` and `kit.rs`, which the binary may declare.
-    fn lib_and_main<'f>(lib: &'f str, main: &'f str) -> Vec<(&'f str, &'f str)> {
-        workspace(
-            lib,
-            &[
-                ("crates/app/src/main.rs", main),
-                ("crates/app/src/cli.rs", "pub fn x() {}\n"),
-                ("crates/app/src/kit.rs", "pub fn x() {}\n"),
-            ],
-        )
-    }
-
-    /// The names of `app`'s library root, beside a binary `main`.
-    fn library_names(main: &str) -> Vec<String> {
-        let files = lib_and_main("pub fn f() {\n    kit::x();\n}\n", main);
-        names_in(&files, "crates/app/src/lib.rs")
-    }
-
+    /// Each `main`, the root of a binary beside the library's in `src`,
+    /// binds, defines or declares `kit`, a name the library leads a path
+    /// with.
     #[test]
-    fn a_name_only_the_binary_binds_by_a_use_is_not_seen_by_the_library() {
-        assert_eq!(
-            library_names("mod cli;\nuse cli as kit;\nfn main() {}\n"),
-            ["crates/app/src/lib.rs:2 Ok(\"crates/kit\")"]
-        );
-    }
+    fn a_name_only_the_binary_binds_defines_or_declares_is_not_seen_by_the_library() {
+        let mains = [
+            "mod cli;\nuse cli as kit;\nfn main() {}\n",
+            "use kit;\nfn main() {}\n",
+            "struct kit;\nfn main() {}\n",
+            "mod kit;\nfn main() {}\n",
+        ];
 
-    #[test]
-    fn a_type_only_the_binary_defines_is_not_seen_by_the_library() {
-        assert_eq!(
-            library_names("struct kit;\nfn main() {}\n"),
-            ["crates/app/src/lib.rs:2 Ok(\"crates/kit\")"]
-        );
-    }
-
-    #[test]
-    fn a_module_only_the_binary_declares_is_not_seen_by_the_library() {
-        assert_eq!(
-            library_names("mod kit;\nfn main() {}\n"),
-            ["crates/app/src/lib.rs:2 Ok(\"crates/kit\")"]
-        );
-    }
-
-    #[test]
-    fn a_crate_only_the_binary_binds_by_a_use_is_not_the_library_s_binding() {
-        assert_eq!(
-            library_names("use kit;\nfn main() {}\n"),
-            ["crates/app/src/lib.rs:2 Ok(\"crates/kit\")"]
-        );
+        for main in mains {
+            let files = workspace(
+                "pub fn f() {\n    kit::x();\n}\n",
+                &[
+                    ("crates/app/src/main.rs", main),
+                    ("crates/app/src/cli.rs", "pub fn x() {}\n"),
+                    ("crates/app/src/kit.rs", "pub fn x() {}\n"),
+                ],
+            );
+            assert_eq!(
+                names_in(&files, "crates/app/src/lib.rs"),
+                ["crates/app/src/lib.rs:2 Ok(\"crates/kit\")"],
+                "{main}"
+            );
+        }
     }
 
     #[test]

@@ -734,7 +734,7 @@ mod tests {
         }
         let at_80 = Server { port: 80, ..SERVER };
         let at_80 = parse(&head("GET / HTTP/1.1", &["Host: localhost"]), at_80);
-        assert!(at_80.is_ok());
+        assert_eq!(at_80, Ok(Request::Unproven { path: "/".into() }));
     }
 
     /// The headers of the owner's answers as the page sends them, with
@@ -916,7 +916,8 @@ mod tests {
             "GET / HTTP/1.1",
             &["Host: 127.0.0.1:7000", "Content-Length: 0"],
         );
-        assert!(parse(&empty_body, SERVER).is_ok());
+        let unproven = Ok(Request::Unproven { path: "/".into() });
+        assert_eq!(parse(&empty_body, SERVER), unproven);
     }
 
     #[test]
@@ -1064,7 +1065,8 @@ mod tests {
                 })
                 .collect();
             if let Scanned::Ends(end) = scanned(&bytes) {
-                let _ = parse(&bytes[..end], SERVER);
+                let parsed = parse(&bytes[..end], SERVER);
+                assert!(parsed.is_err(), "{bytes:?}: {parsed:?}");
             }
         }
     }

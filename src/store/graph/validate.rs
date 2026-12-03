@@ -449,38 +449,16 @@ mod tests {
         );
     }
 
-    #[test]
-    fn a_choice_or_reason_that_breaks_a_text_rule_is_reported() {
-        let mut state = empty_state();
-        let mut decision = sample_decision("project");
-        decision.choice = "Two\nlines".into();
-        decision.reason = "short".into();
-        state.decisions.insert("d".into(), decision);
-        let issues = state.validate();
-        assert_eq!(
-            kinds(&state),
-            [
-                (IssueKind::InvalidChoice, "d".to_owned()),
-                (IssueKind::InvalidReason, "d".to_owned()),
-            ]
-        );
-        assert_eq!(
-            issues[0].message,
-            "decisions/d.toml: `choice` must be a single line, but breaks at byte 3"
-        );
-    }
-
-    /// Every text a node file holds is held to `store::model::text`: each
-    /// alternative, the origin, the accepted text a revision keeps
-    /// and a component's description, each fault naming its key.
+    /// Every text a node file holds is held to `store::model::text`: the
+    /// choice, the reason, each alternative, the origin, the accepted text
+    /// a revision keeps and a component's description, each fault naming
+    /// its key.
     #[test]
     fn every_text_of_a_node_file_is_checked_and_named_by_its_key() {
         use crate::store::model::{AcceptedText, Status};
 
         let mut state = empty_state();
         let mut decision = sample_decision("project");
-        decision.alternatives = vec!["Fine".into(), " ".into(), "Two\nlines".into()];
-        decision.origin = Some("row\nOrigin: forged".into());
         decision.status = Status::Proposed {
             accepted_text: Some(AcceptedText {
                 choice: "\u{202E}gnis".into(),
@@ -490,6 +468,10 @@ mod tests {
                 proof: None,
             }),
         };
+        decision.choice = "Two\nlines".into();
+        decision.reason = "short".into();
+        decision.alternatives = vec!["Fine".into(), " ".into(), "Two\nlines".into()];
+        decision.origin = Some("row\nOrigin: forged".into());
         state.decisions.insert("d".into(), decision);
         let mut component = sample_component();
         component.description = "Hidden \u{2066}text".into();
@@ -514,6 +496,17 @@ mod tests {
                     format!(
                         "{file}: `accepted_text.choice` contains bidirectional control U+202E \
                          at byte 0"
+                    )
+                ),
+                (
+                    IssueKind::InvalidChoice,
+                    format!("{file}: `choice` must be a single line, but breaks at byte 3")
+                ),
+                (
+                    IssueKind::InvalidReason,
+                    format!(
+                        "{file}: `reason` must hold at least 10 bytes of reasoning, not \
+                         counting the whitespace around it (5 given)"
                     )
                 ),
                 (
@@ -553,18 +546,22 @@ mod tests {
         }
     }
 
+    /// The search starts at `a`, which sorts first, and walks the tail
+    /// `a -> b` into the cycle; `z` leads into the tail. A search that
+    /// returns at the first cycle it meets leaves `a` marked as on its
+    /// path, and reports `z -> a` as a cycle.
     #[test]
     fn a_cycle_with_a_tail_is_one_issue_naming_exactly_its_members() {
-        let state = depends_on_state(&[("tail", "a"), ("a", "b"), ("b", "c"), ("c", "a")]);
-        assert_eq!(state.validate(), [cycle(&["a", "b", "c"])]);
-    }
-
-    /// A depth-first search that returns at the first cycle it meets leaves
-    /// `r` marked as on its path, and later reports `s` as a cycle.
-    #[test]
-    fn nodes_upstream_of_a_cycle_raise_no_issue() {
-        let state = depends_on_state(&[("r", "a"), ("a", "b"), ("b", "a"), ("s", "r")]);
-        assert_eq!(state.validate(), [cycle(&["a", "b"])]);
+        let edges = [
+            ("a", "b"),
+            ("b", "c"),
+            ("c", "d"),
+            ("d", "e"),
+            ("e", "c"),
+            ("z", "a"),
+        ];
+        let state = depends_on_state(&edges);
+        assert_eq!(state.validate(), [cycle(&["c", "d", "e"])]);
     }
 
     #[test]

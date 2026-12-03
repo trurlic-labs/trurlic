@@ -378,7 +378,11 @@ mod tests {
         );
         assert_eq!(repository.last_with_subject("migrate").unwrap(), None);
         assert_eq!(repository.commit_of("HEAD~2").unwrap(), commits[0]);
-        assert!(repository.commit_of("no-such-thing").is_err());
+        let unknown = repository.commit_of("no-such-thing");
+        assert!(
+            matches!(&unknown, Err(Error::UnknownGraphRevision { revision }) if revision == "no-such-thing"),
+            "{unknown:?}"
+        );
     }
 
     /// The disk's differences from a commit list a file edited, one

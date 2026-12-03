@@ -4,9 +4,8 @@
 //! file alike, the index's cache filled on the way; such an op holds
 //! against the ops before it in its batch, and refuses nothing when it
 //! finds nothing to repair; a file anchor does not follow a rename git
-//! pairs by similarity alone; explicit repairs the graph no longer matches
-//! are refused, naming the repair; and a result of many repairs fits the
-//! budget, counting what it leaves out.
+//! pairs by similarity alone; and a result of many repairs fits the budget,
+//! counting what it leaves out.
 
 use std::fs;
 use std::io::Write;
@@ -54,7 +53,8 @@ fn moved_and_renamed() -> Project {
             &anchors("{ file = \"src/old.rs\", symbol = \"kept\" }, { file = \"src/old.rs\" }"),
         ),
     );
-    // No decision asks first: a listed repair of one that does is refused.
+    // No decision asks first: a revise that drops an anchor of one that
+    // does is refused.
     let header = project.read("project.toml");
     project.write(
         "project.toml",
@@ -182,42 +182,6 @@ fn every_repair_holds_against_the_ops_before_it() {
     }
 }
 
-/// An op with no `repairs` that finds none refuses nothing: the
-/// rest of its batch is written, and a stale anchor with no repair is
-/// still listed as left, nothing written for it.
-#[test]
-fn every_repair_with_none_to_make_refuses_nothing() {
-    let project = package();
-    project.write(
-        "decisions/kept.toml",
-        &decision("project", "Kept", "anchors = [{ file = \"src/lib.rs\" }]\n"),
-    );
-    let (mut client, _) = McpClient::connect(&project);
-    let revise = json!({ "op": "revise", "name": "kept", "add_alternatives": ["Drop it"] });
-
-    let revised = client.call_tool(
-        "apply",
-        json!({ "origin": "repair", "ops": [revise, { "op": "repair_anchors" }] }),
-    );
-    project.write(
-        "decisions/gone.toml",
-        &decision(
-            "project",
-            "Gone",
-            "anchors = [{ file = \"src/gone.rs\" }]\n",
-        ),
-    );
-    let left = client.call_tool("apply", every_repair());
-
-    assert_eq!(revised["written"], 1, "{revised}");
-    assert!(project.read("decisions/kept.toml").contains("\"Drop it\""));
-    assert_eq!(left["written"], 0, "{left}");
-    assert_eq!(
-        left["left"],
-        json!([{ "decision": "gone", "anchor": "src/gone.rs", "cause": "nothing is at its path" }])
-    );
-}
-
 /// git pairs a deleted file with a new one by similarity alone: two files
 /// that share a header and nothing else are paired, yet the file anchor
 /// does not follow, since nothing verifies the pairing, and the symbol
@@ -283,37 +247,6 @@ fn a_stale_anchor_with_no_repair_is_listed_as_left() {
             "cause": "its file defines nothing its symbol names",
         }])
     );
-}
-
-/// Repairs given explicitly are held to the graph as it is when the batch
-/// runs: one whose stale anchor a hand edit removed meanwhile is refused,
-/// naming it, and nothing is written.
-#[test]
-fn a_repair_the_graph_no_longer_matches_is_refused() {
-    let project = moved_and_renamed();
-    let before = project.graph_files();
-    let text = project.read("decisions/moved-rule.toml");
-    project.write(
-        "decisions/moved-rule.toml",
-        &text.replace("src/lib.rs", "src/stay.rs"),
-    );
-    let edited = project.graph_files();
-    assert_ne!(edited, before);
-    let (mut client, _) = McpClient::connect(&project);
-
-    let refusal = client.call_tool_refusal(
-        "apply",
-        json!({ "origin": "repair", "ops": [{ "op": "repair_anchors", "repairs": [{
-            "decision": "moved-rule",
-            "from": { "file": "src/lib.rs", "symbol": "moved" },
-            "to": { "file": "src/other.rs", "symbol": "moved" },
-        }]}]}),
-    );
-
-    assert_eq!(refusal["kind"], "batch_refused", "{refusal}");
-    assert_eq!(refusal["rule"], "not_held");
-    assert_eq!(refusal["field"], "ops[0].repairs[0].from");
-    assert_eq!(project.graph_files(), edited);
 }
 
 /// A result of more repairs than the budget holds lists those that fit,

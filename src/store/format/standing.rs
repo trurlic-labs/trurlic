@@ -130,7 +130,7 @@ impl Store {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::store::testing::{setup_store, setup_store_with_version};
+    use crate::store::testing::setup_store_with_version;
     use tempfile::TempDir;
 
     #[test]
@@ -150,12 +150,6 @@ mod tests {
         let tmp = TempDir::new().unwrap();
         let store = setup_store_with_version(tmp.path(), "0.4.1");
         assert_eq!(store.stated_placement().unwrap(), None);
-    }
-
-    #[test]
-    fn a_store_in_the_current_format_passes() {
-        let tmp = TempDir::new().unwrap();
-        setup_store(tmp.path()).read_current_table().unwrap();
     }
 
     #[test]

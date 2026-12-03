@@ -293,7 +293,10 @@ mod tests {
         let call = |bytes: usize| format!("int f() ATTR({});\n", "a".repeat(bytes - 2));
 
         let within = call(MAX_BLANK_ARGUMENT_BYTES);
-        assert!(!blanked(&[header], &within).contains("ATTR"));
+        assert_eq!(
+            blanked(&[header], &within),
+            format!("int f() {};\n", " ".repeat(4 + MAX_BLANK_ARGUMENT_BYTES))
+        );
         let past = call(MAX_BLANK_ARGUMENT_BYTES + 1);
         assert_eq!(blanked(&[header], &past), past);
     }
@@ -326,13 +329,12 @@ mod tests {
         let header = "#define ATTR(x) __attribute__((x))\n#define API\n";
         for stop in [";", "{", "}", "\n#if X\n"] {
             let text = format!("int f() ATTR(API x{stop} int g(void));\n");
-            let blanked = blanked(&[header], &text);
 
-            assert!(
-                blanked.contains("ATTR(") && blanked.contains("g(void)"),
+            assert_eq!(
+                blanked(&[header], &text),
+                text.replace("API", "   "),
                 "{text}"
             );
-            assert!(!blanked.contains("API"), "{text}");
         }
     }
 

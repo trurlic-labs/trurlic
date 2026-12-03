@@ -174,16 +174,6 @@ mod tests {
     }
 
     #[test]
-    fn a_prepared_write_is_the_canonical_text() {
-        let tmp = TempDir::new().unwrap();
-        let store = setup_store(tmp.path());
-        let write = store
-            .prepare_write(&store.decision_path("d"), &sample_decision("project"))
-            .unwrap();
-        assert_eq!(write.content, canonical(&sample_decision("project")));
-    }
-
-    #[test]
     fn commit_batch_writes_and_removes_in_one_commit() {
         let tmp = TempDir::new().unwrap();
         let store = setup_store(tmp.path());

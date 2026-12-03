@@ -249,7 +249,10 @@ mod tests {
 
         for start in [nested.clone(), nested.join("src")] {
             let err = discover(&start).unwrap_err();
-            assert!(matches!(err, Error::StoreNotFound(_)), "{err:?}");
+            assert!(
+                matches!(&err, Error::StoreNotFound(from) if *from == start),
+                "{err:?}"
+            );
         }
         assert_eq!(discover(&root.join("vendor")).unwrap().code_root(), root);
     }
@@ -260,6 +263,9 @@ mod tests {
 
         let err = discover(tmp.path()).unwrap_err();
 
-        assert!(matches!(err, Error::StoreNotFound(_)), "{err:?}");
+        assert!(
+            matches!(&err, Error::StoreNotFound(from) if from == tmp.path()),
+            "{err:?}"
+        );
     }
 }

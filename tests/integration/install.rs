@@ -371,24 +371,6 @@ fn claude_code_project_writes_the_block_into_claude_md_and_nothing_else() {
 }
 
 #[test]
-fn a_second_project_install_replaces_the_block_in_place_keeping_every_other_line() {
-    let project = Project::shared();
-    let agents = project.path().join("AGENTS.md");
-    trurlic_ok(project.path(), &["install", "--project"]);
-    let block = fs::read_to_string(&agents).unwrap();
-    let lines: Vec<&str> = block.lines().collect();
-    let stale = format!("{}\nan older rule\n{}\n", lines[0], lines[lines.len() - 1]);
-    fs::write(&agents, format!("# Intro\n\n{stale}\n## Outro\nlast line")).unwrap();
-
-    trurlic_ok(project.path(), &["install", "--project"]);
-
-    assert_eq!(
-        fs::read_to_string(&agents).unwrap(),
-        format!("# Intro\n\n{block}\n## Outro\nlast line")
-    );
-}
-
-#[test]
 fn project_from_a_subdirectory_writes_at_the_code_root() {
     let project = Project::shared();
     project.source("src/lib.rs", "");

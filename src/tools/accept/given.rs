@@ -399,36 +399,57 @@ mod tests {
                 { "name": "held", "key": held, "answer": "prefer", "option": 1 },
                 { "name": "other", "key": other, "answer": "accept" },
             ]);
-            let refused = given_answers(&tmp, answers);
+            let refused = given_answers(&tmp, answers).unwrap_err();
 
-            assert!(refused.is_err(), "{held}");
+            let payload = serde_json::to_value(&refused).unwrap();
+            assert_eq!(payload["field"], "answers", "{held}: {payload}");
             assert!(proposed(&store, "other"));
         }
     }
 
     /// A malformed answer refuses the whole call before anything is
-    /// written: no key, a preference with no option or one out of range,
-    /// an option on an accept, a decision named twice, no answer.
+    /// written, naming the argument at fault: no key, a preference with no
+    /// option or one out of range, an option on an accept, a decision named
+    /// twice, no answer.
     #[test]
     fn a_malformed_answer_refuses_the_call_and_writes_nothing() {
         let (tmp, store) = project();
         apply(&tmp, vec![record("one")]);
         let key = key(&store, "one");
-        for answers in [
-            json!([{ "name": "one", "key": "not a key", "answer": "accept" }]),
-            json!([{ "name": "one", "key": key, "answer": "prefer" }]),
-            json!([{ "name": "one", "key": key, "answer": "prefer", "option": 0 }]),
-            json!([{ "name": "one", "key": key, "answer": "prefer", "option": 2 }]),
-            json!([{ "name": "one", "key": key, "answer": "accept", "option": 1 }]),
-            json!([
-                { "name": "one", "key": key, "answer": "accept" },
-                { "name": "one", "key": key, "answer": "reject" },
-            ]),
-            json!([]),
+        for (answers, field) in [
+            (
+                json!([{ "name": "one", "key": "not a key", "answer": "accept" }]),
+                "answers[0].key",
+            ),
+            (
+                json!([{ "name": "one", "key": key, "answer": "prefer" }]),
+                "answers[0].option",
+            ),
+            (
+                json!([{ "name": "one", "key": key, "answer": "prefer", "option": 0 }]),
+                "answers[0].option",
+            ),
+            (
+                json!([{ "name": "one", "key": key, "answer": "prefer", "option": 2 }]),
+                "answers",
+            ),
+            (
+                json!([{ "name": "one", "key": key, "answer": "accept", "option": 1 }]),
+                "answers[0].option",
+            ),
+            (
+                json!([
+                    { "name": "one", "key": key, "answer": "accept" },
+                    { "name": "one", "key": key, "answer": "reject" },
+                ]),
+                "answers",
+            ),
+            (json!([]), "answers"),
         ] {
-            let refused = given_answers(&tmp, answers.clone());
+            let refused = given_answers(&tmp, answers.clone()).unwrap_err();
 
-            assert!(refused.is_err(), "{answers}");
+            let payload = serde_json::to_value(&refused).unwrap();
+            assert_eq!(payload["field"], field, "{answers}: {payload}");
             assert!(proposed(&store, "one"));
         }
     }

@@ -415,7 +415,8 @@ mod tests {
 
     /// A query's booleans and integers are typed as the schema declares
     /// them, and every pair of an array's key is one of its items, in
-    /// order; a text of another type stays text, for the spec to refuse.
+    /// order; a text of another type stays text, for the spec to refuse,
+    /// and a whole number stays text where the schema declares a string.
     #[test]
     fn a_query_is_typed_as_the_route_s_schema_declares_each_argument() {
         let query = [
@@ -438,9 +439,14 @@ mod tests {
             "base": "HEAD~1",
         });
         assert_eq!(Value::Object(typed), expected);
-        let odd = [("staged".to_owned(), "yes".to_owned())];
-        let odd = arguments_of(&odd);
-        assert_eq!(odd.get("staged"), Some(&Value::from("yes")));
+        let odd = [
+            ("staged", "yes"),
+            ("from_position", "three"),
+            ("base", "12"),
+        ]
+        .map(|(key, text)| (key.to_owned(), text.to_owned()));
+        let untyped = serde_json::json!({"staged": "yes", "from_position": "three", "base": "12"});
+        assert_eq!(Value::Object(arguments_of(&odd)), untyped);
         let twice = [("base", "a"), ("base", "b")].map(|(k, t)| (k.to_owned(), t.to_owned()));
         assert_eq!(
             arguments(&twice, &Route::Review.input_schema()),
@@ -651,20 +657,5 @@ mod tests {
         assert!(named.bytes().all(|byte| byte.is_ascii_hexdigit()));
         assert_eq!(graph_of(&one.path().join("src")), named);
         assert_ne!(graph_of(other.path()), named);
-    }
-
-    #[test]
-    fn a_query_value_is_an_integer_where_the_schema_declares_one_and_the_text_is_one() {
-        let schema = Route::Frame.input_schema();
-        let query = [("file", "12"), ("from_position", "3")]
-            .map(|(key, value)| (key.to_owned(), value.to_owned()));
-        let not_a_number = [("from_position".to_owned(), "three".to_owned())];
-
-        let typed = arguments(&query, &schema).unwrap();
-        let untyped = arguments(&not_a_number, &schema).unwrap();
-
-        assert_eq!(typed["file"], "12");
-        assert_eq!(typed["from_position"], 3);
-        assert_eq!(untyped["from_position"], "three");
     }
 }

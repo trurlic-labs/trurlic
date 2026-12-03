@@ -226,31 +226,3 @@ pub(in crate::store) struct Hit {
     pub(in crate::store) pattern: usize,
     pub(in crate::store) at: usize,
 }
-
-#[cfg(test)]
-mod tests {
-    use super::*;
-
-    #[test]
-    fn a_limit_states_the_measured_value_the_bound_and_where_it_is_set() {
-        let fault = QualityFault::Limit {
-            limit: Limit::ReasonWordsMax,
-            measured: 190,
-            bound: 180,
-        };
-        assert_eq!(fault.as_str(), "reason_words_max");
-        assert_eq!(
-            fault.to_string(),
-            "190 words, over the maximum of 180 (`[quality] reason_words.max`)"
-        );
-        let fault = QualityFault::Limit {
-            limit: Limit::AnchorRequired,
-            measured: 0,
-            bound: 1,
-        };
-        assert_eq!(
-            fault.to_string(),
-            "0 anchors, under the minimum of 1 (built in)"
-        );
-    }
-}

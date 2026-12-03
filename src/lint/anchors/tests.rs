@@ -739,7 +739,13 @@ fn a_file_no_walk_took_is_not_counted_for_weak() {
     assert_eq!(judged(&decisions, &here, ASKED), Vec::<String>::new());
     let all = facts(&walked, &[]);
     let one = [("d", decision(&["src/lib.rs::run"], StatusName::Accepted))];
-    assert_eq!(judged(&one, &all, ASKED).len(), 1);
+    assert_eq!(
+        judged(&one, &all, ASKED),
+        [format!(
+            "anchor `src/lib.rs::run` of `d` is weak: its symbol is one name, defined in \
+             {WEAK_FILES} files of its kind"
+        )]
+    );
 }
 
 /// The test a proof names is weak as an anchor is: one plain name that

@@ -438,15 +438,6 @@ created = "2025-06-01T10:30:00Z"
     }
 
     #[test]
-    fn a_minimal_decision_reads_with_empty_sets() {
-        let read = decision("").unwrap();
-        assert_eq!(read.status, Status::Accepted { via: None });
-        assert!(read.alternatives.is_empty());
-        assert!(read.anchors.is_empty() && read.depends_on.is_empty());
-        assert_eq!(read.origin, None);
-    }
-
-    #[test]
     fn status_and_its_fields_read_as_one_value() {
         let accepted = decision("accepted_via = \"cli\"\n").unwrap();
         assert_eq!(

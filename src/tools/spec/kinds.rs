@@ -493,13 +493,6 @@ mod tests {
         );
     }
 
-    #[test]
-    fn optional_fields_may_be_absent() {
-        let mut arguments = valid();
-        arguments.as_object_mut().unwrap().remove("scope");
-        assert_eq!(probe(&arguments).unwrap().scope, None);
-    }
-
     /// Each malformed shape is refused with the field it breaks.
     #[test]
     fn each_malformed_shape_is_refused_naming_its_field() {

@@ -603,6 +603,9 @@ mod tests {
                 Segment::name("<details> and more")
             ]
         );
-        assert!(Symbol::parse("a < b", Syntax::Plain).is_ok());
+        assert_eq!(
+            Symbol::parse("a < b", Syntax::Plain).map(|symbol| symbol.segments),
+            Ok(vec![Segment::name("a < b")])
+        );
     }
 }

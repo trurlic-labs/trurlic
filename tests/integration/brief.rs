@@ -115,8 +115,7 @@ fn a_brief_of_files_and_of_a_component_at_both_depths_matches_golden() {
     assert_golden("brief.json", &rendered);
 }
 
-/// The CLI twin prints the text the MCP call returns, and the call's
-/// `structuredContent` is that text's JSON.
+/// The CLI twin prints the text the MCP call returns.
 #[test]
 fn the_cli_twin_prints_what_the_tool_returns() {
     let project = project();

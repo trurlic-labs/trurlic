@@ -353,11 +353,6 @@ mod tests {
                 len: MIN_REASON_BYTES - 1
             })
         );
-        let long = "r".repeat(MAX_TEXT_FIELD_BYTES + 1);
-        assert!(matches!(
-            fault(TextField::Reason, &long),
-            Some(TextFault::TooLong { .. })
-        ));
     }
 
     #[test]

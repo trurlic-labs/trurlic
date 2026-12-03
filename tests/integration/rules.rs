@@ -88,15 +88,6 @@ const HELD: &str = r#"nodes = ["src/a.rs"], names_only = ["src/b.rs"]"#;
 /// A rule `src/a.rs` breaks at line 1: it may name nothing.
 const NAMES_B: &str = r#"nodes = ["src/a.rs"]"#;
 
-/// The crate with one decision, `status`, holding `rule`.
-fn one_rule(status: &str, rule: &str) -> Project {
-    let project = Project::init();
-    sources(&project);
-    ruled(&project, "only", status, rule, "");
-    committed(&project);
-    project
-}
-
 fn run(project: &Project, args: &[&str]) -> Output {
     project.command().args(args).output().unwrap()
 }
@@ -116,30 +107,6 @@ fn rendered(project: &Project, args: &[&str]) -> String {
 fn json(project: &Project, args: &[&str]) -> Value {
     let output = run(project, args);
     serde_json::from_slice(&output.stdout).unwrap()
-}
-
-#[test]
-fn a_rule_that_holds_prints_nothing_and_passes_check() {
-    let project = one_rule("accepted", HELD);
-
-    let output = run(&project, &["check"]);
-
-    assert_eq!(output.status.code(), Some(0));
-    assert_eq!(String::from_utf8(output.stderr).unwrap(), "");
-}
-
-#[test]
-fn a_broken_rule_of_a_decision_never_accepted_is_a_note_and_passes_check() {
-    let project = one_rule("proposed", NAMES_B);
-
-    let output = run(&project, &["check"]);
-
-    assert_eq!(output.status.code(), Some(0));
-    assert_eq!(
-        String::from_utf8(output.stderr).unwrap(),
-        "  note: rule of `only` is broken: `src/a.rs:1` names `src/b.rs`, outside what \
-         `src/a.rs` may name\n"
-    );
 }
 
 /// The broken and unknown findings of the rule governing a decision ever

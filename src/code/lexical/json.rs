@@ -326,9 +326,15 @@ mod tests {
     fn a_key_spans_its_value_and_is_named_by_any_end_of_its_path() {
         assert_eq!(named(DOCUMENT, "stages::order"), [r#""order": ["a", "b"]"#]);
         assert_eq!(named(DOCUMENT, "parallel"), [r#""parallel": true"#]);
-        assert!(named(DOCUMENT, "stages")[0].ends_with("true}"));
+        assert_eq!(
+            named(DOCUMENT, "stages"),
+            [r#""stages": {"order": ["a", "b"], "parallel": true}"#]
+        );
         assert_eq!(named(DOCUMENT, "empty"), [r#""empty": {}"#]);
-        assert_eq!(named(DOCUMENT, "esc\"aped\u{e9}").len(), 1);
+        assert_eq!(
+            named(DOCUMENT, "esc\"aped\u{e9}"),
+            [r#""esc\"aped\u00e9": null"#]
+        );
         assert!(named(DOCUMENT, "order::stages").is_empty());
     }
 

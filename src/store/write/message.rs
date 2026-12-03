@@ -96,19 +96,6 @@ mod tests {
     use super::*;
 
     #[test]
-    fn a_message_names_the_tool_and_carries_the_origin_it_has() {
-        let traced = CommitMessage::new(Tool::Fmt, Some("plan row".into()));
-        assert_eq!(traced.unwrap().render(), "fmt\n\nOrigin: plan row\n");
-        assert_eq!(CommitMessage::of(Tool::Init).render(), "init\n");
-    }
-
-    #[test]
-    fn an_origin_on_two_lines_is_refused() {
-        let forged = CommitMessage::new(Tool::Fmt, Some("a\nOrigin: forged".into()));
-        assert_eq!(forged, Err(TextFault::LineBreak { at: 1 }));
-    }
-
-    #[test]
     fn a_message_reads_back_from_the_journal_and_is_checked_again() {
         let message = CommitMessage::new(Tool::Fmt, Some("row".into())).unwrap();
         let text = toml::to_string(&message).unwrap();

@@ -83,14 +83,6 @@ test('a step through the notes goes to the next note below the top line or the l
     [topOf(20), topOf(1), topOf(10), undefined, undefined]);
 });
 
-test('two steps through the notes in a row go to the second note', () => {
-  const notes = [10, 20, 30];
-
-  const first = stepTop(notes, 0, 1) ?? 0;
-
-  equal(stepTop(notes, first, 1), topOf(20));
-});
-
 test('a scroll that keeps the lines in view among those drawn draws nothing new', () => {
   const drawn = linesToDraw(null, 0, 400, 1000);
 

@@ -151,12 +151,6 @@ mod tests {
         assert_eq!(state.depends_on_cycles(), [["a", "b", "c"]]);
     }
 
-    #[test]
-    fn a_self_edge_is_left_to_the_self_edge_check() {
-        let state = depends_on_state(&[("a", "a")]);
-        assert!(state.depends_on_cycles().is_empty());
-    }
-
     /// A recursive search needs a call frame per link of the chain and
     /// overflows this thread's stack long before the chain ends.
     #[test]

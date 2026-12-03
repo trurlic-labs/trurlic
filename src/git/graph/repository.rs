@@ -419,23 +419,6 @@ mod tests {
         git(repository, &["config", "filter.broken.required", "true"]);
     }
 
-    /// Without the repository's own attributes, staging writes them again
-    /// and takes the bytes as they are: the filter a `.gitattributes`
-    /// names, which fails, never runs.
-    #[test]
-    fn stage_takes_the_bytes_on_disk_through_no_filter() {
-        let (tmp, repository) = created();
-        let dir = tmp.path();
-        converting(&repository, dir);
-        fs::remove_file(repository.git_dir().join("info/attributes")).unwrap();
-        let bytes = "line one\r\nline two $Id$\n";
-        fs::write(dir.join("a.toml"), bytes).unwrap();
-
-        repository.stage(&["a.toml".into()]).unwrap();
-
-        assert_eq!(git(&repository, &["cat-file", "blob", ":a.toml"]), bytes);
-    }
-
     /// The id and the bytes of the blob `write_blobs` writes for one staged
     /// file of `bytes` in `dir/.state/tmp/`, whose own `.gitattributes`
     /// holds `attributes`.

@@ -2,9 +2,9 @@
 //! nothing is stale on an accepted decision in `check`, which fails on it
 //! as on an ambiguous one, planned on a proposed one, and unresolved in
 //! `status`, which runs no git in the project; a weak anchor is a
-//! warning. `status --section anchors` is the same JSON over MCP and from
-//! the command line, the same bytes cold and warm, and is read in a tree
-//! with no git. The pending findings of a linked worktree are
+//! warning. `status --section anchors` prints a line per finding for a
+//! terminal, gives the same bytes cold and warm, and is read in a tree with
+//! no git. The pending findings of a linked worktree are
 //! `placement.rs`'s, whose trees they need.
 
 use std::fs;
@@ -211,10 +211,10 @@ fn check_fails_on_a_stale_or_an_ambiguous_anchor() {
     );
 }
 
-/// The section over MCP and `status --section anchors --json` print the
-/// same text, and the command prints a line per finding for a terminal.
+/// For a terminal, `status --section anchors` prints a line per finding
+/// under its count line.
 #[test]
-fn the_anchors_section_is_the_same_from_the_command_line() {
+fn the_anchors_section_prints_a_line_per_finding_on_a_terminal() {
     let project = project();
     anchored(
         &project,
@@ -222,25 +222,10 @@ fn the_anchors_section_is_the_same_from_the_command_line() {
         &["src/gone.rs", "src/lib.rs::run"],
         "accepted",
     );
-    let (mut client, _) = McpClient::connect(&project);
 
-    let tool = client.call_tool_text("status", json!({ "section": "anchors" }));
-    let command = project
-        .command()
-        .args(["status", "--json", "--section", "anchors"])
-        .output()
-        .unwrap();
-    let text = project
-        .command()
-        .args(["status", "--section", "anchors"])
-        .output()
-        .unwrap();
+    let text = project.run_ok(&["status", "--section", "anchors"]).stdout;
 
-    assert_eq!(
-        String::from_utf8(command.stdout).unwrap(),
-        format!("{tool}\n")
-    );
-    let text = String::from_utf8(text.stdout).unwrap();
+    let text = String::from_utf8(text).unwrap();
     assert!(
         text.contains(
             "anchors: 1 unresolved, 0 malformed, 0 not a test, 0 ambiguous, 0 unverified, 1 \

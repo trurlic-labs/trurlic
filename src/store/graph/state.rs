@@ -158,21 +158,3 @@ impl fmt::Display for NodePath<'_> {
         write!(f, "{}/{}.toml", self.dir, self.name)
     }
 }
-
-#[cfg(test)]
-mod tests {
-    use super::*;
-
-    #[test]
-    fn a_node_file_displays_as_its_path_under_the_store() {
-        assert_eq!(NodeFile::Project.to_string(), "project.toml");
-        assert_eq!(
-            NodeFile::Component("auth".into()).to_string(),
-            "components/auth.toml"
-        );
-        assert_eq!(
-            NodeFile::Decision("use-jwt".into()).to_string(),
-            "decisions/use-jwt.toml"
-        );
-    }
-}

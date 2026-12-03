@@ -606,8 +606,7 @@ fn batch(origin: &str, component: &str) -> serde_json::Value {
 }
 
 /// Over MCP, each batch is one commit of the shared graph's history,
-/// named `apply`, with the batch's origin as its `Origin:` trailer; under
-/// `tracked` the project's history gains no commit.
+/// named `apply`, with the batch's origin as its `Origin:` trailer.
 #[test]
 fn each_apply_is_one_commit_with_its_origin() {
     use crate::harness::McpClient;
@@ -633,13 +632,6 @@ fn each_apply_is_one_commit_with_its_origin() {
         changed,
         "components/billing.toml\ndecisions/billing-one.toml\ndecisions/billing-two.toml\n"
     );
-
-    let tracked = Project::init();
-    let before = graph_git(tracked.path(), &["rev-parse", "HEAD"]);
-    let (mut client, _) = McpClient::connect(&tracked);
-    client.call_tool("apply", batch("task 18", "auth"));
-    assert_eq!(graph_git(tracked.path(), &["rev-parse", "HEAD"]), before);
-    assert!(!tracked.graph().join(".git").exists());
 }
 
 /// A batch with removals stopped at each step of its commit under

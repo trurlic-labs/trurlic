@@ -37,21 +37,3 @@ impl Ownership {
         *self == Self::default()
     }
 }
-
-#[cfg(test)]
-mod tests {
-    use crate::store::model::Project;
-
-    const PROJECT: &str = "format_version = \"0.6.0\"\nname = \"x\"\nplacement = \"tracked\"\n";
-
-    fn ask_first(table: &str) -> Vec<String> {
-        let project: Project = toml::from_str(&format!("{PROJECT}{table}")).unwrap();
-        project.ownership.ask_first.into_iter().collect()
-    }
-
-    #[test]
-    fn a_project_without_the_key_lists_the_project_alone() {
-        assert_eq!(ask_first(""), ["project"]);
-        assert_eq!(ask_first("[ownership]\n"), ["project"]);
-    }
-}

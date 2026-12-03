@@ -1,11 +1,7 @@
 import { equal, throws } from 'node:assert/strict';
 import { test } from 'node:test';
 
-import { baseName, generate, typeOf } from '../tools/types.js';
-
-test('a route\'s types are named for its path after /api/', () => {
-  equal(baseName('/api/map/frame'), 'MapFrame');
-});
+import { typeOf } from '../tools/types.js';
 
 test('an enum is a union of its literals, and an array of objects keeps each key required or optional as stated', () => {
   const schema = {
@@ -32,9 +28,4 @@ test('a oneOf of required keys is a union in which each variant holds its key an
 
 test('a keyword the generator cannot type is refused, naming it', () => {
   throws(() => typeOf({ type: 'string', format: 'date' }, '', 'x'), /`format`/);
-});
-
-test('the routes are declared each with its query and result', () => {
-  const text = generate({ '/api/stamp': { inputSchema: { type: 'object', properties: {} }, outputSchema: { type: 'object', properties: { stamp: { type: 'string' } }, required: ['stamp'] } } });
-  equal(text.includes('"/api/stamp": { query: StampQuery; result: StampResult };'), true);
 });

@@ -145,14 +145,16 @@ $(OUT)/%.o: %.c
     #[test]
     fn a_rule_defines_each_target_over_its_recipe() {
         assert_eq!(named(MAKEFILE, "ci"), ["ci: check test\n\t@echo done"]);
-        let test = named(MAKEFILE, "test");
-        assert_eq!(test.len(), 1);
-        assert!(test[0].starts_with("test: build \\\n      lint"));
-        assert!(test[0].ends_with("cargo test --doc"));
+        assert_eq!(
+            named(MAKEFILE, "test"),
+            [
+                "test: build \\\n      lint\n\tcargo test\n\n\t# still the recipe\n\tcargo test --doc"
+            ]
+        );
         assert_eq!(named(MAKEFILE, "two"), ["two targets: deps"]);
         assert_eq!(named(MAKEFILE, "targets"), ["two targets: deps"]);
         assert_eq!(named(MAKEFILE, "$(OUT)/%.o"), ["$(OUT)/%.o: %.c\n\tcc $<"]);
-        assert_eq!(named(MAKEFILE, ".PHONY").len(), 1);
+        assert_eq!(named(MAKEFILE, ".PHONY"), [".PHONY: ci test"]);
     }
 
     #[test]

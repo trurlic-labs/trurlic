@@ -428,7 +428,11 @@ mod tests {
         let refused = accept(&tmp, json!({ "names": ["p1", "p1"] }), &mut owner).unwrap_err();
 
         let refused = serde_json::to_value(&refused).unwrap();
-        assert_eq!(refused["kind"], "invalid_argument", "{refused}");
+        assert_eq!(
+            [&refused["kind"], &refused["field"]],
+            ["invalid_argument", "names"],
+            "{refused}"
+        );
         assert_eq!(owner.replies.len(), 1, "a form was put");
         assert!(proposed(&store, "p1"));
     }

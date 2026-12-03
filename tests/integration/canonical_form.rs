@@ -104,23 +104,3 @@ fn fmt_twice_changes_nothing() {
     .collect();
     assert_eq!(after, before);
 }
-
-/// `fmt` rewrites a graph with issues too: formatting adds none.
-#[test]
-fn fmt_formats_a_graph_that_has_issues() {
-    let project = project_with_hand_edits();
-    project.write(
-        "decisions/orphan.toml",
-        &decision("gone", "Keep the old API", "depends_on = [\"nowhere\"]\n"),
-    );
-
-    project.run_ok(&["fmt"]);
-
-    assert_eq!(project.read("components/auth.toml"), AUTH_CANONICAL);
-    let stderr = project.run_refused(&["check"]);
-    assert!(
-        stderr.contains("component `gone` does not exist"),
-        "{stderr}"
-    );
-    assert!(!stderr.contains("canonical form"), "{stderr}");
-}

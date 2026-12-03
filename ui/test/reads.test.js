@@ -129,23 +129,18 @@ test('a refused page stops the read with its refusal', async () => {
  */
 const shape = (answer) => (answer.kind === 'failure' ? { kind: answer.kind, curable: answer.curable } : { kind: answer.kind });
 
-test('a body cut off before its end is a failure no later answer cures, not a throw', async () => {
-  globalThis.fetch = async () => new Response(new ReadableStream({ start: (stream) => stream.error(new Error('reset')) }), { status: 200 });
+test('a body cut off before its end, a 200 whose body is not JSON, and a 400 or a 500 are failures no later answer cures, not a throw', async () => {
+  /** @type {Record<string, () => Response>} */
+  const responses = {
+    'a body cut off': () => new Response(new ReadableStream({ start: (stream) => stream.error(new Error('reset')) }), { status: 200 }),
+    'a 200 not JSON': () => new Response('<html>', { status: 200 }),
+    'a 400': () => new Response('the server says no', { status: 400 }),
+    'a 500': () => new Response('the server says no', { status: 500 }),
+  };
+  for (const [name, response] of Object.entries(responses)) {
+    globalThis.fetch = async () => response();
 
-  deepEqual(shape(await ask('/api/check', {})), { kind: 'failure', curable: false });
-});
-
-test('a 200 whose body is not JSON is a failure no later answer cures, not a throw', async () => {
-  globalThis.fetch = async () => new Response('<html>', { status: 200 });
-
-  deepEqual(shape(await ask('/api/check', {})), { kind: 'failure', curable: false });
-});
-
-test('a 400 and a 500 of the server are failures no later answer cures', async () => {
-  for (const status of [400, 500]) {
-    globalThis.fetch = async () => new Response('the server says no', { status });
-
-    deepEqual(shape(await ask('/api/check', {})), { kind: 'failure', curable: false });
+    deepEqual(shape(await ask('/api/check', {})), { kind: 'failure', curable: false }, name);
   }
 });
 

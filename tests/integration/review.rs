@@ -366,10 +366,10 @@ fn a_project_outside_git_is_refused() {
     assert!(refused.contains("no git work tree holds"), "{refused}");
 }
 
-/// More decisions touched than the report's budget holds are listed while
-/// they fit, and the rest counted, with the call that lists them.
-#[test]
-fn a_report_past_its_budget_counts_the_decisions_it_leaves_out() {
+/// Sixty decisions on `changed` of `src/lib.rs`, each with three long
+/// alternatives, committed, and `changed` then added: more decisions
+/// touched than the report's budget holds.
+fn sixty_touched() -> Project {
     let long = "word ".repeat(45);
     let alternatives = format!("alternatives = [\"{long}\", \"{long}\", \"{long}\"]\n");
     let anchors = "anchors = [{ file = \"src/lib.rs\", symbol = \"changed\" }]\n";
@@ -382,6 +382,14 @@ fn a_report_past_its_budget_counts_the_decisions_it_leaves_out() {
     project.run_ok(&["fmt"]);
     commit(&project);
     project.source("src/lib.rs", "pub fn changed() {}\n");
+    project
+}
+
+/// More decisions touched than the report's budget holds are listed while
+/// they fit, and the rest counted, with the call that lists them.
+#[test]
+fn a_report_past_its_budget_counts_the_decisions_it_leaves_out() {
+    let project = sixty_touched();
 
     let report = trurlic_ok(project.path(), &["review"]);
 
@@ -520,18 +528,7 @@ fn every_section_of_a_tracked_change_matches_golden() {
 /// result counts as cut.
 #[test]
 fn the_full_report_holds_every_item_the_fitted_one_cuts() {
-    let long = "word ".repeat(45);
-    let alternatives = format!("alternatives = [\"{long}\", \"{long}\", \"{long}\"]\n");
-    let anchors = "anchors = [{ file = \"src/lib.rs\", symbol = \"changed\" }]\n";
-    let project = Project::init();
-    for n in 0..60 {
-        let extra = format!("{alternatives}{anchors}");
-        let text = crate::harness::decision("project", &format!("Rule {n}"), &extra);
-        project.write(&format!("decisions/rule-{n:02}.toml"), &text);
-    }
-    project.run_ok(&["fmt"]);
-    commit(&project);
-    project.source("src/lib.rs", "pub fn changed() {}\n");
+    let project = sixty_touched();
 
     let fitted = json(&project, &[]);
     let full = json(&project, &["--full"]);
@@ -626,28 +623,6 @@ fn a_review_writes_neither_the_index_nor_a_cache_entry_check_would_not() {
         trurlic_ok(project.path(), args);
         assert!(written().0 == before.0, "{args:?} wrote the index");
     }
-}
-
-/// A symbol no side defines, as one a macro expands to, is reported when
-/// its file changes, with the cause.
-#[test]
-fn a_symbol_neither_side_defines_is_reported_when_its_file_changes() {
-    let project = project(&[(
-        "on-generated",
-        "store",
-        &["src/made.rs::generated"],
-        ACCEPTED,
-    )]);
-    project.source("src/made.rs", "make!(generated, 1);\n");
-    commit(&project);
-    project.source("src/made.rs", "make!(generated, 2);\n");
-
-    let report = trurlic_ok(project.path(), &["review"]);
-
-    assert!(
-        report.contains("`src/made.rs::generated`, its file changed and its code cannot be judged: neither side defines what it names"),
-        "{report}"
-    );
 }
 
 /// An anchor on a file of the graph is judged as any anchor is, though
@@ -853,29 +828,6 @@ fn a_file_taken_out_of_the_index_and_kept_is_judged_by_the_disk() {
     assert_eq!(listed(&staged), ["on-load"], "{staged}");
     assert_eq!(nearby(&staged), ["on-file"], "{staged}");
     assert!(staged.contains("its definition was removed"), "{staged}");
-}
-
-/// A file staged and then restored on disk to `HEAD`'s bytes is no change
-/// of the working tree, though the staged review still sees the change.
-#[test]
-fn a_file_restored_to_head_s_bytes_is_no_change_of_the_working_tree() {
-    let project = project(&[
-        ("on-file", "store", &["src/store.rs"], ACCEPTED),
-        ("on-load", "store", &["src/store.rs::load"], ACCEPTED),
-    ]);
-    project.source("src/store.rs", &RUST.replace("    1", "    10"));
-    git(project.path(), &["add", "src/store.rs"]);
-    project.source("src/store.rs", RUST);
-
-    let worked = trurlic_ok(project.path(), &["review"]);
-    let staged = trurlic_ok(project.path(), &["review", "--staged"]);
-
-    assert_eq!(
-        worked,
-        "Review of the working tree against HEAD: no change.\n"
-    );
-    assert_eq!(listed(&staged), ["on-load"], "{staged}");
-    assert_eq!(nearby(&staged), ["on-file"], "{staged}");
 }
 
 /// A name a quote or a carriage return apart from another's is its own

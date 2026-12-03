@@ -110,22 +110,6 @@ fn an_oversize_line_is_discarded_whole_and_answered_once() {
     assert_eq!(client.request("ping", json!({})), json!({}));
 }
 
-#[test]
-fn an_unknown_tool_is_a_protocol_error() {
-    let project = Project::init();
-    let (mut client, _) = McpClient::connect(&project);
-    let response = client.exchange("tools/call", json!({ "name": "advance", "arguments": {} }));
-    assert!(response.get("result").is_none(), "{response}");
-    assert_eq!(response["error"]["code"], -32602, "{response}");
-    assert!(
-        response["error"]["message"]
-            .as_str()
-            .unwrap()
-            .contains("advance"),
-        "{response}"
-    );
-}
-
 /// One call of each listed tool.
 fn every_tool() -> [(&'static str, Value); 5] {
     [

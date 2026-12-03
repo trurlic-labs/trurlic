@@ -173,11 +173,14 @@ Build it.
 
     #[test]
     fn a_section_runs_to_the_next_heading_of_its_level_or_higher() {
-        let source = named(README, "From source")[0];
-        assert!(source.starts_with("### From source ###\n\nBuild it."));
-        assert!(source.ends_with("```"), "{source:?}");
-        assert!(named(README, "Install")[0].ends_with("### From a package"));
-        assert!(named(README, "Tool")[0].ends_with("## Store::open"));
+        let source = "### From source ###\n\nBuild it.\n\n```sh\n# Not a heading\n```";
+
+        assert_eq!(named(README, "From source"), [source]);
+        assert_eq!(
+            named(README, "Install"),
+            [format!("## Install\n\n{source}\n\n### From a package")]
+        );
+        assert_eq!(named(README, "Tool"), [README.trim_end()]);
     }
 
     #[test]

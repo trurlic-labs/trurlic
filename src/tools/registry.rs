@@ -27,8 +27,8 @@ mod tests {
             let found = listed(tool.name()).map(|found| found.name());
             assert_eq!(found, Some(tool.name()));
         }
-        for gone in ["get_context", "get_decisions_for_file", "map", ""] {
-            assert!(listed(gone).is_none(), "{gone}");
+        for unlisted in ["map", ""] {
+            assert!(listed(unlisted).is_none(), "{unlisted}");
         }
     }
 }

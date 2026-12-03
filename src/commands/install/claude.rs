@@ -219,7 +219,7 @@ mod tests {
         let refused = shown_entry(&shown, "/bin/trurlic");
 
         assert!(
-            matches!(&refused, Err(InstallError::EntryHidden { scope, remove }) if scope == "Project config (shared via .mcp.json)" && remove.contains("-s project")),
+            matches!(&refused, Err(InstallError::EntryHidden { scope, remove }) if scope == "Project config (shared via .mcp.json)" && *remove == "`claude mcp remove trurlic -s project`"),
             "{refused:?}"
         );
     }
@@ -231,7 +231,7 @@ mod tests {
         let refused = shown_entry(shown, "/bin/trurlic");
 
         assert!(
-            matches!(refused, Err(InstallError::EntryHidden { .. })),
+            matches!(&refused, Err(InstallError::EntryHidden { scope, .. }) if scope == "none it names"),
             "{refused:?}"
         );
     }

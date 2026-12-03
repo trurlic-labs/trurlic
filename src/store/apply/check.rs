@@ -360,7 +360,7 @@ mod tests {
     }
 
     #[test]
-    fn an_unnormalized_anchor_is_refused_in_any_list_form() {
+    fn an_unnormalized_anchor_added_is_refused_at_its_add_anchors_index() {
         let tmp = TempDir::new().unwrap();
         let store = graph(tmp.path());
         let mut op = revise("sign");
