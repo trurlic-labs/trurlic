@@ -3,9 +3,10 @@
 //! tree, an ignore file `init` appends to. The file is opened once without
 //! waiting on a FIFO, judged a regular file within its cap on that handle,
 //! and read from it, so what is judged is what is read and nothing put at
-//! the name in between holds the read.
+//! the name in between holds the read. The store's lock file is opened
+//! here too, a symlink at its name refused.
 
-use std::fs::File;
+use std::fs::{File, OpenOptions};
 use std::io::{self, Read};
 use std::path::Path;
 
@@ -49,11 +50,38 @@ pub(crate) fn read_regular(path: &Path, max: usize) -> Result<Vec<u8>, ReadFailu
 #[cfg(unix)]
 pub(crate) fn read_regular_nofollow(path: &Path, max: usize) -> Result<Vec<u8>, ReadFailure> {
     let opened = reading(libc::O_NOFOLLOW).open(path);
-    let file = opened.map_err(|error| match error.raw_os_error() {
-        Some(libc::ELOOP) => ReadFailure::NotAFile,
-        _ => open_failure(error),
+    let file = opened.map_err(|error| match is_at_symlink(&error) {
+        true => ReadFailure::NotAFile,
+        false => open_failure(error),
     })?;
     read_opened(file, max)
+}
+
+/// `options` opened at `path`, their custom flags set to `O_NOFOLLOW`
+/// alone, a symlink at its last name refused as [`ReadFailure::NotAFile`].
+/// The names above the last are followed.
+#[cfg(unix)]
+pub(crate) fn open_nofollow(options: &mut OpenOptions, path: &Path) -> Result<File, ReadFailure> {
+    use std::os::unix::fs::OpenOptionsExt;
+    let opened = options.custom_flags(libc::O_NOFOLLOW).open(path);
+    opened.map_err(|error| match is_at_symlink(&error) {
+        true => ReadFailure::NotAFile,
+        false => ReadFailure::Io(error),
+    })
+}
+
+/// Whether an open with `O_NOFOLLOW` failed on a symlink at the name,
+/// which it fails with `ELOOP`.
+#[cfg(unix)]
+fn is_at_symlink(error: &io::Error) -> bool {
+    error.raw_os_error() == Some(libc::ELOOP)
+}
+
+/// `options` opened at `path`. Off Unix no flag refuses a symlink at the
+/// name, so it is followed.
+#[cfg(not(unix))]
+pub(crate) fn open_nofollow(options: &mut OpenOptions, path: &Path) -> Result<File, ReadFailure> {
+    options.open(path).map_err(ReadFailure::Io)
 }
 
 /// The bytes of the regular file at `path`, unread past `max`. Off Unix

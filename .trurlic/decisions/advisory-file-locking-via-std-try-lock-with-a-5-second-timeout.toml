@@ -1,17 +1,36 @@
 component = "store"
+choice = "Waiters take the store's lock first come, first served, by tickets in .state/waiters/, trying std's File::try_lock or try_lock_shared every 2 ms for at most 5 seconds"
+reason = "A waiter that only polled lost the lock to a holder that asked again at once, so a write was refused on the timeout while the lock was free. A process that finds the lock held, or a ticket waiting, takes a ticket: an empty file named one above the highest there. It tries the lock only once no lower ticket is left, and its ticket goes once it holds the lock or gives up. Readers and writers take tickets alike, so a reader never passes a waiting writer and no side starves. The tickets order and the lock alone excludes: nothing relies on a ticket, and nothing in .state/waiters/ refuses or delays a call. A call that cannot list it, finds a symlink there or cannot take a ticket polls without a place; only a regular file named by a number is a ticket. Store::try_lock, for a write a read makes on the side, reads no ticket, so one left behind never turns that write off. A ticket a crashed or stopped waiter left is passed over by a waiter that found the lock free at every poll for 100 ms (STALLED_AFTER). The blocking File::lock is never called: it has no timeout, so a hung holder would hang every waiter. A holder writes its PID into the lock file for the timeout's message; a crashed holder's lock goes with its open file. Every read loads under the shared lock, so it never sees a commit halfway through its renames. The lock file is opened read and write, which never blocks, and refused before it is locked or written unless it is a regular file and no symlink. StoreLock is a proof-of-lock type: every function that changes a file under .trurlic/ takes it, and a Writer owns one."
+alternatives = [
+    "Poll the lock alone every 50 ms: rejected because a holder that asks again at once takes the lock back before any waiter's poll, so under a few sessions writes were refused on the timeout while the graph was free",
+    "Poll faster, with jitter and no tickets: rejected because the waiter served is then random, and at ten sessions a waiter's wait still has a tail past the timeout though the sessions' work fits well inside it",
+    "The blocking File::lock on a thread, bounded by the caller's timeout: rejected because the kernel's wakeup is no queue either, and the thread stays blocked as long as a hung holder lives, one more for each refused call of a server",
+    "A mutex in the process: rejected because it does not work across the separate CLI and MCP processes",
+    "No locking, last writer wins: rejected because concurrent writes that race lose data silently",
+]
+status = "proposed"
+origin = "the lock's tickets never refuse a call, and its file is never a symlink"
+created = "2026-06-15T09:44:30.756424330Z"
+anchors = [
+    { file = "src/store/write/lock.rs", symbol = "Store::lock" },
+    { file = "src/store/write/lock.rs", symbol = "Store::lock_shared" },
+    { file = "src/store/write/lock.rs", symbol = "Store::open_lock_file" },
+    { file = "src/store/write/lock.rs", symbol = "Store::try_lock" },
+    { file = "src/store/write/lock.rs", symbol = "Store::wait_for" },
+    { file = "src/store/write/lock.rs", symbol = "StoreLock" },
+    { file = "src/store/write/waiters.rs", symbol = "STALLED_AFTER" },
+    { file = "src/store/write/waiters.rs", symbol = "Waiters" },
+]
+
+[proof.test]
+file = "src/store/write/lock.rs"
+symbol = "tests::a_holder_that_asks_again_at_once_waits_behind_the_process_that_waited_first"
+
+[accepted_text]
 choice = "Advisory file locking via std File::try_lock and try_lock_shared with 5-second polling timeout"
 reason = "Prevents concurrent mutations from CLI and MCP server processes. Writers take the exclusive lock on .state/lock with std's File::try_lock in a polling loop (50ms interval, 5s deadline); the blocking File::lock has no timeout, so a hung holder would hang every writer. Every read loads under the shared lock (try_lock_shared, same loop), which keeps writers out without excluding other readers, so a read never sees a commit halfway through its renames. std reports contention as TryLockError::WouldBlock on every platform. The lock file is opened read and write, which never blocks, and refused unless it is a regular file before it is locked or read. StoreLock is a proof-of-lock type: every function that changes a file under .trurlic/ takes it, and a Writer owns one. The lock file stores the exclusive holder's PID for the timeout's message."
 alternatives = [
     "A mutex in the process: rejected because it does not work across the separate CLI and MCP processes",
     "No locking, last writer wins: rejected because concurrent writes that race lose data silently",
     "A database with built-in concurrency: rejected because it adds a heavy dependency for a file-based store",
-]
-status = "accepted"
-created = "2026-06-15T09:44:30.756424330Z"
-anchors = [
-    { file = "src/store/write/lock.rs", symbol = "Store::lock" },
-    { file = "src/store/write/lock.rs", symbol = "Store::lock_shared" },
-    { file = "src/store/write/lock.rs", symbol = "Store::open_lock_file" },
-    { file = "src/store/write/lock.rs", symbol = "StoreLock" },
-    { file = "src/store/write/lock.rs", symbol = "poll" },
 ]

@@ -306,6 +306,7 @@ src/store/write/migrate.rs: . src > store::write::migrate
 src/store/write/mod.rs: . src > store::write
 src/store/write/past.rs: . src > store::write::past
 src/store/write/recovery.rs: . src > store::write::recovery
+src/store/write/waiters.rs: . src > store::write::waiters
 src/tools/accept/answer.rs: . src > tools::accept::answer
 src/tools/accept/form.rs: . src > tools::accept::form
 src/tools/accept/given.rs: . src > tools::accept::given

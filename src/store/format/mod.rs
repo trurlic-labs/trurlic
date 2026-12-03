@@ -29,5 +29,5 @@ pub(crate) use migration::PlacementDoubt;
 pub(crate) use migration::{
     Fact, Loss, MigrationReport, PatternRecord, PlacementBasis, PlacementSource,
 };
-pub(crate) use regular::{ReadFailure, read_regular, read_regular_nofollow};
+pub(crate) use regular::{ReadFailure, open_nofollow, read_regular, read_regular_nofollow};
 pub(in crate::store) use standing::{Standing, standing};

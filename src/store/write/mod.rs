@@ -17,6 +17,7 @@ mod message;
 mod migrate;
 mod past;
 mod recovery;
+mod waiters;
 
 pub(crate) use access::Writer;
 pub(in crate::store) use commit::PendingWrite;

@@ -66,6 +66,10 @@ impl Store {
         self.state_dir().join("lock")
     }
 
+    pub(in crate::store) fn waiters_dir(&self) -> PathBuf {
+        self.state_dir().join("waiters")
+    }
+
     pub(in crate::store) fn project_path(&self) -> PathBuf {
         self.root.join(PROJECT_FILE)
     }
