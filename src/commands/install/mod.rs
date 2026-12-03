@@ -1,7 +1,7 @@
 //! `trurlic install`: the protocol and the MCP server delivered to an
 //! agent, one scope a call. At user scope, for Claude Code, the MCP entry
-//! through the `claude` CLI and the skill `trurlic-protocol` as a file of
-//! the profile; at project scope, the protocol's block in the project's
+//! through the `claude` CLI and the skills `trurlic-protocol` and
+//! `trurlic-design` as files of the profile; at project scope, the protocol's block in the project's
 //! instruction file. A file `install` writes says so in its first lines,
 //! so `--remove` deletes exactly that and no manifest is kept; a file or
 //! an entry of the owner's where `install` would write is refused, never
@@ -31,7 +31,7 @@ const MAX_FILE_BYTES: usize = 1 << 20;
 /// What one call of `install` writes or removes.
 #[derive(Debug, Clone, Copy)]
 pub(crate) enum Scope {
-    /// Claude Code's user profile: the MCP entry and the skill.
+    /// Claude Code's user profile: the MCP entry and the skills.
     User,
     /// The protocol's block in the instruction file of the project the
     /// call is made in.
@@ -131,7 +131,7 @@ pub(crate) enum InstallError {
     )]
     EntryHidden { scope: String, remove: &'static str },
 
-    /// A file `install` did not write is where it writes the skill.
+    /// A file `install` did not write is where it writes a skill.
     #[error(
         "{}: a file install did not write, since none of its first lines is install's \
          marker; install replaces no file of yours, so move it away and run install again",
@@ -139,7 +139,7 @@ pub(crate) enum InstallError {
     )]
     SkillOwned { path: PathBuf },
 
-    /// No regular file is where `install` writes the skill: a symlink, a
+    /// No regular file is where `install` writes a skill: a symlink, a
     /// directory, a FIFO, a device or a socket.
     #[error(
         "{}: not a regular file (a symlink, a directory, a FIFO, a device or a socket), \
@@ -190,7 +190,7 @@ pub(crate) enum InstallError {
     Io(#[from] Error),
 }
 
-/// Write what `scope` holds: at user scope the skill and the MCP entry
+/// Write what `scope` holds: at user scope the skills and the MCP entry
 /// `<this binary> serve`, at project scope the block.
 pub(crate) fn install(cwd: &Path, scope: Scope) -> Result<(), InstallError> {
     match scope {

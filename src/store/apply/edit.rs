@@ -9,7 +9,7 @@ use std::mem;
 use crate::store::graph::ProjectState;
 use crate::store::graph::cycles;
 use crate::store::graph::{Issue, carry_members, introduced};
-use crate::store::model::{Component, Decision, Ownership, PROJECT_FILE, Project};
+use crate::store::model::{Anchor, Component, Decision, Ownership, PROJECT_FILE, Project};
 
 /// The writer's graph while a batch applies to it.
 pub(super) struct Edit<'s> {
@@ -150,6 +150,27 @@ impl<'s> Edit<'s> {
             None => self.state.decisions.get(start),
         };
         decision.map(|decision| (start, decision))
+    }
+
+    /// The anchors each decision the batch touched holds now and lacked as
+    /// the batch began, by its name now, for each such decision that holds
+    /// one: a decision the batch recorded began with none.
+    pub(super) fn given_anchors(&self) -> BTreeMap<String, BTreeSet<Anchor>> {
+        let mut given = BTreeMap::new();
+        for name in self.before.decisions.keys() {
+            let Some(now) = self.state.decisions.get(name) else {
+                continue;
+            };
+            let start = self.at_start(name).map(|(_, decision)| &decision.anchors);
+            let lacked = |anchor: &&Anchor| start.is_none_or(|start| !start.contains(*anchor));
+            // clone: the graph keeps the anchors, and the result names them.
+            let new: BTreeSet<Anchor> = now.anchors.iter().filter(lacked).cloned().collect();
+            if !new.is_empty() {
+                // clone: the graph keys the node by its name, and the result names it.
+                given.insert(name.clone(), new);
+            }
+        }
+        given
     }
 
     /// Record that the decision `name` is one the batch recorded.

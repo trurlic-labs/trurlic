@@ -32,7 +32,7 @@ pub(crate) use accept::{
 };
 #[cfg(test)]
 pub(crate) use accept::{Choice, FormAnswer};
-pub(crate) use apply::{APPLY, Answer, Duplicates};
+pub(crate) use apply::{APPLY, AcceptedChange, Answer, Change, Duplicates, SharedAnchor};
 pub(crate) use brief::{BRIEF, depth_names};
 pub(crate) use map::{DECISIONS, FRAME, MAP, SEARCH};
 pub(crate) use registry::{TOOLS, listed};

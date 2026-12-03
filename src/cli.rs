@@ -36,9 +36,9 @@ enum Command {
     Tool(ToolCommand),
 
     /// Deliver the protocol and the MCP server to an agent: for Claude
-    /// Code, the MCP entry and the skill `trurlic-protocol` of your user;
-    /// with `--project`, the protocol as a marked block of the project's
-    /// instruction file.
+    /// Code, the MCP entry and the skills `trurlic-protocol` and
+    /// `trurlic-design` of your user; with `--project`, the protocol as a
+    /// marked block of the project's instruction file.
     Install(InstallCommand),
 }
 
@@ -48,7 +48,7 @@ enum Command {
 #[command(group(clap::ArgGroup::new("scope").args(["client", "project"]).required(true).multiple(true)))]
 struct InstallCommand {
     /// The agent: without `--project`, its user profile gets the MCP entry
-    /// `trurlic serve` and the skill; with it, its instruction file gets
+    /// `trurlic serve` and the skills; with it, its instruction file gets
     /// the block.
     #[arg(value_enum)]
     client: Option<Client>,

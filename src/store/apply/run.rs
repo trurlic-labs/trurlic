@@ -50,6 +50,7 @@ impl Writer<'_> {
                 return Err(refusal);
             }
         };
+        let given = edit.given_anchors();
         let (before, last_op) = edit.finish();
         let changed_by = |name: &str| last_op.get(name).and_then(|&op| named.get(op));
         let (written, removed) = self.land(before, &changed_by, &message)?;
@@ -57,6 +58,7 @@ impl Writer<'_> {
             ops: done,
             repaired: context.repaired,
             left: context.left,
+            given,
             patterns: warning::notes(&context.warnings, bar),
             warnings: context.warnings,
             more_origin_warnings,

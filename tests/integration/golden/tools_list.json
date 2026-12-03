@@ -227,7 +227,7 @@
         "readOnlyHint": false,
         "title": "Apply"
       },
-      "description": "The one write: a batch of ops committed together, or refused whole. Ops apply in order: a component before its decisions, a decision before its dependents. A refusal names the first `op` at fault, its `field` and the `rule`.\nOps (`op` tag): record a decision (always `proposed`, with `origin`); revise any field, a list whole or by `add_*`/`remove_*` (never both for one list); remove_proof; rename (rewrites every edge to it); merge `absorbed` into `survivor` (its edges and anchors join, its text dropped; refused if a proof would be); remove (refused while decisions depend on it, unless `repoint_to` names their heir); add_component, revise_component (its description), rename_component (rewrites its decisions and `ask_first`), remove_component (refused while a decision or `ask_first` names it); repair_anchors (the `repairs` given, or each `trurlic check` shows that the bar admits, in every decision ever accepted holding the stale anchor; listed with those left).\nRefused too: a revise that changes nothing, an edge to a missing node or itself, a depends_on cycle, a revise, merge or remove whose `expects` is not the choice held as the batch began (`changed_since_read`). A revise of the text (choice, reason, alternatives, proof) or a remove_proof takes the batch's `origin`, or none, and of an accepted decision proposes the new text, keeping the accepted one (its proof governing) until the owner answers; revising back accepts it. A repair leaves the status alone.\nA proof is a rule over the code tree's edges, which makes a decision ask the owner first, or a test, `{test: {file, symbol}}`, judged as an anchor and never run. What a rule reads and misses is in `status`'s description.\nQuality: each field an op changes meets the built-in bar (a one-line choice of at most 200 bytes, a real reason, an alternative and an anchor at least, no hidden character), then `[quality]`; a `warn` pattern or a likely duplicate only warns. The result names each op's node and changed fields, never texts.",
+      "description": "The one write: a batch of ops committed together, or refused whole. Ops apply in order: a component before its decisions, a decision before its dependents. A refusal names the first `op` at fault, its `field` and the `rule`.\nOps (`op` tag): record a decision (always `proposed`, with `origin`); revise any field, a list whole or by `add_*`/`remove_*` (never both for one list); remove_proof; rename (rewrites every edge to it); merge `absorbed` into `survivor` (its edges and anchors join, its text dropped; refused if a proof would be); remove (refused while decisions depend on it, unless `repoint_to` names their heir); add_component, revise_component (its description), rename_component (rewrites its decisions and `ask_first`), remove_component (refused while a decision or `ask_first` names it); repair_anchors (the `repairs` given, or each `trurlic check` shows that the bar admits, in every decision ever accepted holding the stale anchor; listed with those left).\nRefused too: a revise that changes nothing, an edge to a missing node or itself, a depends_on cycle, a revise, merge or remove whose `expects` is not the choice held as the batch began (`changed_since_read`). A revise of the text (choice, reason, alternatives, proof) or a remove_proof takes the batch's `origin`, or none, and of an accepted decision proposes the new text, keeping the accepted one (its proof governing) until the owner answers; revising back accepts it. A repair leaves the status alone.\nA proof is a rule over the code tree's edges, which makes a decision ask the owner first, or a test, `{test: {file, symbol}}`, judged as an anchor and never run. What a rule reads and misses is in `status`'s description.\nQuality: each field an op changes meets the built-in bar (a one-line choice of at most 200 bytes, a real reason, an alternative and an anchor at least, no hidden character), then `[quality]`; a `warn` pattern only warns. The result names each op's node and changed fields, never texts, and its `collisions`.",
       "inputSchema": {
         "additionalProperties": false,
         "properties": {
@@ -933,45 +933,129 @@
       "outputSchema": {
         "additionalProperties": false,
         "properties": {
-          "duplicates": {
-            "description": "Each decision the batch recorded or whose choice or reason it revised that has likely duplicates, decisions whose choice and reason have a TF-IDF cosine of 0.5 or more with its own, in the order of the ops: a warning, never a refusal.",
-            "items": {
-              "additionalProperties": false,
-              "properties": {
-                "decision": {
-                  "description": "The decision the batch recorded or whose choice or reason it revised, by its name after the batch.",
-                  "type": "string"
+          "collisions": {
+            "additionalProperties": false,
+            "description": "What the batch shares with the graph it joined, looked for once it is written: warnings, never refusals.",
+            "properties": {
+              "accepted_changed": {
+                "description": "Each decision the owner accepted once whose choice, reason, alternatives or proof the batch changed, or that it removed or merged into another, in the order of the ops. A decision never accepted is none.",
+                "items": {
+                  "additionalProperties": false,
+                  "properties": {
+                    "change": {
+                      "description": "`revised`: its text changed, and the revision waits for the owner's answer beside the text the owner accepted. `removed`: a remove took it out; `merged`: a merge folded it into the op's survivor; either keeps its file with `[removal]` until the owner answers.",
+                      "enum": [
+                        "revised",
+                        "removed",
+                        "merged"
+                      ],
+                      "type": "string"
+                    },
+                    "decision": {
+                      "description": "The decision, by its name after the batch.",
+                      "type": "string"
+                    }
+                  },
+                  "required": [
+                    "decision",
+                    "change"
+                  ],
+                  "type": "object"
                 },
-                "nearest": {
-                  "description": "Its likely duplicates, best first, at most three.",
-                  "items": {
-                    "additionalProperties": false,
-                    "properties": {
-                      "decision": {
-                        "description": "The other decision.",
+                "type": "array"
+              },
+              "likely_duplicates": {
+                "description": "Each decision the batch recorded or whose choice or reason it revised that has likely duplicates, decisions whose choice and reason have a TF-IDF cosine of 0.5 or more with its own, in the order of the ops.",
+                "items": {
+                  "additionalProperties": false,
+                  "properties": {
+                    "decision": {
+                      "description": "The decision the batch recorded or whose choice or reason it revised, by its name after the batch.",
+                      "type": "string"
+                    },
+                    "nearest": {
+                      "description": "Its likely duplicates, best first, at most three.",
+                      "items": {
+                        "additionalProperties": false,
+                        "properties": {
+                          "decision": {
+                            "description": "The other decision.",
+                            "type": "string"
+                          },
+                          "score": {
+                            "description": "The TF-IDF cosine of the two choices and reasons, to six decimals.",
+                            "type": "string"
+                          }
+                        },
+                        "required": [
+                          "decision",
+                          "score"
+                        ],
+                        "type": "object"
+                      },
+                      "type": "array"
+                    }
+                  },
+                  "required": [
+                    "decision",
+                    "nearest"
+                  ],
+                  "type": "object"
+                },
+                "type": "array"
+              },
+              "more_accepted_changed": {
+                "description": "Accepted decisions changed and not listed: `status` with `section: \"queue\"` lists every revision and removal waiting for the owner.",
+                "minimum": 0,
+                "type": "integer"
+              },
+              "more_likely_duplicates": {
+                "description": "Decisions with likely duplicates not listed. `status` with `section: \"lint\"` ranks the pairs: the section lists the best pairs; the ones left out rank at or below the last listed, and come into view as the listed ones are settled (merged, or revised apart).",
+                "minimum": 0,
+                "type": "integer"
+              },
+              "more_shared_anchors": {
+                "description": "Shared anchors not listed: `brief` with the batch's files lists every decision on them.",
+                "minimum": 0,
+                "type": "integer"
+              },
+              "shared_anchors": {
+                "description": "Each anchor a decision a record, a revise or a merge of the batch wrote holds after the batch and lacked before it, that decisions the batch did not give it hold spelled alike, file and symbol both, in the order of the ops. Anchors are compared as spelled, never resolved: two spellings of one symbol, or an anchor that only reaches another, as a directory reaches its files, share none.",
+                "items": {
+                  "additionalProperties": false,
+                  "properties": {
+                    "anchor": {
+                      "description": "The anchor, `file` or `file::symbol`.",
+                      "type": "string"
+                    },
+                    "decision": {
+                      "description": "The decision the batch gave the anchor, by its name after the batch.",
+                      "type": "string"
+                    },
+                    "more_with": {
+                      "description": "The other decisions that hold it and are not listed: `brief` with its file lists every one.",
+                      "minimum": 0,
+                      "type": "integer"
+                    },
+                    "with": {
+                      "description": "The other decisions that hold it, by name, at most three.",
+                      "items": {
                         "type": "string"
                       },
-                      "score": {
-                        "description": "The TF-IDF cosine of the two choices and reasons, to six decimals.",
-                        "type": "string"
-                      }
-                    },
-                    "required": [
-                      "decision",
-                      "score"
-                    ],
-                    "type": "object"
+                      "type": "array"
+                    }
                   },
-                  "type": "array"
-                }
-              },
-              "required": [
-                "decision",
-                "nearest"
-              ],
-              "type": "object"
+                  "required": [
+                    "decision",
+                    "anchor",
+                    "with"
+                  ],
+                  "type": "object"
+                },
+                "type": "array"
+              }
             },
-            "type": "array"
+            "type": "object"
           },
           "left": {
             "description": "For a `repair_anchors` op with no `repairs`: each stale anchor the tree shows no repair for, or whose repair a `[quality]` pattern refuses, left as it was.",
@@ -999,11 +1083,6 @@
               "type": "object"
             },
             "type": "array"
-          },
-          "more_duplicates": {
-            "description": "Decisions with likely duplicates not listed in `duplicates`. `status` with `section: \"lint\"` ranks the pairs: the section lists the best pairs; the ones left out rank at or below the last listed, and come into view as the listed ones are settled (merged, or revised apart).",
-            "minimum": 0,
-            "type": "integer"
           },
           "more_left": {
             "description": "Stale anchors left and not listed: `trurlic check` lists every one.",

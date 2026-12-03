@@ -1,0 +1,69 @@
+{
+  "collisions": {
+    "accepted_changed": [
+      {
+        "change": "revised",
+        "decision": "sign-tokens"
+      },
+      {
+        "change": "removed",
+        "decision": "log-access"
+      },
+      {
+        "change": "merged",
+        "decision": "expire-sessions"
+      }
+    ],
+    "likely_duplicates": [
+      {
+        "decision": "rotate-keys-weekly",
+        "nearest": [
+          {
+            "decision": "rotate-keys",
+            "score": "1.000000"
+          }
+        ]
+      }
+    ],
+    "shared_anchors": [
+      {
+        "anchor": "src/auth.rs::sign",
+        "decision": "verify-tokens",
+        "with": [
+          "sign-tokens"
+        ]
+      }
+    ]
+  },
+  "ops": [
+    {
+      "name": "verify-tokens",
+      "op": "record"
+    },
+    {
+      "changed": [
+        "choice"
+      ],
+      "name": "sign-tokens",
+      "op": "revise",
+      "status": "proposed"
+    },
+    {
+      "name": "rotate-keys-weekly",
+      "op": "record"
+    },
+    {
+      "name": "log-access",
+      "op": "remove",
+      "removal": "governs"
+    },
+    {
+      "absorbed": "expire-sessions",
+      "name": "sign-tokens",
+      "op": "merge",
+      "removal": "governs"
+    }
+  ],
+  "removed": 0,
+  "written": 5
+}

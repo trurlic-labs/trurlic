@@ -304,6 +304,7 @@ src/tools/accept/owner.rs: . src > tools::accept::owner
 src/tools/accept/question.rs: . src > tools::accept::question
 src/tools/accept/result.rs: . src > tools::accept::result
 src/tools/accept/tool.rs: . src > tools::accept::tool
+src/tools/apply/collisions.rs: . src > tools::apply::collisions
 src/tools/apply/duplicates.rs: . src > tools::apply::duplicates
 src/tools/apply/mod.rs: . src > tools::apply
 src/tools/apply/ops.rs: . src > tools::apply::ops

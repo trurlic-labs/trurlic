@@ -487,6 +487,7 @@ fn changed(before: &Decision, after: &Decision) -> Vec<Field> {
 
 #[cfg(test)]
 mod tests {
+    use std::collections::BTreeMap;
     use std::fs;
 
     use tempfile::TempDir;
@@ -1275,6 +1276,63 @@ mod tests {
             ["sign"].map(String::from).into()
         );
         assert_eq!(state.validate(), []);
+    }
+
+    /// The anchors a batch gave a decision are the ones it holds at the
+    /// batch's end, under its last name, and lacked when the batch began:
+    /// one an op took and a later op put back is not given, nor one the
+    /// survivor dropped and a merge brought back; a decision the batch
+    /// recorded began with none.
+    #[test]
+    fn the_anchors_given_are_a_decisions_at_the_end_less_its_at_the_start() {
+        let tmp = TempDir::new().unwrap();
+        let store = graph(tmp.path());
+        let files = |files: &[&str]| -> BTreeSet<Anchor> {
+            let anchors = files.iter().map(|&file| Anchor::new(file.into(), None));
+            anchors.map(Result::unwrap).collect()
+        };
+        for (name, held) in [
+            ("sign", ["src/a.rs", "src/b.rs"]),
+            ("rotate", ["src/b.rs", "src/c.rs"]),
+        ] {
+            let mut anchored = decision(&store, name);
+            anchored.anchors = files(&held);
+            write_node(&store, &NodeFile::Decision(name.into()), &anchored);
+        }
+        let anchors = |add: &[&str], remove: &[&str]| {
+            let inputs = |files: &[&str]| {
+                let inputs = files.iter().map(|&file| anchor(file, None));
+                Some(inputs.collect()).filter(|inputs: &Vec<_>| !inputs.is_empty())
+            };
+            let mut revised = revise("sign");
+            revised.anchors = ListEdit {
+                whole: None,
+                add: inputs(add),
+                remove: inputs(remove),
+            };
+            Op::Revise(revised)
+        };
+        let merge = Merge {
+            survivor: "sign".into(),
+            absorbed: "rotate".into(),
+            expects: None,
+        };
+        let ops = vec![
+            anchors(&[], &["src/a.rs"]),
+            anchors(&["src/a.rs", "src/d.rs"], &[]),
+            anchors(&[], &["src/b.rs"]),
+            Op::Merge(merge),
+            Op::Rename(rename("sign", "signing")),
+            Op::Record(record("expire", "auth")),
+        ];
+
+        let applied = apply(&store, ops).unwrap();
+
+        let expected = BTreeMap::from([
+            ("expire".to_owned(), files(&["src/lib.rs"])),
+            ("signing".to_owned(), files(&["src/c.rs", "src/d.rs"])),
+        ]);
+        assert_eq!(applied.given, expected);
     }
 
     #[test]

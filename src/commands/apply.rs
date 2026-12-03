@@ -8,7 +8,9 @@ use crate::Result;
 use crate::budget::MAX_REQUEST_BYTES;
 use crate::console::{diag, out};
 use crate::store::{Applied, Done, Field, OpKind, Warning};
-use crate::tools::{APPLY, Answer, Duplicates, PAIRS_MORE, ToolError};
+use crate::tools::{
+    APPLY, AcceptedChange, Answer, Change, Duplicates, PAIRS_MORE, SharedAnchor, ToolError,
+};
 
 use super::{Format, answer};
 
@@ -75,7 +77,7 @@ fn read(file: &Path) -> std::result::Result<Vec<u8>, ToolError> {
 
 /// One line per op, then each repair and each stale anchor left, then the
 /// files; each warning on stderr, with the message of its pattern, then
-/// the likely duplicates, each with the count of those not listed.
+/// the collisions.
 fn print(answer: &Answer) -> Result<()> {
     let applied = &answer.applied;
     for done in &applied.ops {
@@ -90,20 +92,76 @@ fn print(answer: &Answer) -> Result<()> {
     if unlisted > 0 {
         diag!("warning: and {unlisted} more, by the same patterns of `[quality]`");
     }
-    for duplicates in &answer.duplicates {
-        diag!("warning: {}", likely(duplicates));
-    }
-    if answer.more_duplicates > 0 {
-        diag!(
-            "warning: and {} more decision(s) with likely duplicates: `trurlic status --section \
-             lint` ranks the pairs, and {PAIRS_MORE}",
-            answer.more_duplicates
-        );
-    }
+    print_collisions(answer);
     out!(
         "{} file(s) written, {} removed",
         applied.written,
         applied.removed
+    )
+}
+
+/// Print each collision on stderr, in the result's order, each kind with
+/// the count of those not listed.
+fn print_collisions(answer: &Answer) {
+    let found = &answer.collisions;
+    for changed in &found.accepted_changed {
+        diag!("warning: {}", accepted(changed));
+    }
+    if found.more_accepted_changed > 0 {
+        diag!(
+            "warning: and {} more accepted decision(s) changed: `trurlic status --section queue` \
+             lists every revision and removal waiting for the owner",
+            found.more_accepted_changed
+        );
+    }
+    for shared in &found.shared_anchors {
+        diag!("warning: {}", held(shared));
+    }
+    if found.more_shared_anchors > 0 {
+        diag!(
+            "warning: and {} more shared anchor(s): `trurlic brief --json` with the batch's \
+             files lists every decision on them",
+            found.more_shared_anchors
+        );
+    }
+    for duplicates in &found.likely_duplicates {
+        diag!("warning: {}", likely(duplicates));
+    }
+    if found.more_likely_duplicates > 0 {
+        diag!(
+            "warning: and {} more decision(s) with likely duplicates: `trurlic status --section \
+             lint` ranks the pairs, and {PAIRS_MORE}",
+            found.more_likely_duplicates
+        );
+    }
+}
+
+/// An accepted decision the batch changed as a terminal shows it.
+fn accepted(changed: &AcceptedChange) -> String {
+    let decision = &changed.decision;
+    let waits = match changed.change {
+        Change::Revised => "its revised text waits",
+        Change::Removed => "its removal waits",
+        Change::Merged => "its merge waits",
+    };
+    format!("`{decision}` was accepted: {waits} for the owner's answer")
+}
+
+/// A shared anchor as a terminal shows it.
+fn held(shared: &SharedAnchor) -> String {
+    let mut others: Vec<String> = shared
+        .with
+        .iter()
+        .map(|other| format!("`{other}`"))
+        .collect();
+    if shared.more_with > 0 {
+        others.push(format!("{} more", shared.more_with));
+    }
+    format!(
+        "`{}` shares `{}` with {}",
+        shared.decision,
+        shared.anchor,
+        others.join(", ")
     )
 }
 
