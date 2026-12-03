@@ -36,14 +36,15 @@ mod tests {
     use crate::code::{CodeTree, Judge};
     use crate::lint::rules::{RuleFinding, RuleJudgment, judged};
     use crate::purity::Crate;
-    use crate::store::tests::{OUTSIDE, PARTS};
     use crate::store::{Decision, ProjectState, Proof};
+    use crate::{sources, store};
 
     /// Each test in a module's root that holds the module to a stricter
     /// rule of its own, by the module's name: `code` and `lint` to their
-    /// allow lists, the parts of `code` and of `store` to one order. A
-    /// test is named by its path, so one deleted fails to compile here.
-    const HELD: [(&str, fn()); 5] = [
+    /// allow lists, the parts of `code`, `sources` and `store` to one
+    /// order. A test is named by its path, so one deleted fails to compile
+    /// here.
+    const HELD: [(&str, fn()); 6] = [
         (
             "code",
             crate::code::tests::the_index_names_nothing_but_what_its_allow_list_holds,
@@ -59,6 +60,10 @@ mod tests {
         (
             "review",
             crate::review::tests::the_review_module_names_nothing_but_what_its_allow_list_holds,
+        ),
+        (
+            "sources",
+            crate::sources::tests::each_part_of_sources_names_only_the_parts_before_it,
         ),
         (
             "store",
@@ -274,12 +279,13 @@ mod tests {
     }
 
     /// The rules the module map in the code states, by the nodes each
-    /// judges: one a row of [`MAP`]; the order of the store's parts, with
-    /// what they may name outside the store; and the order of the code
-    /// index's layers, with the store items and the path dependencies of
-    /// their rows. A row grants no dependency: of the allow lists, only
-    /// `code`'s grants a path dependency, so a rule that lets another
-    /// module name one is a difference.
+    /// judges: one a row of [`MAP`]; the order of the parts of the store
+    /// and of `sources`, each with what its parts may name outside it
+    /// ([`parts`]); and the order of the code index's layers, with the
+    /// store items and the path dependencies of their rows. A row grants no
+    /// dependency: of the allow lists, only `code`'s grants a path
+    /// dependency, so a rule that lets another module name one is a
+    /// difference.
     fn mapped() -> BTreeMap<Vec<String>, Allowed> {
         let rows = MAP.iter().map(|&(module, names)| {
             let crates: &[&str] = match module {
@@ -297,15 +303,8 @@ mod tests {
                 },
             )
         });
-        let parts = PARTS.iter().map(|part| node_of(&format!("store::{part}")));
-        let outside = OUTSIDE.iter().map(|name| entry_of(name)).collect();
-        let parts = (
-            parts.collect(),
-            Allowed {
-                names_only: outside,
-                ordered: true,
-            },
-        );
+        let store = parts("store", &store::tests::PARTS, &store::tests::OUTSIDE);
+        let sources = parts("sources", &sources::tests::PARTS, &sources::tests::OUTSIDE);
         let layers = LAYERS.iter().map(|(layer, _, _)| node_of(layer)).collect();
         let crates: Vec<&str> = LAYERS.iter().flat_map(|row| row.2).copied().collect();
         let items = CODE
@@ -320,14 +319,31 @@ mod tests {
                 ordered: true,
             },
         );
-        rows.chain([parts, layers]).collect()
+        rows.chain([store, sources, layers]).collect()
+    }
+
+    /// The rule the order of `module`'s `parts` states, by the nodes it
+    /// judges: each part may name the parts before it and `outside`.
+    fn parts(module: &str, parts: &[&str], outside: &[&str]) -> (Vec<String>, Allowed) {
+        let nodes = parts
+            .iter()
+            .map(|part| node_of(&format!("{module}::{part}")));
+        let names_only = outside.iter().map(|name| entry_of(name)).collect();
+        let ordered = true;
+        (
+            nodes.collect(),
+            Allowed {
+                names_only,
+                ordered,
+            },
+        )
     }
 
     /// The rules of this repository's graph that judge a node under `src/`
     /// state the module map in the code and no more, both ways: each row of
-    /// [`MAP`] and each order of the store's parts and of the code index's
-    /// layers is a rule of one decision, allowing exactly the nodes its
-    /// names stand for ([`entry_of`]). A revision's proposed rule is held
+    /// [`MAP`] and each order of the parts of the store and of `sources`
+    /// and of the code index's layers is a rule of one decision, allowing
+    /// exactly the nodes its names stand for ([`entry_of`]). A revision's proposed rule is held
     /// to the map as its governing rule is, so neither may differ from it.
     /// A rule over other nodes is left alone.
     #[test]
@@ -392,7 +408,7 @@ mod tests {
     /// import its rule forbids and no other rule judges: the file it is
     /// written at the end of, the path it names and the node that path
     /// names.
-    const SEEDS: [(&str, &str, &str, &str); 18] = [
+    const SEEDS: [(&str, &str, &str, &str); 19] = [
         (
             "the-store-names-only-git-the-console-the-failpoints-and-the-error",
             "src/store/mod.rs",
@@ -458,6 +474,12 @@ mod tests {
             "src/discovery.rs",
             "crate::sources::tree_sources",
             "src/sources/mod.rs",
+        ),
+        (
+            "the-parts-of-sources-depend-one-way-read-anchors-map-then-diff",
+            "src/sources/read/mod.rs",
+            "crate::sources::anchors::checked_tree",
+            "src/sources/anchors/mod.rs",
         ),
         (
             "sources-names-the-code-index-lint-review-the-store-git-and-the-console-and-no-tool",

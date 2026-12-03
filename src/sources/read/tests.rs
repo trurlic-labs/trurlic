@@ -1,50 +1,16 @@
 use std::collections::{BTreeMap, BTreeSet};
 use std::fs::{self, File};
-use std::path::PathBuf;
 
 use tempfile::TempDir;
 
-use super::findings::{anchor_paths, checked_findings, tree_findings};
 use super::reads::{Reads, Scope, read_paths, read_tree};
-use super::repair::{Seen, still_holding};
 use crate::code::{
     CodeFacts, CodeTree, Entry, FileKind, MAX_SOURCE_BYTES, Resolution, SpanHash, Target,
 };
+use crate::sources::testing::{LEDGER, anchor, fixture_tree, gather, tree_of};
 use crate::store::corpus::Corpus;
-use crate::store::testing::{empty_state, sample_decision, setup_store};
-use crate::store::{Anchor, ProjectState, Store, SymbolsKey};
-
-/// The per-construct fixture corpus, `tests/fixtures/code/`. Its manifests
-/// are named `Cargo.toml.fixture`, so cargo takes no directory of the
-/// repository for a package of its own; the copy names them `Cargo.toml`.
-fn fixture_tree() -> (TempDir, Store) {
-    let tmp = TempDir::new().unwrap();
-    let source = PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("tests/fixtures/code");
-    let mut pending = vec![source.clone()];
-    while let Some(dir) = pending.pop() {
-        for entry in fs::read_dir(&dir).unwrap() {
-            let path = entry.unwrap().path();
-            let relative = path.strip_prefix(&source).unwrap().to_str().unwrap();
-            let target = tmp.path().join(relative.trim_end_matches(".fixture"));
-            if path.is_dir() {
-                fs::create_dir_all(&target).unwrap();
-                pending.push(path);
-            } else {
-                fs::copy(&path, &target).unwrap();
-            }
-        }
-    }
-    let store = setup_store(tmp.path());
-    (tmp, store)
-}
-
-fn anchor(file: &str, symbol: &str) -> Anchor {
-    Anchor::new(
-        file.to_owned(),
-        (!symbol.is_empty()).then(|| symbol.to_owned()),
-    )
-    .unwrap()
-}
+use crate::store::testing::setup_store;
+use crate::store::{Anchor, Store, SymbolsKey};
 
 /// What `resolution` is, without its spans and hash: `symbol` for one
 /// definition, `n definitions` for the set of one path.
@@ -58,16 +24,6 @@ fn outcome(resolution: &Resolution) -> String {
             Some(_) | None => text,
         },
     }
-}
-
-/// The facts of the tree at `store`'s code root: every source the walk
-/// takes and what is at each of `anchored`, the cache filled as a call
-/// fills it.
-fn gather<'a>(store: &Store, anchored: impl Iterator<Item = &'a str>) -> CodeFacts {
-    let mut reads = Reads::of_tree(store);
-    let (entries, walked) = read_tree(store, store.code_root(), Scope::Tree, anchored, &mut reads);
-    reads.write(store);
-    CodeFacts::new(entries, walked)
 }
 
 /// What each of `cases` resolves to in the tree of `store`.
@@ -93,7 +49,6 @@ const TWO: &str = "2 definitions";
 const TWO_PATHS: &str = "its symbol names definitions of 2 paths";
 const DEEPER: &str = "its file nests a path deeper than 64 segments";
 const MISSING: &str = "its file defines nothing its symbol names";
-const LEDGER: &str = "crates/ledger/src/lib.rs";
 const BOOKS: &str = "crates/ledger/src/books/mod.rs";
 const RULES: &str = "crates/ledger/src/rules.rs";
 
@@ -698,51 +653,6 @@ fn a_busy_lock_skips_the_cache_write() {
 
     assert_eq!(resolve_all(&store, RUST_CASES), cold);
     assert!(!entries(&store).is_empty());
-}
-
-/// The anchors of the graph are judged against the code root: `check`
-/// names a planned anchor, `status`, which runs no git, gives it no
-/// finding; both name a symbol on a directory malformed, and neither a
-/// field and its getter, which resolve to one place.
-#[test]
-fn the_anchors_of_the_graph_are_judged_against_the_code_root() {
-    let (tmp, store) = fixture_tree();
-    let decision = r#"component = "project"
-choice = "Books keep their pages"
-reason = "A reason."
-alternatives = ["None: rejected"]
-status = "proposed"
-created = "2026-01-01T00:00:00Z"
-anchors = [
-    { file = "crates/ledger/src/lib.rs", symbol = "Book::pages" },
-    { file = "crates/ledger/src/lib.rs", symbol = "Book::torn" },
-    { file = "docs" },
-    { file = "docs", symbol = "intro" },
-]
-"#;
-    fs::write(tmp.path().join(".trurlic/decisions/pages.toml"), decision).unwrap();
-    let state = store.load_state().unwrap();
-
-    let checked: Vec<String> = checked_findings(&store, &state.decisions)
-        .findings
-        .iter()
-        .map(ToString::to_string)
-        .collect();
-    let unasked = tree_findings(&store, &state.decisions);
-
-    let malformed =
-        "anchor `docs::intro` of `pages` is malformed: its symbol is on a directory".to_owned();
-    assert_eq!(
-        checked,
-        [
-            malformed.clone(),
-            format!(
-                "anchor `{LEDGER}::Book::torn` of `pages` is planned: its file defines nothing its symbol names"
-            )
-        ]
-    );
-    let unasked: Vec<String> = unasked.iter().map(ToString::to_string).collect();
-    assert_eq!(unasked, [malformed]);
 }
 
 /// A read of a few paths of another tree shares the call's one cache
@@ -1394,18 +1304,6 @@ fn a_manifest_an_anchor_brings_governs_no_file_the_walk_took() {
         without
     );
 }
-/// A tree of `files`, each a path under the code root and its text, and
-/// its store.
-fn tree_of(files: &[(&str, &str)]) -> (TempDir, Store) {
-    let tmp = TempDir::new().unwrap();
-    for (path, text) in files {
-        let path = tmp.path().join(path);
-        fs::create_dir_all(path.parent().unwrap()).unwrap();
-        fs::write(path, text).unwrap();
-    }
-    let store = setup_store(tmp.path());
-    (tmp, store)
-}
 
 #[test]
 fn a_headers_define_blanks_every_file_and_a_source_files_that_file_alone() {
@@ -1454,35 +1352,6 @@ fn a_define_added_to_a_header_indexes_anew_only_the_files_that_write_its_name() 
 
     // The header's index and lexical pass, and the index of `src/uses.c`.
     assert_eq!(added, 3);
-}
-
-#[test]
-fn a_repair_held_again_under_the_lock_reads_its_file_as_the_tree_read_does() {
-    let (_tmp, store) = tree_of(&[
-        (
-            "include/api.h",
-            "#define API __attribute__((visibility(\"default\")))\n",
-        ),
-        (
-            "src/book.cc",
-            "class API Book {\n public:\n  int pages;\n};\n",
-        ),
-    ]);
-    let (stale, repair) = (
-        anchor("src/book.cc", "Book::leaves"),
-        anchor("src/book.cc", "Book::pages"),
-    );
-    let read = gather(&store, std::iter::once("src/book.cc"));
-    let seen = Seen {
-        code: BTreeMap::from([(stale.clone(), read.code(&repair).unwrap())]),
-        head: None,
-    };
-    let mut repairs = BTreeMap::from([(stale, repair)]);
-
-    let dropped = still_holding(&store, &mut repairs, &seen);
-
-    assert!(dropped.is_empty(), "{dropped:?}");
-    assert_eq!(repairs.len(), 1);
 }
 
 /// What a warm call adds to the cache after `edits` to the tree of
@@ -1695,7 +1564,7 @@ fn an_absent_anchored_path_is_missing_below_the_nearest_directory_that_exists() 
 /// Each Rust file of this crate's own targets, under `src/`, `benches/`
 /// and `tests/` but for `tests/fixtures/`, with its place, checked by
 /// hand: one a line, sorted by path.
-const PLACES: &str = include_str!("../../tests/fixtures/places.txt");
+const PLACES: &str = include_str!("../../../tests/fixtures/places.txt");
 
 /// Whether the file at `path` is a Rust file of this crate's own targets.
 fn is_own_rust(path: &str) -> bool {
@@ -1707,7 +1576,7 @@ fn is_own_rust(path: &str) -> bool {
 
 #[test]
 fn each_rust_file_of_this_crate_is_at_its_hand_checked_place() {
-    let (facts, walked) = super::testing::this_repository();
+    let (facts, walked) = crate::sources::testing::this_repository();
     let tree = CodeTree::of(facts, []);
     let found: BTreeSet<String> = walked
         .iter()
@@ -1746,106 +1615,4 @@ fn every_rust_file_of_the_corpus_tree_is_a_module_of_its_one_crate() {
         .collect();
 
     assert_eq!(elsewhere, Vec::<String>::new());
-}
-
-/// For every node of every level of `tree`, the tree of `store`'s code
-/// root with the anchors of `state`, the door the page takes answers: a
-/// level for a directory or a missing node, a frame for a file, and the
-/// text exactly where the frame says it is given; and a file's frame lists
-/// each decision the level counts on the file. How many nodes.
-fn assert_every_door_answers(tree: &CodeTree<'_>, store: &Store, state: &ProjectState) -> usize {
-    let mut nodes = 0;
-    let mut pending: Vec<Option<String>> = vec![None];
-    while let Some(holder) = pending.pop() {
-        let level = super::level_in(tree, state, holder.as_deref()).unwrap();
-        for child in level.children {
-            nodes += 1;
-            if child.roles.kind != super::NodeKind::File {
-                pending.push(Some(child.address));
-                continue;
-            }
-            let address = child.address.as_str();
-            let given = super::text::is_text_given(store, anchor_paths(state), address);
-            let frame = super::frame_in(tree, state, address, given).unwrap();
-            let at_or_below = |anchor: &Anchor| {
-                let rest = anchor.file().strip_prefix(address);
-                rest.is_some_and(|rest| rest.is_empty() || rest.starts_with('/'))
-            };
-            let listed = frame.decisions.iter().filter(|listed| {
-                let anchors = &state.decisions[&listed.decision].anchors;
-                anchors.iter().any(at_or_below)
-            });
-            assert_eq!(listed.count(), child.decisions.total, "{address}");
-            let bytes = super::served_bytes(store, anchor_paths(state), address);
-            assert_eq!(bytes.is_ok(), frame.text_given, "{address}: {bytes:?}");
-            assert!(super::decisions_in(tree, state, Some(address)).is_err());
-        }
-    }
-    nodes
-}
-
-/// A shared graph's decisions anchored on `anchors`, one each.
-fn anchored_state(anchors: &[&str]) -> ProjectState {
-    let mut state = empty_state();
-    for (at, anchor) in anchors.iter().enumerate() {
-        let mut decision = sample_decision("store");
-        let (file, symbol) = match anchor.split_once("::") {
-            Some((file, symbol)) => (file, Some(symbol.to_owned())),
-            None => (*anchor, None),
-        };
-        decision.anchors = BTreeSet::from([Anchor::new(file.to_owned(), symbol).unwrap()]);
-        state.decisions.insert(format!("d{at}"), decision);
-    }
-    state
-}
-
-/// A project with anchors on a hidden file, on files the walk does not
-/// take, on paths where nothing is, below a file among them, and on a
-/// walked file's symbol.
-#[test]
-fn every_node_s_door_answers_on_a_project_of_files_the_walk_passes_over() {
-    let tmp = TempDir::new().unwrap();
-    let store = setup_store(tmp.path());
-    for (path, text) in [
-        ("Cargo.toml", "[package]\nname = 'app'\n"),
-        ("src/lib.rs", "pub fn f() {}\n"),
-        ("src/main.rs", "fn main() {}\n"),
-        (".gitignore", "target\n"),
-        ("README.md", "# App\n"),
-        ("Makefile", "all:\n"),
-        (".hidden/a.rs", "fn a() {}\n"),
-    ] {
-        let path = tmp.path().join(path);
-        fs::create_dir_all(path.parent().unwrap()).unwrap();
-        fs::write(path, text).unwrap();
-    }
-    let state = anchored_state(&[
-        ".gitignore",
-        "README.md",
-        "Makefile",
-        ".hidden/a.rs",
-        "src/main.rs/below",
-        "docs/gone.md",
-        "src/lib.rs::f",
-    ]);
-
-    let nodes = super::with_code_tree(&store, &state, |tree| {
-        assert_every_door_answers(tree, &store, &state)
-    });
-
-    assert_eq!(nodes, 11);
-}
-
-#[test]
-fn every_node_s_door_answers_on_this_repository() {
-    let (state, facts) = super::testing::this_graph();
-    let tmp = TempDir::new().unwrap();
-    let cache = setup_store(tmp.path());
-    let repository = PathBuf::from(env!("CARGO_MANIFEST_DIR"));
-    let store = Store::reached_from(cache.root().to_path_buf(), repository);
-    let tree = CodeTree::of(facts, anchor_paths(state));
-
-    let nodes = assert_every_door_answers(&tree, &store, state);
-
-    assert!(nodes > 500, "{nodes}");
 }

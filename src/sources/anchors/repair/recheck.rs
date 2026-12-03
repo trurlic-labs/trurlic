@@ -6,9 +6,8 @@ use std::collections::{BTreeMap, BTreeSet};
 
 use crate::code::{Code, CodeFacts, Resolution};
 use crate::git;
+use crate::sources::read::{Reads, Scope, read_tree};
 use crate::store::{Anchor, Store};
-
-use super::super::reads::{Reads, Scope, read_tree};
 
 /// What a read of the repairs saw, which the write holds them to again
 /// under its lock: the code each repair named, by its stale anchor, and
@@ -84,4 +83,39 @@ fn read_alone(store: &Store, paths: BTreeSet<&str>) -> CodeFacts {
     let root = store.code_root();
     let (entries, _) = read_tree(store, root, Scope::Anchored, paths.into_iter(), &mut reads);
     CodeFacts::new(entries, BTreeSet::new())
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::sources::testing::{anchor, gather, tree_of};
+
+    #[test]
+    fn a_repair_held_again_under_the_lock_reads_its_file_as_the_tree_read_does() {
+        let (_tmp, store) = tree_of(&[
+            (
+                "include/api.h",
+                "#define API __attribute__((visibility(\"default\")))\n",
+            ),
+            (
+                "src/book.cc",
+                "class API Book {\n public:\n  int pages;\n};\n",
+            ),
+        ]);
+        let (stale, repair) = (
+            anchor("src/book.cc", "Book::leaves"),
+            anchor("src/book.cc", "Book::pages"),
+        );
+        let read = gather(&store, std::iter::once("src/book.cc"));
+        let seen = Seen {
+            code: BTreeMap::from([(stale.clone(), read.code(&repair).unwrap())]),
+            head: None,
+        };
+        let mut repairs = BTreeMap::from([(stale, repair)]);
+
+        let dropped = still_holding(&store, &mut repairs, &seen);
+
+        assert!(dropped.is_empty(), "{dropped:?}");
+        assert_eq!(repairs.len(), 1);
+    }
 }

@@ -12,13 +12,13 @@ status = "proposed"
 origin = "typescript review fixes"
 created = "2026-11-25T22:06:05.133337210Z"
 anchors = [
-    { file = "src/sources/indexer.rs", symbol = "Indexer::map" },
-    { file = "src/sources/indexer.rs", symbol = "MAX_BYTES_INDEXED_AT_ONCE" },
-    { file = "src/sources/indexer.rs", symbol = "MAX_BYTES_INDEXED_BY_A_WORKER" },
-    { file = "src/sources/indexer.rs", symbol = "Room" },
-    { file = "src/sources/indexer.rs", symbol = "WORKER_STACK_BYTES" },
-    { file = "src/sources/indexer.rs", symbol = "Worker::index" },
-    { file = "src/sources/tests.rs", symbol = "a_file_at_the_cap_whose_parse_stack_runs_deep_is_indexed_on_the_worker_stack" },
+    { file = "src/sources/read/indexer.rs", symbol = "Indexer::map" },
+    { file = "src/sources/read/indexer.rs", symbol = "MAX_BYTES_INDEXED_AT_ONCE" },
+    { file = "src/sources/read/indexer.rs", symbol = "MAX_BYTES_INDEXED_BY_A_WORKER" },
+    { file = "src/sources/read/indexer.rs", symbol = "Room" },
+    { file = "src/sources/read/indexer.rs", symbol = "WORKER_STACK_BYTES" },
+    { file = "src/sources/read/indexer.rs", symbol = "Worker::index" },
+    { file = "src/sources/read/tests.rs", symbol = "a_file_at_the_cap_whose_parse_stack_runs_deep_is_indexed_on_the_worker_stack" },
 ]
 depends_on = [
     "a-tree-sitter-file-is-capped-at-1-mib-and-a-lexical-one-at-4-mib",

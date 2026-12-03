@@ -16,8 +16,8 @@ anchors = [
     { file = "src/code/parse/general/tests.rs", symbol = "a_wrapper_of_the_whole_file_is_the_module" },
     { file = "src/code/parse/general/tests.rs", symbol = "an_exclusive_pattern_claims_its_node_from_the_others" },
     { file = "src/code/parse/language/typescript.scm" },
-    { file = "src/sources/tests.rs", symbol = "STATEMENTS" },
-    { file = "src/sources/tests.rs", symbol = "TYPESCRIPT_CASES" },
+    { file = "src/sources/read/tests.rs", symbol = "STATEMENTS" },
+    { file = "src/sources/read/tests.rs", symbol = "TYPESCRIPT_CASES" },
 ]
 depends_on = [
     "a-query-s-definition-is-placed-under-the-container-whose-span-holds-it",

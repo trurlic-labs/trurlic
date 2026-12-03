@@ -12,5 +12,5 @@ anchors = [
     { file = "src/git/diff.rs", symbol = "Base" },
     { file = "src/git/diff.rs", symbol = "based" },
     { file = "src/git/diff.rs", symbol = "fork_of_main" },
-    { file = "src/sources/change.rs", symbol = "change" },
+    { file = "src/sources/diff/change.rs", symbol = "change" },
 ]

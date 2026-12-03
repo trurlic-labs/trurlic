@@ -12,10 +12,9 @@ use crate::git::renames::{Change, PathChanges, newest_changes};
 use crate::git::{self, DotGit, uncommitted};
 use crate::lint::anchors::repair::{self, Search, Shown};
 use crate::lint::anchors::{Asked, Here, Prior, Renames, Repair};
+use crate::sources::read::{Blobs, Reads, read_paths};
 use crate::store::{Anchor, Store};
 
-use super::super::blobs::Blobs;
-use super::super::reads::{Reads, read_paths};
 use super::renames::History;
 
 /// The newest changes of an anchor's file read for where it lost the

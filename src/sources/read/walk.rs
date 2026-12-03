@@ -134,7 +134,7 @@ fn is_skipped_dir(dir: &Path, name: &str) -> bool {
 /// `root`: none of its names is hidden or not UTF-8, no directory on the
 /// way is one the walk passes over, and its last name is no private
 /// key's. The walk's rule, read along one path.
-pub(super) fn is_walked_place(root: &Path, relative: &Path) -> bool {
+pub(in crate::sources) fn is_walked_place(root: &Path, relative: &Path) -> bool {
     let mut dir = root.to_path_buf();
     let mut names = relative.components().peekable();
     while let Some(component) = names.next() {

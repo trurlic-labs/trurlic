@@ -13,13 +13,13 @@ created = "2026-12-02T10:13:36.271761279Z"
 anchors = [
     { file = "src/review" },
     { file = "src/review/mod.rs", symbol = "tests::the_review_module_names_nothing_but_what_its_allow_list_holds" },
-    { file = "src/sources/change.rs", symbol = "Written" },
-    { file = "src/sources/change.rs", symbol = "change" },
-    { file = "src/sources/change.rs", symbol = "judged_side" },
-    { file = "src/sources/reads.rs", symbol = "Reads::index" },
-    { file = "src/sources/reads.rs", symbol = "Reads::of_files" },
-    { file = "src/sources/sides.rs", symbol = "before" },
-    { file = "src/sources/sides.rs", symbol = "bytes" },
+    { file = "src/sources/diff/change.rs", symbol = "Written" },
+    { file = "src/sources/diff/change.rs", symbol = "change" },
+    { file = "src/sources/diff/change.rs", symbol = "judged_side" },
+    { file = "src/sources/diff/sides.rs", symbol = "before" },
+    { file = "src/sources/diff/sides.rs", symbol = "bytes" },
+    { file = "src/sources/read/reads.rs", symbol = "Reads::index" },
+    { file = "src/sources/read/reads.rs", symbol = "Reads::of_files" },
 ]
 depends_on = [
     "code-is-pure-and-sources-is-its-shell",

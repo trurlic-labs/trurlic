@@ -7,9 +7,9 @@
 use std::fmt;
 
 use crate::code::{self, CodeTree, Found};
+use crate::sources::anchors::with_code_tree;
 use crate::store::{ProjectState, Store};
 
-use super::findings::with_code_tree;
 use super::roles::NodeKind;
 
 /// The fewest bytes a query holds.

@@ -17,9 +17,9 @@ anchors = [
     { file = "src/git/held.rs", symbol = "tests::an_entry_git_never_compares_with_the_disk_differs" },
     { file = "src/git/held.rs", symbol = "tests::an_intent_to_add_entry_is_no_file_of_the_commit" },
     { file = "src/git/held.rs", symbol = "tests::an_unmerged_path_is_taken_as_the_disk_holds_it" },
-    { file = "src/sources/findings.rs", symbol = "checked_in" },
-    { file = "src/sources/held.rs", symbol = "tests::an_anchor_inside_a_submodule_is_read_as_the_disk_has_it" },
-    { file = "src/sources/reads.rs", symbol = "Reads::stage" },
+    { file = "src/sources/anchors/findings.rs", symbol = "checked_in" },
+    { file = "src/sources/diff/held.rs", symbol = "tests::an_anchor_inside_a_submodule_is_read_as_the_disk_has_it" },
+    { file = "src/sources/read/reads.rs", symbol = "Reads::stage" },
     { file = "tests/integration/hook.rs", symbol = "an_anchor_inside_a_submodule_is_read_as_the_disk_has_it" },
 ]
 depends_on = [

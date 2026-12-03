@@ -8,6 +8,6 @@ status = "accepted"
 origin = "the map command: a file's frame and search"
 created = "2026-11-28T02:57:55.156109733Z"
 anchors = [
-    { file = "src/sources/frame.rs", symbol = "Frame" },
+    { file = "src/sources/map/frame.rs", symbol = "Frame" },
     { file = "src/tools/map/frame.rs", symbol = "FRAME" },
 ]

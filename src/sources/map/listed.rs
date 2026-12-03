@@ -10,9 +10,9 @@
 
 use crate::code::{CodeFacts, CodeTree, Shape};
 use crate::lint::anchors;
+use crate::sources::anchors::with_code_tree;
 use crate::store::{Decision, Label, ProjectState, ProofKind, StatusName, Store};
 
-use super::findings::with_code_tree;
 use super::level::{Tallied, holder};
 use super::ruled::Ruled;
 

@@ -12,5 +12,5 @@ anchors = [
     { file = "src/code/facts/crate_graph.rs", symbol = "Crate" },
     { file = "src/code/facts/tree.rs", symbol = "Shape" },
     { file = "src/code/facts/tree.rs", symbol = "insert" },
-    { file = "src/sources/reads.rs", symbol = "probe_anchored" },
+    { file = "src/sources/read/reads.rs", symbol = "probe_anchored" },
 ]

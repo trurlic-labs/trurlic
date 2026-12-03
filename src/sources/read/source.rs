@@ -15,7 +15,7 @@ use super::indexer::Worker;
 use super::lexical::Cached;
 
 /// What reading a file gave.
-pub(super) enum Sourced {
+pub(in crate::sources) enum Sourced {
     /// No bytes of it.
     Fault(ReadFault),
     /// Its bytes' [`line_count`](code::line_count), and the fault that
@@ -43,7 +43,7 @@ impl Sourced {
 
 /// A cache entry a read used: its key, and its bytes to write when the
 /// cache held none.
-pub(super) struct Used {
+pub(in crate::sources) struct Used {
     pub(super) key: SymbolsKey,
     pub(super) miss: Option<Vec<u8>>,
 }
@@ -104,14 +104,14 @@ pub(super) fn index_bytes(
 }
 
 /// Why a source file gave no bytes.
-pub(super) enum Unread {
+pub(in crate::sources) enum Unread {
     Gone,
     Faulty(ReadFault),
 }
 use Unread::{Faulty, Gone};
 
 /// What a failed read of a file says of it.
-pub(super) fn unread(failure: ReadFailure) -> Unread {
+pub(in crate::sources) fn unread(failure: ReadFailure) -> Unread {
     match failure {
         ReadFailure::NotAFile => Faulty(ReadFault::NotAFile),
         ReadFailure::TooLarge { bytes, max } => Faulty(ReadFault::TooLarge {

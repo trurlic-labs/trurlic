@@ -28,9 +28,9 @@
 use std::collections::{BTreeMap, BTreeSet};
 
 use crate::code::{self, CodeTree, Node};
+use crate::sources::anchors::with_code_tree;
 use crate::store::{Decision, ProjectState, Store};
 
-use super::findings::with_code_tree;
 use super::listed::Marks;
 use super::roles::{Roles, roles};
 use super::ruled::Ruled;

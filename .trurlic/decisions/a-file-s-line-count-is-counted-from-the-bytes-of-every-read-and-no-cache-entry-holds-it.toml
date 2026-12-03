@@ -11,9 +11,9 @@ origin = "lines and leading docs in the code index"
 created = "2026-11-27T21:21:19.817755843Z"
 anchors = [
     { file = "src/code/index/span.rs", symbol = "line_count" },
-    { file = "src/sources/reads.rs", symbol = "Reads::take" },
-    { file = "src/sources/source.rs", symbol = "Sourced" },
-    { file = "src/sources/source.rs", symbol = "index_bytes" },
+    { file = "src/sources/read/reads.rs", symbol = "Reads::take" },
+    { file = "src/sources/read/source.rs", symbol = "Sourced" },
+    { file = "src/sources/read/source.rs", symbol = "index_bytes" },
 ]
 depends_on = [
     "a-file-s-line-count-is-taken-where-sources-reads-it-and-a-rust-doc-s-first-paragraph-is-held-as-bounded-text",

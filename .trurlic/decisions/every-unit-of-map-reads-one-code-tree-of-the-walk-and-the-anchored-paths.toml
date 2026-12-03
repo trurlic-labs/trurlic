@@ -8,8 +8,8 @@ status = "accepted"
 origin = "the code tree is the directory tree"
 created = "2026-12-01T12:24:03.038450987Z"
 anchors = [
-    { file = "src/sources/findings.rs", symbol = "with_code_tree" },
-    { file = "src/sources/level.rs", symbol = "level" },
-    { file = "src/sources/listed.rs", symbol = "node_decisions" },
-    { file = "src/sources/search.rs", symbol = "search" },
+    { file = "src/sources/anchors/findings.rs", symbol = "with_code_tree" },
+    { file = "src/sources/map/level.rs", symbol = "level" },
+    { file = "src/sources/map/listed.rs", symbol = "node_decisions" },
+    { file = "src/sources/map/search.rs", symbol = "search" },
 ]

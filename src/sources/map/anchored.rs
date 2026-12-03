@@ -11,11 +11,11 @@ use std::path::Path;
 
 use crate::code::{CodeFacts, Member, Role, Target};
 use crate::lint::anchors::{self, AnchorFinding, Named, Part, Unasked};
+use crate::sources::anchors::calling_facts;
+use crate::sources::read::is_walked_place;
 use crate::store::{Decision, Store};
 
-use super::findings::calling_facts;
 use super::listed::anchors_not_resolving;
-use super::walk::is_walked_place;
 
 /// The definitions of one anchor listed, at most: a key that each element
 /// of a long array holds names thousands, and a frame of its file

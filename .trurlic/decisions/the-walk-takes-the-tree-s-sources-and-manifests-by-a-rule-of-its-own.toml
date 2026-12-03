@@ -12,9 +12,9 @@ origin = "code index"
 created = "2026-11-24T09:45:08.417022803Z"
 anchors = [
     { file = "src/code/index/file.rs", symbol = "FileKind::is_code" },
-    { file = "src/sources/walk.rs", symbol = "SKIPPED_MARKERS" },
-    { file = "src/sources/walk.rs", symbol = "SKIPPED_NAMES" },
-    { file = "src/sources/walk.rs", symbol = "manifests_above" },
-    { file = "src/sources/walk.rs", symbol = "the_walk_takes_the_trees_sources_and_manifests_by_its_rule" },
-    { file = "src/sources/walk.rs", symbol = "tree_sources" },
+    { file = "src/sources/read/walk.rs", symbol = "SKIPPED_MARKERS" },
+    { file = "src/sources/read/walk.rs", symbol = "SKIPPED_NAMES" },
+    { file = "src/sources/read/walk.rs", symbol = "manifests_above" },
+    { file = "src/sources/read/walk.rs", symbol = "the_walk_takes_the_trees_sources_and_manifests_by_its_rule" },
+    { file = "src/sources/read/walk.rs", symbol = "tree_sources" },
 ]

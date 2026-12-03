@@ -10,7 +10,7 @@ status = "proposed"
 origin = "the map command: a file's frame and search"
 created = "2026-11-28T05:37:20.642346478Z"
 anchors = [
-    { file = "src/sources/search.rs", symbol = "MAX_QUERY_BYTES" },
-    { file = "src/sources/search.rs", symbol = "Query::parse" },
+    { file = "src/sources/map/search.rs", symbol = "MAX_QUERY_BYTES" },
+    { file = "src/sources/map/search.rs", symbol = "Query::parse" },
     { file = "src/tools/spec/kinds.rs", symbol = "QueryText" },
 ]

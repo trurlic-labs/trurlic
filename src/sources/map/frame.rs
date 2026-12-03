@@ -26,13 +26,13 @@ use crate::code::{
     SymbolAnchor, Visibility,
 };
 use crate::lint::anchors::{self, AnchorFinding, Unasked};
+use crate::sources::anchors::{anchor_paths, with_code_tree};
+use crate::sources::read::is_text_given;
 use crate::store::{Decision, ProjectState, StatusName, Store};
 
-use super::findings::{anchor_paths, with_code_tree};
 use super::listed::{ListedDecision, Marks};
 use super::roles::{Doc, Roles, roles};
 use super::ruled::Ruled;
-use super::text::is_text_given;
 
 /// A file's frame.
 #[derive(Debug, Clone, PartialEq, Eq)]

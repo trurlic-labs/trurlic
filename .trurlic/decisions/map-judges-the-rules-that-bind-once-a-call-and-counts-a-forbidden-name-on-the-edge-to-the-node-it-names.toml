@@ -13,9 +13,9 @@ origin = "the rule on the page"
 created = "2026-12-02T19:36:50.047751648Z"
 anchors = [
     { file = "src/lint/rules.rs", symbol = "binding" },
-    { file = "src/sources/level.rs", symbol = "Laid::of" },
-    { file = "src/sources/level.rs", symbol = "MAX_FORBIDDEN_DECISIONS" },
-    { file = "src/sources/ruled.rs", symbol = "Ruled::of" },
+    { file = "src/sources/map/level.rs", symbol = "Laid::of" },
+    { file = "src/sources/map/level.rs", symbol = "MAX_FORBIDDEN_DECISIONS" },
+    { file = "src/sources/map/ruled.rs", symbol = "Ruled::of" },
 ]
 depends_on = [
     "decision-proofs-says-which-proof-governs-a-decision-and-every-reader-asks-it",

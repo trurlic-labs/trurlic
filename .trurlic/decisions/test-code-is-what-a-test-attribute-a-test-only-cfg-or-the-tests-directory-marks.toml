@@ -16,7 +16,7 @@ anchors = [
     { file = "src/code/facts/walk.rs", symbol = "Declaring::declared" },
     { file = "src/code/parse/rust/marks.rs", symbol = "attribute_role" },
     { file = "src/code/parse/rust/marks.rs", symbol = "holds_only_under_test" },
-    { file = "src/sources/tests.rs", symbol = "each_definition_of_the_fixture_corpus_states_its_kind_role_and_visibility" },
+    { file = "src/sources/read/tests.rs", symbol = "each_definition_of_the_fixture_corpus_states_its_kind_role_and_visibility" },
 ]
 
 [accepted_text]

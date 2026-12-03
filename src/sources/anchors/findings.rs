@@ -5,7 +5,7 @@
 //! the anchors take; and the code tree of the walk and the anchored paths,
 //! which `map` reads and judges its rules in. The judge knows only the
 //! nodes the walk took a file at or under, so each tree judges a rule
-//! alike. What each tree holds is read through one [`Reads`] (`reads.rs`).
+//! alike. What each tree holds is read through one [`Reads`] (`read/reads.rs`).
 
 use std::collections::{BTreeMap, BTreeSet};
 
@@ -13,10 +13,9 @@ use crate::code::{CodeFacts, CodeTree, Entry, Judge};
 use crate::git::renames::at_revision;
 use crate::lint::anchors::{self, Asked, Checked, Decisions, Elsewhere, Finding, Here, Unasked};
 use crate::lint::rules::{self, DecisionRules, holds_rule};
+use crate::sources::read::{Blobs, Reads, Scope, read_paths, read_tree};
 use crate::store::{Anchor, Decision, ProjectState, Store};
 
-use super::blobs::Blobs;
-use super::reads::{Reads, Scope, read_paths, read_tree};
 use super::repair;
 use super::worktrees::{self, UnreadWorktree};
 
@@ -79,7 +78,7 @@ pub(crate) fn checked_tree<'s>(store: &Store, state: &'s ProjectState) -> Checke
 /// for `state`'s decisions: the anchor findings, a missing anchor looked
 /// for in the other worktrees and git's history where `ask`
 /// ([`side_findings`]), and each rule judged once in its code tree.
-pub(super) fn checked_in<'s>(
+pub(in crate::sources) fn checked_in<'s>(
     store: &Store,
     state: &'s ProjectState,
     facts: &CodeFacts,
@@ -126,7 +125,7 @@ fn anchor_findings<'s>(
 /// or its index, and a missing anchor is looked for in the other worktrees
 /// and git's history, as `check` does; else in no other tree. Decisions with no anchor have
 /// none.
-pub(super) fn side_findings<'s>(
+pub(in crate::sources) fn side_findings<'s>(
     store: &Store,
     decisions: &Decisions<'s>,
     facts: &CodeFacts,
@@ -240,7 +239,7 @@ pub(super) fn anchored<'s>(
 }
 
 /// `decisions`, by name.
-pub(super) fn named<'s>(
+pub(in crate::sources) fn named<'s>(
     decisions: impl IntoIterator<Item = (&'s String, &'s Decision)>,
 ) -> Vec<(&'s str, &'s Decision)> {
     let named = decisions.into_iter();
@@ -344,4 +343,57 @@ fn at_fork(
         read.insert(path, Some(entry));
     }
     here.beside(&read)
+}
+
+#[cfg(test)]
+mod tests {
+    use std::fs;
+
+    use super::*;
+    use crate::sources::testing::{LEDGER, fixture_tree};
+
+    /// The anchors of the graph are judged against the code root: `check`
+    /// names a planned anchor, `status`, which runs no git, gives it no
+    /// finding; both name a symbol on a directory malformed, and neither a
+    /// field and its getter, which resolve to one place.
+    #[test]
+    fn the_anchors_of_the_graph_are_judged_against_the_code_root() {
+        let (tmp, store) = fixture_tree();
+        let decision = r#"component = "project"
+    choice = "Books keep their pages"
+    reason = "A reason."
+    alternatives = ["None: rejected"]
+    status = "proposed"
+    created = "2026-01-01T00:00:00Z"
+    anchors = [
+        { file = "crates/ledger/src/lib.rs", symbol = "Book::pages" },
+        { file = "crates/ledger/src/lib.rs", symbol = "Book::torn" },
+        { file = "docs" },
+        { file = "docs", symbol = "intro" },
+    ]
+    "#;
+        fs::write(tmp.path().join(".trurlic/decisions/pages.toml"), decision).unwrap();
+        let state = store.load_state().unwrap();
+
+        let checked: Vec<String> = checked_findings(&store, &state.decisions)
+            .findings
+            .iter()
+            .map(ToString::to_string)
+            .collect();
+        let unasked = tree_findings(&store, &state.decisions);
+
+        let malformed =
+            "anchor `docs::intro` of `pages` is malformed: its symbol is on a directory".to_owned();
+        assert_eq!(
+            checked,
+            [
+                malformed.clone(),
+                format!(
+                    "anchor `{LEDGER}::Book::torn` of `pages` is planned: its file defines nothing its symbol names"
+                )
+            ]
+        );
+        let unasked: Vec<String> = unasked.iter().map(ToString::to_string).collect();
+        assert_eq!(unasked, [malformed]);
+    }
 }

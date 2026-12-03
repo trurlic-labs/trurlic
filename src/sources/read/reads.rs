@@ -19,7 +19,7 @@ use super::walk::{self, Probe};
 
 /// What is at each of `paths` in the tree at `root`, `None` where nothing
 /// is.
-pub(super) fn read_paths(
+pub(in crate::sources) fn read_paths(
     store: &Store,
     root: &Path,
     paths: BTreeSet<String>,
@@ -38,7 +38,7 @@ pub(super) fn read_paths(
 
 /// Which files a gather reads.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub(super) enum Scope {
+pub(in crate::sources) enum Scope {
     /// Every source the walk of the calling tree took (the reads'), once a
     /// call, the anchored paths, and the manifests above an anchored Rust
     /// file the walk does not take.
@@ -49,7 +49,7 @@ pub(super) enum Scope {
 
 /// What is in the tree at `root` by `scope`, by path, and which paths the
 /// walk took. Its cache misses and the keys it read go to `reads`.
-pub(super) fn read_tree<'a>(
+pub(in crate::sources) fn read_tree<'a>(
     store: &Store,
     root: &Path,
     scope: Scope,
@@ -161,7 +161,7 @@ impl Probed {
 /// and every key read, which bounds the cache. One call fills it once,
 /// with the keys of every tree it read, so a few paths of another worktree
 /// never prune the entries of the calling tree.
-pub(super) struct Reads {
+pub(in crate::sources) struct Reads {
     walked: BTreeMap<String, FileKind>,
     pub(super) indexer: Indexer,
     pub(super) misses: BTreeMap<SymbolsKey, Vec<u8>>,
@@ -172,7 +172,7 @@ impl Reads {
     /// The reads of a call in the tree at `store`'s code root: its walk,
     /// and its headers read for the indexer's blank sets. The one maker of
     /// an indexer, so no file is ever indexed against other sets.
-    pub(super) fn of_tree(store: &Store) -> Self {
+    pub(in crate::sources) fn of_tree(store: &Store) -> Self {
         let root = store.code_root();
         let mut reads = Self {
             walked: walk::tree_sources(root).into_iter().collect(),
@@ -188,7 +188,10 @@ impl Reads {
     /// code root, of `kinds`, and walks it only where one of them is a C or
     /// C++ file, whose index the tree's headers change: then as
     /// [`Reads::of_tree`].
-    pub(super) fn of_files(store: &Store, mut kinds: impl Iterator<Item = FileKind>) -> Self {
+    pub(in crate::sources) fn of_files(
+        store: &Store,
+        mut kinds: impl Iterator<Item = FileKind>,
+    ) -> Self {
         if kinds.any(FileKind::blanks_macros) {
             return Self::of_tree(store);
         }
@@ -205,7 +208,11 @@ impl Reads {
     /// a submodule, which the disk stands for, kept; and give the
     /// path and the index's blob of each file the walk would take there
     /// that the index holds otherwise, a file gone from disk among them.
-    pub(super) fn stage<'s>(&mut self, root: &Path, staged: &'s Held) -> Vec<(&'s str, &'s str)> {
+    pub(in crate::sources) fn stage<'s>(
+        &mut self,
+        root: &Path,
+        staged: &'s Held,
+    ) -> Vec<(&'s str, &'s str)> {
         self.walked
             .retain(|path, _| staged.holds(path) && !staged.differ.contains_key(path));
         let files = staged.differ.iter().filter_map(|(path, id)| {
@@ -223,7 +230,7 @@ impl Reads {
 
     /// The entry of a file of `kind` that `read` gave, the cache entries it
     /// used noted.
-    pub(super) fn entry(&mut self, kind: FileKind, read: Sourced) -> Entry {
+    pub(in crate::sources) fn entry(&mut self, kind: FileKind, read: Sourced) -> Entry {
         let (lines, index) = match read {
             Sourced::Fault(fault) => (None, Err(FileFault::Read(fault))),
             Sourced::Unindexed { lines, fault } => (Some(lines), Err(FileFault::Read(fault))),
@@ -252,7 +259,11 @@ impl Reads {
     /// The entry of each of `files`, its kind, its path and its bytes,
     /// indexed in parallel through the cache, the entries used noted; a
     /// system that starts no thread leaves each unindexed with its lines.
-    pub(super) fn index(&mut self, store: &Store, files: &[(FileKind, &str, &[u8])]) -> Vec<Entry> {
+    pub(in crate::sources) fn index(
+        &mut self,
+        store: &Store,
+        files: &[(FileKind, &str, &[u8])],
+    ) -> Vec<Entry> {
         let cached = Cached {
             store,
             misses: &self.misses,
@@ -274,7 +285,7 @@ impl Reads {
 
     /// Write the misses when the exclusive lock is free. A failure costs
     /// the next call a re-index, so it is reported and the call goes on.
-    pub(super) fn write(&self, store: &Store) {
+    pub(in crate::sources) fn write(&self, store: &Store) {
         if self.misses.is_empty() {
             return;
         }

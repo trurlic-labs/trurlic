@@ -13,8 +13,8 @@ anchors = [
     { file = "src/code/parse/general/tests.rs", symbol = "a_test_function_a_test_class_and_what_they_hold_are_test_code" },
     { file = "src/code/parse/language/python.rs", symbol = "line_ends" },
     { file = "src/code/parse/language/python.scm" },
-    { file = "src/sources/tests.rs", symbol = "PYTHON_CASES" },
-    { file = "src/sources/tests.rs", symbol = "STATEMENTS" },
+    { file = "src/sources/read/tests.rs", symbol = "PYTHON_CASES" },
+    { file = "src/sources/read/tests.rs", symbol = "STATEMENTS" },
 ]
 depends_on = [
     "a-query-s-definition-is-placed-under-the-container-whose-span-holds-it",

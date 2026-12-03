@@ -11,5 +11,5 @@ origin = "the code tree is the directory tree"
 created = "2026-11-28T00:39:42.663158794Z"
 anchors = [
     { file = "src/code/facts/level.rs", symbol = "Level::lies_in" },
-    { file = "src/sources/level.rs", symbol = "Tallied::of" },
+    { file = "src/sources/map/level.rs", symbol = "Tallied::of" },
 ]

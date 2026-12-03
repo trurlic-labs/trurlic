@@ -12,7 +12,7 @@ created = "2026-12-03T11:45:37.846343127Z"
 anchors = [
     { file = "src/review/interdiff.rs", symbol = "interdiff" },
     { file = "src/review/interdiff.rs", symbol = "revision" },
-    { file = "src/sources/graph_files.rs", symbol = "GraphFiles" },
+    { file = "src/sources/diff/graph_files.rs", symbol = "GraphFiles" },
     { file = "src/store/format/load.rs", symbol = "parse_decision" },
     { file = "src/store/write/access.rs", symbol = "Store::load_state_overlaid" },
     { file = "src/tools/spec/tool.rs", symbol = "Access" },

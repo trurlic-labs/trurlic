@@ -14,9 +14,9 @@ created = "2026-11-26T11:10:13.206285053Z"
 anchors = [
     { file = "src/git/renames.rs", symbol = "MAX_WALKED_COMMITS" },
     { file = "src/git/renames.rs", symbol = "newest_changes" },
-    { file = "src/sources/repair/moves.rs", symbol = "around_versions" },
-    { file = "src/sources/repair/moves.rs", symbol = "with_history" },
-    { file = "src/sources/repair/renames.rs", symbol = "History::read" },
+    { file = "src/sources/anchors/repair/moves.rs", symbol = "around_versions" },
+    { file = "src/sources/anchors/repair/moves.rs", symbol = "with_history" },
+    { file = "src/sources/anchors/repair/renames.rs", symbol = "History::read" },
     { file = "tests/integration/repair.rs", symbol = "a_gone_directory_lists_no_file_under_it" },
     { file = "tests/integration/repair.rs", symbol = "a_long_unrelated_history_older_than_the_questions_is_not_read" },
     { file = "tests/integration/repair.rs", symbol = "a_repair_of_a_staged_move_is_left_when_a_commit_moves_head_meanwhile" },

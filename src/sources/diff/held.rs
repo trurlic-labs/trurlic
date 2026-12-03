@@ -16,9 +16,9 @@ use std::collections::BTreeMap;
 
 use crate::code::CodeFacts;
 use crate::git::renames::Blobs;
+use crate::sources::read::{Reads, Scope, read_tree};
 use crate::store::Store;
 
-use super::reads::{Reads, Scope, read_tree};
 use super::sides::{Read, entries};
 
 /// The facts of a side's tree: the walk `reads` holds, with each of
@@ -54,7 +54,7 @@ mod tests {
 
     use super::*;
     use crate::lint::rules::DecisionRules;
-    use crate::sources::findings::named;
+    use crate::sources::anchors::named;
     use crate::sources::{Compare, change, tree_rules};
     use crate::store::testing::{empty_state, rule, sample_decision, setup_store};
     use crate::store::{Anchor, ProjectState, Status};

@@ -14,5 +14,5 @@ anchors = [
     { file = "src/code/facts/frame.rs", symbol = "holder_name" },
     { file = "src/code/facts/frame.rs", symbol = "impl_name" },
     { file = "src/code/index/kinds.rs", symbol = "SelfType" },
-    { file = "src/sources/frame.rs", symbol = "Impls" },
+    { file = "src/sources/map/frame.rs", symbol = "Impls" },
 ]

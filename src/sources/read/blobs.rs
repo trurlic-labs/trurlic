@@ -13,10 +13,10 @@ use crate::store::Store;
 use super::reads::Reads;
 
 /// Files of the repository's history, read from git.
-pub(super) struct Blobs<'r> {
+pub(in crate::sources) struct Blobs<'r> {
     /// The directory git runs in, which the paths are relative to.
-    pub(super) root: &'r Path,
-    pub(super) store: &'r Store,
+    pub(in crate::sources) root: &'r Path,
+    pub(in crate::sources) store: &'r Store,
 }
 
 impl Blobs<'_> {
@@ -26,7 +26,7 @@ impl Blobs<'_> {
     /// one past the read's bound, the later in `files` left out first, or
     /// any failure of git, leaves its files out, and a file the indexer
     /// cannot take is a read fault with its lines.
-    pub(super) fn read(
+    pub(in crate::sources) fn read(
         &self,
         reads: &mut Reads,
         files: &[(String, String)],

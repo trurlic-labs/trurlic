@@ -12,7 +12,7 @@ created = "2026-11-25T18:18:55.579282906Z"
 anchors = [
     { file = "src/code/parse/general/tests.rs", symbol = "an_object_literals_methods_are_defined_only_under_a_top_level_const" },
     { file = "src/code/parse/language/typescript.scm" },
-    { file = "src/sources/tests.rs", symbol = "TYPESCRIPT_CASES" },
+    { file = "src/sources/read/tests.rs", symbol = "TYPESCRIPT_CASES" },
 ]
 depends_on = [
     "what-a-typescript-file-defines",

@@ -13,11 +13,11 @@ created = "2026-11-26T07:59:22.658737393Z"
 anchors = [
     { file = "src/code/parse/language/c_family/define.rs", symbol = "lexed_grammars" },
     { file = "src/code/parse/language/c_family/encoding.rs", symbol = "decode_lexed" },
-    { file = "src/sources/cache.rs", symbol = "key" },
-    { file = "src/sources/cache.rs", symbol = "lexed_key" },
-    { file = "src/sources/lexical.rs", symbol = "Cached" },
-    { file = "src/sources/source.rs", symbol = "read_and_index" },
-    { file = "src/sources/tests.rs", symbol = "a_define_added_to_a_header_indexes_anew_only_the_files_that_write_its_name" },
+    { file = "src/sources/read/cache.rs", symbol = "key" },
+    { file = "src/sources/read/cache.rs", symbol = "lexed_key" },
+    { file = "src/sources/read/lexical.rs", symbol = "Cached" },
+    { file = "src/sources/read/source.rs", symbol = "read_and_index" },
+    { file = "src/sources/read/tests.rs", symbol = "a_define_added_to_a_header_indexes_anew_only_the_files_that_write_its_name" },
 ]
 depends_on = [
     "a-header-s-defines-reach-every-c-or-c-plus-plus-file-and-a-source-file-s-only-itself",

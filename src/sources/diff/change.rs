@@ -51,13 +51,13 @@ use crate::git::{self, Base, Compared, DiffFacts, DotGit, Held, Lines, Mode, Pat
 use crate::lint::anchors::{self as lint_anchors, Decisions};
 use crate::lint::rules::{self, DecisionRules, holds_rule};
 use crate::review::{self, Blank, Change, Coverage, Edit, GraphSides, Hunk, NewLines, Run, Unread};
+use crate::sources::anchors::{CheckedFindings, CheckedTree, checked_in, named, side_findings};
+use crate::sources::read::Reads;
 use crate::store::{GraphRange, ProjectState, Reached, STORE_DIR, Store};
 use crate::{Error, Result};
 
-use super::findings::{CheckedFindings, CheckedTree, checked_in, named, side_findings};
 use super::graph_files::{GraphFiles, placed, shared_sides, side_after};
 use super::held::side_facts;
-use super::reads::Reads;
 use super::sides::{before, on_disk, read_blobs};
 
 /// The change a review reads.

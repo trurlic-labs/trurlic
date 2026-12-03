@@ -12,6 +12,6 @@ created = "2026-11-24T09:45:08.417022803Z"
 anchors = [
     { file = "src/code/facts/code_facts.rs", symbol = "CodeFacts::resolve" },
     { file = "src/code/facts/code_facts.rs", symbol = "Target" },
-    { file = "src/sources/findings.rs", symbol = "checked_findings" },
-    { file = "src/sources/walk.rs", symbol = "probe" },
+    { file = "src/sources/anchors/findings.rs", symbol = "checked_findings" },
+    { file = "src/sources/read/walk.rs", symbol = "probe" },
 ]

@@ -27,10 +27,8 @@ use crate::Result;
 use crate::code::{CodeFacts, Entry, FileKind, MAX_SOURCE_BYTES, ReadFault};
 use crate::git::renames::{Blobs, blobs};
 use crate::git::{DiffFacts, Mode, Side};
+use crate::sources::read::{Reads, Sourced, Unread, unread};
 use crate::store::{ReadFailure, Store, read_regular_nofollow};
-
-use super::reads::Reads;
-use super::source::{Sourced, Unread, unread};
 
 /// What one side holds at a path, to read.
 #[derive(Clone, Copy)]

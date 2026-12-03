@@ -13,7 +13,7 @@ origin = "the commit gate in a graph below the work tree's top and in several gr
 created = "2026-12-03T14:16:48.159652734Z"
 anchors = [
     { file = "src/commands/hook.rs", symbol = "pre_commit" },
-    { file = "src/sources/change.rs", symbol = "ChangeSources::checked" },
+    { file = "src/sources/diff/change.rs", symbol = "ChangeSources::checked" },
     { file = "src/tools/check/verdict.rs", symbol = "commit_verdict" },
     { file = "src/tools/gate.rs", symbol = "LineKind::refuses" },
     { file = "src/tools/gate.rs", symbol = "gate" },

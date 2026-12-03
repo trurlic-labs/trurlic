@@ -14,5 +14,5 @@ anchors = [
     { file = "src/code/index/file.rs", symbol = "Doc" },
     { file = "src/code/index/span.rs", symbol = "line_count" },
     { file = "src/code/parse/rust/docs.rs", symbol = "first_paragraph" },
-    { file = "src/sources/source.rs", symbol = "index_bytes" },
+    { file = "src/sources/read/source.rs", symbol = "index_bytes" },
 ]
