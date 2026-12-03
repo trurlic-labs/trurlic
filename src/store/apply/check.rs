@@ -318,7 +318,7 @@ mod tests {
     use crate::store::format::canonical;
     use crate::store::graph::NodeFile;
     use crate::store::limits::{MAX_QUALITY_PATTERNS, MAX_WRITE_PATTERN_BYTES};
-    use crate::store::model::{Anchor, ProofInput};
+    use crate::store::model::{Anchor, ProofInput, TestInput};
     use crate::store::testing::{
         OUTGROWS_ITS_CACHE, add, anchor, apply, apply_batch, batch, batch_under, coin_flips, files,
         graph, named, record, refused, revise, rule_input, sample_decision, write_node,
@@ -585,6 +585,57 @@ mod tests {
         apply(&store, expire(|_| {})).expect("a batch with an origin records");
     }
 
+    /// `expect_proof` warns once of each op that leaves its decision
+    /// anchored at a symbol with no proof, before the op's pattern
+    /// matches, and refuses nothing: a record held by a test, one anchored
+    /// at a file alone, and a rename after an op that warned draw none.
+    #[test]
+    fn expect_proof_warns_once_of_an_op_that_leaves_a_symbol_anchor_unproved() {
+        let tmp = TempDir::new().unwrap();
+        let table = "expect_proof = true\n[[quality.patterns]]\npattern = 'zz'\n\
+                     fields = [\"choice\"]\nlevel = \"warn\"\nmessage = \"No zz.\"";
+        let store = store_under(&tmp, Some(table));
+        let at_symbol = || vec![anchor("src/a.rs", Some("f"))];
+        let mut bare = record("bare", "auth");
+        (bare.choice, bare.anchors) = ("Choice zz".into(), at_symbol());
+        let mut tested = record("tested", "auth");
+        tested.anchors = at_symbol();
+        tested.proof = Some(ProofInput::Test(TestInput {
+            file: "tests/a.rs".into(),
+            symbol: "holds".into(),
+        }));
+        let mut filed = record("filed", "auth");
+        filed.anchors = vec![anchor("src/a.rs", None)];
+        let remove = RemoveProof {
+            name: "tested".into(),
+        };
+        let ops = [bare, tested, filed].map(Op::Record).into_iter();
+        let rename = Rename {
+            name: "bare".into(),
+            to: "renamed".into(),
+        };
+        let ops = ops
+            .chain([Op::RemoveProof(remove), Op::Rename(rename)])
+            .collect();
+
+        let applied = apply(&store, ops).unwrap();
+
+        let warned: Vec<(&str, WarningKind)> = applied
+            .warnings
+            .iter()
+            .map(|warning| (warning.field.as_str(), warning.kind))
+            .collect();
+        assert_eq!(
+            warned,
+            [
+                ("ops[0].proof", WarningKind::ExpectProof),
+                ("ops[3].proof", WarningKind::ExpectProof),
+            ]
+        );
+        let unlisted: Vec<usize> = applied.ops.iter().map(|done| done.more_warnings).collect();
+        assert_eq!(unlisted, [1, 0, 0, 0, 0]);
+    }
+
     /// A record whose every field holds `zz`, under one pattern for `zz` that
     /// reads `field` at `level`.
     fn under_pattern(tmp: &TempDir, field: &str, level: &str) -> (Store, Vec<Op>) {
@@ -632,14 +683,10 @@ mod tests {
             let [warning] = applied.warnings.as_slice() else {
                 panic!("{field}: {:?}", applied.warnings)
             };
+            let matched = WarnMatch { pattern: 0, at };
             assert_eq!(
-                (
-                    warning.field.as_str(),
-                    warning.kind,
-                    warning.pattern,
-                    warning.at
-                ),
-                (path, WarningKind::Pattern, 0, at)
+                (warning.field.as_str(), warning.kind),
+                (path, WarningKind::Pattern(matched))
             );
             assert_eq!(warning.op.is_some(), field != "origin");
             assert_eq!(
@@ -821,14 +868,10 @@ mod tests {
             .warnings
             .iter()
             .map(|warning: &Warning| {
-                let Warning {
-                    op,
-                    field,
-                    pattern,
-                    at,
-                    ..
-                } = warning;
-                (*op, field.as_str(), *pattern, *at)
+                let WarningKind::Pattern(WarnMatch { pattern, at }) = warning.kind else {
+                    panic!("{warning:?}")
+                };
+                (warning.op, warning.field.as_str(), pattern, at)
             })
             .collect();
         assert_eq!(

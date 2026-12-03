@@ -22,12 +22,12 @@ pub(in crate::store) use name::name_fault;
 pub(in crate::store) use ownership::Ownership;
 pub(crate) use path::PathFault;
 pub(in crate::store) use path::path_fault;
-pub(crate) use proof::{Proof, ProofFault, ProofInput, ProofKind, RuleInput};
+pub(crate) use proof::{EdgeRule, Proof, ProofFault, ProofInput, ProofKind, RuleInput, TestInput};
 pub(crate) use quality::{DecisionField, Level, Pattern, Quality, WordRange};
 pub(crate) use schema::{
     AcceptedText, AcceptedVia, Anchor, AnchorFault, COMPONENTS_DIR, Component, DECISIONS_DIR,
     Decision, PROJECT_COMPONENT, PROJECT_FILE, Project, Reach, STATE_DIR, STORE_DIR, Status,
-    StatusName,
+    StatusName, Test,
 };
 pub use schema::{FORMAT_VERSION, Placement};
 pub(in crate::store) use text::fault;

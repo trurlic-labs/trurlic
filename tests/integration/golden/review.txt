@@ -19,7 +19,7 @@ a-rule (accepted; asks the owner first)
   rejected: Nothing: rejected
   rejected: Something else: rejected
 
-b-load (accepted)
+b-load (accepted, held by a test)
   touched: `src/store.rs::load`, its code changed
   touched: `src`, 2 changed paths under it
   choice: Choice of b-load

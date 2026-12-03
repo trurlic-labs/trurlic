@@ -1,0 +1,20 @@
+component = "store"
+choice = "[quality] expect_proof = true warns in apply's result and in status's lint of a decision anchored at a symbol that no proof holds, and never refuses"
+reason = "A decision anchored at a symbol names the code it governs, so a test or a rule can often hold it, yet some choices neither can hold, and the bar would refuse a right write. Bar::expects_proof is the one rule: the project sets expect_proof, the decision has a symbol anchor, and no proof governs or is proposed. apply asks it of each op that records or revises a decision or removes its proof and warns once per op, first among the op's MAX_WARNINGS_PER_OP, with the field proof and the rule expect_proof and no pattern or offset; lint::quality::unproved lists the same decisions in status's lint section as expect_proof, counted in counts.lint. The installed protocol tells an agent to name the test that holds a choice or say in the reason why none can. It is false by default, so a project opts in."
+alternatives = [
+    "A rule of the bar that refuses: rejected because a choice no test or rule can hold would be refused though its text is right",
+    "Warn of every decision with no proof: rejected because a decision anchored at a file or a directory names no code a test could hold",
+]
+status = "proposed"
+origin = "a named test as a decision's proof, judged as an anchor"
+created = "2026-12-03T10:35:13.471616989Z"
+anchors = [
+    { file = "src/lint/quality.rs", symbol = "tests::expect_proof_finds_a_decision_anchored_at_a_symbol_that_no_proof_holds" },
+    { file = "src/lint/quality.rs", symbol = "unproved" },
+    { file = "src/store/apply/check.rs", symbol = "expect_proof_warns_once_of_an_op_that_leaves_a_symbol_anchor_unproved" },
+    { file = "src/store/quality/bar.rs", symbol = "Bar::expects_proof" },
+]
+depends_on = [
+    "an-apply-result-lists-one-warning-per-op-and-counts-the-rest",
+    "status-lint-shows-each-rule-of-the-bar-a-stored-decision-breaks",
+]

@@ -66,7 +66,8 @@ export async function review() {
 /**
  * The band: the proposed decisions, a reading of the errors `check` fails
  * on and of each mark present; how many decisions of all the owner
- * accepted, and how many a rule holds against those nothing holds.
+ * accepted, how many a rule holds, and how many a test holds against
+ * those nothing holds.
  * @param {StatusResult['counts']} graph what `status` counts of the graph
  * @param {NonNullable<StatusResult['counts']['queue']>} counts
  * @param {CheckResult['counts'] | null} failing what `check` counts, `null` when it gave no result
@@ -90,7 +91,8 @@ function band(graph, counts, failing) {
       readings.length > 0 ? h('ul', { class: 'hchips' }, readings) : null),
     h('div', { class: 'hread' },
       reading(counts.accepted, 'accepted by you', `of ${graph.decisions}`, graph.decisions),
-      reading(graph.by_rule, 'held by a rule', `${graph.on_trust} on trust`, graph.decisions)));
+      reading(graph.by_rule, 'held by a rule', `of ${graph.decisions}`, graph.decisions),
+      reading(graph.by_test, 'held by a test', `${graph.on_trust} on trust`, graph.decisions)));
 }
 
 /**

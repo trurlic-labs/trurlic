@@ -14,6 +14,7 @@ This project records its architecture decisions in `.trurlic/`, one TOML file pe
 
 - Record a choice that shapes a contract, such as an interface, a file or wire format, a boundary between modules or a rule other code relies on, with the alternatives it rejected and why. Never record a small implementation choice.
 - A ruling that something stays as it is, with its reason, is a decision too; its rejected alternative is the change that was refused.
+- Where a test of the project holds the choice, name it as the decision's proof, `proof = {test = {file, symbol}}`; trurlic checks that it names a test and never runs it. Where neither a test nor a rule can hold the choice, say so in its reason.
 - Every change of a decision's text is one batch through `apply`, the MCP tool or `trurlic apply <file>`, with an origin that names the change in words. A decision your change makes wrong or stale is revised, renamed or removed in the same batch.
 - A decision that `brief` marks as asking first is an architecture choice. Put it to the owner as a question with its options and your recommendation before you build on it, and record the answer.
 - Only the owner accepts a decision. Set `status = "accepted"` in a decision's file only for a choice the owner made in the conversation.

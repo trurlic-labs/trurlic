@@ -72,7 +72,7 @@ fn status_lists_each_finding_with_its_kind_and_cause() {
     let item = |decision: &str, anchor: &str, kind: &str, cause: &str| {
         let not_resolving = !matches!(kind, "unverified" | "weak");
         let finding = json!({ "kind": kind, "cause": cause, "not_resolving": not_resolving });
-        json!({ "decision": decision, "anchor": anchor, "finding": finding })
+        json!({ "decision": decision, "part": "anchor", "anchor": anchor, "finding": finding })
     };
     assert_eq!(
         status["anchors"]["items"],
@@ -96,7 +96,10 @@ fn status_lists_each_finding_with_its_kind_and_cause() {
     );
     assert_eq!(
         status["counts"]["anchors"],
-        json!({ "unresolved": 2, "malformed": 2, "ambiguous": 2, "unverified": 2, "weak": 2 })
+        json!({
+            "unresolved": 2, "malformed": 2, "not_test": 0, "ambiguous": 2, "unverified": 2,
+            "weak": 2,
+        })
     );
     let whole = client.call_tool("status", json!({}));
     assert!(whole.get("anchors").is_none(), "{whole}");
@@ -237,7 +240,8 @@ fn the_anchors_section_is_the_same_from_the_command_line() {
     let text = String::from_utf8(text.stdout).unwrap();
     assert!(
         text.contains(
-            "anchors: 1 unresolved, 0 malformed, 0 ambiguous, 0 unverified, 1 weak\n  \
+            "anchors: 1 unresolved, 0 malformed, 0 not a test, 0 ambiguous, 0 unverified, 1 \
+             weak\n  \
              unresolved: `src/gone.rs` of `d`: nothing is at its path in this tree\n  \
              weak: `src/lib.rs::run` of `d`: its symbol is one name, defined in 10 files of its kind\n"
         ),
@@ -296,7 +300,10 @@ fn a_tree_with_no_git_is_judged_alike() {
 
     assert_eq!(
         status["counts"]["anchors"],
-        json!({ "unresolved": 1, "malformed": 0, "ambiguous": 0, "unverified": 0, "weak": 0 })
+        json!({
+            "unresolved": 1, "malformed": 0, "not_test": 0, "ambiguous": 0, "unverified": 0,
+            "weak": 0,
+        })
     );
     let stderr = project.run_refused(&["check"]);
     assert!(
@@ -315,7 +322,8 @@ fn the_count_line_is_printed_with_no_finding() {
     let text = project.run_ok(&["status", "--section", "anchors"]).stdout;
     let whole = project.run_ok(&["status"]).stdout;
 
-    let line = "anchors: 0 unresolved, 0 malformed, 0 ambiguous, 0 unverified, 0 weak\n";
+    let line =
+        "anchors: 0 unresolved, 0 malformed, 0 not a test, 0 ambiguous, 0 unverified, 0 weak\n";
     assert!(String::from_utf8(text).unwrap().contains(line));
     assert!(!String::from_utf8(whole).unwrap().contains("anchors:"));
 }
@@ -441,4 +449,83 @@ fn an_origin_leaves_the_verdict_on_an_anchor_as_it_is() {
 
     assert_eq!(whole["anchors"]["items"], json!([]), "{whole}");
     assert_eq!(narrowed["anchors"]["items"], json!([]), "{narrowed}");
+}
+
+/// A decision anchored at `src/lib.rs::open`, `status`, whose proof names
+/// the test `test` of `tests/lib.rs`.
+fn proved(project: &Project, status: &str, test: &str) {
+    anchored(project, "d", &["src/lib.rs::open"], status);
+    let text = project.read("decisions/d.toml");
+    let proof =
+        format!("proof = {{ test = {{ file = \"tests/lib.rs\", symbol = \"{test}\" }} }}\n");
+    project.write("decisions/d.toml", &format!("{text}{proof}"));
+    project.run_ok(&["fmt"]);
+}
+
+/// The test a proof names is judged as an anchor by `check`: one not yet
+/// written is planned on a proposed decision, which passes, and stale on
+/// an accepted one, which fails; one that names a helper of a test module
+/// fails whatever the status; a test passes, and trurlic runs none.
+#[test]
+fn check_judges_the_test_a_proof_names_as_an_anchor_and_holds_it_to_being_a_test() {
+    let tests = "#[cfg(test)]\nmod tests {\n    fn helper() {}\n    #[test]\n    fn opens() {\n        \
+                 std::process::abort();\n    }\n}\n";
+    let cases = [
+        (
+            "proposed",
+            "tests::later",
+            Some(0),
+            "  note: proof `tests/lib.rs::tests::later` of `d` is planned: its file defines nothing its \
+             symbol names\n",
+        ),
+        (
+            "accepted",
+            "tests::later",
+            Some(1),
+            "  error: proof `tests/lib.rs::tests::later` of `d` is stale: its file defines nothing its \
+             symbol names\n",
+        ),
+        (
+            "proposed",
+            "tests::helper",
+            Some(1),
+            "  error: proof `tests/lib.rs::tests::helper` of `d` is not_test: it names a function of \
+             test code that is no test itself\n",
+        ),
+        ("accepted", "tests::opens", Some(0), ""),
+    ];
+    for (status, test, code, line) in cases {
+        let project = project();
+        project.source("tests/lib.rs", tests);
+        proved(&project, status, test);
+
+        let output = project.command().arg("check").output().unwrap();
+
+        let stderr = String::from_utf8(output.stderr).unwrap();
+        assert_eq!(output.status.code(), code, "{test}: {stderr}");
+        assert!(stderr.starts_with(line), "{test}: {stderr}");
+    }
+}
+
+/// A decision with no anchor has the test its proof names judged all the
+/// same, read where the walk does not go, under a dot directory: a test
+/// there holds it, and a name that is nothing there is stale.
+#[test]
+fn the_test_of_a_decision_with_no_anchor_is_judged_where_the_walk_does_not_go() {
+    let tests = "#[cfg(test)]\nmod tests {\n    #[test]\n    fn holds() {}\n}\n";
+    for (symbol, code) in [("tests::holds", Some(0)), ("tests::gone", Some(1))] {
+        let project = project();
+        project.source(".ci/lib.rs", tests);
+        anchored(&project, "d", &[], "accepted");
+        let text = project.read("decisions/d.toml");
+        let proof =
+            format!("proof = {{ test = {{ file = \".ci/lib.rs\", symbol = \"{symbol}\" }} }}\n");
+        project.write("decisions/d.toml", &format!("{text}{proof}"));
+        project.run_ok(&["fmt"]);
+
+        let output = project.command().arg("check").output().unwrap();
+
+        let stderr = String::from_utf8(output.stderr).unwrap();
+        assert_eq!(output.status.code(), code, "{symbol}: {stderr}");
+    }
 }

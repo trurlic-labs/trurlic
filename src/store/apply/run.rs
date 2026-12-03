@@ -40,7 +40,8 @@ impl Writer<'_> {
         let mut scan = bar.scan();
         let hits = origin_hits(&batch, bar, &mut scan)?;
         let mut context = Context::new(batch.origin.as_deref(), bar, scan, hits)?;
-        let more_origin_warnings = warning::report(None, &mut context.hits, &mut context.warnings);
+        let more_origin_warnings =
+            warning::report(None, false, &mut context.hits, &mut context.warnings);
         let mut edit = Edit::new(&mut self.state);
         let (done, named) = match run(&mut edit, batch.ops, &mut context) {
             Ok(ran) => ran,
@@ -102,8 +103,9 @@ fn run(
         };
         match apply_op(edit, op, context) {
             Ok(mut outcome) => {
+                let unproved = std::mem::take(&mut context.unproved);
                 let (hits, warnings) = (&mut context.hits, &mut context.warnings);
-                outcome.more_warnings = warning::report(Some(index), hits, warnings);
+                outcome.more_warnings = warning::report(Some(index), unproved, hits, warnings);
                 done.push(outcome);
             }
             Err(Fault {

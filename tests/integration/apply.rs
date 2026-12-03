@@ -283,7 +283,10 @@ fn status_on_the_command_line_is_the_tool() {
     );
     let text = String::from_utf8(project.run_ok(&["status"]).stdout).unwrap();
     assert!(
-        text.contains("decisions: 3 (3 project-wide, 3 proposed; 0 held by a rule, 3 on trust)\n"),
+        text.contains(
+            "decisions: 3 (3 project-wide, 3 proposed; 0 held by a rule, 0 by a test, 3 on \
+             trust)\n"
+        ),
         "{text}"
     );
 }
@@ -367,7 +370,7 @@ fn a_likely_duplicate_warns_over_both_surfaces() {
     assert!(
         status.contains(
             "lint: 6 (3 likely duplicate pair(s), 0 quality finding(s), 3 decision(s) with \
-             only file anchors)\n  likely duplicates (1.000000): `lock-writes` and `retry`\n  \
+             only file anchors, 0 anchored at a symbol with no proof)\n  likely duplicates (1.000000): `lock-writes` and `retry`\n  \
              likely duplicates (0.820476): `lock-writes` and `writes-lock`\n  \
              likely duplicates (0.820476): `retry` and `writes-lock`\n"
         ),
@@ -488,7 +491,8 @@ fn the_quality_table_holds_both_surfaces_alike() {
     );
     let status = String::from_utf8(project.run_ok(&["status"]).stdout).unwrap();
     assert!(
-        status.contains("quality: 2 limit(s), 0 refusing and 1 warning pattern(s) in [quality]\n"),
+        status
+            .contains("quality: 2 limit(s), 0 refusing pattern(s) and 1 warning(s) in [quality]\n"),
         "{status}"
     );
 

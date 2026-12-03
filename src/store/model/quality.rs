@@ -26,6 +26,10 @@ pub(crate) struct Quality {
     /// A batch that records a decision or gives a revise a choice, reason
     /// or alternatives names an `origin`.
     pub(crate) require_origin: bool,
+    /// A decision anchored at a symbol and held by no proof is warned of:
+    /// in the result of the `apply` op that leaves it so, and in the lint
+    /// section of `status`. Never a refusal.
+    pub(crate) expect_proof: bool,
     /// The project's own rules, in the order a refusal numbers them.
     pub(crate) patterns: Vec<Pattern>,
 }
@@ -124,6 +128,8 @@ struct QualityFields {
     anchors_max: Option<usize>,
     #[serde(default)]
     require_origin: bool,
+    #[serde(default)]
+    expect_proof: bool,
     #[serde(default)]
     patterns: Vec<Pattern>,
 }
@@ -247,6 +253,7 @@ impl TryFrom<QualityFields> for Quality {
             alternative_words_max: fields.alternative_words_max,
             anchors_max: fields.anchors_max,
             require_origin: fields.require_origin,
+            expect_proof: fields.expect_proof,
             patterns: fields.patterns,
         })
     }
@@ -294,7 +301,7 @@ mod tests {
         let full = quality(&format!(
             "reason_words = {{ min = 2, max = 9 }}\nalternatives_max = 3\n\
              alternative_words_max = 30\nanchors_max = 8\nrequire_origin = true\n\
-             [[patterns]]\n{PATTERN}"
+             expect_proof = true\n[[patterns]]\n{PATTERN}"
         ))
         .unwrap();
         assert_eq!(
@@ -312,7 +319,7 @@ mod tests {
             ),
             (Some(3), Some(30), Some(8))
         );
-        assert!(full.require_origin);
+        assert!(full.require_origin && full.expect_proof);
         assert_eq!(full.patterns[0].fields, [DecisionField::Choice].into());
         assert_eq!(full.patterns[0].level, Level::Warn);
         assert!(!full.is_default());

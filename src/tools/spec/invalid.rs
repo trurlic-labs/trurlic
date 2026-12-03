@@ -74,6 +74,9 @@ pub(in crate::tools) enum Fault {
         min_items: usize,
     },
     NotOneOf(Vec<&'static str>),
+    /// An object that holds none of these keys, or several, where it
+    /// holds exactly one.
+    NotOneKeyOf(Vec<&'static str>),
     /// A text that is no search's query.
     Query(QueryFault),
     /// A path out of the grammar of an anchor's `file`, which a path is
@@ -97,6 +100,9 @@ impl fmt::Display for Fault {
                 write!(f, "has {items} items, under the least of {min_items}")
             }
             Self::NotOneOf(names) => write!(f, "must be one of: {}", names.join(", ")),
+            Self::NotOneKeyOf(names) => {
+                write!(f, "must hold exactly one of: {}", names.join(", "))
+            }
             Self::Query(fault) => fault.fmt(f),
             Self::Path(fault) => write!(f, "is a path in an anchor's grammar, and {fault}"),
         }

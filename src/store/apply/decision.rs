@@ -49,6 +49,7 @@ pub(super) fn record(
         proof,
     };
     check::bar(batch, &decision, &DecisionField::IN_FILE_ORDER, &sources)?;
+    batch.unproved = batch.bar.expects_proof(&decision);
     // clone: the graph keys the node by its name, and the result names it.
     edit.put_decision(op.name.clone(), decision);
     edit.recorded(&op.name);
@@ -94,6 +95,7 @@ pub(super) fn revise(
     restatus(before, &mut after, batch.origin);
     let gains_edges = !after.depends_on.is_subset(&before.depends_on);
     let status = (after.status.kind() != before.status.kind()).then(|| after.status.kind());
+    batch.unproved = batch.bar.expects_proof(&after);
     // clone: the graph keys the node by its name, and the result names it.
     edit.put_decision(name.clone(), after);
     if gains_edges {
@@ -159,7 +161,7 @@ fn revised(edit: &Edit<'_>, op: Revise) -> Result<(Decision, Sources), Fault> {
 pub(super) fn remove_proof(
     edit: &mut Edit<'_>,
     op: RemoveProof,
-    batch: &Context<'_>,
+    batch: &mut Context<'_>,
 ) -> Result<Done, Fault> {
     let before = existing(edit, &op.name, Field::Name)?;
     if before.proof.is_none() {
@@ -170,6 +172,7 @@ pub(super) fn remove_proof(
     after.proof = None;
     restatus(before, &mut after, batch.origin);
     let status = (after.status.kind() != before.status.kind()).then(|| after.status.kind());
+    batch.unproved = batch.bar.expects_proof(&after);
     // clone: the graph keys the node by its name, and the result names it.
     edit.put_decision(op.name.clone(), after);
     Ok(Done {
@@ -485,10 +488,12 @@ mod tests {
     use crate::store::apply::*;
     use crate::store::format::canonical;
     use crate::store::graph::NodeFile;
-    use crate::store::model::{AcceptedText, AcceptedVia, Anchor, ProofInput, Status, StatusName};
+    use crate::store::model::{
+        AcceptedText, AcceptedVia, Anchor, ProofInput, Status, StatusName, TestInput,
+    };
     use crate::store::testing::{
         add, anchor, apply, apply_batch, batch_under, decision, graph, record, refused, rename,
-        revise, rule, rule_input, sample_component, sample_decision, write_node,
+        revise, rule, rule_input, sample_component, sample_decision, test_proof, write_node,
     };
     use crate::store::{Field, Store};
 
@@ -842,6 +847,89 @@ mod tests {
             ]
         );
         governed.expect("a survivor the same proof governs absorbs it");
+    }
+
+    fn test_of(symbol: &str) -> Option<ProofInput> {
+        Some(ProofInput::Test(TestInput {
+            file: "tests/sign.rs".into(),
+            symbol: symbol.into(),
+        }))
+    }
+
+    /// A test is text of the decision as a rule is: a record writes it, a
+    /// revise of an accepted one's test proposes the new one with the
+    /// accepted test kept, and a removal proposes no proof with it kept.
+    #[test]
+    fn a_test_as_a_proof_is_recorded_revised_and_removed_as_proposed_text() {
+        let tmp = TempDir::new().unwrap();
+        let store = graph(tmp.path());
+        let mut held = record("held", "auth");
+        held.proof = test_of("signs");
+        let mut sign = decision(&store, "sign");
+        sign.proof = Some(test_proof("tests/sign.rs", "signs"));
+        write_node(&store, &NodeFile::Decision("sign".into()), &sign);
+        let accepted = |name: &str| {
+            let decision = decision(&store, name);
+            let Status::Proposed {
+                accepted_text: Some(accepted),
+            } = decision.status
+            else {
+                panic!("{:?}", decision.status);
+            };
+            (decision.proof, accepted.proof)
+        };
+        let mut other = revise("sign");
+        other.proof = test_of("rotates");
+        let remove = Op::RemoveProof(RemoveProof {
+            name: "sign".into(),
+        });
+
+        apply(&store, vec![Op::Record(held)]).unwrap();
+        let revised = apply(&store, vec![Op::Revise(other)]).unwrap();
+        let proposed = accepted("sign");
+        apply(&store, vec![remove]).unwrap();
+        let removed = accepted("sign");
+
+        let signs = Some(test_proof("tests/sign.rs", "signs"));
+        assert_eq!(decision(&store, "held").proof, signs);
+        assert_eq!(revised.ops[0].status, Some(StatusName::Proposed));
+        let rotates = Some(test_proof("tests/sign.rs", "rotates"));
+        assert_eq!(proposed, (rotates, signs.clone()));
+        assert_eq!(removed, (None, signs));
+    }
+
+    /// A merge keeps the survivor's test and absorbs a decision whose
+    /// governing test the survivor's governs too; one it would drop is
+    /// refused, as a rule is.
+    #[test]
+    fn a_merge_keeps_the_survivor_s_test_and_refuses_to_drop_the_absorbed_one_s() {
+        let tmp = TempDir::new().unwrap();
+        let store = graph(tmp.path());
+        let held = |name: &str, symbol: &str| {
+            let mut decision = decision(&store, name);
+            decision.proof = Some(test_proof("tests/sign.rs", symbol));
+            write_node(&store, &NodeFile::Decision(name.into()), &decision);
+        };
+        let merge = || {
+            vec![Op::Merge(Merge {
+                survivor: "sign".into(),
+                absorbed: "rotate".into(),
+                expects: None,
+            })]
+        };
+        held("sign", "signs");
+        held("rotate", "rotates");
+
+        let dropped = refused(&store, merge());
+        held("rotate", "signs");
+        apply(&store, merge()).unwrap();
+
+        assert_eq!(
+            (dropped.path(), dropped.rule),
+            ("ops[0].absorbed".into(), Rule::DropsProof)
+        );
+        let survivor = decision(&store, "sign").proof;
+        assert_eq!(survivor, Some(test_proof("tests/sign.rs", "signs")));
     }
 
     #[test]

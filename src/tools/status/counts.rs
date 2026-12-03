@@ -19,6 +19,8 @@ pub(crate) struct Counts {
     pub(crate) proposed: usize,
     /// Of the decisions, those a rule holds: the proof that governs each.
     pub(crate) by_rule: usize,
+    /// Of the decisions, those a named test holds, as `by_rule` counts.
+    pub(crate) by_test: usize,
     /// Of the decisions, those no proof holds.
     pub(crate) on_trust: usize,
     pub(crate) edges: usize,
@@ -53,10 +55,11 @@ pub(super) fn counts(state: &ProjectState, origin: Option<&str>, issues: usize) 
         .values()
         .map(|decision| decision.depends_on.len())
         .sum();
-    let (mut by_rule, mut on_trust) = (0, 0);
+    let (mut by_rule, mut by_test, mut on_trust) = (0, 0, 0);
     for decision in &decisions {
         match decision.proofs().governing {
             Some(Proof::Rule(_)) => by_rule += 1,
+            Some(Proof::Test(_)) => by_test += 1,
             None => on_trust += 1,
         }
     }
@@ -72,6 +75,7 @@ pub(super) fn counts(state: &ProjectState, origin: Option<&str>, issues: usize) 
             .filter(|decision| matches!(decision.status, Status::Proposed { .. }))
             .count(),
         by_rule,
+        by_test,
         on_trust,
         edges,
         issues,
@@ -105,7 +109,7 @@ pub(super) fn quality_counts(quality: &Quality) -> QualityCounts {
     QualityCounts {
         limits,
         refusing: at(Level::Refuse),
-        warning: at(Level::Warn),
+        warning: at(Level::Warn) + usize::from(quality.expect_proof),
     }
 }
 
@@ -132,6 +136,8 @@ impl Output for Counts {
         let by_rule = "Of them, those a rule holds: the proof that governs each, on a revision \
                        the one the owner accepted.";
         fields.required("by_rule", by_rule, &Count, |counts| &counts.by_rule);
+        let by_test = "Of them, those a named test holds, as `by_rule` counts them.";
+        fields.required("by_test", by_test, &Count, |counts| &counts.by_test);
         let on_trust = "Of them, those no proof holds.";
         fields.required("on_trust", on_trust, &Count, |counts| &counts.on_trust);
         fields.required("edges", "`depends_on` edges.", &Count, |counts| {
@@ -175,7 +181,7 @@ impl Output for QualityCounts {
         fields.required("limits", limits, &Count, |counts| &counts.limits);
         let refusing = "Patterns that refuse a write.";
         fields.required("refusing", refusing, &Count, |counts| &counts.refusing);
-        let warning = "Patterns that warn in the result.";
+        let warning = "Patterns that warn in the result, and `expect_proof` when set.";
         fields.required("warning", warning, &Count, |counts| &counts.warning);
     }
 }
@@ -185,7 +191,7 @@ mod tests {
     use super::*;
 
     /// The limits set, `require_origin` among them, and the patterns by
-    /// level.
+    /// level, `expect_proof` among those that warn.
     #[test]
     fn the_quality_counts_follow_the_table() {
         use crate::store::{DecisionField, Pattern};
@@ -208,16 +214,20 @@ mod tests {
             pattern(Level::Warn),
         ];
         let some = quality_counts(&quality);
+        quality.expect_proof = true;
+        let expecting = quality_counts(&quality);
         assert_eq!((some.limits, some.refusing, some.warning), (3, 1, 2));
+        assert_eq!(expecting.warning, 3);
     }
 
     /// A decision is counted by the proof that governs it: a revision
     /// that only proposes a rule stays on trust until the owner accepts
-    /// it, and one whose accepted rule it would remove stays held.
+    /// it, one whose accepted rule it would remove stays held, and one
+    /// accepted with a test is counted by that test whatever it proposes.
     #[test]
     fn a_revision_is_counted_by_the_proof_it_was_accepted_with() {
         use crate::store::AcceptedText;
-        use crate::store::testing::{empty_state, rule, sample_decision};
+        use crate::store::testing::{empty_state, rule, sample_decision, test_proof};
 
         let revision = |accepted: Option<Proof>, own: Option<Proof>| {
             let mut decision = sample_decision("project");
@@ -236,11 +246,17 @@ mod tests {
         let mut state = empty_state();
         let adds = revision(None, Some(rule(&["src"], &[])));
         let removes = revision(Some(rule(&["src"], &[])), None);
+        let tested = test_proof("tests/a.rs", "holds");
+        let swaps = revision(Some(tested.clone()), Some(rule(&["src"], &[])));
+        let keeps = revision(Some(tested.clone()), Some(tested));
         state.decisions.insert("adds".into(), adds);
         state.decisions.insert("removes".into(), removes);
+        state.decisions.insert("swaps".into(), swaps);
+        state.decisions.insert("keeps".into(), keeps);
 
         let counts = counts(&state, None, 0);
 
-        assert_eq!((counts.by_rule, counts.on_trust), (1, 1));
+        let held = (counts.by_rule, counts.by_test, counts.on_trust);
+        assert_eq!(held, (1, 2, 1));
     }
 }

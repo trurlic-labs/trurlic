@@ -9,17 +9,20 @@ use crate::store::model::{Decision, Proof};
 /// [`ProjectState::asks_first`] holds.
 pub(crate) const ASKS_FIRST: &str = "Whether it asks the owner first: its component is one \
                                      `[ownership] ask_first` lists, or a rule is its proof or \
-                                     the proof the owner accepted.";
+                                     the proof the owner accepted; a test as its proof asks \
+                                     nothing.";
 
 impl ProjectState {
     /// Whether `decision` asks the owner first: its component is one
     /// `[ownership] ask_first` lists, `project` for a project-wide rule, or
     /// a rule is a proof it holds, its own or the one its accepted text
-    /// keeps.
+    /// keeps. A test as its proof asks nothing: it holds a local choice as
+    /// well as an architecture one.
     #[must_use]
     pub(crate) fn asks_first(&self, decision: &Decision) -> bool {
         let rule = |proof: &Proof| match proof {
             Proof::Rule(_) => true,
+            Proof::Test(_) => false,
         };
         let listed = self
             .project
@@ -33,7 +36,7 @@ impl ProjectState {
 #[cfg(test)]
 mod tests {
     use crate::store::model::{AcceptedText, PROJECT_COMPONENT, Status};
-    use crate::store::testing::{empty_state, rule, sample_decision};
+    use crate::store::testing::{empty_state, rule, sample_decision, test_proof};
 
     #[test]
     fn by_default_a_project_wide_decision_asks_first_and_a_component_s_does_not() {
@@ -73,5 +76,14 @@ mod tests {
 
         assert!(state.asks_first(&own));
         assert!(state.asks_first(&accepted));
+    }
+
+    #[test]
+    fn a_decision_a_test_holds_asks_first_by_its_component_alone() {
+        let state = empty_state();
+        let mut held = sample_decision("store");
+        held.proof = Some(test_proof("tests/store.rs", "opens"));
+
+        assert!(!state.asks_first(&held));
     }
 }

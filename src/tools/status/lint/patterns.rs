@@ -453,6 +453,7 @@ mod tests {
             pairs: None,
             quality: total,
             file_anchors_only: 0,
+            expect_proof: 0,
             patterns: None,
         };
         let fit = |_, listed: Listed<LintItem>| {
@@ -468,7 +469,9 @@ mod tests {
         let part = fitted(items, fit, Some(&mut counts));
         let listed = part.items.iter().map(|item| match item {
             LintItem::Quality(found) => found.decision.clone(),
-            LintItem::Duplicate { .. } | LintItem::FileAnchorsOnly { .. } => String::new(),
+            LintItem::Duplicate { .. }
+            | LintItem::FileAnchorsOnly { .. }
+            | LintItem::ExpectProof { .. } => String::new(),
         });
         (listed.collect(), part.omitted, counts.patterns.unwrap())
     }

@@ -90,6 +90,7 @@ impl<'t> TreeIndex<'t> {
             visibility: what.visibility,
             doc,
             self_type: what.self_type,
+            test: what.test,
         }
     }
 

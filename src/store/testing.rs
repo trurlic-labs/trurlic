@@ -14,7 +14,7 @@ use crate::store::graph::{NodeFile, ProjectState};
 use crate::store::model::{
     Anchor, COMPONENTS_DIR, Component, DECISIONS_DIR, Decision, FORMAT_VERSION, Ownership,
     PROJECT_COMPONENT, PROJECT_FILE, Placement, Project, Proof, ProofInput, Quality, RuleInput,
-    STATE_DIR, STORE_DIR, Status, Timestamp,
+    STATE_DIR, STORE_DIR, Status, TestInput, Timestamp,
 };
 use crate::{Error, Result};
 
@@ -129,6 +129,15 @@ pub(crate) fn proof(rule: RuleInput) -> Proof {
 /// The proof of [`rule_input`].
 pub(crate) fn rule(nodes: &[&str], names_only: &[&str]) -> Proof {
     proof(rule_input(nodes, names_only))
+}
+
+/// The proof of the test `symbol` of `file`.
+pub(crate) fn test_proof(file: &str, symbol: &str) -> Proof {
+    Proof::try_from(ProofInput::Test(TestInput {
+        file: file.to_owned(),
+        symbol: symbol.to_owned(),
+    }))
+    .unwrap()
 }
 
 /// A `[quality]` pattern no cache holds over [`coin_flips`]: its lazy

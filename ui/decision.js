@@ -9,7 +9,8 @@
 // to, the proof `status` says holds it and the one a revision proposes in
 // its place, and its nearest likely duplicate. An
 // anchor `check` gives a finding of reads as that finding, what git tells
-// included; one it gives none of, as this tree reads it. A decision of
+// included; one it gives none of, as this tree reads it; a test a proof
+// names reads alike. A decision of
 // the queue has the walk's stepper, `j` and `k`.
 
 /** @import { StatusResult } from './types/routes.js' */
@@ -31,6 +32,7 @@ import { cuts, stopped } from './shell.js';
 /** @typedef {NonNullable<StatusResult['decision']>} Whole */
 /** What a rule finds in this tree. @typedef {NonNullable<NonNullable<Whole['rules']>['governing']>} Judgment */
 /** A proof, as a decision's text holds it. @typedef {NonNullable<Whole['proof']>} Proof */
+/** A test a proof names, as this tree reads it. @typedef {NonNullable<NonNullable<Whole['tests']>['governing']>} Tested */
 
 /** The head of the alternatives: options while the decision waits for the owner, rejected once accepted. @type {Record<Whole['status'], string>} */
 const OPTIONS = { proposed: 'Options', accepted: 'Rejected' };
@@ -207,17 +209,23 @@ function where(whole, check) {
   const { omitted, more } = whole.dependents;
   if (omitted) leaned.push(h('p', { class: 'srow quiet' }, more ? `${omitted} more: ${more}` : `${omitted} more`));
   const duplicate = whole.duplicates[0];
+  const items = check.kind === 'result' ? check.result.anchors : [];
   /** @type {Map<string, Finding>} */
-  const checked = new Map(check.kind === 'result' ? check.result.anchors.map((item) => [item.anchor, item.finding]) : []);
+  const checked = new Map(items.filter((item) => item.part === 'anchor').map((item) => [item.anchor, item.finding]));
+  /** @type {Map<string, Finding>} */
+  const proved = new Map(items.filter((item) => item.part === 'proof').map((item) => [item.anchor, item.finding]));
   const anchors = whole.anchors.map((anchor) => anchorRow(anchor, checked.get(anchor.anchor)));
   const proposes = whole.proposes_other_proof;
+  const governing = held(whole.governing_proof, whole.rules?.governing, whole.tests?.governing, proved);
   return h('aside', { class: 'where', 'aria-label': 'Where it sits' },
     h('p', { class: 'wme' }, h('span', { class: 'wnm' }, visible(whole.decision))),
     branch('leans on', whole.depends_on.map(named), false),
     branch('leaned on by', leaned, false),
     branch('anchored to', anchors, false),
-    branch('held by', held(whole.governing_proof, whole.rules?.governing), !proposes && !duplicate),
-    proposes ? branch('a revision proposes', held(whole.proof, whole.rules?.revised), !duplicate) : null,
+    branch('held by', governing, !proposes && !duplicate),
+    proposes
+      ? branch('a revision proposes', held(whole.proof, whole.rules?.revised, whole.tests?.revised, proved), !duplicate)
+      : null,
     duplicate ? branch('likely duplicate', [named(duplicate.decision)], true) : null);
 }
 
@@ -227,14 +235,23 @@ const RESULT = { broken: 'broken', unknown_node: 'unknown node', undecided: 'und
 /**
  * The rows of what holds a decision: `proof`'s rule, its result as
  * `judgment` finds it, then its `nodes` and its `names_only`, an entry
- * that names no node struck; an open ring, `on trust`, without one.
+ * that names no node struck; or `proof`'s test, read as an anchor is, by
+ * `check`'s finding of it in `proved` or as `tested` reads it here; an
+ * open ring, `on trust`, without one.
  * @param {Proof | undefined} proof
  * @param {Judgment | undefined} judgment
+ * @param {Tested | undefined} tested
+ * @param {Map<string, Finding>} proved `check`'s findings of the tests proofs name
  * @returns {HTMLElement[]}
  */
-function held(proof, judgment) {
+function held(proof, judgment, tested, proved) {
   if (!proof) return [h('p', { class: 'srow trust' }, h('b', {}, h('span', { class: 'hb trust' }, 'on trust')))];
-  const { rule } = proof;
+  const { rule, test } = proof;
+  if (test !== undefined) {
+    if (tested === undefined) throw new Error(`status read no test \`${test.file}::${test.symbol}\` its proof names`);
+    return [h('p', { class: 'srow rl' }, h('b', {}, 'test')), anchorRow(tested, proved.get(tested.anchor))];
+  }
+  if (rule === undefined) throw new Error('status gave a proof that is neither a rule nor a test');
   const unknown = new Set(judgment?.unknown_nodes ?? []);
   const causes = (judgment?.undecided ?? []).map((cause) => `${cause.count} ${cause.cause}`).join(', ');
   const result = judgment ? `${RESULT[judgment.result]}${causes ? `: ${causes}` : ''}` : '';

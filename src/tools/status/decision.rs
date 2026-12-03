@@ -5,7 +5,8 @@
 //! whether it asks first ([`ProjectState::asks_first`]); its edges both
 //! ways; each anchor with what the calling tree says of it, git not asked;
 //! what its rules find there, as the `rules` section lists it, with
-//! whether it is broken; and its likely duplicates, the ones `apply`
+//! whether it is broken; the tests its proofs name, each read as an anchor
+//! and held to being a test; and its likely duplicates, the ones `apply`
 //! lists, through the same lookup.
 //!
 //! Its dependents, which no file bounds, are fitted to the room the rest
@@ -23,6 +24,7 @@ use crate::lint::anchors::{AnchorFinding, Unasked};
 use crate::lint::rules::{self, RuleJudgment};
 use crate::sources::{
     self, AnchorDefinition, AnchorReading, DEFINITION_KINDS, Reading, Resolved, TargetKind,
+    TestReadings,
 };
 use crate::store::{
     ASKS_FIRST, Decision, HELD_BY, Label, ProjectState, Proof, ProofKind, Status, StatusName, Store,
@@ -81,6 +83,8 @@ pub(crate) struct WholeDecision {
     pub(crate) entries_not_resolving: usize,
     /// What its rules find, where it holds one.
     pub(crate) rules: Option<RulesItem>,
+    /// The tests its proofs name, read here, where one does.
+    pub(crate) tests: Option<TestReadings>,
     pub(crate) duplicates: Vec<Nearest>,
 }
 
@@ -101,6 +105,13 @@ pub(crate) struct AcceptedText {
 /// A proof as the decision's file states it.
 pub(crate) enum StatedProof {
     Rule(RuleLists),
+    Test(TestName),
+}
+
+/// A test as a proof names it.
+pub(crate) struct TestName {
+    pub(crate) file: String,
+    pub(crate) symbol: String,
 }
 
 /// The lists of a rule, in the order its file writes them.
@@ -117,6 +128,10 @@ impl StatedProof {
                 nodes: rule.nodes().map(str::to_owned).collect(),
                 names_only: rule.names_only().map(str::to_owned).collect(),
                 ordered: rule.is_ordered(),
+            }),
+            Proof::Test(test) => Self::Test(TestName {
+                file: test.file().to_owned(),
+                symbol: test.symbol().to_owned(),
             }),
         }
     }
@@ -167,6 +182,7 @@ pub(super) fn whole(store: &Store, state: &ProjectState, name: &str) -> Outcome<
         anchors_not_resolving: readings.not_resolving,
         entries_not_resolving,
         rules,
+        tests: readings.tests,
         duplicates,
     })
 }
@@ -370,9 +386,9 @@ fn declare_proofs(fields: &mut Shown<'_, WholeDecision>) {
     fields.optional("governing_proof", governing, &kind, |d| {
         d.governing_proof.as_ref()
     });
-    let proposes = "Whether it is a revision whose own `proof`, another rule or none, is \
-                        not the one that governs: `rules.revised` says what a rule it proposes \
-                        finds.";
+    let proposes = "Whether it is a revision whose own `proof`, another one or none, is not \
+                    the one that governs: `rules.revised` says what a rule it proposes finds, \
+                    `tests.revised` what a test it proposes names.";
     fields.required("proposes_other_proof", proposes, &Bool, |d| {
         &d.proposes_other_proof
     });
@@ -414,6 +430,11 @@ fn declare_edges(fields: &mut Shown<'_, WholeDecision>) {
                  from the one the owner accepted, and the fix prompt when it is broken.";
     let kind = Nested::<RulesItem>::new();
     fields.optional("rules", rules, &kind, |d| d.rules.as_ref());
+    let tests = "Present when a proof of it names a test, governing or proposed: each read \
+                 here as an anchor is and held to being a test, the test a revision proposes \
+                 apart from the one the owner accepted.";
+    let kind = Nested::<TestReadings>::new();
+    fields.optional("tests", tests, &kind, |d| d.tests.as_ref());
     let duplicates = "Its likely duplicates, the ones `apply` lists, best first, at most three: \
                       its own nearest, whichever decisions name it among theirs.";
     let kind = Items {
@@ -450,9 +471,38 @@ impl Output for StatedProof {
     fn declare(fields: &mut Shown<'_, Self>) {
         let rule = "A rule over the code tree's edges.";
         let kind = Nested::<RuleLists>::new();
-        fields.required("rule", rule, &kind, |proof| match proof {
-            Self::Rule(rule) => rule,
+        fields.optional("rule", rule, &kind, |proof| match proof {
+            Self::Rule(rule) => Some(rule),
+            Self::Test(_) => None,
         });
+        let test = "A test of the project, named as an anchor names a definition. Trurlic \
+                    never runs it.";
+        let kind = Nested::<TestName>::new();
+        fields.optional("test", test, &kind, |proof| match proof {
+            Self::Test(test) => Some(test),
+            Self::Rule(_) => None,
+        });
+        fields.one_of(&["rule", "test"]);
+    }
+}
+
+impl Output for TestName {
+    fn declare(fields: &mut Shown<'_, Self>) {
+        fields.required("file", "The test's file.", &Str, |test| &test.file);
+        let symbol = "The test's symbol, as an anchor's.";
+        fields.required("symbol", symbol, &Str, |test| &test.symbol);
+    }
+}
+
+impl Output for TestReadings {
+    fn declare(fields: &mut Shown<'_, Self>) {
+        let governing = "The test the proof that governs it names, as `anchors` reads an \
+                         anchor, a finding `not_test` when it names no test.";
+        let kind = Nested::<AnchorReading>::new();
+        fields.optional("governing", governing, &kind, |t| t.governing.as_ref());
+        let revised = "The test a revision proposes in its stead, read as a decision never \
+                       accepted's: `planned` while it is not written.";
+        fields.optional("revised", revised, &kind, |t| t.revised.as_ref());
     }
 }
 

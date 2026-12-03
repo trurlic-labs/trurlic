@@ -5,9 +5,9 @@
 use std::collections::{BTreeMap, BTreeSet};
 
 use crate::code::{CodeFacts, Resolution};
-use crate::store::{Anchor, Decision};
+use crate::store::{Anchor, Decision, Proof};
 
-use super::finding::{Class, Repair, Worktree};
+use super::finding::{Class, Part, Repair, Worktree};
 
 /// Another worktree whose work tree differs from where its line forked
 /// from the calling tree's at the files of some missing anchors, and the
@@ -24,6 +24,45 @@ pub(crate) struct Elsewhere {
 /// The decisions whose anchors are judged, by name.
 pub(crate) type Decisions<'s> = [(&'s str, &'s Decision)];
 
+/// One anchor a decision names, as the judgement reads it.
+#[derive(Debug, Clone, Copy)]
+pub(crate) struct Named<'s> {
+    pub(crate) part: Part,
+    pub(crate) anchor: &'s Anchor,
+    /// Whether it is judged as a decision ever accepted judges its
+    /// anchors: false for the test a revision proposes in its stead,
+    /// planned until the owner accepts it.
+    pub(crate) accepted: bool,
+}
+
+/// Each anchor `decision` names, in the order the judgement reads them:
+/// its anchors, then the test its governing proof names, judged as its
+/// anchors are, then the one a revision proposes in its stead, judged as
+/// a decision never accepted judges its anchors.
+pub(crate) fn named(decision: &Decision) -> impl Iterator<Item = Named<'_>> {
+    let accepted = decision.status.ever_accepted();
+    let anchors = decision.anchors.iter().map(move |anchor| Named {
+        part: Part::Anchor,
+        anchor,
+        accepted,
+    });
+    let proofs = decision.proofs();
+    let governing = tested(proofs.governing, accepted);
+    let proposed = tested(proofs.proposed, false);
+    anchors.chain(governing).chain(proposed)
+}
+
+/// The test `proof` names, if it names one, judged as a decision ever
+/// accepted judges its anchors when `accepted`.
+fn tested(proof: Option<&Proof>, accepted: bool) -> Option<Named<'_>> {
+    let anchor = proof.and_then(Proof::test)?.anchor();
+    Some(Named {
+        part: Part::Proof,
+        anchor,
+        accepted,
+    })
+}
+
 /// What each anchor of the decisions resolves to in the calling tree, each
 /// anchor resolved once however many decisions name it.
 #[derive(Debug)]
@@ -36,7 +75,8 @@ impl<'s, 'f> Here<'s, 'f> {
     pub(crate) fn of(decisions: &Decisions<'s>, facts: &'f CodeFacts) -> Self {
         let anchors: BTreeSet<&Anchor> = decisions
             .iter()
-            .flat_map(|(_, decision)| &decision.anchors)
+            .flat_map(|(_, decision)| named(decision))
+            .map(|named| named.anchor)
             .collect();
         let resolutions = anchors
             .into_iter()
@@ -45,15 +85,16 @@ impl<'s, 'f> Here<'s, 'f> {
         Self { facts, resolutions }
     }
 
-    /// The anchors of `decisions` ever accepted that are missing here:
-    /// stale unless another worktree holds them, so those the other
-    /// worktrees are asked about. A planned, malformed or unverified anchor
-    /// is not among them.
+    /// The anchors of `decisions` ever accepted that are missing here,
+    /// the test of a governing proof among them: stale unless another
+    /// worktree holds them, so those the other worktrees are asked about.
+    /// A planned, malformed or unverified anchor is not among them.
     pub(crate) fn unresolved(&self, decisions: &Decisions<'s>) -> BTreeSet<&'s Anchor> {
         decisions
             .iter()
-            .filter(|(_, decision)| decision.status.ever_accepted())
-            .flat_map(|(_, decision)| &decision.anchors)
+            .flat_map(|(_, decision)| named(decision))
+            .filter(|named| named.accepted)
+            .map(|named| named.anchor)
             .filter(|anchor| {
                 let resolution = self.resolutions.get(anchor);
                 resolution

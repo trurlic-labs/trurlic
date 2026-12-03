@@ -276,17 +276,20 @@ fn a_report_past_its_budget_counts_the_decisions_it_leaves_out() {
 /// The report of a change that touches each kind of anchor, a decision
 /// of each label among them, in the order of a brief: a revision of one
 /// that asks first shows the accepted choice standing, any other revision
-/// the proposed choice binding, and one a rule holds says so and asks
-/// first.
+/// the proposed choice binding, one a rule holds says so and asks first,
+/// and one a test holds says so alone.
 #[test]
 fn the_report_lists_each_touch_and_label_in_order() {
     let revised = "status = \"proposed\"\norigin = \"rework\"\n";
     let held = format!("{ACCEPTED}proof = {{ rule = {{ nodes = [\"app\"] }} }}\n");
+    let tested = format!(
+        "{ACCEPTED}proof = {{ test = {{ file = \"tests/load.rs\", symbol = \"loads\" }} }}\n"
+    );
     let accepted_text = "[accepted_text]\nchoice = \"The accepted choice\"\n\
                          reason = \"The accepted reason\"\n";
     let project = project(&[
         ("a-rule", "project", &["app"], ACCEPTED),
-        ("b-load", "store", &["src/store.rs::load", "src"], ACCEPTED),
+        ("b-load", "store", &["src/store.rs::load", "src"], &tested),
         ("c-save", "project", &["src/store.rs::save"], revised),
         (
             "d-parse",

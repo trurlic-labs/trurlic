@@ -1,4 +1,4 @@
-//! A finding of the `lint` section, of one of three kinds, declared once
+//! A finding of the `lint` section, of one of four kinds, declared once
 //! for the output schema and the JSON, and the most findings of each kind
 //! one result can show.
 
@@ -23,6 +23,9 @@ pub(crate) enum LintItem {
     /// A decision whose anchors all name a file and no symbol: none says
     /// what part of its file the decision constrains.
     FileAnchorsOnly { decision: String },
+    /// A decision anchored at a symbol that no proof holds, under
+    /// `[quality] expect_proof`.
+    ExpectProof { decision: String },
 }
 
 /// A rule of the bar a stored decision breaks, as a refusal names it.
@@ -59,16 +62,23 @@ pub(in crate::tools::status) enum LintKind {
     Duplicate,
     Quality,
     FileAnchorsOnly,
+    ExpectProof,
 }
 
 impl LintKind {
-    const ALL: [Self; 3] = [Self::Duplicate, Self::Quality, Self::FileAnchorsOnly];
+    const ALL: [Self; 4] = [
+        Self::Duplicate,
+        Self::Quality,
+        Self::FileAnchorsOnly,
+        Self::ExpectProof,
+    ];
 
     const fn as_str(self) -> &'static str {
         match self {
             Self::Duplicate => "duplicate",
             Self::Quality => "quality",
             Self::FileAnchorsOnly => "file_anchors_only",
+            Self::ExpectProof => "expect_proof",
         }
     }
 }
@@ -79,6 +89,7 @@ impl LintItem {
             Self::Duplicate { .. } => &LintKind::Duplicate,
             Self::Quality(_) => &LintKind::Quality,
             Self::FileAnchorsOnly { .. } => &LintKind::FileAnchorsOnly,
+            Self::ExpectProof { .. } => &LintKind::ExpectProof,
         }
     }
 }
@@ -158,6 +169,9 @@ pub(super) fn lint_limit(kind: LintKind) -> usize {
         LintKind::FileAnchorsOnly => LintItem::FileAnchorsOnly {
             decision: "a".into(),
         },
+        LintKind::ExpectProof => LintItem::ExpectProof {
+            decision: "a".into(),
+        },
     };
     MAX_TOOL_RESULT_BYTES / json_len(&to_value(&smallest)).saturating_add(1)
 }
@@ -177,13 +191,14 @@ impl Output for LintItem {
                      have a TF-IDF cosine of 0.5 or more; `quality`, a rule of the bar the \
                      stored decision breaks; `file_anchors_only`, a decision whose anchors all \
                      name a file and no symbol, so none says what part of it the decision \
-                     constrains.";
+                     constrains; `expect_proof`, a decision anchored at a symbol that no proof \
+                     holds, under `[quality] expect_proof`.";
         fields.required("kind", about, &kind, |item| item.kind());
         let decision = "The decision it is about; a duplicate's first by name.";
         fields.required("decision", decision, &Str, |item| match item {
-            LintItem::Duplicate { decision, .. } | LintItem::FileAnchorsOnly { decision } => {
-                decision
-            }
+            LintItem::Duplicate { decision, .. }
+            | LintItem::FileAnchorsOnly { decision }
+            | LintItem::ExpectProof { decision } => decision,
             LintItem::Quality(found) => &found.decision,
         });
         declare_duplicate(fields);
@@ -195,12 +210,16 @@ fn declare_duplicate(fields: &mut Shown<'_, LintItem>) {
     let other = "A duplicate's other decision.";
     fields.optional("other", other, &Str, |item| match item {
         LintItem::Duplicate { other, .. } => Some(other),
-        LintItem::Quality(_) | LintItem::FileAnchorsOnly { .. } => None,
+        LintItem::Quality(_) | LintItem::FileAnchorsOnly { .. } | LintItem::ExpectProof { .. } => {
+            None
+        }
     });
     let score = "A duplicate's cosine, to six decimals.";
     fields.optional("score", score, &Str, |item| match item {
         LintItem::Duplicate { score, .. } => Some(score),
-        LintItem::Quality(_) | LintItem::FileAnchorsOnly { .. } => None,
+        LintItem::Quality(_) | LintItem::FileAnchorsOnly { .. } | LintItem::ExpectProof { .. } => {
+            None
+        }
     });
 }
 
@@ -208,7 +227,9 @@ fn declare_duplicate(fields: &mut Shown<'_, LintItem>) {
 const fn quality(item: &LintItem) -> Option<&QualityItem> {
     match item {
         LintItem::Quality(found) => Some(found),
-        LintItem::Duplicate { .. } | LintItem::FileAnchorsOnly { .. } => None,
+        LintItem::Duplicate { .. }
+        | LintItem::FileAnchorsOnly { .. }
+        | LintItem::ExpectProof { .. } => None,
     }
 }
 
@@ -290,6 +311,9 @@ mod tests {
                             },
                         ),
                         LintKind::FileAnchorsOnly => LintItem::FileAnchorsOnly {
+                            decision: "a".into(),
+                        },
+                        LintKind::ExpectProof => LintItem::ExpectProof {
                             decision: "a".into(),
                         },
                     })

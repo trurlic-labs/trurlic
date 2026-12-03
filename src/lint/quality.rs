@@ -2,7 +2,9 @@
 //! it would be written under, and every rule it breaks is a finding
 //! (`Bar`, the store's one home of the rules). A decision whose anchors all
 //! name a file and no symbol is a finding too: none of its anchors says
-//! what part of its file the decision constrains. A write holds an op to
+//! what part of its file the decision constrains; so is one anchored at a
+//! symbol and held by no proof, under `[quality] expect_proof`
+//! ([`Bar::expects_proof`]). A write holds an op to
 //! the bar only in the fields it changes, so a graph below its bar loads,
 //! passes `check` and stays revisable; these findings are that graph made
 //! visible, never an error.
@@ -12,8 +14,6 @@ use std::collections::BTreeMap;
 use rayon::prelude::*;
 
 use crate::store::{Bar, Decision, Shortfall};
-
-use super::rules::holds_rule;
 
 /// The findings of one kind: how many there are, and the first of them, by
 /// decision name, as many as asked for.
@@ -279,7 +279,24 @@ pub(crate) fn file_anchors_only(
     for (name, decision) in decisions {
         let anchors = &decision.anchors;
         let files_only = !anchors.is_empty() && anchors.iter().all(|a| a.symbol().is_none());
-        if files_only && !holds_rule(decision) && wanted(decision) {
+        if files_only && decision.proofs().held().next().is_none() && wanted(decision) {
+            found.add(limit, name.as_str());
+        }
+    }
+    found
+}
+
+/// Each decision `wanted` admits that `bar`'s `expect_proof` warns of, by
+/// name: the count, and the first `limit`.
+pub(crate) fn unproved<'s>(
+    decisions: &'s BTreeMap<String, Decision>,
+    bar: &Bar,
+    limit: usize,
+    wanted: impl Fn(&Decision) -> bool,
+) -> Found<&'s str> {
+    let mut found = Found::new();
+    for (name, decision) in decisions {
+        if bar.expects_proof(decision) && wanted(decision) {
             found.add(limit, name.as_str());
         }
     }
@@ -290,10 +307,11 @@ pub(crate) fn file_anchors_only(
 mod tests {
     use super::*;
     use crate::store::testing::{
-        OUTGROWS_ITS_CACHE, coin_flips, empty_state, rule, sample_decision,
+        OUTGROWS_ITS_CACHE, coin_flips, empty_state, rule, sample_decision, test_proof,
     };
     use crate::store::{
-        Anchor, DecisionField, Level, Pattern, ProjectState, Quality, QualityFault,
+        AcceptedText, Anchor, DecisionField, Level, Pattern, ProjectState, Quality, QualityFault,
+        Status,
     };
 
     /// Six hundred decisions, each lacking an alternative and an anchor
@@ -378,16 +396,64 @@ mod tests {
         assert_eq!(none.total, 0);
     }
 
+    /// A rule or a test as a proof alike.
     #[test]
     fn a_decision_a_proof_holds_is_no_file_anchors_only_finding() {
         let mut state = graph();
-        if let Some(decision) = state.decisions.get_mut("d000") {
-            decision.proof = Some(rule(&["src"], &[]));
+        let proofs = [rule(&["src"], &[]), test_proof("tests/a.rs", "holds")];
+        for (name, proof) in ["d000", "d010"].into_iter().zip(proofs) {
+            if let Some(decision) = state.decisions.get_mut(name) {
+                decision.proof = Some(proof);
+            }
         }
 
         let files = file_anchors_only(&state.decisions, 1, |_| true);
 
-        assert_eq!((files.total, files.first), (59, vec!["d010"]));
+        assert_eq!((files.total, files.first), (58, vec!["d020"]));
+    }
+
+    /// `expect_proof` finds a decision anchored at a symbol that no proof
+    /// governs or is proposed for: not one anchored at files alone, nor one
+    /// a test holds, nor a revision that removed its proof while the
+    /// accepted test still governs, and none at all when it is not set.
+    #[test]
+    fn expect_proof_finds_a_decision_anchored_at_a_symbol_that_no_proof_holds() {
+        let mut state = graph();
+        let at_symbol = Anchor::new("src/a.rs".into(), Some("f".into())).unwrap();
+        for name in ["d001", "d002", "d003"] {
+            if let Some(decision) = state.decisions.get_mut(name) {
+                decision.anchors.insert(at_symbol.clone());
+            }
+        }
+        if let Some(decision) = state.decisions.get_mut("d002") {
+            decision.proof = Some(test_proof("tests/a.rs", "holds"));
+        }
+        if let Some(decision) = state.decisions.get_mut("d003") {
+            decision.status = Status::Proposed {
+                accepted_text: Some(AcceptedText {
+                    choice: decision.choice.clone(),
+                    reason: decision.reason.clone(),
+                    alternatives: decision.alternatives.clone(),
+                    via: None,
+                    proof: Some(test_proof("tests/a.rs", "holds")),
+                }),
+            };
+        }
+        let expecting = Quality {
+            expect_proof: true,
+            ..Quality::default()
+        };
+
+        let found = unproved(&state.decisions, &Bar::limits_only(&expecting), 5, |_| true);
+        let unset = unproved(
+            &state.decisions,
+            &Bar::limits_only(&Quality::default()),
+            5,
+            |_| true,
+        );
+
+        assert_eq!((found.total, found.first), (1, vec!["d001"]));
+        assert_eq!(unset.total, 0);
     }
 
     /// The decisions from `from` on, by name.

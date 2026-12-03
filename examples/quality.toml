@@ -30,6 +30,9 @@ anchors_max = 8
 # Every batch that records a decision or gives a revise a choice, reason or
 # alternatives names the change it belongs to.
 require_origin = true
+# A decision anchored at a symbol names the test that holds it, or its
+# reason says why none can: a warning, never a refusal.
+expect_proof = true
 
 [[quality.patterns]]
 pattern = '(?i)(?:^|\W)(?:we|our)(?:\W|$)'

@@ -36,7 +36,9 @@ pub(crate) use ops::{
 pub(crate) use refusal::Refusal;
 #[cfg(test)]
 pub(crate) use refusal::{NodeKind, OpAt, Rule};
-pub(crate) use warning::{PatternNote, Warning, WarningKind};
+pub(crate) use warning::{PatternNote, Warning, WarningName};
+#[cfg(test)]
+pub(crate) use warning::{WarnMatch, WarningKind};
 
 #[cfg(test)]
 mod tests;

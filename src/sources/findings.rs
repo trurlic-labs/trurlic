@@ -1,5 +1,5 @@
 //! The anchor findings of `check` and `status`: the decisions that hold an
-//! anchor, judged in the calling tree, and for `check` in the repository's
+//! anchor or whose proof names a test, judged in the calling tree, and for `check` in the repository's
 //! other worktrees and git's history; the rules the decisions hold, judged
 //! in the code tree of the calling tree's walk, for `check` from the read
 //! the anchors take; and the code tree of the walk and the anchored paths,
@@ -170,12 +170,13 @@ pub(crate) fn anchor_paths(state: &ProjectState) -> impl Iterator<Item = &str> {
     anchors.map(Anchor::file)
 }
 
-/// The decisions of `decisions` that hold an anchor, by name.
+/// The decisions of `decisions` that hold an anchor, or whose proof
+/// names a test, by name.
 pub(super) fn anchored<'s>(
     decisions: impl IntoIterator<Item = (&'s String, &'s Decision)>,
 ) -> Vec<(&'s str, &'s Decision)> {
     let mut named = named(decisions);
-    named.retain(|(_, decision)| !decision.anchors.is_empty());
+    named.retain(|(_, decision)| anchors::named(decision).next().is_some());
     named
 }
 
@@ -190,7 +191,8 @@ fn named<'s>(
 }
 
 /// The facts of the calling tree: every source the walk takes, and the
-/// paths `decisions` anchor.
+/// paths `decisions` anchor, the files of the tests their proofs name
+/// among them.
 pub(super) fn calling_tree(
     store: &Store,
     decisions: &Decisions<'_>,
@@ -198,8 +200,8 @@ pub(super) fn calling_tree(
 ) -> CodeFacts {
     let anchored = decisions
         .iter()
-        .flat_map(|(_, decision)| &decision.anchors)
-        .map(Anchor::file);
+        .flat_map(|(_, decision)| anchors::named(decision))
+        .map(|named| named.anchor.file());
     let (entries, walked) = read_tree(store, store.code_root(), Scope::Tree, anchored, reads);
     CodeFacts::new(entries, walked)
 }

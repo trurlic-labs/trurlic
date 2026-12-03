@@ -7,7 +7,7 @@ use std::sync::OnceLock;
 
 use super::c_lexer;
 use super::python;
-use crate::code::index::{IndexFault, Syntax};
+use crate::code::index::{DefinitionKind, IndexFault, Syntax, TestMark};
 use crate::code::parse::parser::grammar_identity;
 use crate::code::parse::query::{QueryFault, Rules};
 use crate::code::parse::tokens::Lexicon;
@@ -254,6 +254,23 @@ impl Language {
                 Some(dir) => dirs.split('/').any(|segment| segment == dir),
                 None => matches_name(place, name),
             })
+    }
+
+    /// What a definition of `kind` in a file of the language is of a
+    /// test: a test call or macro its query reads is one; a function, a
+    /// method or a class is what the index cannot tell, since every
+    /// language's runners find tests in forms its query does not read (a
+    /// Qt Test slot, `Deno.test`, a pytest name); any other definition no
+    /// runner runs.
+    pub(in crate::code) fn test_mark(&self, kind: DefinitionKind) -> TestMark {
+        let callable = kind.is_function() || kind == DefinitionKind::Class;
+        if kind == DefinitionKind::Test {
+            TestMark::Test
+        } else if callable {
+            TestMark::UnreadForm
+        } else {
+            TestMark::NotTest
+        }
     }
 }
 

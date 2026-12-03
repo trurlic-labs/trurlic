@@ -25,7 +25,15 @@ pub(crate) mod tests {
     /// tests at one thread and eight hold it). None of them holds a path.
     const LINT: AllowList = AllowList {
         modules: &["lint", "code"],
-        store_items: &["Anchor", "Bar", "Decision", "Proof", "Shortfall", "Status"],
+        store_items: &[
+            "Anchor",
+            "Bar",
+            "Decision",
+            "EdgeRule",
+            "Proof",
+            "Shortfall",
+            "Status",
+        ],
         std_items: &[],
         crates: &[],
         crate_items: &[("rayon", "prelude")],

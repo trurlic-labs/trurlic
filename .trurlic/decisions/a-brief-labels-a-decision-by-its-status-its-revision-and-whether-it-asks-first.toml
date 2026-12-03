@@ -1,13 +1,13 @@
 component = "tools"
 choice = "A brief marks each decision with status, revised, asks_first and held_by, a proposed one with its origin, and every proposed revision with accepted_choice beside the proposed choice"
-reason = "An agent must tell what binds it from what waits for the owner. status is proposed until the owner accepts, and a proposed decision binds like any other. A proposed one carries the origin that proposed it, so the agent of that change knows the decision for its own; an accepted one carries none. revised marks a proposed revision of accepted text: its choice is the proposed text, and accepted_choice the text the owner accepted. asks_first says which binds: where the decision asks the owner first, accepted_choice stands until the owner answers and an agent builds on it; elsewhere the revision binds at once. held_by names the form of the proof that governs the decision, rule today, and is absent where it stands on its text alone, so an agent knows a check holds it. The labels are the queue's names for the same facts, so the brief and the owner's queue read alike, and Label::of makes them once for the brief, a review of a change, the queue's items and the decisions map lists."
+reason = "An agent must tell what binds it from what waits for the owner. status is proposed until the owner accepts, and a proposed decision binds like any other. A proposed one carries the origin that proposed it, so the agent of that change knows the decision for its own; an accepted one carries none. revised marks a proposed revision of accepted text: its choice is the proposed text, and accepted_choice the text the owner accepted. asks_first says which binds: where the decision asks the owner first, accepted_choice stands until the owner answers and an agent builds on it; elsewhere the revision binds at once. held_by names the form of the proof that governs the decision, rule or test, and is absent where it stands on its text alone, so an agent knows a check or a test holds it. The labels are the queue's names for the same facts, so the brief and the owner's queue read alike, and Label::of makes them once for the brief, a review of a change, the queue's items and the decisions map lists."
 alternatives = [
     "One label per decision, such as proposed or pending: rejected because a revision that asks first is several facts at once, and one word would hide which binds",
     "Give accepted_choice only where the decision asks first: rejected because the queue gives it on every revision, and one name would mean two things",
     "Leave revisions out of a brief: rejected because a proposed revision binds, and the agent would build on text already replaced",
 ]
 status = "proposed"
-origin = "the rule on the page"
+origin = "a named test as a decision's proof, judged as an anchor"
 created = "2026-12-02T09:42:04.227650034Z"
 anchors = [
     { file = "src/store/graph/query.rs", symbol = "Label::of" },

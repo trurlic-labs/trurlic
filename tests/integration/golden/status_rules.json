@@ -1,6 +1,7 @@
 {
   "counts": {
     "by_rule": 9,
+    "by_test": 0,
     "components": 0,
     "decisions": 9,
     "edges": 0,

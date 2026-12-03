@@ -118,6 +118,7 @@ impl Item {
                 let finding = &anchor.finding;
                 let line = FindingLine {
                     decision: &anchor.decision,
+                    part: anchor.part,
                     anchor: &anchor.anchor,
                     kind: finding.kind,
                     cause: &finding.cause,
@@ -398,14 +399,19 @@ mod tests {
     use std::path::PathBuf;
 
     use super::*;
-    use crate::lint::anchors::{AnchorFinding, Kind, KindName};
+    use crate::lint::anchors::{AnchorFinding, Kind, KindName, Part};
     use crate::store::{Anchor, HistoryFinding};
 
-    /// The anchor findings `check` can make with no tree: an ambiguous and
-    /// a weak one, of decision `d`.
+    /// The anchor findings `check` can make with no tree: an ambiguous
+    /// anchor and a weak test a proof names, of decision `d`.
     fn findings(anchor: &Anchor) -> [Finding<'_, Checked>; 2] {
-        [Kind::Ambiguous(2), Kind::Weak(10)].map(|kind| Finding {
+        let kinds = [
+            (Part::Anchor, Kind::Ambiguous(2)),
+            (Part::Proof, Kind::Weak(10)),
+        ];
+        kinds.map(|(part, kind)| Finding {
             decision: "d",
+            part,
             anchor,
             kind,
         })
@@ -428,6 +434,7 @@ mod tests {
     fn stale() -> Item {
         Item::Anchor(AnchorItem {
             decision: "d".to_owned(),
+            part: Part::Anchor,
             anchor: "src/a.rs::f".to_owned(),
             finding: AnchorFinding {
                 kind: KindName::Stale,

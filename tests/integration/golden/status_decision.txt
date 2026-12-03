@@ -1,6 +1,6 @@
 project: review (tracked)
 components: 1
-decisions: 4 (0 project-wide, 1 proposed; 1 held by a rule, 3 on trust)
+decisions: 4 (0 project-wide, 1 proposed; 1 held by a rule, 1 by a test, 2 on trust)
 edges: 2
 quality: the built-in rules
 decision `rule` (store, proposed, revised, 2026-06-01T00:00:00Z, origin `change one`, asks first)

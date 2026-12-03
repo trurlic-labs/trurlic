@@ -2,15 +2,16 @@
 //! as `status` shows a decision whole: what each resolves to, its
 //! definitions with their kind, test role and lines, or its finding as
 //! [`anchors::in_tree`] judges it, the finding a map frame gives an
-//! anchor it cannot span. Nothing another worktree or git's history
-//! tells, which `check` alone asks.
+//! anchor it cannot span; and the tests its proofs name, each read as an
+//! anchor and held to being a test ([`anchors::named_in_tree`]). Nothing
+//! another worktree or git's history tells, which `check` alone asks.
 
 use std::fmt;
 use std::path::Path;
 
 use crate::code::{CodeFacts, Member, Role, Target};
-use crate::lint::anchors::{self, AnchorFinding, Unasked};
-use crate::store::{Anchor, Decision, Store};
+use crate::lint::anchors::{self, AnchorFinding, Named, Part, Unasked};
+use crate::store::{Decision, Store};
 
 use super::findings::calling_facts;
 use super::listed::anchors_not_resolving;
@@ -120,52 +121,76 @@ impl fmt::Display for AnchorReading {
 }
 
 /// One decision's anchors as the calling tree reads them.
-#[derive(Debug, Clone, PartialEq, Eq)]
+#[derive(Debug, Clone, Default, PartialEq, Eq)]
 pub(crate) struct Readings {
     /// In the decision's order.
     pub(crate) anchors: Vec<AnchorReading>,
     /// Those that do not resolve ([`anchors_not_resolving`]).
     pub(crate) not_resolving: usize,
+    /// The tests its proofs name, where one does.
+    pub(crate) tests: Option<TestReadings>,
 }
 
-/// Each anchor of `decision`, named `name`, in its order, as the tree at
-/// `store`'s code root reads it. It reads every source file the walk
-/// takes, and fills the index's cache.
+/// The tests a decision's proofs name, each as an anchor is read and held
+/// to being a test.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub(crate) struct TestReadings {
+    /// The test the proof that governs it names.
+    pub(crate) governing: Option<AnchorReading>,
+    /// The test a revision of an accepted decision proposes in its stead,
+    /// read as a decision never accepted's.
+    pub(crate) revised: Option<AnchorReading>,
+}
+
+/// Each anchor of `decision`, named `name`, in its order, and each test
+/// its proofs name, as the tree at `store`'s code root reads it. It reads
+/// every source file the walk takes, and fills the index's cache.
 pub(crate) fn anchor_readings(store: &Store, name: &str, decision: &Decision) -> Readings {
-    if decision.anchors.is_empty() {
-        return Readings {
-            anchors: Vec::new(),
-            not_resolving: 0,
-        };
+    if anchors::named(decision).next().is_none() {
+        return Readings::default();
     }
     let facts = calling_facts(store, &[(name, decision)]);
-    let spread = facts.spread(&decision.anchors);
-    let read = |anchor: &Anchor| {
+    let named: Vec<Named<'_>> = anchors::named(decision).collect();
+    let spread = facts.spread(named.iter().map(|named| named.anchor));
+    let read = |named: &Named<'_>| {
+        let anchor = named.anchor;
         let walked = is_walked_place(store.code_root(), Path::new(anchor.file()));
         let file = walked.then(|| anchor.file().to_owned());
         AnchorReading {
             anchor: anchor.to_string(),
-            reading: reading(&facts, anchor, decision, spread.get(anchor).copied(), file),
+            reading: reading(&facts, named, spread.get(anchor).copied(), file),
         }
     };
+    let proof = |accepted: bool| {
+        let test = named
+            .iter()
+            .find(|named| named.part == Part::Proof && named.accepted == accepted);
+        test.map(read)
+    };
+    let (governing, revised) = match decision.status.ever_accepted() {
+        true => (proof(true), proof(false)),
+        false => (proof(false), None),
+    };
+    let anchors = named.iter().filter(|named| named.part == Part::Anchor);
     Readings {
-        anchors: decision.anchors.iter().map(read).collect(),
+        anchors: anchors.map(read).collect(),
         not_resolving: anchors_not_resolving(&facts, decision),
+        tests: (governing.is_some() || revised.is_some())
+            .then_some(TestReadings { governing, revised }),
     }
 }
 
-/// What `anchor` of `decision` is in `facts`, its symbol's name defined in
+/// What `named` is in `facts`, its symbol's name defined in
 /// `files_defining_name` files, its file's address `file` when its text is
 /// given.
 fn reading(
     facts: &CodeFacts,
-    anchor: &Anchor,
-    decision: &Decision,
+    named: &Named<'_>,
     files_defining_name: Option<usize>,
     file: Option<String>,
 ) -> Reading {
-    let resolution = facts.resolve(anchor);
-    let target = match anchors::in_tree(&resolution, &decision.status) {
+    let resolution = facts.resolve(named.anchor);
+    let target = match anchors::named_in_tree(&resolution, named.part, named.accepted) {
         Ok(target) => target,
         Err(kind) => return Reading::Finding(AnchorFinding::of(&kind, Unasked)),
     };

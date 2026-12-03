@@ -19,15 +19,17 @@ export type CheckResult = {
     finding: {
       /** What makes it one, as a sentence after the anchor: the cause, or the count. */
       cause: string;
-      /** `stale`: it names nothing in this tree and no other worktree holds it, on a decision ever accepted; `unresolved`: the same where git was not asked, so stale or pending, which only `trurlic check` tells apart; `malformed`: a symbol out of the grammar or on a directory; `ambiguous`: its symbol names definitions of several paths; `unverified`: its file is of a kind no resolver reads or cannot be indexed; `weak`: its symbol is one name, not the whole path of what it names, that 10 or more files of its kind define; `pending`: it names nothing here and another worktree holds what it names; `planned`: it names nothing here, on a decision never accepted. `stale` and `pending` only where git was asked, `unresolved` only where it was not. */
-      kind: "stale" | "unresolved" | "malformed" | "ambiguous" | "unverified" | "weak" | "pending" | "planned";
-      /** Whether the anchor counts as not resolving in this tree, as a `map` list counts it: a kind `trurlic check` fails on, `stale`, `malformed` or `ambiguous`, or `unresolved`, which it finds stale or pending. A `pending` one resolves in another worktree; an `unverified`, `weak` or `planned` one is no fault of the anchor. */
+      /** `stale`: it names nothing in this tree and no other worktree holds it, on a decision ever accepted; `unresolved`: the same where git was not asked, so stale or pending, which only `trurlic check` tells apart; `malformed`: a symbol out of the grammar or on a directory; `not_test`: named by a proof, it names a definition outside test code, or only ones in it that are no test, a helper of a test module among them; `ambiguous`: its symbol names definitions of several paths; `unverified`: its file is of a kind no resolver reads or cannot be indexed, or, named by a proof, its language has forms of a test the index does not read or an attribute the index does not expand is on it; `weak`: its symbol is one name, not the whole path of what it names, that 10 or more files of its kind define; `pending`: it names nothing here and another worktree holds what it names; `planned`: it names nothing here, on a decision never accepted. `stale` and `pending` only where git was asked, `unresolved` only where it was not. */
+      kind: "stale" | "unresolved" | "malformed" | "not_test" | "ambiguous" | "unverified" | "weak" | "pending" | "planned";
+      /** Whether the anchor counts as not resolving in this tree, as a `map` list counts it: a kind `trurlic check` fails on, `stale`, `malformed`, `not_test` or `ambiguous`, or `unresolved`, which it finds stale or pending. A `pending` one resolves in another worktree; an `unverified`, `weak` or `planned` one is no fault of the anchor. */
       not_resolving: boolean;
       /** Present on a stale anchor the tree and git's history show moved: the anchor `repair_anchors` replaces it by. */
       repair?: string;
-      /** Where git was asked, `trurlic check`: `error` for `stale`, `malformed` and `ambiguous`, which fail it; `warning` for `unverified` and `weak`; `note` for `pending` and `planned`. */
+      /** Where git was asked, `trurlic check`: `error` for `stale`, `malformed`, `not_test` and `ambiguous`, which fail it; `warning` for `unverified` and `weak`; `note` for `pending` and `planned`. */
       severity?: "error" | "warning" | "note";
     };
+    /** Which part of the decision names it: `anchor`, one of its anchors, or `proof`, the test its proof names, judged as an anchor is, the one a revision proposes as a decision never accepted's. */
+    part: "anchor" | "proof";
   }>;
   /** The items of the verdict by severity, on every page. */
   counts: {
@@ -184,15 +186,17 @@ export type CheckDecisionResult = {
     finding: {
       /** What makes it one, as a sentence after the anchor: the cause, or the count. */
       cause: string;
-      /** `stale`: it names nothing in this tree and no other worktree holds it, on a decision ever accepted; `unresolved`: the same where git was not asked, so stale or pending, which only `trurlic check` tells apart; `malformed`: a symbol out of the grammar or on a directory; `ambiguous`: its symbol names definitions of several paths; `unverified`: its file is of a kind no resolver reads or cannot be indexed; `weak`: its symbol is one name, not the whole path of what it names, that 10 or more files of its kind define; `pending`: it names nothing here and another worktree holds what it names; `planned`: it names nothing here, on a decision never accepted. `stale` and `pending` only where git was asked, `unresolved` only where it was not. */
-      kind: "stale" | "unresolved" | "malformed" | "ambiguous" | "unverified" | "weak" | "pending" | "planned";
-      /** Whether the anchor counts as not resolving in this tree, as a `map` list counts it: a kind `trurlic check` fails on, `stale`, `malformed` or `ambiguous`, or `unresolved`, which it finds stale or pending. A `pending` one resolves in another worktree; an `unverified`, `weak` or `planned` one is no fault of the anchor. */
+      /** `stale`: it names nothing in this tree and no other worktree holds it, on a decision ever accepted; `unresolved`: the same where git was not asked, so stale or pending, which only `trurlic check` tells apart; `malformed`: a symbol out of the grammar or on a directory; `not_test`: named by a proof, it names a definition outside test code, or only ones in it that are no test, a helper of a test module among them; `ambiguous`: its symbol names definitions of several paths; `unverified`: its file is of a kind no resolver reads or cannot be indexed, or, named by a proof, its language has forms of a test the index does not read or an attribute the index does not expand is on it; `weak`: its symbol is one name, not the whole path of what it names, that 10 or more files of its kind define; `pending`: it names nothing here and another worktree holds what it names; `planned`: it names nothing here, on a decision never accepted. `stale` and `pending` only where git was asked, `unresolved` only where it was not. */
+      kind: "stale" | "unresolved" | "malformed" | "not_test" | "ambiguous" | "unverified" | "weak" | "pending" | "planned";
+      /** Whether the anchor counts as not resolving in this tree, as a `map` list counts it: a kind `trurlic check` fails on, `stale`, `malformed`, `not_test` or `ambiguous`, or `unresolved`, which it finds stale or pending. A `pending` one resolves in another worktree; an `unverified`, `weak` or `planned` one is no fault of the anchor. */
       not_resolving: boolean;
       /** Present on a stale anchor the tree and git's history show moved: the anchor `repair_anchors` replaces it by. */
       repair?: string;
-      /** Where git was asked, `trurlic check`: `error` for `stale`, `malformed` and `ambiguous`, which fail it; `warning` for `unverified` and `weak`; `note` for `pending` and `planned`. */
+      /** Where git was asked, `trurlic check`: `error` for `stale`, `malformed`, `not_test` and `ambiguous`, which fail it; `warning` for `unverified` and `weak`; `note` for `pending` and `planned`. */
       severity?: "error" | "warning" | "note";
     };
+    /** Which part of the decision names it: `anchor`, one of its anchors, or `proof`, the test its proof names, judged as an anchor is, the one a revision proposes as a decision never accepted's. */
+    part: "anchor" | "proof";
   }>;
   /** The decision `decision` names. The result holds its anchor findings alone: nothing else of the verdict, no count and no exit code, which `trurlic check --json` gives whole. */
   decision: string;
@@ -503,7 +507,7 @@ export type MapDecisionsResult = {
   decisions: Array<{
     /** Its anchors that do not resolve in this tree: missing on a decision ever accepted, malformed or ambiguous. `check` tells a stale one from a pending one. */
     anchors_not_resolving: number;
-    /** Whether it asks the owner first: its component is one `[ownership] ask_first` lists, or a rule is its proof or the proof the owner accepted. */
+    /** Whether it asks the owner first: its component is one `[ownership] ask_first` lists, or a rule is its proof or the proof the owner accepted; a test as its proof asks nothing. */
     asks_first: boolean;
     /** Whether it is broken: ever accepted, and a name breaks the rule that governs it, which `trurlic check` fails on. */
     broken: boolean;
@@ -516,7 +520,7 @@ export type MapDecisionsResult = {
     /** The entries of the rule that governs it, where it was ever accepted, that name no node of this tree. */
     entries_not_resolving: number;
     /** What holds it beyond its text: the form of the proof that governs it, on a revision the one the owner accepted; absent when nothing does. */
-    held_by?: "rule";
+    held_by?: "rule" | "test";
     /** Whether it is a proposed revision of an accepted decision. */
     revised: boolean;
     /** Its status. */
@@ -585,7 +589,7 @@ export type MapFrameResult = {
   decisions: Array<{
     /** Its anchors that do not resolve in this tree: missing on a decision ever accepted, malformed or ambiguous. `check` tells a stale one from a pending one. */
     anchors_not_resolving: number;
-    /** Whether it asks the owner first: its component is one `[ownership] ask_first` lists, or a rule is its proof or the proof the owner accepted. */
+    /** Whether it asks the owner first: its component is one `[ownership] ask_first` lists, or a rule is its proof or the proof the owner accepted; a test as its proof asks nothing. */
     asks_first: boolean;
     /** Whether it is broken: ever accepted, and a name breaks the rule that governs it, which `trurlic check` fails on. */
     broken: boolean;
@@ -596,7 +600,7 @@ export type MapFrameResult = {
     /** The entries of the rule that governs it, where it was ever accepted, that name no node of this tree. */
     entries_not_resolving: number;
     /** What holds it beyond its text: the form of the proof that governs it, on a revision the one the owner accepted; absent when nothing does. */
-    held_by?: "rule";
+    held_by?: "rule" | "test";
     /** Whether it is a proposed revision of an accepted decision. */
     revised: boolean;
     /** Its status. */
@@ -707,13 +711,13 @@ export type MapFrameResult = {
     finding: {
       /** What makes it one, as a sentence after the anchor: the cause, or the count. */
       cause: string;
-      /** `stale`: it names nothing in this tree and no other worktree holds it, on a decision ever accepted; `unresolved`: the same where git was not asked, so stale or pending, which only `trurlic check` tells apart; `malformed`: a symbol out of the grammar or on a directory; `ambiguous`: its symbol names definitions of several paths; `unverified`: its file is of a kind no resolver reads or cannot be indexed; `weak`: its symbol is one name, not the whole path of what it names, that 10 or more files of its kind define; `pending`: it names nothing here and another worktree holds what it names; `planned`: it names nothing here, on a decision never accepted. `stale` and `pending` only where git was asked, `unresolved` only where it was not. */
-      kind: "stale" | "unresolved" | "malformed" | "ambiguous" | "unverified" | "weak" | "pending" | "planned";
-      /** Whether the anchor counts as not resolving in this tree, as a `map` list counts it: a kind `trurlic check` fails on, `stale`, `malformed` or `ambiguous`, or `unresolved`, which it finds stale or pending. A `pending` one resolves in another worktree; an `unverified`, `weak` or `planned` one is no fault of the anchor. */
+      /** `stale`: it names nothing in this tree and no other worktree holds it, on a decision ever accepted; `unresolved`: the same where git was not asked, so stale or pending, which only `trurlic check` tells apart; `malformed`: a symbol out of the grammar or on a directory; `not_test`: named by a proof, it names a definition outside test code, or only ones in it that are no test, a helper of a test module among them; `ambiguous`: its symbol names definitions of several paths; `unverified`: its file is of a kind no resolver reads or cannot be indexed, or, named by a proof, its language has forms of a test the index does not read or an attribute the index does not expand is on it; `weak`: its symbol is one name, not the whole path of what it names, that 10 or more files of its kind define; `pending`: it names nothing here and another worktree holds what it names; `planned`: it names nothing here, on a decision never accepted. `stale` and `pending` only where git was asked, `unresolved` only where it was not. */
+      kind: "stale" | "unresolved" | "malformed" | "not_test" | "ambiguous" | "unverified" | "weak" | "pending" | "planned";
+      /** Whether the anchor counts as not resolving in this tree, as a `map` list counts it: a kind `trurlic check` fails on, `stale`, `malformed`, `not_test` or `ambiguous`, or `unresolved`, which it finds stale or pending. A `pending` one resolves in another worktree; an `unverified`, `weak` or `planned` one is no fault of the anchor. */
       not_resolving: boolean;
       /** Present on a stale anchor the tree and git's history show moved: the anchor `repair_anchors` replaces it by. */
       repair?: string;
-      /** Where git was asked, `trurlic check`: `error` for `stale`, `malformed` and `ambiguous`, which fail it; `warning` for `unverified` and `weak`; `note` for `pending` and `planned`. */
+      /** Where git was asked, `trurlic check`: `error` for `stale`, `malformed`, `not_test` and `ambiguous`, which fail it; `warning` for `unverified` and `weak`; `note` for `pending` and `planned`. */
       severity?: "error" | "warning" | "note";
     };
     /** Its status. */
@@ -803,15 +807,17 @@ export type StatusResult = {
       finding: {
         /** What makes it one, as a sentence after the anchor: the cause, or the count. */
         cause: string;
-        /** `stale`: it names nothing in this tree and no other worktree holds it, on a decision ever accepted; `unresolved`: the same where git was not asked, so stale or pending, which only `trurlic check` tells apart; `malformed`: a symbol out of the grammar or on a directory; `ambiguous`: its symbol names definitions of several paths; `unverified`: its file is of a kind no resolver reads or cannot be indexed; `weak`: its symbol is one name, not the whole path of what it names, that 10 or more files of its kind define; `pending`: it names nothing here and another worktree holds what it names; `planned`: it names nothing here, on a decision never accepted. `stale` and `pending` only where git was asked, `unresolved` only where it was not. */
-        kind: "stale" | "unresolved" | "malformed" | "ambiguous" | "unverified" | "weak" | "pending" | "planned";
-        /** Whether the anchor counts as not resolving in this tree, as a `map` list counts it: a kind `trurlic check` fails on, `stale`, `malformed` or `ambiguous`, or `unresolved`, which it finds stale or pending. A `pending` one resolves in another worktree; an `unverified`, `weak` or `planned` one is no fault of the anchor. */
+        /** `stale`: it names nothing in this tree and no other worktree holds it, on a decision ever accepted; `unresolved`: the same where git was not asked, so stale or pending, which only `trurlic check` tells apart; `malformed`: a symbol out of the grammar or on a directory; `not_test`: named by a proof, it names a definition outside test code, or only ones in it that are no test, a helper of a test module among them; `ambiguous`: its symbol names definitions of several paths; `unverified`: its file is of a kind no resolver reads or cannot be indexed, or, named by a proof, its language has forms of a test the index does not read or an attribute the index does not expand is on it; `weak`: its symbol is one name, not the whole path of what it names, that 10 or more files of its kind define; `pending`: it names nothing here and another worktree holds what it names; `planned`: it names nothing here, on a decision never accepted. `stale` and `pending` only where git was asked, `unresolved` only where it was not. */
+        kind: "stale" | "unresolved" | "malformed" | "not_test" | "ambiguous" | "unverified" | "weak" | "pending" | "planned";
+        /** Whether the anchor counts as not resolving in this tree, as a `map` list counts it: a kind `trurlic check` fails on, `stale`, `malformed`, `not_test` or `ambiguous`, or `unresolved`, which it finds stale or pending. A `pending` one resolves in another worktree; an `unverified`, `weak` or `planned` one is no fault of the anchor. */
         not_resolving: boolean;
         /** Present on a stale anchor the tree and git's history show moved: the anchor `repair_anchors` replaces it by. */
         repair?: string;
-        /** Where git was asked, `trurlic check`: `error` for `stale`, `malformed` and `ambiguous`, which fail it; `warning` for `unverified` and `weak`; `note` for `pending` and `planned`. */
+        /** Where git was asked, `trurlic check`: `error` for `stale`, `malformed`, `not_test` and `ambiguous`, which fail it; `warning` for `unverified` and `weak`; `note` for `pending` and `planned`. */
         severity?: "error" | "warning" | "note";
       };
+      /** Which part of the decision names it: `anchor`, one of its anchors, or `proof`, the test its proof names, judged as an anchor is, the one a revision proposes as a decision never accepted's. */
+      part: "anchor" | "proof";
     }>;
     /** Where the items left out are. */
     more?: string;
@@ -848,6 +854,8 @@ export type StatusResult = {
       ambiguous: number;
       /** Malformed anchors. */
       malformed: number;
+      /** Tests named by a proof that name no test. */
+      not_test: number;
       /** Anchors that do not resolve in this tree. */
       unresolved: number;
       /** Unverified anchors. */
@@ -857,6 +865,8 @@ export type StatusResult = {
     };
     /** Of them, those a rule holds: the proof that governs each, on a revision the one the owner accepted. */
     by_rule: number;
+    /** Of them, those a named test holds, as `by_rule` counts them. */
+    by_test: number;
     /** Components. */
     components: number;
     /** Decisions, under `origin` when given. */
@@ -869,6 +879,8 @@ export type StatusResult = {
     lint?: {
       /** Likely duplicate pairs the pass found, every one among the decisions it compared; absent when the call compares none. */
       duplicates?: number;
+      /** Decisions anchored at a symbol that no proof holds, which `[quality] expect_proof` warns of: 0 when it is not set. */
+      expect_proof: number;
       /** Decisions whose anchors all name a file and no symbol. */
       file_anchors_only: number;
       /** When the pairs' pass left decisions uncompared: how many it compared, why no more, and how to compare them. */
@@ -983,6 +995,16 @@ export type StatusResult = {
           /** Whether each node may also name the nodes before it. */
           ordered: boolean;
         };
+        test?: never;
+      } | {
+        rule?: never;
+        /** A test of the project, named as an anchor names a definition. Trurlic never runs it. */
+        test: {
+          /** The test's file. */
+          file: string;
+          /** The test's symbol, as an anchor's. */
+          symbol: string;
+        };
       };
       /** The accepted reason. */
       reason: string;
@@ -1028,20 +1050,20 @@ export type StatusResult = {
       finding: {
         /** What makes it one, as a sentence after the anchor: the cause, or the count. */
         cause: string;
-        /** `stale`: it names nothing in this tree and no other worktree holds it, on a decision ever accepted; `unresolved`: the same where git was not asked, so stale or pending, which only `trurlic check` tells apart; `malformed`: a symbol out of the grammar or on a directory; `ambiguous`: its symbol names definitions of several paths; `unverified`: its file is of a kind no resolver reads or cannot be indexed; `weak`: its symbol is one name, not the whole path of what it names, that 10 or more files of its kind define; `pending`: it names nothing here and another worktree holds what it names; `planned`: it names nothing here, on a decision never accepted. `stale` and `pending` only where git was asked, `unresolved` only where it was not. */
-        kind: "stale" | "unresolved" | "malformed" | "ambiguous" | "unverified" | "weak" | "pending" | "planned";
-        /** Whether the anchor counts as not resolving in this tree, as a `map` list counts it: a kind `trurlic check` fails on, `stale`, `malformed` or `ambiguous`, or `unresolved`, which it finds stale or pending. A `pending` one resolves in another worktree; an `unverified`, `weak` or `planned` one is no fault of the anchor. */
+        /** `stale`: it names nothing in this tree and no other worktree holds it, on a decision ever accepted; `unresolved`: the same where git was not asked, so stale or pending, which only `trurlic check` tells apart; `malformed`: a symbol out of the grammar or on a directory; `not_test`: named by a proof, it names a definition outside test code, or only ones in it that are no test, a helper of a test module among them; `ambiguous`: its symbol names definitions of several paths; `unverified`: its file is of a kind no resolver reads or cannot be indexed, or, named by a proof, its language has forms of a test the index does not read or an attribute the index does not expand is on it; `weak`: its symbol is one name, not the whole path of what it names, that 10 or more files of its kind define; `pending`: it names nothing here and another worktree holds what it names; `planned`: it names nothing here, on a decision never accepted. `stale` and `pending` only where git was asked, `unresolved` only where it was not. */
+        kind: "stale" | "unresolved" | "malformed" | "not_test" | "ambiguous" | "unverified" | "weak" | "pending" | "planned";
+        /** Whether the anchor counts as not resolving in this tree, as a `map` list counts it: a kind `trurlic check` fails on, `stale`, `malformed`, `not_test` or `ambiguous`, or `unresolved`, which it finds stale or pending. A `pending` one resolves in another worktree; an `unverified`, `weak` or `planned` one is no fault of the anchor. */
         not_resolving: boolean;
         /** Present on a stale anchor the tree and git's history show moved: the anchor `repair_anchors` replaces it by. */
         repair?: string;
-        /** Where git was asked, `trurlic check`: `error` for `stale`, `malformed` and `ambiguous`, which fail it; `warning` for `unverified` and `weak`; `note` for `pending` and `planned`. */
+        /** Where git was asked, `trurlic check`: `error` for `stale`, `malformed`, `not_test` and `ambiguous`, which fail it; `warning` for `unverified` and `weak`; `note` for `pending` and `planned`. */
         severity?: "error" | "warning" | "note";
       };
       resolved?: never;
     }>;
     /** Of its anchors, those that do not resolve in this tree: missing on a decision ever accepted, malformed or ambiguous, counted as a `map` list counts them. */
     anchors_not_resolving: number;
-    /** Whether it asks the owner first: its component is one `[ownership] ask_first` lists, or a rule is its proof or the proof the owner accepted. */
+    /** Whether it asks the owner first: its component is one `[ownership] ask_first` lists, or a rule is its proof or the proof the owner accepted; a test as its proof asks nothing. */
     asks_first: boolean;
     /** Whether it is broken: ever accepted, and a name breaks the rule that governs it, which `trurlic check` fails on; `rules` says where. */
     broken: boolean;
@@ -1086,9 +1108,19 @@ export type StatusResult = {
         /** Whether each node may also name the nodes before it. */
         ordered: boolean;
       };
+      test?: never;
+    } | {
+      rule?: never;
+      /** A test of the project, named as an anchor names a definition. Trurlic never runs it. */
+      test: {
+        /** The test's file. */
+        file: string;
+        /** The test's symbol, as an anchor's. */
+        symbol: string;
+      };
     };
     /** What holds it beyond its text: the form of the proof that governs it, on a revision the one the owner accepted; absent when nothing does. */
-    held_by?: "rule";
+    held_by?: "rule" | "test";
     /** The change that last wrote its text, as `apply` was given it. */
     origin?: string;
     /** What holds it beyond its text, as its file states it. */
@@ -1102,8 +1134,18 @@ export type StatusResult = {
         /** Whether each node may also name the nodes before it. */
         ordered: boolean;
       };
+      test?: never;
+    } | {
+      rule?: never;
+      /** A test of the project, named as an anchor names a definition. Trurlic never runs it. */
+      test: {
+        /** The test's file. */
+        file: string;
+        /** The test's symbol, as an anchor's. */
+        symbol: string;
+      };
     };
-    /** Whether it is a revision whose own `proof`, another rule or none, is not the one that governs: `rules.revised` says what a rule it proposes finds. */
+    /** Whether it is a revision whose own `proof`, another one or none, is not the one that governs: `rules.revised` says what a rule it proposes finds, `tests.revised` what a test it proposes names. */
     proposes_other_proof: boolean;
     /** Its reason. */
     reason: string;
@@ -1178,6 +1220,99 @@ export type StatusResult = {
     };
     /** Its status. */
     status: "proposed" | "accepted";
+    /** Present when a proof of it names a test, governing or proposed: each read here as an anchor is and held to being a test, the test a revision proposes apart from the one the owner accepted. */
+    tests?: {
+      /** The test the proof that governs it names, as `anchors` reads an anchor, a finding `not_test` when it names no test. */
+      governing?: {
+        /** The anchor, `file` or `file::symbol`. */
+        anchor: string;
+        finding?: never;
+        /** When it resolves here: what it names. */
+        resolved: {
+          /** With `target: "definitions"`: the first 16, in file order. */
+          definitions?: Array<{
+            /** The first line of its span, its attributes and doc comments included. */
+            first_line: number;
+            /** What it is. */
+            kind: "module" | "struct" | "union" | "enum" | "trait" | "impl" | "function" | "method" | "field" | "variant" | "constant" | "static" | "type_alias" | "associated_type" | "macro" | "reexport" | "key" | "target" | "heading" | "class" | "variable" | "interface" | "test";
+            /** The last line of its span. */
+            last_line: number;
+            /** Whether it is test code, by its own mark or its file's. */
+            test: boolean;
+          }>;
+          /** The definitions left out of `definitions`; `trurlic map --frame` of its file lists every one. */
+          definitions_omitted?: number;
+          /** The address of the file it names or names definitions in, as `map --frame` and the text route take it; absent for a directory, and for a file under a hidden name or a directory the walk passes over, whose text is not given. */
+          file?: string;
+          /** For a symbol that is one plain name resolved through a suffix: the walked files of its file's kind that define that name, its own among them. */
+          files_defining_name?: number;
+          /** The `file` or the `directory` it names whole, or the `definitions` of the one path its symbol names. */
+          target: "file" | "directory" | "definitions";
+        };
+      } | {
+        /** The anchor, `file` or `file::symbol`. */
+        anchor: string;
+        /** When it does not resolve here: why. */
+        finding: {
+          /** What makes it one, as a sentence after the anchor: the cause, or the count. */
+          cause: string;
+          /** `stale`: it names nothing in this tree and no other worktree holds it, on a decision ever accepted; `unresolved`: the same where git was not asked, so stale or pending, which only `trurlic check` tells apart; `malformed`: a symbol out of the grammar or on a directory; `not_test`: named by a proof, it names a definition outside test code, or only ones in it that are no test, a helper of a test module among them; `ambiguous`: its symbol names definitions of several paths; `unverified`: its file is of a kind no resolver reads or cannot be indexed, or, named by a proof, its language has forms of a test the index does not read or an attribute the index does not expand is on it; `weak`: its symbol is one name, not the whole path of what it names, that 10 or more files of its kind define; `pending`: it names nothing here and another worktree holds what it names; `planned`: it names nothing here, on a decision never accepted. `stale` and `pending` only where git was asked, `unresolved` only where it was not. */
+          kind: "stale" | "unresolved" | "malformed" | "not_test" | "ambiguous" | "unverified" | "weak" | "pending" | "planned";
+          /** Whether the anchor counts as not resolving in this tree, as a `map` list counts it: a kind `trurlic check` fails on, `stale`, `malformed`, `not_test` or `ambiguous`, or `unresolved`, which it finds stale or pending. A `pending` one resolves in another worktree; an `unverified`, `weak` or `planned` one is no fault of the anchor. */
+          not_resolving: boolean;
+          /** Present on a stale anchor the tree and git's history show moved: the anchor `repair_anchors` replaces it by. */
+          repair?: string;
+          /** Where git was asked, `trurlic check`: `error` for `stale`, `malformed`, `not_test` and `ambiguous`, which fail it; `warning` for `unverified` and `weak`; `note` for `pending` and `planned`. */
+          severity?: "error" | "warning" | "note";
+        };
+        resolved?: never;
+      };
+      /** The test a revision proposes in its stead, read as a decision never accepted's: `planned` while it is not written. */
+      revised?: {
+        /** The anchor, `file` or `file::symbol`. */
+        anchor: string;
+        finding?: never;
+        /** When it resolves here: what it names. */
+        resolved: {
+          /** With `target: "definitions"`: the first 16, in file order. */
+          definitions?: Array<{
+            /** The first line of its span, its attributes and doc comments included. */
+            first_line: number;
+            /** What it is. */
+            kind: "module" | "struct" | "union" | "enum" | "trait" | "impl" | "function" | "method" | "field" | "variant" | "constant" | "static" | "type_alias" | "associated_type" | "macro" | "reexport" | "key" | "target" | "heading" | "class" | "variable" | "interface" | "test";
+            /** The last line of its span. */
+            last_line: number;
+            /** Whether it is test code, by its own mark or its file's. */
+            test: boolean;
+          }>;
+          /** The definitions left out of `definitions`; `trurlic map --frame` of its file lists every one. */
+          definitions_omitted?: number;
+          /** The address of the file it names or names definitions in, as `map --frame` and the text route take it; absent for a directory, and for a file under a hidden name or a directory the walk passes over, whose text is not given. */
+          file?: string;
+          /** For a symbol that is one plain name resolved through a suffix: the walked files of its file's kind that define that name, its own among them. */
+          files_defining_name?: number;
+          /** The `file` or the `directory` it names whole, or the `definitions` of the one path its symbol names. */
+          target: "file" | "directory" | "definitions";
+        };
+      } | {
+        /** The anchor, `file` or `file::symbol`. */
+        anchor: string;
+        /** When it does not resolve here: why. */
+        finding: {
+          /** What makes it one, as a sentence after the anchor: the cause, or the count. */
+          cause: string;
+          /** `stale`: it names nothing in this tree and no other worktree holds it, on a decision ever accepted; `unresolved`: the same where git was not asked, so stale or pending, which only `trurlic check` tells apart; `malformed`: a symbol out of the grammar or on a directory; `not_test`: named by a proof, it names a definition outside test code, or only ones in it that are no test, a helper of a test module among them; `ambiguous`: its symbol names definitions of several paths; `unverified`: its file is of a kind no resolver reads or cannot be indexed, or, named by a proof, its language has forms of a test the index does not read or an attribute the index does not expand is on it; `weak`: its symbol is one name, not the whole path of what it names, that 10 or more files of its kind define; `pending`: it names nothing here and another worktree holds what it names; `planned`: it names nothing here, on a decision never accepted. `stale` and `pending` only where git was asked, `unresolved` only where it was not. */
+          kind: "stale" | "unresolved" | "malformed" | "not_test" | "ambiguous" | "unverified" | "weak" | "pending" | "planned";
+          /** Whether the anchor counts as not resolving in this tree, as a `map` list counts it: a kind `trurlic check` fails on, `stale`, `malformed`, `not_test` or `ambiguous`, or `unresolved`, which it finds stale or pending. A `pending` one resolves in another worktree; an `unverified`, `weak` or `planned` one is no fault of the anchor. */
+          not_resolving: boolean;
+          /** Present on a stale anchor the tree and git's history show moved: the anchor `repair_anchors` replaces it by. */
+          repair?: string;
+          /** Where git was asked, `trurlic check`: `error` for `stale`, `malformed`, `not_test` and `ambiguous`, which fail it; `warning` for `unverified` and `weak`; `note` for `pending` and `planned`. */
+          severity?: "error" | "warning" | "note";
+        };
+        resolved?: never;
+      };
+    };
   };
   /** The graph directory, when the tree reaches one it does not hold. */
   graph?: string;
@@ -1225,8 +1360,8 @@ export type StatusResult = {
       decision: string;
       /** A quality finding's field, an element by its index: `alternatives[1]`. */
       field?: string;
-      /** The finding's kind: `duplicate`, two decisions whose choice and reason have a TF-IDF cosine of 0.5 or more; `quality`, a rule of the bar the stored decision breaks; `file_anchors_only`, a decision whose anchors all name a file and no symbol, so none says what part of it the decision constrains. */
-      kind: "duplicate" | "quality" | "file_anchors_only";
+      /** The finding's kind: `duplicate`, two decisions whose choice and reason have a TF-IDF cosine of 0.5 or more; `quality`, a rule of the bar the stored decision breaks; `file_anchors_only`, a decision whose anchors all name a file and no symbol, so none says what part of it the decision constrains; `expect_proof`, a decision anchored at a symbol that no proof holds, under `[quality] expect_proof`. */
+      kind: "duplicate" | "quality" | "file_anchors_only" | "expect_proof";
       /** `refuse` for a limit, a give-up and a `refuse` pattern, `warn` for a `warn` one. */
       level?: "refuse" | "warn";
       /** A limit's measure and bound, in the rule's unit. */
@@ -1264,7 +1399,7 @@ export type StatusResult = {
     limits: number;
     /** Patterns that refuse a write. */
     refusing: number;
-    /** Patterns that warn in the result. */
+    /** Patterns that warn in the result, and `expect_proof` when set. */
     warning: number;
   };
   /** The proposed decisions in the order the owner answers them: those that ask first, then the revisions of accepted decisions, then by how many decisions depend on each directly, the most first, then the oldest `created` first, then by name. */
@@ -1273,7 +1408,7 @@ export type StatusResult = {
     items: Array<{
       /** On a revision of an accepted decision: the choice the owner accepted, kept beside the proposed one until the owner answers. */
       accepted_choice?: string;
-      /** Whether it asks the owner first: its component is one `[ownership] ask_first` lists, or a rule is its proof or the proof the owner accepted. */
+      /** Whether it asks the owner first: its component is one `[ownership] ask_first` lists, or a rule is its proof or the proof the owner accepted; a test as its proof asks nothing. */
       asks_first: boolean;
       /** The proposed choice. */
       choice: string;
@@ -1286,7 +1421,7 @@ export type StatusResult = {
       /** How many decisions name it in `depends_on`, directly. */
       dependent_count: number;
       /** What holds it beyond its text: the form of the proof that governs it, on a revision the one the owner accepted; absent when nothing does. */
-      held_by?: "rule";
+      held_by?: "rule" | "test";
       /** The change that last wrote its text, as `apply` was given it. */
       origin?: string;
       /** Whether it is a revision of an accepted decision. */

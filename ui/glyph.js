@@ -86,7 +86,7 @@ export function marked(before, after) {
  * The word of what holds a decision beyond its text, as its label gives
  * it: its proof's form, or, when nothing does, `on trust` beside an open
  * ring.
- * @param {'rule' | undefined} word
+ * @param {'rule' | 'test' | undefined} word
  * @returns {HTMLElement}
  */
 export function heldBy(word) {

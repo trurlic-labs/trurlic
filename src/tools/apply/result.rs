@@ -6,7 +6,7 @@
 //! longest refusal of a batch to the result budget.
 
 use crate::budget::MAX_TOOL_RESULT_BYTES;
-use crate::store::{Applied, Done, Field, OpKind, PatternNote, StatusName, Warning, WarningKind};
+use crate::store::{Applied, Done, Field, OpKind, PatternNote, StatusName, Warning, WarningName};
 use crate::tools::spec::output::{Count, Items, Nested, Str, Tag};
 use crate::tools::spec::{Output, Shown, to_value};
 use crate::tools::truncate::json_len;
@@ -187,25 +187,33 @@ const OP_KIND: Tag<OpKind> = Tag {
     all: &OpKind::ALL,
     name: OpKind::as_str,
 };
-const WARNING_KIND: Tag<WarningKind> = Tag {
-    all: &WarningKind::ALL,
-    name: WarningKind::as_str,
+const WARNING_NAME: Tag<WarningName> = Tag {
+    all: &WarningName::ALL,
+    name: WarningName::as_str,
 };
 
-/// A warning: the argument and the rule, as a refusal names them, and the
-/// pattern by its index, whose message `patterns` carries. The op is the
-/// one `ops` names at the index the argument path gives.
+/// A warning: the argument and the rule, as a refusal names them, and for
+/// a pattern's match the pattern by its index, whose message `patterns`
+/// carries. The op is the one `ops` names at the index the argument path
+/// gives.
 impl Output for Warning {
     fn declare(fields: &mut Shown<'_, Self>) {
-        let field = "The argument, as `ops[2].reason` or `origin`.";
+        let field = "The argument, as `ops[2].reason`, `ops[2].proof` or `origin`.";
         fields.required("field", field, &Str, |warning| &warning.field);
-        fields.required("rule", "The rule's name.", &WARNING_KIND, |warning| {
-            &warning.kind
+        let rule = "The rule's name: `pattern`, a `warn` pattern of `[quality]` matched; \
+                    `expect_proof`, `[quality] expect_proof` is set and the op leaves its \
+                    decision anchored at a symbol with no proof, which a test or a rule would \
+                    hold, or its reason says why none can.";
+        fields.required("rule", rule, &WARNING_NAME, |warning| warning.kind.name());
+        let pattern = "With `rule: \"pattern\"`: the pattern's index in `[quality] patterns`.";
+        fields.optional("pattern", pattern, &Count, |warning| {
+            warning.kind.matched().map(|matched| &matched.pattern)
         });
-        let pattern = "The pattern's index in `[quality] patterns`.";
-        fields.required("pattern", pattern, &Count, |warning| &warning.pattern);
-        let at = "The byte offset of the match in the argument's text.";
-        fields.required("at", at, &Count, |warning| &warning.at);
+        let at = "With `rule: \"pattern\"`: the byte offset of the match in the argument's \
+                  text.";
+        fields.optional("at", at, &Count, |warning| {
+            warning.kind.matched().map(|matched| &matched.at)
+        });
     }
 }
 
@@ -265,10 +273,10 @@ impl Output for Done {
 mod tests {
     use super::*;
     use crate::budget::MAX_TOOL_RESULT_BYTES;
-    use crate::store::Anchor;
     use crate::store::limits::{
         MAX_ALTERNATIVE_BYTES, MAX_BATCH_OPS, MAX_LIST_ITEMS, MAX_NAME_BYTES, MAX_TEXT_FIELD_BYTES,
     };
+    use crate::store::{Anchor, WarnMatch, WarningKind};
     use crate::tools::apply::duplicates::{NEAREST, Nearest};
 
     /// The longest result a batch can have fits the result budget whole.
@@ -325,7 +333,7 @@ mod tests {
                         done.status = Some(StatusName::Proposed);
                     }
                     OpKind::ReviseComponent => done.changed = vec![Field::Description],
-                    OpKind::RepairAnchors => done.changed = vec![Field::Anchors],
+                    OpKind::RepairAnchors => done.changed = vec![Field::Anchors, Field::Proof],
                     OpKind::RemoveProof => done.changed = vec![Field::Proof],
                     OpKind::Record | OpKind::AddComponent | OpKind::RemoveComponent => {}
                 }
@@ -339,9 +347,10 @@ mod tests {
                 None => "origin".into(),
             },
             op,
-            kind: WarningKind::Pattern,
-            pattern: MAX_QUALITY_PATTERNS - 1,
-            at: MAX_TEXT_FIELD_BYTES,
+            kind: WarningKind::Pattern(WarnMatch {
+                pattern: MAX_QUALITY_PATTERNS - 1,
+                at: MAX_TEXT_FIELD_BYTES,
+            }),
         };
         let listed = (0..MAX_BATCH_OPS).map(Some).chain([None]);
         // Every `"` is written escaped, two bytes, as the bound counts it.

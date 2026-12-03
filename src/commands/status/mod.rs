@@ -64,10 +64,10 @@ fn print(report: &Report, origin: Option<&str>) -> Result<()> {
     out!("components: {}", counts.components)?;
     let under = origin.map_or_else(String::new, |origin| format!(" under `{origin}`"));
     let (all, wide, proposed) = (counts.decisions, counts.project_wide, counts.proposed);
-    let (by_rule, on_trust) = (counts.by_rule, counts.on_trust);
+    let (by_rule, by_test, on_trust) = (counts.by_rule, counts.by_test, counts.on_trust);
     out!(
         "decisions{under}: {all} ({wide} project-wide, {proposed} proposed; {by_rule} held by a \
-         rule, {on_trust} on trust)"
+         rule, {by_test} by a test, {on_trust} on trust)"
     )?;
     out!("edges: {}", counts.edges)?;
     quality(&report.quality)?;
@@ -198,16 +198,18 @@ fn anchors(report: &Report) -> Result<()> {
         malformed,
         ambiguous,
         unverified,
+        not_test,
         weak,
     } = counts;
     out!(
-        "anchors: {unresolved} unresolved, {malformed} malformed, {ambiguous} ambiguous, \
-         {unverified} unverified, {weak} weak"
+        "anchors: {unresolved} unresolved, {malformed} malformed, {not_test} not a test, \
+         {ambiguous} ambiguous, {unverified} unverified, {weak} weak"
     )?;
     for item in &section.items {
         let (kind, anchor, decision) = (item.finding.kind.as_str(), &item.anchor, &item.decision);
+        let part = if item.is_proof() { "proof " } else { "" };
         out!(
-            "  {kind}: `{anchor}` of `{decision}`: {}",
+            "  {kind}: {part}`{anchor}` of `{decision}`: {}",
             item.finding.cause
         )?;
     }
@@ -234,10 +236,12 @@ fn lint(report: &Report) -> Result<()> {
         |count| format!("{count} likely duplicate pair(s)"),
     );
     out!(
-        "lint: {} ({duplicates}, {} quality finding(s), {} decision(s) with only file anchors)",
+        "lint: {} ({duplicates}, {} quality finding(s), {} decision(s) with only file anchors, \
+         {} anchored at a symbol with no proof)",
         lint.total,
         counts.quality,
-        counts.file_anchors_only
+        counts.file_anchors_only,
+        counts.expect_proof
     )?;
     for item in &lint.items {
         out!("  {}", finding(item))?;
@@ -275,6 +279,9 @@ fn finding(item: &LintItem) -> String {
             format!(
                 "`{decision}`: only file anchors, none naming the part of its file it constrains"
             )
+        }
+        LintItem::ExpectProof { decision } => {
+            format!("`{decision}`: anchored at a symbol, and no proof holds it (`expect_proof`)")
         }
     }
 }
@@ -358,7 +365,7 @@ fn quality(counts: &QualityCounts) -> Result<()> {
         return out!("quality: the built-in rules");
     }
     out!(
-        "quality: {limits} limit(s), {refusing} refusing and {warning} warning pattern(s) in \
+        "quality: {limits} limit(s), {refusing} refusing pattern(s) and {warning} warning(s) in \
          [quality]"
     )
 }

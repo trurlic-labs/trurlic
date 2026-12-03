@@ -94,6 +94,7 @@ purity     → code (tests only)           what a module's non-test code may nam
 | The tree-sitter runtime and the patch that bounds a parse | `vendor/tree-sitter/`, `vendor/tree-sitter-0.27.2-bounds.patch` |
 | Likely duplicates (scoring, pair index) / which `status` call compares them | `lint/duplicates/` / `tools/status/lint/pairs.rs` |
 | Anchor findings: kinds and verdicts / gathering / `status` section | `lint/anchors/finding.rs`, `lint/anchors/judge.rs`, `lint/anchors/trees.rs` / `sources/findings.rs`, `sources/worktrees.rs` / `tools/status/anchors.rs` |
+| A test as a decision's proof: each definition's test mark, per language / the anchors and the proof's test a decision names, judged alike / `[quality] expect_proof` | `code/index/kinds.rs` (`TestMark`), `code/parse/language/row.rs` (`Language::test_mark`), `code/parse/rust/marks.rs` / `lint/anchors/trees.rs` (`named`), `lint/anchors/judge.rs` / `Bar::expects_proof` in `store/quality/bar.rs`, `lint/quality.rs` (`unproved`), `store/apply/warning.rs` |
 | Anchor repairs: rules / git's renames and history / the op / `apply`'s read | `lint/anchors/repair.rs` / `sources/repair/`, `git/renames.rs` / `store/apply/repair.rs` / `tools/apply/repairs.rs` |
 | Quality findings, the `status` lint section | `lint/quality.rs`, `store/quality/audit.rs`, `tools/status/lint/` |
 | The owner's queue of proposed decisions, its order and pages (`status` section `queue`) / one decision whole (`decision`) and its anchors in this tree | `tools/status/queue.rs` / `tools/status/decision.rs`, `sources/anchored.rs` |
@@ -180,6 +181,7 @@ This project records its architecture decisions in `.trurlic/`, one TOML file pe
 
 - Record a choice that shapes a contract, such as an interface, a file or wire format, a boundary between modules or a rule other code relies on, with the alternatives it rejected and why. Never record a small implementation choice.
 - A ruling that something stays as it is, with its reason, is a decision too; its rejected alternative is the change that was refused.
+- Where a test of the project holds the choice, name it as the decision's proof, `proof = {test = {file, symbol}}`; trurlic checks that it names a test and never runs it. Where neither a test nor a rule can hold the choice, say so in its reason.
 - Every change of a decision's text is one batch through `apply`, the MCP tool or `trurlic apply <file>`, with an origin that names the change in words. A decision your change makes wrong or stale is revised, renamed or removed in the same batch.
 - A decision that `brief` marks as asking first is an architecture choice. Put it to the owner as a question with its options and your recommendation before you build on it, and record the answer.
 - Only the owner accepts a decision. Set `status = "accepted"` in a decision's file only for a choice the owner made in the conversation.

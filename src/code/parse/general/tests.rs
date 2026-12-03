@@ -1,6 +1,6 @@
 use super::*;
 use crate::code::BlankMacros;
-use crate::code::index::{FileKind, Scopes, Span, SpanHash};
+use crate::code::index::{FileKind, Scopes, Span, SpanHash, TestMark};
 use crate::code::testing::{defined, index_in, named, path};
 
 /// Each definition of `text`, a Python file, as `path kind role
@@ -1614,5 +1614,70 @@ fn a_spans_lines_are_counted_in_the_bytes_as_written() {
     assert_eq!(
         lines,
         [("SWAP".to_owned(), 1, 4), ("after".to_owned(), 5, 5)]
+    );
+}
+
+/// A test call or macro the query reads is a test. Every language's
+/// runners also find tests in forms its query does not read (a Qt Test
+/// slot, `Deno.test`, a pytest name), so its other functions, methods and
+/// classes are untold, and what no runner runs is no test.
+#[test]
+fn a_test_is_a_form_its_query_reads_and_a_callable_it_does_not_read_as_one_is_untold() {
+    let marks = |kind: FileKind, text: &str| -> Vec<(String, TestMark)> {
+        let index = crate::code::testing::index(kind, text.as_bytes()).unwrap();
+        let scopes = Scopes(&index.scopes);
+        let marked = index.definitions.iter();
+        marked.map(|d| (path(scopes, d.scope), d.test)).collect()
+    };
+    let each = |pairs: &[(&str, TestMark)]| -> Vec<(String, TestMark)> {
+        pairs
+            .iter()
+            .map(|(path, mark)| ((*path).to_owned(), *mark))
+            .collect()
+    };
+
+    assert_eq!(
+        marks(
+            FileKind::TypeScript,
+            "describe(\"S\", () => { it(\"opens\", () => {}); });\nDeno.test(\"reads\", () => {});\nfunction helper() {}\nconst LIMIT = 3;\n"
+        ),
+        each(&[
+            ("S", TestMark::Test),
+            ("S::opens", TestMark::Test),
+            ("helper", TestMark::UnreadForm),
+            ("LIMIT", TestMark::NotTest),
+        ])
+    );
+    assert_eq!(
+        marks(
+            FileKind::Cpp,
+            "TEST(Shelf, Opens) {}\nclass TestQString {\n    void toUpper();\n};\nvoid TestQString::toUpper() {}\nint count;\n"
+        ),
+        each(&[
+            ("Shelf::Opens", TestMark::Test),
+            ("TestQString", TestMark::UnreadForm),
+            ("TestQString::toUpper", TestMark::UnreadForm),
+            ("TestQString::toUpper", TestMark::UnreadForm),
+            ("count", TestMark::NotTest),
+        ])
+    );
+    assert_eq!(
+        marks(
+            FileKind::Python,
+            "LIMIT = 3\nclass TestShelf:\n    def test_opens(self): pass\ndef helper(): pass\n"
+        ),
+        each(&[
+            ("LIMIT", TestMark::NotTest),
+            ("TestShelf", TestMark::UnreadForm),
+            ("TestShelf::test_opens", TestMark::UnreadForm),
+            ("helper", TestMark::UnreadForm),
+        ])
+    );
+    assert_eq!(
+        marks(FileKind::C, "static int count;\nvoid test_opens(void) {}\n"),
+        each(&[
+            ("count", TestMark::NotTest),
+            ("test_opens", TestMark::UnreadForm),
+        ])
     );
 }

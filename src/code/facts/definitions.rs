@@ -3,7 +3,7 @@
 
 use std::fmt;
 
-use crate::code::index::{Definition, DefinitionKind, Role, Span, SpanHash};
+use crate::code::index::{Definition, DefinitionKind, Role, Span, SpanHash, TestMark};
 
 /// The definitions of one path, one at least. It holds each one's span,
 /// kind and role in file order; a span two share counts once for its
@@ -20,13 +20,15 @@ pub(crate) struct Definitions {
     hash: SpanHash,
 }
 
-/// One definition of a [`Definitions`]: where it is, what it is, and
-/// whether it is test code, by its own mark or its file's.
+/// One definition of a [`Definitions`]: where it is, what it is, whether
+/// it is test code, by its own mark or its file's, and whether it is
+/// itself a test.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord)]
 pub(crate) struct Member {
     pub(crate) span: Span,
     pub(crate) kind: DefinitionKind,
     pub(crate) role: Role,
+    pub(crate) test: TestMark,
 }
 
 impl Definitions {
@@ -39,6 +41,7 @@ impl Definitions {
                 span: d.span,
                 kind: d.kind,
                 role: d.role.or(file_role),
+                test: d.test,
             })
             .collect();
         members.sort_unstable();
@@ -125,6 +128,7 @@ mod tests {
             visibility: None,
             doc: None,
             self_type: None,
+            test: TestMark::NotTest,
         }
     }
 

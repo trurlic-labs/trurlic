@@ -45,13 +45,20 @@ const REVISED: &str = "[accepted_text]\nchoice = \"The accepted choice\"\n\
 /// Six proposed decisions, each ranked after the one before by one rule of
 /// the order, every rule before it tied and the rule after it pointing the
 /// other way, and two accepted ones: `a` asks first, `b` is a revision;
-/// `c` has a dependent; `e` is older than `d`; `d` and `f` differ by name
-/// alone.
+/// `c` has a dependent, and a test not yet written holds it; `e` is older
+/// than `d`; `d` and `f` differ by name alone.
 fn ranked_once() -> Project {
     review(&[
         ("a", "project", "proposed", NEW, "change one", ""),
         ("b", "store", "proposed", NEW, "change two", REVISED),
-        ("c", "store", "proposed", NEW, "change one", ""),
+        (
+            "c",
+            "store",
+            "proposed",
+            NEW,
+            "change one",
+            "proof = { test = { file = \"tests/c.rs\", symbol = \"holds\" } }\n",
+        ),
         ("d", "store", "proposed", NEW, "change two", ""),
         ("e", "store", "proposed", OLD, "", ""),
         ("f", "store", "proposed", NEW, "", ""),
@@ -272,7 +279,8 @@ fn on_this_repository_the_queue_lists_every_proposed_decision_once() {
 /// A revision of an accepted decision that added one alternative and
 /// dropped one and ordered its rule's nodes, depending on `base` and
 /// depended on by `user`, with a resolved, an unresolved and an ambiguous
-/// anchor, and `twin`, of the same text, its likely duplicate.
+/// anchor, and `twin`, of the same text, its likely duplicate; and `base`,
+/// accepted, which a test of `src/lib.rs` holds.
 fn revised_whole() -> Project {
     const REVISION: &str = "alternatives = [\"Kept: rejected\", \"Added: rejected\"]\n\
         depends_on = [\"base\"]\n\
@@ -285,7 +293,14 @@ fn revised_whole() -> Project {
         alternatives = [\"Kept: rejected\", \"Dropped: rejected\"]\n\
         proof = { rule = { nodes = [\"src/b\", \"src/a\"], names_only = [\"src/lib.rs\"] } }\n";
     let project = review(&[
-        ("base", "store", "accepted", OLD, "", ""),
+        (
+            "base",
+            "store",
+            "accepted",
+            OLD,
+            "",
+            "proof = { test = { file = \"src/lib.rs\", symbol = \"tests::holds\" } }\n",
+        ),
         (
             "user",
             "store",
@@ -298,7 +313,8 @@ fn revised_whole() -> Project {
     ]);
     project.source(
         "src/lib.rs",
-        "pub fn alpha() {}\nmod a {\n    fn same() {}\n}\nmod b {\n    fn same() {}\n}\n",
+        "pub fn alpha() {}\nmod a {\n    fn same() {}\n}\nmod b {\n    fn same() {}\n}\n\
+         #[cfg(test)]\nmod tests {\n    #[test]\n    fn holds() {}\n}\n",
     );
     let rule = format!(
         "component = \"store\"\nchoice = \"Choice of twin\"\nreason = \"Reason of twin\"\n\

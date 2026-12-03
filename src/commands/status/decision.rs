@@ -2,14 +2,15 @@
 
 use crate::Result;
 use crate::console::out;
+use crate::sources::TestReadings;
 use crate::tools::{AcceptedText, StatedProof, WholeDecision};
 
 use super::omitted;
 use super::rules::ruled;
 
 /// One decision whole: a line of its facts, its text, the accepted text
-/// beside a revision, its edges, its anchors, what its rules find, its
-/// likely duplicates.
+/// beside a revision, its edges, its anchors, what its rules find, the
+/// tests its proofs name, its likely duplicates.
 pub(super) fn whole(decision: &WholeDecision) -> Result<()> {
     let origin = decision
         .origin
@@ -38,6 +39,9 @@ pub(super) fn whole(decision: &WholeDecision) -> Result<()> {
     }
     if let Some(rules) = &decision.rules {
         ruled(rules)?;
+    }
+    if let Some(tests) = &decision.tests {
+        tested(tests)?;
     }
     for nearest in &decision.duplicates {
         out!(
@@ -86,8 +90,20 @@ fn accepted_text(accepted: &AcceptedText) -> Result<()> {
     }
 }
 
+/// The test the governing proof names and the one a revision proposes,
+/// each as this tree reads it.
+fn tested(tests: &TestReadings) -> Result<()> {
+    if let Some(governing) = &tests.governing {
+        out!("  test {governing}")?;
+    }
+    if let Some(revised) = &tests.revised {
+        out!("  revised test {revised}")?;
+    }
+    Ok(())
+}
+
 /// A proof in one line: a rule's nodes, whether in order, and the nodes
-/// they may name besides.
+/// they may name besides; a test by its anchor.
 fn stated(proof: &StatedProof) -> String {
     match proof {
         StatedProof::Rule(rule) => {
@@ -101,6 +117,7 @@ fn stated(proof: &StatedProof) -> String {
                 listed(&rule.nodes)
             )
         }
+        StatedProof::Test(test) => format!("test: `{}::{}`", test.file, test.symbol),
     }
 }
 

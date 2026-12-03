@@ -81,7 +81,7 @@
                   "type": "integer"
                 },
                 "asks_first": {
-                  "description": "Whether it asks the owner first: its component is one `[ownership] ask_first` lists, or a rule is its proof or the proof the owner accepted.",
+                  "description": "Whether it asks the owner first: its component is one `[ownership] ask_first` lists, or a rule is its proof or the proof the owner accepted; a test as its proof asks nothing.",
                   "type": "boolean"
                 },
                 "choice": {
@@ -99,7 +99,8 @@
                 "held_by": {
                   "description": "What holds it beyond its text: the form of the proof that governs it, on a revision the one the owner accepted; absent when nothing does.",
                   "enum": [
-                    "rule"
+                    "rule",
+                    "test"
                   ],
                   "type": "string"
                 },
@@ -275,6 +276,18 @@
                     "proof": {
                       "additionalProperties": false,
                       "description": "What holds it beyond its text. A decision a rule holds asks the owner first.",
+                      "oneOf": [
+                        {
+                          "required": [
+                            "rule"
+                          ]
+                        },
+                        {
+                          "required": [
+                            "test"
+                          ]
+                        }
+                      ],
                       "properties": {
                         "rule": {
                           "additionalProperties": false,
@@ -308,11 +321,29 @@
                             "nodes"
                           ],
                           "type": "object"
+                        },
+                        "test": {
+                          "additionalProperties": false,
+                          "description": "A test of the project that holds the choice, named as an anchor names a definition, its symbol required. Trurlic never runs it: it judges that the symbol names a test, planned while it is not written.",
+                          "properties": {
+                            "file": {
+                              "description": "The test's file, relative to the project root, `/`-separated.",
+                              "maxLength": 500,
+                              "type": "string"
+                            },
+                            "symbol": {
+                              "description": "The test's `::`-separated path in its file.",
+                              "maxLength": 200,
+                              "type": "string"
+                            }
+                          },
+                          "required": [
+                            "file",
+                            "symbol"
+                          ],
+                          "type": "object"
                         }
                       },
-                      "required": [
-                        "rule"
-                      ],
                       "type": "object"
                     },
                     "reason": {
@@ -444,6 +475,18 @@
                     "proof": {
                       "additionalProperties": false,
                       "description": "Its new proof, replacing the one it holds.",
+                      "oneOf": [
+                        {
+                          "required": [
+                            "rule"
+                          ]
+                        },
+                        {
+                          "required": [
+                            "test"
+                          ]
+                        }
+                      ],
                       "properties": {
                         "rule": {
                           "additionalProperties": false,
@@ -477,11 +520,29 @@
                             "nodes"
                           ],
                           "type": "object"
+                        },
+                        "test": {
+                          "additionalProperties": false,
+                          "description": "A test of the project that holds the choice, named as an anchor names a definition, its symbol required. Trurlic never runs it: it judges that the symbol names a test, planned while it is not written.",
+                          "properties": {
+                            "file": {
+                              "description": "The test's file, relative to the project root, `/`-separated.",
+                              "maxLength": 500,
+                              "type": "string"
+                            },
+                            "symbol": {
+                              "description": "The test's `::`-separated path in its file.",
+                              "maxLength": 200,
+                              "type": "string"
+                            }
+                          },
+                          "required": [
+                            "file",
+                            "symbol"
+                          ],
+                          "type": "object"
                         }
                       },
-                      "required": [
-                        "rule"
-                      ],
                       "type": "object"
                     },
                     "reason": {
@@ -1083,32 +1144,31 @@
               "additionalProperties": false,
               "properties": {
                 "at": {
-                  "description": "The byte offset of the match in the argument's text.",
+                  "description": "With `rule: \"pattern\"`: the byte offset of the match in the argument's text.",
                   "minimum": 0,
                   "type": "integer"
                 },
                 "field": {
-                  "description": "The argument, as `ops[2].reason` or `origin`.",
+                  "description": "The argument, as `ops[2].reason`, `ops[2].proof` or `origin`.",
                   "type": "string"
                 },
                 "pattern": {
-                  "description": "The pattern's index in `[quality] patterns`.",
+                  "description": "With `rule: \"pattern\"`: the pattern's index in `[quality] patterns`.",
                   "minimum": 0,
                   "type": "integer"
                 },
                 "rule": {
-                  "description": "The rule's name.",
+                  "description": "The rule's name: `pattern`, a `warn` pattern of `[quality]` matched; `expect_proof`, `[quality] expect_proof` is set and the op leaves its decision anchored at a symbol with no proof, which a test or a rule would hold, or its reason says why none can.",
                   "enum": [
-                    "pattern"
+                    "pattern",
+                    "expect_proof"
                   ],
                   "type": "string"
                 }
               },
               "required": [
                 "field",
-                "rule",
-                "pattern",
-                "at"
+                "rule"
               ],
               "type": "object"
             },
@@ -1137,7 +1197,7 @@
         "readOnlyHint": true,
         "title": "Status"
       },
-      "description": "The decision graph at a glance: its counts, the `[quality]` rules (counted), its validation issues, what a shared graph's history lacks, the decisions of each component, and `lint`: each rule of the quality bar a stored decision breaks, the decisions with only file anchors, and the best pairs of likely duplicate decisions (TF-IDF cosine 0.5 or more), counted by kind. The call judges the bar's limits and compares no pair. `section: \"lint\"` also compares the pairs within a work bound (`counts.lint.pairs` counts them) and judges the bar's patterns, `warn` ones too, by decision name within a byte bound (`counts.lint.patterns.next`: the first unread, where `from` reads on, comparing no pair). A list past the budget gives `omitted` and `more`, where the rest is; `section` gives one section the whole budget. `origin` narrows counts and findings to its decisions. `section: \"anchors\"` alone reads the code tree: the anchors unresolved here (stale or pending; see `trurlic check`), malformed, ambiguous, unverified (a file no resolver reads) or weak (a bare name ten or more files define). `section: \"queue\"` alone: the proposed decisions in the owner's order, totals by flag and origin, paged by `from`. `section: \"rules\"` alone reads the code tree: each decision a rule holds, the result of its governing rule and apart a revised one (`broken`, by offending name; `unknown_node`; `undecided`, by cause; `held`) and its `check` severity, paged by `from`. A rule reads each `cfg` branch and target apart, no file no resolver reads. It misses macro output, `self`/`super` in `macro_rules!`, 2015 paths, methods, fields, the target-to-library link and registry crates; reads a value a `use` binds outside the crate or file as a type, falsely held where a glob or outer scope binds it as one; and reads past an outside glob or a block macro's `use`: either may break, never hold. `section: \"decision\"` with `name`: that decision whole with its edges, anchors and likely duplicates; `truncated` names each cut past the budget, the file holding all.",
+      "description": "The decision graph at a glance: its counts, the `[quality]` rules (counted), its validation issues, what a shared graph's history lacks, the decisions of each component, and `lint`: each rule of the quality bar a stored decision breaks, the decisions with only file anchors, and the best pairs of likely duplicate decisions, counted by kind. The call judges the bar's limits and compares no pair. `section: \"lint\"` also compares the pairs within a work bound (`counts.lint.pairs`) and judges the bar's patterns, `warn` ones too, by decision name within a byte bound (`counts.lint.patterns.next`: where `from` reads on). A list past the budget gives `omitted` and `more`, where the rest is; `section` gives one section the whole budget. `origin` narrows counts and findings to its decisions. `section: \"anchors\"` alone reads the code tree: the anchors unresolved here (stale or pending; see `trurlic check`), malformed, not_test (a proof's test is none), ambiguous, unverified (an unread file or test) or weak (a bare name ten or more files define), each with its `part`, `anchor` or `proof`. `section: \"queue\"` alone: the proposed decisions in the owner's order, totals by flag and origin, paged by `from`. `section: \"rules\"` alone reads the code tree: each decision a rule holds, the result of its governing rule and apart a revised one (`broken`, by offending name; `unknown_node`; `undecided`, by cause; `held`) and its `check` severity, paged by `from`. A rule reads each `cfg` branch and target apart, no file no resolver reads. It misses macro output, `self`/`super` in `macro_rules!`, 2015 paths, methods, fields, the target-to-library link and registry crates; reads a value a `use` binds outside the crate or file as a type, falsely held where a glob or outer scope binds it as one; and reads past an outside glob or a block macro's `use`: either may break, never hold. `section: \"decision\"` with `name`: that decision whole with its edges, anchors and likely duplicates; `truncated` names each cut past the budget, the file holding all.",
       "inputSchema": {
         "additionalProperties": false,
         "properties": {
@@ -1203,11 +1263,12 @@
                           "type": "string"
                         },
                         "kind": {
-                          "description": "`stale`: it names nothing in this tree and no other worktree holds it, on a decision ever accepted; `unresolved`: the same where git was not asked, so stale or pending, which only `trurlic check` tells apart; `malformed`: a symbol out of the grammar or on a directory; `ambiguous`: its symbol names definitions of several paths; `unverified`: its file is of a kind no resolver reads or cannot be indexed; `weak`: its symbol is one name, not the whole path of what it names, that 10 or more files of its kind define; `pending`: it names nothing here and another worktree holds what it names; `planned`: it names nothing here, on a decision never accepted. `stale` and `pending` only where git was asked, `unresolved` only where it was not.",
+                          "description": "`stale`: it names nothing in this tree and no other worktree holds it, on a decision ever accepted; `unresolved`: the same where git was not asked, so stale or pending, which only `trurlic check` tells apart; `malformed`: a symbol out of the grammar or on a directory; `not_test`: named by a proof, it names a definition outside test code, or only ones in it that are no test, a helper of a test module among them; `ambiguous`: its symbol names definitions of several paths; `unverified`: its file is of a kind no resolver reads or cannot be indexed, or, named by a proof, its language has forms of a test the index does not read or an attribute the index does not expand is on it; `weak`: its symbol is one name, not the whole path of what it names, that 10 or more files of its kind define; `pending`: it names nothing here and another worktree holds what it names; `planned`: it names nothing here, on a decision never accepted. `stale` and `pending` only where git was asked, `unresolved` only where it was not.",
                           "enum": [
                             "stale",
                             "unresolved",
                             "malformed",
+                            "not_test",
                             "ambiguous",
                             "unverified",
                             "weak",
@@ -1217,7 +1278,7 @@
                           "type": "string"
                         },
                         "not_resolving": {
-                          "description": "Whether the anchor counts as not resolving in this tree, as a `map` list counts it: a kind `trurlic check` fails on, `stale`, `malformed` or `ambiguous`, or `unresolved`, which it finds stale or pending. A `pending` one resolves in another worktree; an `unverified`, `weak` or `planned` one is no fault of the anchor.",
+                          "description": "Whether the anchor counts as not resolving in this tree, as a `map` list counts it: a kind `trurlic check` fails on, `stale`, `malformed`, `not_test` or `ambiguous`, or `unresolved`, which it finds stale or pending. A `pending` one resolves in another worktree; an `unverified`, `weak` or `planned` one is no fault of the anchor.",
                           "type": "boolean"
                         },
                         "repair": {
@@ -1225,7 +1286,7 @@
                           "type": "string"
                         },
                         "severity": {
-                          "description": "Where git was asked, `trurlic check`: `error` for `stale`, `malformed` and `ambiguous`, which fail it; `warning` for `unverified` and `weak`; `note` for `pending` and `planned`.",
+                          "description": "Where git was asked, `trurlic check`: `error` for `stale`, `malformed`, `not_test` and `ambiguous`, which fail it; `warning` for `unverified` and `weak`; `note` for `pending` and `planned`.",
                           "enum": [
                             "error",
                             "warning",
@@ -1240,10 +1301,19 @@
                         "not_resolving"
                       ],
                       "type": "object"
+                    },
+                    "part": {
+                      "description": "Which part of the decision names it: `anchor`, one of its anchors, or `proof`, the test its proof names, judged as an anchor is, the one a revision proposes as a decision never accepted's.",
+                      "enum": [
+                        "anchor",
+                        "proof"
+                      ],
+                      "type": "string"
                     }
                   },
                   "required": [
                     "decision",
+                    "part",
                     "anchor",
                     "finding"
                   ],
@@ -1348,6 +1418,11 @@
                     "minimum": 0,
                     "type": "integer"
                   },
+                  "not_test": {
+                    "description": "Tests named by a proof that name no test.",
+                    "minimum": 0,
+                    "type": "integer"
+                  },
                   "unresolved": {
                     "description": "Anchors that do not resolve in this tree.",
                     "minimum": 0,
@@ -1369,12 +1444,18 @@
                   "malformed",
                   "ambiguous",
                   "unverified",
+                  "not_test",
                   "weak"
                 ],
                 "type": "object"
               },
               "by_rule": {
                 "description": "Of them, those a rule holds: the proof that governs each, on a revision the one the owner accepted.",
+                "minimum": 0,
+                "type": "integer"
+              },
+              "by_test": {
+                "description": "Of them, those a named test holds, as `by_rule` counts them.",
                 "minimum": 0,
                 "type": "integer"
               },
@@ -1404,6 +1485,11 @@
                 "properties": {
                   "duplicates": {
                     "description": "Likely duplicate pairs the pass found, every one among the decisions it compared; absent when the call compares none.",
+                    "minimum": 0,
+                    "type": "integer"
+                  },
+                  "expect_proof": {
+                    "description": "Decisions anchored at a symbol that no proof holds, which `[quality] expect_proof` warns of: 0 when it is not set.",
                     "minimum": 0,
                     "type": "integer"
                   },
@@ -1557,7 +1643,8 @@
                 },
                 "required": [
                   "quality",
-                  "file_anchors_only"
+                  "file_anchors_only",
+                  "expect_proof"
                 ],
                 "type": "object"
               },
@@ -1679,6 +1766,7 @@
               "project_wide",
               "proposed",
               "by_rule",
+              "by_test",
               "on_trust",
               "edges",
               "issues",
@@ -1723,6 +1811,18 @@
                   "proof": {
                     "additionalProperties": false,
                     "description": "The accepted proof, which governs until the owner answers.",
+                    "oneOf": [
+                      {
+                        "required": [
+                          "rule"
+                        ]
+                      },
+                      {
+                        "required": [
+                          "test"
+                        ]
+                      }
+                    ],
                     "properties": {
                       "rule": {
                         "additionalProperties": false,
@@ -1753,11 +1853,27 @@
                           "ordered"
                         ],
                         "type": "object"
+                      },
+                      "test": {
+                        "additionalProperties": false,
+                        "description": "A test of the project, named as an anchor names a definition. Trurlic never runs it.",
+                        "properties": {
+                          "file": {
+                            "description": "The test's file.",
+                            "type": "string"
+                          },
+                          "symbol": {
+                            "description": "The test's symbol, as an anchor's.",
+                            "type": "string"
+                          }
+                        },
+                        "required": [
+                          "file",
+                          "symbol"
+                        ],
+                        "type": "object"
                       }
                     },
-                    "required": [
-                      "rule"
-                    ],
                     "type": "object"
                   },
                   "reason": {
@@ -1824,11 +1940,12 @@
                           "type": "string"
                         },
                         "kind": {
-                          "description": "`stale`: it names nothing in this tree and no other worktree holds it, on a decision ever accepted; `unresolved`: the same where git was not asked, so stale or pending, which only `trurlic check` tells apart; `malformed`: a symbol out of the grammar or on a directory; `ambiguous`: its symbol names definitions of several paths; `unverified`: its file is of a kind no resolver reads or cannot be indexed; `weak`: its symbol is one name, not the whole path of what it names, that 10 or more files of its kind define; `pending`: it names nothing here and another worktree holds what it names; `planned`: it names nothing here, on a decision never accepted. `stale` and `pending` only where git was asked, `unresolved` only where it was not.",
+                          "description": "`stale`: it names nothing in this tree and no other worktree holds it, on a decision ever accepted; `unresolved`: the same where git was not asked, so stale or pending, which only `trurlic check` tells apart; `malformed`: a symbol out of the grammar or on a directory; `not_test`: named by a proof, it names a definition outside test code, or only ones in it that are no test, a helper of a test module among them; `ambiguous`: its symbol names definitions of several paths; `unverified`: its file is of a kind no resolver reads or cannot be indexed, or, named by a proof, its language has forms of a test the index does not read or an attribute the index does not expand is on it; `weak`: its symbol is one name, not the whole path of what it names, that 10 or more files of its kind define; `pending`: it names nothing here and another worktree holds what it names; `planned`: it names nothing here, on a decision never accepted. `stale` and `pending` only where git was asked, `unresolved` only where it was not.",
                           "enum": [
                             "stale",
                             "unresolved",
                             "malformed",
+                            "not_test",
                             "ambiguous",
                             "unverified",
                             "weak",
@@ -1838,7 +1955,7 @@
                           "type": "string"
                         },
                         "not_resolving": {
-                          "description": "Whether the anchor counts as not resolving in this tree, as a `map` list counts it: a kind `trurlic check` fails on, `stale`, `malformed` or `ambiguous`, or `unresolved`, which it finds stale or pending. A `pending` one resolves in another worktree; an `unverified`, `weak` or `planned` one is no fault of the anchor.",
+                          "description": "Whether the anchor counts as not resolving in this tree, as a `map` list counts it: a kind `trurlic check` fails on, `stale`, `malformed`, `not_test` or `ambiguous`, or `unresolved`, which it finds stale or pending. A `pending` one resolves in another worktree; an `unverified`, `weak` or `planned` one is no fault of the anchor.",
                           "type": "boolean"
                         },
                         "repair": {
@@ -1846,7 +1963,7 @@
                           "type": "string"
                         },
                         "severity": {
-                          "description": "Where git was asked, `trurlic check`: `error` for `stale`, `malformed` and `ambiguous`, which fail it; `warning` for `unverified` and `weak`; `note` for `pending` and `planned`.",
+                          "description": "Where git was asked, `trurlic check`: `error` for `stale`, `malformed`, `not_test` and `ambiguous`, which fail it; `warning` for `unverified` and `weak`; `note` for `pending` and `planned`.",
                           "enum": [
                             "error",
                             "warning",
@@ -1968,7 +2085,7 @@
                 "type": "integer"
               },
               "asks_first": {
-                "description": "Whether it asks the owner first: its component is one `[ownership] ask_first` lists, or a rule is its proof or the proof the owner accepted.",
+                "description": "Whether it asks the owner first: its component is one `[ownership] ask_first` lists, or a rule is its proof or the proof the owner accepted; a test as its proof asks nothing.",
                 "type": "boolean"
               },
               "broken": {
@@ -2060,6 +2177,18 @@
               "governing_proof": {
                 "additionalProperties": false,
                 "description": "The proof that governs it, whose form `held_by` names: `proof`, or on a revision of an accepted decision the accepted text's, which governs until the owner answers. Absent when nothing but its text holds it.",
+                "oneOf": [
+                  {
+                    "required": [
+                      "rule"
+                    ]
+                  },
+                  {
+                    "required": [
+                      "test"
+                    ]
+                  }
+                ],
                 "properties": {
                   "rule": {
                     "additionalProperties": false,
@@ -2090,17 +2219,34 @@
                       "ordered"
                     ],
                     "type": "object"
+                  },
+                  "test": {
+                    "additionalProperties": false,
+                    "description": "A test of the project, named as an anchor names a definition. Trurlic never runs it.",
+                    "properties": {
+                      "file": {
+                        "description": "The test's file.",
+                        "type": "string"
+                      },
+                      "symbol": {
+                        "description": "The test's symbol, as an anchor's.",
+                        "type": "string"
+                      }
+                    },
+                    "required": [
+                      "file",
+                      "symbol"
+                    ],
+                    "type": "object"
                   }
                 },
-                "required": [
-                  "rule"
-                ],
                 "type": "object"
               },
               "held_by": {
                 "description": "What holds it beyond its text: the form of the proof that governs it, on a revision the one the owner accepted; absent when nothing does.",
                 "enum": [
-                  "rule"
+                  "rule",
+                  "test"
                 ],
                 "type": "string"
               },
@@ -2111,6 +2257,18 @@
               "proof": {
                 "additionalProperties": false,
                 "description": "What holds it beyond its text, as its file states it.",
+                "oneOf": [
+                  {
+                    "required": [
+                      "rule"
+                    ]
+                  },
+                  {
+                    "required": [
+                      "test"
+                    ]
+                  }
+                ],
                 "properties": {
                   "rule": {
                     "additionalProperties": false,
@@ -2141,15 +2299,31 @@
                       "ordered"
                     ],
                     "type": "object"
+                  },
+                  "test": {
+                    "additionalProperties": false,
+                    "description": "A test of the project, named as an anchor names a definition. Trurlic never runs it.",
+                    "properties": {
+                      "file": {
+                        "description": "The test's file.",
+                        "type": "string"
+                      },
+                      "symbol": {
+                        "description": "The test's symbol, as an anchor's.",
+                        "type": "string"
+                      }
+                    },
+                    "required": [
+                      "file",
+                      "symbol"
+                    ],
+                    "type": "object"
                   }
                 },
-                "required": [
-                  "rule"
-                ],
                 "type": "object"
               },
               "proposes_other_proof": {
-                "description": "Whether it is a revision whose own `proof`, another rule or none, is not the one that governs: `rules.revised` says what a rule it proposes finds.",
+                "description": "Whether it is a revision whose own `proof`, another one or none, is not the one that governs: `rules.revised` says what a rule it proposes finds, `tests.revised` what a test it proposes names.",
                 "type": "boolean"
               },
               "reason": {
@@ -2390,6 +2564,345 @@
                   "accepted"
                 ],
                 "type": "string"
+              },
+              "tests": {
+                "additionalProperties": false,
+                "description": "Present when a proof of it names a test, governing or proposed: each read here as an anchor is and held to being a test, the test a revision proposes apart from the one the owner accepted.",
+                "properties": {
+                  "governing": {
+                    "additionalProperties": false,
+                    "description": "The test the proof that governs it names, as `anchors` reads an anchor, a finding `not_test` when it names no test.",
+                    "oneOf": [
+                      {
+                        "required": [
+                          "resolved"
+                        ]
+                      },
+                      {
+                        "required": [
+                          "finding"
+                        ]
+                      }
+                    ],
+                    "properties": {
+                      "anchor": {
+                        "description": "The anchor, `file` or `file::symbol`.",
+                        "type": "string"
+                      },
+                      "finding": {
+                        "additionalProperties": false,
+                        "description": "When it does not resolve here: why.",
+                        "properties": {
+                          "cause": {
+                            "description": "What makes it one, as a sentence after the anchor: the cause, or the count.",
+                            "type": "string"
+                          },
+                          "kind": {
+                            "description": "`stale`: it names nothing in this tree and no other worktree holds it, on a decision ever accepted; `unresolved`: the same where git was not asked, so stale or pending, which only `trurlic check` tells apart; `malformed`: a symbol out of the grammar or on a directory; `not_test`: named by a proof, it names a definition outside test code, or only ones in it that are no test, a helper of a test module among them; `ambiguous`: its symbol names definitions of several paths; `unverified`: its file is of a kind no resolver reads or cannot be indexed, or, named by a proof, its language has forms of a test the index does not read or an attribute the index does not expand is on it; `weak`: its symbol is one name, not the whole path of what it names, that 10 or more files of its kind define; `pending`: it names nothing here and another worktree holds what it names; `planned`: it names nothing here, on a decision never accepted. `stale` and `pending` only where git was asked, `unresolved` only where it was not.",
+                            "enum": [
+                              "stale",
+                              "unresolved",
+                              "malformed",
+                              "not_test",
+                              "ambiguous",
+                              "unverified",
+                              "weak",
+                              "pending",
+                              "planned"
+                            ],
+                            "type": "string"
+                          },
+                          "not_resolving": {
+                            "description": "Whether the anchor counts as not resolving in this tree, as a `map` list counts it: a kind `trurlic check` fails on, `stale`, `malformed`, `not_test` or `ambiguous`, or `unresolved`, which it finds stale or pending. A `pending` one resolves in another worktree; an `unverified`, `weak` or `planned` one is no fault of the anchor.",
+                            "type": "boolean"
+                          },
+                          "repair": {
+                            "description": "Present on a stale anchor the tree and git's history show moved: the anchor `repair_anchors` replaces it by.",
+                            "type": "string"
+                          },
+                          "severity": {
+                            "description": "Where git was asked, `trurlic check`: `error` for `stale`, `malformed`, `not_test` and `ambiguous`, which fail it; `warning` for `unverified` and `weak`; `note` for `pending` and `planned`.",
+                            "enum": [
+                              "error",
+                              "warning",
+                              "note"
+                            ],
+                            "type": "string"
+                          }
+                        },
+                        "required": [
+                          "kind",
+                          "cause",
+                          "not_resolving"
+                        ],
+                        "type": "object"
+                      },
+                      "resolved": {
+                        "additionalProperties": false,
+                        "description": "When it resolves here: what it names.",
+                        "properties": {
+                          "definitions": {
+                            "description": "With `target: \"definitions\"`: the first 16, in file order.",
+                            "items": {
+                              "additionalProperties": false,
+                              "properties": {
+                                "first_line": {
+                                  "description": "The first line of its span, its attributes and doc comments included.",
+                                  "minimum": 0,
+                                  "type": "integer"
+                                },
+                                "kind": {
+                                  "description": "What it is.",
+                                  "enum": [
+                                    "module",
+                                    "struct",
+                                    "union",
+                                    "enum",
+                                    "trait",
+                                    "impl",
+                                    "function",
+                                    "method",
+                                    "field",
+                                    "variant",
+                                    "constant",
+                                    "static",
+                                    "type_alias",
+                                    "associated_type",
+                                    "macro",
+                                    "reexport",
+                                    "key",
+                                    "target",
+                                    "heading",
+                                    "class",
+                                    "variable",
+                                    "interface",
+                                    "test"
+                                  ],
+                                  "type": "string"
+                                },
+                                "last_line": {
+                                  "description": "The last line of its span.",
+                                  "minimum": 0,
+                                  "type": "integer"
+                                },
+                                "test": {
+                                  "description": "Whether it is test code, by its own mark or its file's.",
+                                  "type": "boolean"
+                                }
+                              },
+                              "required": [
+                                "kind",
+                                "test",
+                                "first_line",
+                                "last_line"
+                              ],
+                              "type": "object"
+                            },
+                            "type": "array"
+                          },
+                          "definitions_omitted": {
+                            "description": "The definitions left out of `definitions`; `trurlic map --frame` of its file lists every one.",
+                            "minimum": 0,
+                            "type": "integer"
+                          },
+                          "file": {
+                            "description": "The address of the file it names or names definitions in, as `map --frame` and the text route take it; absent for a directory, and for a file under a hidden name or a directory the walk passes over, whose text is not given.",
+                            "type": "string"
+                          },
+                          "files_defining_name": {
+                            "description": "For a symbol that is one plain name resolved through a suffix: the walked files of its file's kind that define that name, its own among them.",
+                            "minimum": 0,
+                            "type": "integer"
+                          },
+                          "target": {
+                            "description": "The `file` or the `directory` it names whole, or the `definitions` of the one path its symbol names.",
+                            "enum": [
+                              "file",
+                              "directory",
+                              "definitions"
+                            ],
+                            "type": "string"
+                          }
+                        },
+                        "required": [
+                          "target"
+                        ],
+                        "type": "object"
+                      }
+                    },
+                    "required": [
+                      "anchor"
+                    ],
+                    "type": "object"
+                  },
+                  "revised": {
+                    "additionalProperties": false,
+                    "description": "The test a revision proposes in its stead, read as a decision never accepted's: `planned` while it is not written.",
+                    "oneOf": [
+                      {
+                        "required": [
+                          "resolved"
+                        ]
+                      },
+                      {
+                        "required": [
+                          "finding"
+                        ]
+                      }
+                    ],
+                    "properties": {
+                      "anchor": {
+                        "description": "The anchor, `file` or `file::symbol`.",
+                        "type": "string"
+                      },
+                      "finding": {
+                        "additionalProperties": false,
+                        "description": "When it does not resolve here: why.",
+                        "properties": {
+                          "cause": {
+                            "description": "What makes it one, as a sentence after the anchor: the cause, or the count.",
+                            "type": "string"
+                          },
+                          "kind": {
+                            "description": "`stale`: it names nothing in this tree and no other worktree holds it, on a decision ever accepted; `unresolved`: the same where git was not asked, so stale or pending, which only `trurlic check` tells apart; `malformed`: a symbol out of the grammar or on a directory; `not_test`: named by a proof, it names a definition outside test code, or only ones in it that are no test, a helper of a test module among them; `ambiguous`: its symbol names definitions of several paths; `unverified`: its file is of a kind no resolver reads or cannot be indexed, or, named by a proof, its language has forms of a test the index does not read or an attribute the index does not expand is on it; `weak`: its symbol is one name, not the whole path of what it names, that 10 or more files of its kind define; `pending`: it names nothing here and another worktree holds what it names; `planned`: it names nothing here, on a decision never accepted. `stale` and `pending` only where git was asked, `unresolved` only where it was not.",
+                            "enum": [
+                              "stale",
+                              "unresolved",
+                              "malformed",
+                              "not_test",
+                              "ambiguous",
+                              "unverified",
+                              "weak",
+                              "pending",
+                              "planned"
+                            ],
+                            "type": "string"
+                          },
+                          "not_resolving": {
+                            "description": "Whether the anchor counts as not resolving in this tree, as a `map` list counts it: a kind `trurlic check` fails on, `stale`, `malformed`, `not_test` or `ambiguous`, or `unresolved`, which it finds stale or pending. A `pending` one resolves in another worktree; an `unverified`, `weak` or `planned` one is no fault of the anchor.",
+                            "type": "boolean"
+                          },
+                          "repair": {
+                            "description": "Present on a stale anchor the tree and git's history show moved: the anchor `repair_anchors` replaces it by.",
+                            "type": "string"
+                          },
+                          "severity": {
+                            "description": "Where git was asked, `trurlic check`: `error` for `stale`, `malformed`, `not_test` and `ambiguous`, which fail it; `warning` for `unverified` and `weak`; `note` for `pending` and `planned`.",
+                            "enum": [
+                              "error",
+                              "warning",
+                              "note"
+                            ],
+                            "type": "string"
+                          }
+                        },
+                        "required": [
+                          "kind",
+                          "cause",
+                          "not_resolving"
+                        ],
+                        "type": "object"
+                      },
+                      "resolved": {
+                        "additionalProperties": false,
+                        "description": "When it resolves here: what it names.",
+                        "properties": {
+                          "definitions": {
+                            "description": "With `target: \"definitions\"`: the first 16, in file order.",
+                            "items": {
+                              "additionalProperties": false,
+                              "properties": {
+                                "first_line": {
+                                  "description": "The first line of its span, its attributes and doc comments included.",
+                                  "minimum": 0,
+                                  "type": "integer"
+                                },
+                                "kind": {
+                                  "description": "What it is.",
+                                  "enum": [
+                                    "module",
+                                    "struct",
+                                    "union",
+                                    "enum",
+                                    "trait",
+                                    "impl",
+                                    "function",
+                                    "method",
+                                    "field",
+                                    "variant",
+                                    "constant",
+                                    "static",
+                                    "type_alias",
+                                    "associated_type",
+                                    "macro",
+                                    "reexport",
+                                    "key",
+                                    "target",
+                                    "heading",
+                                    "class",
+                                    "variable",
+                                    "interface",
+                                    "test"
+                                  ],
+                                  "type": "string"
+                                },
+                                "last_line": {
+                                  "description": "The last line of its span.",
+                                  "minimum": 0,
+                                  "type": "integer"
+                                },
+                                "test": {
+                                  "description": "Whether it is test code, by its own mark or its file's.",
+                                  "type": "boolean"
+                                }
+                              },
+                              "required": [
+                                "kind",
+                                "test",
+                                "first_line",
+                                "last_line"
+                              ],
+                              "type": "object"
+                            },
+                            "type": "array"
+                          },
+                          "definitions_omitted": {
+                            "description": "The definitions left out of `definitions`; `trurlic map --frame` of its file lists every one.",
+                            "minimum": 0,
+                            "type": "integer"
+                          },
+                          "file": {
+                            "description": "The address of the file it names or names definitions in, as `map --frame` and the text route take it; absent for a directory, and for a file under a hidden name or a directory the walk passes over, whose text is not given.",
+                            "type": "string"
+                          },
+                          "files_defining_name": {
+                            "description": "For a symbol that is one plain name resolved through a suffix: the walked files of its file's kind that define that name, its own among them.",
+                            "minimum": 0,
+                            "type": "integer"
+                          },
+                          "target": {
+                            "description": "The `file` or the `directory` it names whole, or the `definitions` of the one path its symbol names.",
+                            "enum": [
+                              "file",
+                              "directory",
+                              "definitions"
+                            ],
+                            "type": "string"
+                          }
+                        },
+                        "required": [
+                          "target"
+                        ],
+                        "type": "object"
+                      }
+                    },
+                    "required": [
+                      "anchor"
+                    ],
+                    "type": "object"
+                  }
+                },
+                "type": "object"
               }
             },
             "required": [
@@ -2564,11 +3077,12 @@
                       "type": "string"
                     },
                     "kind": {
-                      "description": "The finding's kind: `duplicate`, two decisions whose choice and reason have a TF-IDF cosine of 0.5 or more; `quality`, a rule of the bar the stored decision breaks; `file_anchors_only`, a decision whose anchors all name a file and no symbol, so none says what part of it the decision constrains.",
+                      "description": "The finding's kind: `duplicate`, two decisions whose choice and reason have a TF-IDF cosine of 0.5 or more; `quality`, a rule of the bar the stored decision breaks; `file_anchors_only`, a decision whose anchors all name a file and no symbol, so none says what part of it the decision constrains; `expect_proof`, a decision anchored at a symbol that no proof holds, under `[quality] expect_proof`.",
                       "enum": [
                         "duplicate",
                         "quality",
-                        "file_anchors_only"
+                        "file_anchors_only",
+                        "expect_proof"
                       ],
                       "type": "string"
                     },
@@ -2680,7 +3194,7 @@
                 "type": "integer"
               },
               "warning": {
-                "description": "Patterns that warn in the result.",
+                "description": "Patterns that warn in the result, and `expect_proof` when set.",
                 "minimum": 0,
                 "type": "integer"
               }
@@ -2706,7 +3220,7 @@
                       "type": "string"
                     },
                     "asks_first": {
-                      "description": "Whether it asks the owner first: its component is one `[ownership] ask_first` lists, or a rule is its proof or the proof the owner accepted.",
+                      "description": "Whether it asks the owner first: its component is one `[ownership] ask_first` lists, or a rule is its proof or the proof the owner accepted; a test as its proof asks nothing.",
                       "type": "boolean"
                     },
                     "choice": {
@@ -2733,7 +3247,8 @@
                     "held_by": {
                       "description": "What holds it beyond its text: the form of the proof that governs it, on a revision the one the owner accepted; absent when nothing does.",
                       "enum": [
-                        "rule"
+                        "rule",
+                        "test"
                       ],
                       "type": "string"
                     },

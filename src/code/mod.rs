@@ -37,8 +37,8 @@ pub(crate) use facts::{
 pub(crate) use index::SpanHash;
 pub(crate) use index::{
     DefinitionKind, DependencyKind, Doc, FileKind, HASH_SCHEME, IndexFault, Indexed,
-    MAX_SOURCE_BYTES, Role, Visibility, decode as decode_index, encode as encode_index, line_count,
-    max_entry_bytes,
+    MAX_SOURCE_BYTES, Role, TestMark, Visibility, decode as decode_index, encode as encode_index,
+    line_count, max_entry_bytes,
 };
 pub(crate) use parse::{
     BlankMacros, Defines, FileMacros, Lexed, decode_lexed, encode_lexed, grammar_identity_of,

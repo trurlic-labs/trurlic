@@ -27,7 +27,7 @@ pub(in crate::code) use import::{
     Before, Binds, FirstStep, Import, ImportKind, Lead, LocalBinding, LocalBound, PathStep,
     ReadFrom,
 };
-pub(crate) use kinds::{DefinitionKind, Role, Visibility};
+pub(crate) use kinds::{DefinitionKind, Role, TestMark, Visibility};
 pub(in crate::code) use kinds::{SelfType, What};
 pub(crate) use manifest::DependencyKind;
 pub(in crate::code) use manifest::{

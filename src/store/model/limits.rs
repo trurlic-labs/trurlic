@@ -157,13 +157,14 @@ pub(crate) const MAX_WARN_MESSAGES_BYTES: usize = 1_536;
 mod tests {
     use super::*;
     use crate::store::format::canonical;
-    use crate::store::model::{AcceptedText, Anchor, RuleInput, Status};
+    use crate::store::model::{AcceptedText, Anchor, Proof, RuleInput, Status, Test};
     use crate::store::testing::{proof, sample_decision};
 
     /// One record at every limit of the `apply` spec, each text full of
     /// the characters the canonical form escapes, and the accepted text a
-    /// revision keeps beside it, a rule in both: about 960 KB, under the
-    /// cap a load reads.
+    /// revision keeps beside it, each form of a proof in both, a rule at
+    /// its every entry and a test at its anchor's limits: about 960 KB,
+    /// under the cap a load reads.
     /// Only growth across ops (`add_*`, a merge's union) can pass the cap,
     /// which `Store::prepare_write` refuses.
     #[test]
@@ -192,20 +193,25 @@ mod tests {
             names_only: entries('o'),
             ordered: true,
         };
-        decision.proof = Some(proof(rule));
-        decision.status = Status::Proposed {
-            accepted_text: Some(AcceptedText {
-                choice: decision.choice.clone(),
-                reason: decision.reason.clone(),
-                alternatives: decision.alternatives.clone(),
-                via: None,
-                proof: decision.proof.clone(),
-            }),
-        };
+        let file = format!("t{:\"<width$}", "", width = MAX_ANCHOR_PATH_BYTES - 1);
+        let test = Anchor::new(file, Some(text(MAX_ANCHOR_SYMBOL_BYTES))).unwrap();
 
-        let bytes = canonical(&decision).len();
+        for held in [proof(rule), Proof::Test(Test::of(test).unwrap())] {
+            decision.proof = Some(held);
+            decision.status = Status::Proposed {
+                accepted_text: Some(AcceptedText {
+                    choice: decision.choice.clone(),
+                    reason: decision.reason.clone(),
+                    alternatives: decision.alternatives.clone(),
+                    via: None,
+                    proof: decision.proof.clone(),
+                }),
+            };
 
-        assert!(bytes <= MAX_NODE_FILE_BYTES, "{bytes} bytes");
-        assert!(bytes > MAX_NODE_FILE_BYTES / 2, "{bytes} bytes");
+            let bytes = canonical(&decision).len();
+
+            assert!(bytes <= MAX_NODE_FILE_BYTES, "{bytes} bytes");
+            assert!(bytes > MAX_NODE_FILE_BYTES / 2, "{bytes} bytes");
+        }
     }
 }

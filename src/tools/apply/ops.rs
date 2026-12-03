@@ -11,7 +11,7 @@ use crate::store::limits::{
 use crate::store::{
     AddComponent, AnchorInput, Field, ListEdit, Merge, MergeExpects, Op, OpKind, ProofInput,
     Record, Remove, RemoveComponent, RemoveProof, Rename, Repair, RepairAnchors, Revise,
-    ReviseComponent, RuleInput,
+    ReviseComponent, RuleInput, TestInput,
 };
 use crate::tools::spec::kinds::{Bool, List, Object, Text, Union, Variant};
 use crate::tools::spec::{Args, Fields, Kind};
@@ -281,7 +281,40 @@ impl Args for ProofInput {
         let about = "A rule over the code tree's edges: the non-test code of each node of \
                      `nodes`, judged alone, names outside itself only nodes at or under an \
                      entry of `names_only`.";
-        Self::Rule(fields.required("rule", about, &Object::<RuleInput>::new()))
+        let rule = fields.optional("rule", about, &Object::<RuleInput>::new());
+        let about = "A test of the project that holds the choice, named as an anchor names a \
+                     definition, its symbol required. Trurlic never runs it: it judges that \
+                     the symbol names a test, planned while it is not written.";
+        let test = fields.optional("test", about, &Object::<TestInput>::new());
+        fields.one_of(&["rule", "test"]);
+        match (rule, test) {
+            (_, Some(test)) => Self::Test(test),
+            // The schema walk reads neither; a parse with neither is
+            // refused by `one_of`.
+            (rule, None) => Self::Rule(rule.unwrap_or_default()),
+        }
+    }
+}
+
+/// A test as a batch names it: an anchor whose symbol is required.
+impl Args for TestInput {
+    fn declare(fields: &mut Fields<'_, '_>) -> Self {
+        Self {
+            file: fields.required(
+                "file",
+                "The test's file, relative to the project root, `/`-separated.",
+                &Text {
+                    max_bytes: MAX_ANCHOR_PATH_BYTES,
+                },
+            ),
+            symbol: fields.required(
+                "symbol",
+                "The test's `::`-separated path in its file.",
+                &Text {
+                    max_bytes: MAX_ANCHOR_SYMBOL_BYTES,
+                },
+            ),
+        }
     }
 }
 

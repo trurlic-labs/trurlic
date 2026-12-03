@@ -145,20 +145,27 @@ fn repairs(answer: &Answer) -> Result<()> {
 }
 
 /// A warning as a terminal shows it: the op, the argument and what the
-/// pattern says.
+/// pattern says, or what `expect_proof` asks.
 fn said(applied: &Applied, warning: &Warning) -> String {
     let op = warning.op.and_then(|index| applied.ops.get(index));
     let at = op.map_or_else(String::new, |done| {
         format!("{} `{}`, ", done.op.as_str(), done.name)
     });
+    let field = &warning.field;
+    let Some(matched) = warning.kind.matched() else {
+        return format!(
+            "{at}`{field}`: `[quality] expect_proof`: it is anchored at a symbol and no proof \
+             holds it; name the test or the rule that holds it, or say in its reason why none can"
+        );
+    };
     let message = applied
         .patterns
         .iter()
-        .find(|note| note.index == warning.pattern)
+        .find(|note| note.index == matched.pattern)
         .map_or("", |note| note.message.as_str());
     format!(
-        "{at}`{}`: matches `[quality] patterns[{}]` at byte {}: {message}",
-        warning.field, warning.pattern, warning.at
+        "{at}`{field}`: matches `[quality] patterns[{}]` at byte {}: {message}",
+        matched.pattern, matched.at
     )
 }
 

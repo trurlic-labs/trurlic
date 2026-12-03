@@ -334,7 +334,8 @@ mod tests {
         let mapped = mapped();
         let mut differences = Vec::new();
         let mut held: BTreeMap<Vec<String>, &str> = BTreeMap::new();
-        for (decision, which, Proof::Rule(rule)) in rules(state) {
+        for (decision, which, proof) in rules(state) {
+            let Some(rule) = proof.rule() else { continue };
             let nodes: Vec<String> = rule.nodes().map(str::to_owned).collect();
             if !nodes.iter().any(|node| node.starts_with("src/")) {
                 continue;

@@ -1,6 +1,6 @@
 project: review (tracked)
 components: 1
-decisions: 8 (2 project-wide, 6 proposed; 0 held by a rule, 8 on trust)
+decisions: 8 (2 project-wide, 6 proposed; 0 held by a rule, 1 by a test, 7 on trust)
 edges: 1
 quality: the built-in rules
 queue: 6 proposed (1 ask first, 1 revised); 2 of 8 decision(s) accepted

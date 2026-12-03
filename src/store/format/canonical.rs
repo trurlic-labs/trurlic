@@ -8,8 +8,8 @@
 //! default is left out, so one value has one spelling: an empty set or
 //! list, a rule's `ordered = false`, and `[ownership]` naming `project`
 //! alone, whose empty `ask_first` is the one empty list written. A proof is
-//! a `[proof.rule]` table, after the decision's keys and before
-//! `[accepted_text]`, whose own proof follows its keys. A string
+//! a `[proof.rule]` or `[proof.test]` table, after the decision's keys and
+//! before `[accepted_text]`, whose own proof follows its keys. A string
 //! holding a line break is a `"""` string, a `[quality]` pattern a `'...'`
 //! literal when it can be one, every other one a basic `"..."` string.
 //!
@@ -134,6 +134,11 @@ impl<W: Write> Emitter<W> {
                 self.array("nodes", rule.nodes(), Self::text)?;
                 self.array("names_only", rule.names_only(), Self::text)?;
                 self.flag("ordered", rule.is_ordered())
+            }
+            Proof::Test(test) => {
+                self.table(&format!("{parent}.test"))?;
+                self.string("file", test.file())?;
+                self.string("symbol", test.symbol())
             }
         }
     }
@@ -267,6 +272,7 @@ impl Canonical for Quality {
         out.count("alternative_words_max", self.alternative_words_max)?;
         out.count("anchors_max", self.anchors_max)?;
         out.flag("require_origin", self.require_origin)?;
+        out.flag("expect_proof", self.expect_proof)?;
         for pattern in &self.patterns {
             out.array_table("quality.patterns")?;
             pattern.emit(out)?;
@@ -331,8 +337,8 @@ impl Canonical for Decision {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::store::model::{AcceptedText, Placement, RuleInput};
-    use crate::store::testing::{proof, rule, rule_input, sample_decision, ts};
+    use crate::store::model::{AcceptedText, Placement, RuleInput, Test};
+    use crate::store::testing::{proof, rule_input, sample_decision, ts};
     use crate::store::{FORMAT_VERSION, Timestamp};
 
     fn anchor(file: &str, symbol: Option<&str>) -> Anchor {
@@ -351,7 +357,9 @@ mod tests {
                     reason: "The reason the owner accepted".into(),
                     alternatives: vec![],
                     via: Some(AcceptedVia::Cli),
-                    proof: Some(rule(&["src/b", "src/a"], &[])),
+                    proof: Some(Proof::Test(
+                        Test::of(anchor("tests/a.rs", Some("a_rule_holds"))).unwrap(),
+                    )),
                 }),
             },
             origin: Some("format 0.5".into()),
@@ -409,11 +417,9 @@ choice = "Old choice"
 reason = "The reason the owner accepted"
 accepted_via = "cli"
 
-[accepted_text.proof.rule]
-nodes = [
-    "src/a",
-    "src/b",
-]
+[accepted_text.proof.test]
+file = "tests/a.rs"
+symbol = "a_rule_holds"
 "#
         );
     }
@@ -506,6 +512,7 @@ nodes = [
             },
             anchors_max: Some(8),
             require_origin: true,
+            expect_proof: true,
             patterns: vec![
                 pattern(r"\butilize\b", Level::Refuse),
                 pattern(r"it's\s", Level::Warn),
@@ -517,7 +524,8 @@ nodes = [
             written,
             format!(
                 "{header}\n[quality]\nreason_words = {{ max = 180 }}\nanchors_max = 8\n\
-                 require_origin = true\n\n[[quality.patterns]]\npattern = '\\butilize\\b'\n\
+                 require_origin = true\nexpect_proof = true\n\n[[quality.patterns]]\n\
+                 pattern = '\\butilize\\b'\n\
                  fields = [\n    \"choice\",\n    \"reason\",\n]\nlevel = \"refuse\"\n\
                  message = \"Say \\\"use\\\"\"\n\n[[quality.patterns]]\n\
                  pattern = \"it's\\\\s\"\nfields = [\n    \"choice\",\n    \"reason\",\n]\n\

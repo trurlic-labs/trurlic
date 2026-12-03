@@ -240,7 +240,7 @@ mod tests {
     use serde_json::{Value, json};
 
     use super::*;
-    use crate::lint::anchors::{AnchorFinding, KindName};
+    use crate::lint::anchors::{AnchorFinding, KindName, Part};
     use crate::store::{HistoryFinding, Issue, IssueKind};
     use crate::tools::result::ToolResult;
     use crate::tools::status::{history_item, issue_item};
@@ -250,6 +250,7 @@ mod tests {
         let repair = n.is_multiple_of(3);
         Item::Anchor(AnchorItem {
             decision: format!("a-decision-whose-name-runs-as-long-as-most-do-{n:04}"),
+            part: Part::Anchor,
             anchor: format!("crates/engine/src/transaction/gates/resolution_{n:04}.rs::Gates"),
             finding: AnchorFinding {
                 kind: KindName::Stale,

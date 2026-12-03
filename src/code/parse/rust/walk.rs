@@ -17,7 +17,7 @@ use super::reexports::{self, Reexport};
 use super::silent;
 use crate::code::index::{
     DefinitionKind, FileIndex, IndexFault, Lines, ModuleFile, Role, ScopeId, ScopeTree, Segment,
-    SelfType, Visibility, What,
+    SelfType, TestMark, Visibility, What,
 };
 use crate::code::parse::parser::{self, text_of};
 use crate::code::parse::tree_index::TreeIndex;
@@ -119,6 +119,7 @@ impl Walk<'_> {
             start: root.start_byte(),
             marks: Marks {
                 role: Role::Code,
+                test: TestMark::NotTest,
                 macro_export: false,
                 path: None,
             },
@@ -196,7 +197,15 @@ impl Walk<'_> {
             .scopes
             .enter(context.scope, vec![Segment::of_rust(name)])?;
         if name != "_" {
-            let what = What::new(kind, context.role, context.within.visibility(own));
+            let test = if kind.is_function() {
+                visit.marks.test
+            } else {
+                TestMark::NotTest
+            };
+            let what = What {
+                test,
+                ..What::new(kind, context.role, context.within.visibility(own))
+            };
             let doc = docs::first_paragraph(&visit.attached, body, self.text);
             self.build
                 .define(scope, visit.start..node.end_byte(), what, doc)?;
@@ -367,6 +376,7 @@ impl Leading<'_> {
             start,
             marks: Marks {
                 role,
+                test: TestMark::NotTest,
                 macro_export: false,
                 path: None,
             },

@@ -15,7 +15,7 @@ use serde::Deserialize;
 use super::limits::MAX_ANCHOR_SYMBOL_BYTES;
 use super::ownership::Ownership;
 use super::path::{Character, PathFault, path_fault};
-use super::proof::{Proof, Proofs};
+use super::proof::{Proof, ProofFault, Proofs};
 use super::quality::Quality;
 use super::text::hidden_character;
 use super::time::Timestamp;
@@ -307,7 +307,10 @@ impl TryFrom<DecisionFields> for Decision {
 #[serde(try_from = "AnchorFields")]
 pub struct Anchor {
     file: String,
-    symbol: Option<String>,
+    /// Empty for an anchor with no symbol: the grammar refuses an empty
+    /// symbol, so a [`Test`] reads its own without a branch. Empty orders
+    /// first, as `None` would.
+    symbol: String,
 }
 
 #[derive(Deserialize)]
@@ -333,6 +336,7 @@ impl Anchor {
         if let Some(symbol) = &symbol {
             symbol_fault(symbol).map_or(Ok(()), Err)?;
         }
+        let symbol = symbol.unwrap_or_default();
         Ok(Self { file, symbol })
     }
 
@@ -343,7 +347,7 @@ impl Anchor {
 
     #[must_use]
     pub(crate) fn symbol(&self) -> Option<&str> {
-        self.symbol.as_deref()
+        (!self.symbol.is_empty()).then_some(self.symbol.as_str())
     }
 
     /// How this anchor reaches `path`, a file or a directory in an
@@ -354,7 +358,7 @@ impl Anchor {
     pub(crate) fn reach(&self, path: &str) -> Option<Reach> {
         let rest = path.strip_prefix(self.file.as_str())?;
         if rest.is_empty() {
-            return Some(match self.symbol {
+            return Some(match self.symbol() {
                 Some(_) => Reach::Symbol,
                 None => Reach::File,
             });
@@ -362,6 +366,35 @@ impl Anchor {
         rest.starts_with('/').then(|| Reach::Directory {
             levels: rest.matches('/').count(),
         })
+    }
+}
+
+/// The test a proof names: an anchor that names a symbol, which the
+/// judgement borrows as it borrows every anchor. Only [`Test::of`] builds
+/// one, so its anchor always names a symbol.
+#[derive(Debug, Clone, PartialEq, Eq, PartialOrd, Ord)]
+pub(crate) struct Test(Anchor);
+
+impl Test {
+    /// `anchor` as a test, or the fault when it names no symbol.
+    pub(crate) fn of(anchor: Anchor) -> Result<Self, ProofFault> {
+        anchor.symbol().ok_or(ProofFault::NoSymbol)?;
+        Ok(Self(anchor))
+    }
+
+    #[must_use]
+    pub(crate) const fn anchor(&self) -> &Anchor {
+        &self.0
+    }
+
+    #[must_use]
+    pub(crate) fn file(&self) -> &str {
+        &self.0.file
+    }
+
+    #[must_use]
+    pub(crate) fn symbol(&self) -> &str {
+        &self.0.symbol
     }
 }
 
@@ -381,7 +414,7 @@ impl fmt::Display for Anchor {
     /// `file` or `file::symbol`.
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
         f.write_str(&self.file)?;
-        match &self.symbol {
+        match self.symbol() {
             Some(symbol) => write!(f, "::{symbol}"),
             None => Ok(()),
         }

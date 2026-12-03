@@ -276,7 +276,8 @@ fn a_symbol_only_the_branch_defines_is_pending_on_its_branch() {
                 .cloned()
         };
         let unresolved = json!({
-            "decision": "branch-rule", "anchor": "src/lib.rs::only_here", "finding": {
+            "decision": "branch-rule", "part": "anchor", "anchor": "src/lib.rs::only_here",
+            "finding": {
                 "kind": "unresolved", "not_resolving": true,
                 "cause": "its file defines nothing its symbol names in this tree",
             },

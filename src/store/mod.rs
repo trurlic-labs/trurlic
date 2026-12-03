@@ -26,8 +26,10 @@ mod write;
 pub(crate) use apply::{
     AddComponent, AnchorInput, Applied, Batch, Done, Field, LeftRepair, ListEdit, Merge,
     MergeExpects, Op, OpKind, PatternNote, Record, Refusal, Remove, RemoveComponent, RemoveProof,
-    Rename, Repair, RepairAnchors, Repaired, Revise, ReviseComponent, Warning, WarningKind,
+    Rename, Repair, RepairAnchors, Repaired, Revise, ReviseComponent, Warning, WarningName,
 };
+#[cfg(test)]
+pub(crate) use apply::{WarnMatch, WarningKind};
 pub(crate) use cache::SymbolsKey;
 #[cfg(test)]
 pub(crate) use corpus::seeded;
@@ -44,9 +46,9 @@ pub(crate) use graph::{
 };
 pub(crate) use model::limits;
 pub(crate) use model::{
-    Anchor, Decision, FormatVersion, Level, PROJECT_COMPONENT, PROJECT_FILE, PathFault, Proof,
-    ProofInput, ProofKind, Quality, Reach, RuleInput, STORE_DIR, Status, StatusName, Timestamp,
-    TimestampError,
+    Anchor, Decision, EdgeRule, FormatVersion, Level, PROJECT_COMPONENT, PROJECT_FILE, PathFault,
+    Proof, ProofInput, ProofKind, Quality, Reach, RuleInput, STORE_DIR, Status, StatusName,
+    TestInput, Timestamp, TimestampError,
 };
 pub use model::{FORMAT_VERSION, Placement};
 pub(crate) use quality::Bar;

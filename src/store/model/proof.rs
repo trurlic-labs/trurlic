@@ -1,7 +1,7 @@
 //! A decision's proof: what holds it beyond its text, a closed set of
-//! forms of which a rule over the edges of the code tree is the one. A
-//! proof is text of the decision, so a proposed revision keeps the one the
-//! owner accepted beside its own; which of the two binds is
+//! forms, a rule over the edges of the code tree or a named test of the
+//! project. A proof is text of the decision, so a proposed revision keeps
+//! the one the owner accepted beside its own; which of the two binds is
 //! [`Decision::proofs`](super::Decision::proofs)'s alone.
 
 use std::collections::BTreeSet;
@@ -11,14 +11,18 @@ use serde::Deserialize;
 
 use super::limits::MAX_RULE_ENTRIES;
 use super::path::{PathFault, path_fault};
+use super::schema::{Anchor, AnchorFault, Test};
 
-/// What holds a decision beyond its text, as `proof = {rule = {..}}`
-/// states it. A value is valid by construction: the read and `apply` build
-/// it through one parse.
+/// What holds a decision beyond its text, as `proof = {rule = {..}}` or
+/// `proof = {test = {..}}` states it. A value is valid by construction:
+/// the read and `apply` build it through one parse.
 #[derive(Debug, Clone, PartialEq, Eq, Deserialize)]
 #[serde(try_from = "ProofInput")]
 pub(crate) enum Proof {
     Rule(EdgeRule),
+    /// A test of the project, named as an anchor names a definition, its
+    /// symbol present. Trurlic never runs it; the project's CI does.
+    Test(Test),
 }
 
 impl Proof {
@@ -26,6 +30,25 @@ impl Proof {
     pub(crate) const fn kind(&self) -> ProofKind {
         match self {
             Self::Rule(_) => ProofKind::Rule,
+            Self::Test(_) => ProofKind::Test,
+        }
+    }
+
+    /// The rule it is, if it is one.
+    #[must_use]
+    pub(crate) const fn rule(&self) -> Option<&EdgeRule> {
+        match self {
+            Self::Rule(rule) => Some(rule),
+            Self::Test(_) => None,
+        }
+    }
+
+    /// The test it names, if it is one.
+    #[must_use]
+    pub(crate) const fn test(&self) -> Option<&Test> {
+        match self {
+            Self::Test(test) => Some(test),
+            Self::Rule(_) => None,
         }
     }
 }
@@ -34,15 +57,17 @@ impl Proof {
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub(crate) enum ProofKind {
     Rule,
+    Test,
 }
 
 impl ProofKind {
-    pub(crate) const ALL: [Self; 1] = [Self::Rule];
+    pub(crate) const ALL: [Self; 2] = [Self::Rule, Self::Test];
 
     #[must_use]
     pub(crate) const fn as_str(self) -> &'static str {
         match self {
             Self::Rule => "rule",
+            Self::Test => "test",
         }
     }
 }
@@ -86,6 +111,7 @@ impl EdgeRule {
 #[serde(rename_all = "snake_case")]
 pub(crate) enum ProofInput {
     Rule(RuleInput),
+    Test(TestInput),
 }
 
 /// A rule as a decision file or an `apply` batch states it.
@@ -99,12 +125,26 @@ pub(crate) struct RuleInput {
     pub(crate) ordered: bool,
 }
 
+/// A test as a decision file or an `apply` batch names it: an anchor
+/// whose symbol is required.
+#[derive(Debug, Clone, Default, PartialEq, Eq, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub(crate) struct TestInput {
+    pub(crate) file: String,
+    pub(crate) symbol: String,
+}
+
 impl TryFrom<ProofInput> for Proof {
     type Error = ProofFault;
 
+    /// A test is refused as its anchor is ([`Anchor::new`]).
     fn try_from(input: ProofInput) -> Result<Self, ProofFault> {
         match input {
             ProofInput::Rule(rule) => EdgeRule::try_from(rule).map(Self::Rule),
+            ProofInput::Test(test) => Anchor::new(test.file, Some(test.symbol))
+                .map_err(ProofFault::Test)
+                .and_then(Test::of)
+                .map(Self::Test),
         }
     }
 }
@@ -189,6 +229,10 @@ pub(crate) enum ProofFault {
     Repeated {
         index: usize,
     },
+    /// A test whose `file` or `symbol` no anchor may hold.
+    Test(AnchorFault),
+    /// A test named by a file alone: a test is a definition.
+    NoSymbol,
 }
 
 impl fmt::Display for ProofFault {
@@ -209,6 +253,10 @@ impl fmt::Display for ProofFault {
                 "`rule.nodes[{index}]` repeats an earlier entry: an ordered list states each \
                  node once"
             ),
+            Self::Test(fault) => write!(f, "`test` is named as an anchor is, and {fault}"),
+            Self::NoSymbol => {
+                f.write_str("`test` names a file and no symbol: a test is a definition in it")
+            }
         }
     }
 }
@@ -253,12 +301,15 @@ mod tests {
     }
 
     #[test]
-    fn a_rule_reads_from_its_table_and_refuses_a_key_or_a_form_it_does_not_know() {
+    fn each_form_reads_from_its_table_and_a_key_or_a_form_it_does_not_know_is_refused() {
         let read_rule = read("proof = { rule = { nodes = [\"src/b\", \"src/a\"] } }").unwrap();
         assert_eq!(
             read_rule,
             Proof::Rule(rule(&["src/a", "src/b"], &[], false).unwrap())
         );
+        let read_test = read("proof = { test = { file = \"tests/a.rs\", symbol = \"opens\" } }");
+        let test = Anchor::new("tests/a.rs".into(), Some("opens".into())).unwrap();
+        assert_eq!(read_test.unwrap(), Proof::Test(Test::of(test).unwrap()));
 
         for (table, fault) in [
             (
@@ -267,7 +318,15 @@ mod tests {
             ),
             (
                 "proof = { test = { file = \"tests/a.rs\" } }",
-                "unknown variant `test`",
+                "missing field `symbol`",
+            ),
+            (
+                "proof = { test = { file = \"a.rs\", symbol = \"f\", line = 3 } }",
+                "unknown field `line`",
+            ),
+            (
+                "proof = { claim = { file = \"tests/a.rs\" } }",
+                "unknown variant `claim`",
             ),
             (
                 "proof = { rule = { nodes = [\"src/a\"] }, test = {} }",
@@ -329,5 +388,24 @@ mod tests {
         for (refused, fault) in cases {
             assert_eq!(refused, Err(fault));
         }
+    }
+
+    #[test]
+    fn a_test_is_refused_as_its_anchor_would_be() {
+        let test = |file: &str, symbol: &str| {
+            Proof::try_from(ProofInput::Test(TestInput {
+                file: file.into(),
+                symbol: symbol.into(),
+            }))
+        };
+
+        assert_eq!(
+            test("../tests/a.rs", "opens"),
+            Err(ProofFault::Test(AnchorFault::Path(PathFault::Traversal)))
+        );
+        assert_eq!(
+            test("tests/a.rs", " "),
+            Err(ProofFault::Test(AnchorFault::EmptySymbol))
+        );
     }
 }
