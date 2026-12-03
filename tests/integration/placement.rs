@@ -1123,33 +1123,36 @@ fn concurrent_batches_from_every_tree_each_land_as_one_commit() {
     const BATCHES: usize = 6;
     let trees = Trees::shared();
     let before = graph_log(&trees.graph());
-    let writers: Vec<_> = [
-        ("main", &trees.main),
-        ("linked", &trees.linked),
-        ("clone", &trees.clone),
-    ]
-    .into_iter()
-    .map(|(tree, dir)| {
-        let dir = dir.clone();
-        std::thread::spawn(move || {
-            let (mut client, _) = McpClient::connect_in(&dir, &[], json!({}));
-            for batch in 0..BATCHES {
-                let name = format!("{tree}-{batch}");
-                client.call_tool(
-                    "apply",
-                    json!({ "origin": name, "ops": [
-                        record(&name, "auth", &format!("Rule {name}")),
-                    ]}),
-                );
-            }
-            client
-        })
-    })
-    .collect();
-    let mut clients: Vec<McpClient> = writers
+    // A scope joins every writer before a panic leaves it, so none still
+    // writes in a tree the fixture removes.
+    let mut clients: Vec<McpClient> = std::thread::scope(|scope| {
+        let writers: Vec<_> = [
+            ("main", &trees.main),
+            ("linked", &trees.linked),
+            ("clone", &trees.clone),
+        ]
         .into_iter()
-        .map(|writer| writer.join().unwrap())
+        .map(|(tree, dir)| {
+            scope.spawn(move || {
+                let (mut client, _) = McpClient::connect_in(dir, &[], json!({}));
+                for batch in 0..BATCHES {
+                    let name = format!("{tree}-{batch}");
+                    client.call_tool(
+                        "apply",
+                        json!({ "origin": name, "ops": [
+                            record(&name, "auth", &format!("Rule {name}")),
+                        ]}),
+                    );
+                }
+                client
+            })
+        })
         .collect();
+        writers
+            .into_iter()
+            .map(|writer| writer.join().unwrap())
+            .collect()
+    });
 
     for client in &mut clients {
         let status = client.call_tool("status", json!({}));
@@ -1218,12 +1221,16 @@ fn revise_from_one_read(trees: &Trees, slow: &Path, fast: &Path) {
     });
     let before = graph_log(&trees.graph()).len();
 
-    let waiting =
-        std::thread::spawn(move || paused.call_tool_refusal("apply", revision("slow", &slow_read)));
-    pause.wait();
-    other.call_tool("apply", revision("fast", &fast_read));
-    pause.resume();
-    let refusal = waiting.join().unwrap();
+    // A scope joins the paused session before a panic leaves it, so its
+    // server never outlives the trees.
+    let refusal = std::thread::scope(|scope| {
+        let waiting =
+            scope.spawn(move || paused.call_tool_refusal("apply", revision("slow", &slow_read)));
+        pause.wait();
+        other.call_tool("apply", revision("fast", &fast_read));
+        pause.resume();
+        waiting.join().unwrap()
+    });
 
     assert_eq!(
         (&refusal["rule"], &refusal["field"]),

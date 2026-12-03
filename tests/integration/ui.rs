@@ -537,19 +537,21 @@ fn a_silent_client_and_a_slow_one_are_closed_at_the_time_bound_of_the_whole_head
     let started = Instant::now();
     let mut silent = ui.connect();
     let mut slow = ui.connect();
-    let trickle = thread::spawn(move || {
-        for byte in b"GET / HTTP/1.1\r\nX-Slow: abcdefghijklmnopqrstuvwxyz" {
-            if slow.write_all(&[*byte]).is_err() {
-                return slow;
+    // A scope joins the trickle before a panic leaves it, so it never
+    // outlives the server it writes to.
+    let (silent_after, mut slow) = thread::scope(|scope| {
+        let trickle = scope.spawn(move || {
+            for byte in b"GET / HTTP/1.1\r\nX-Slow: abcdefghijklmnopqrstuvwxyz" {
+                if slow.write_all(&[*byte]).is_err() {
+                    return slow;
+                }
+                thread::sleep(Duration::from_millis(200));
             }
-            thread::sleep(Duration::from_millis(200));
-        }
-        slow
+            slow
+        });
+        assert_eq!(read_to_close(&mut silent), b"");
+        (started.elapsed(), trickle.join().unwrap())
     });
-
-    assert_eq!(read_to_close(&mut silent), b"");
-    let silent_after = started.elapsed();
-    let mut slow = trickle.join().unwrap();
     assert_eq!(read_to_close(&mut slow), b"");
     let slow_after = started.elapsed();
 
