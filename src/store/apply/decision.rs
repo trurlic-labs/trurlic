@@ -1,6 +1,7 @@
-//! The decision ops: record, revise, the removal of a proof, rename, merge
-//! and remove, each checked against the graph the earlier ops of its batch
-//! left.
+//! The decision ops that keep the decision: record, revise, the removal of
+//! a proof and rename, each checked against the graph the earlier ops of
+//! its batch left, and the lookups and edge rewrites the ops that remove
+//! one share (`removal.rs`).
 
 use std::collections::BTreeSet;
 
@@ -8,11 +9,12 @@ use super::applied::Done;
 use super::check::{self, Fault, Sources, anchor_edit, edit_list, new_name};
 use super::context::Context;
 use super::edit::Edit;
-use super::ops::{Field, ListEdit, Merge, OpKind, Record, Remove, RemoveProof, Rename, Revise};
+use super::ops::{Field, ListEdit, OpKind, Record, RemoveProof, Rename, Revise};
 use super::refusal::{NodeKind, Rule};
+use crate::store::graph::ProjectState;
 use crate::store::model::DecisionField;
-use crate::store::model::Status;
 use crate::store::model::{AcceptedText, Anchor, Decision, PROJECT_COMPONENT, Proof, ProofInput};
+use crate::store::model::{RemovalKind, Status};
 
 pub(super) fn record(
     edit: &mut Edit<'_>,
@@ -47,6 +49,7 @@ pub(super) fn record(
         anchors: anchors.into_iter().collect(),
         depends_on,
         proof,
+        removal: None,
     };
     check::bar(batch, &decision, &DecisionField::IN_FILE_ORDER, &sources)?;
     batch.unproved = batch.bar.expects_proof(&decision);
@@ -85,6 +88,10 @@ pub(super) fn revise(
 ) -> Result<Done, Fault> {
     // clone: the op is consumed by its revision, and the result names it.
     let name = op.name.clone();
+    let dropped = match op.anchors.whole {
+        Some(_) => Field::Anchors,
+        None => Field::RemoveAnchors,
+    };
     let (mut after, sources) = revised(edit, op)?;
     let before = existing(edit, &name, Field::Name)?;
     if after == *before {
@@ -93,6 +100,7 @@ pub(super) fn revise(
     let changed = changed(before, &after);
     check::bar(batch, &after, &check::judged(&changed), &sources)?;
     restatus(before, &mut after, batch.origin);
+    keeps_scope(edit.state(), before, &after, dropped)?;
     let gains_edges = !after.depends_on.is_subset(&before.depends_on);
     let status = (after.status.kind() != before.status.kind()).then(|| after.status.kind());
     batch.unproved = batch.bar.expects_proof(&after);
@@ -117,6 +125,7 @@ fn revised(edit: &Edit<'_>, op: Revise) -> Result<(Decision, Sources), Fault> {
     if let Some(read) = &op.expects {
         check_read(edit, &op.name, read, Field::Expects.as_str().to_owned())?;
     }
+    not_pending(&op.name, held, Field::Name)?;
     // clone: the revision is built beside the value it is judged against.
     let mut after = held.clone();
     if let Some(component) = op.component
@@ -164,6 +173,7 @@ pub(super) fn remove_proof(
     batch: &mut Context<'_>,
 ) -> Result<Done, Fault> {
     let before = existing(edit, &op.name, Field::Name)?;
+    not_pending(&op.name, before, Field::Name)?;
     if before.proof.is_none() {
         return Err(Fault::op(Rule::NoChange));
     }
@@ -188,7 +198,8 @@ fn proof(input: ProofInput) -> Result<Proof, Fault> {
 }
 
 pub(super) fn rename(edit: &mut Edit<'_>, op: Rename) -> Result<Done, Fault> {
-    existing(edit, &op.name, Field::Name)?;
+    let held = existing(edit, &op.name, Field::Name)?;
+    not_pending(&op.name, held, Field::Name)?;
     if op.to == op.name {
         return Err(Fault::op(Rule::NoChange));
     }
@@ -207,114 +218,75 @@ pub(super) fn rename(edit: &mut Edit<'_>, op: Rename) -> Result<Done, Fault> {
     })
 }
 
-/// A merge is held to the bar in the survivor's anchors, when the
-/// absorbed decision brings it ones it lacks. It is refused when it would
-/// drop a check: the proof that governs the absorbed decision does not
-/// govern the survivor, or one it proposes is not the survivor's.
-pub(super) fn merge(
-    edit: &mut Edit<'_>,
-    op: Merge,
-    batch: &mut Context<'_>,
-) -> Result<Done, Fault> {
-    let (survivor, absorbed) = merged(edit, &op)?;
-    let (kept, held) = (absorbed.proofs(), survivor.proofs());
-    let governs = kept
-        .governing
-        .is_none_or(|proof| held.governing == Some(proof));
-    let proposes = kept
-        .proposed
-        .is_none_or(|proof| held.held().any(|own| own == proof));
-    if !(governs && proposes) {
-        return Err(Fault::at(Field::Absorbed, Rule::DropsProof));
+/// The decision `name`, given as `field`, among those that govern now;
+/// one whose removal stopped it governing is refused as pending.
+pub(super) fn existing<'e>(
+    edit: &'e Edit<'_>,
+    name: &str,
+    field: Field,
+) -> Result<&'e Decision, Fault> {
+    let state = edit.state();
+    if let Some(decision) = state.decisions.get(name) {
+        return Ok(decision);
     }
-    let absorbed = edit.take_decision(&op.absorbed);
-    edit.carry(&op.absorbed, &op.survivor);
-    if let (Some(absorbed), Some(survivor)) = (absorbed, edit.decision_mut(&op.survivor)) {
-        let grown = !absorbed.anchors.is_subset(&survivor.anchors);
-        survivor.anchors.extend(absorbed.anchors);
-        survivor.depends_on.extend(absorbed.depends_on);
-        survivor.depends_on.remove(&op.survivor);
-        survivor.depends_on.remove(&op.absorbed);
-        if grown {
-            // A merge brings no argument's elements: a fault names the field.
-            check::bar(
-                batch,
-                survivor,
-                &[DecisionField::Anchors],
-                &Sources::default(),
-            )?;
-        }
-    }
-    let rewrote = repoint_dependents(edit, &op.absorbed, Some(&op.survivor));
-    closes_no_cycle(edit, &op.survivor, Field::Absorbed)?;
-    Ok(Done {
-        absorbed: Some(op.absorbed),
-        rewrote,
-        ..Done::of(OpKind::Merge, op.survivor)
-    })
+    let rule = match state.removed.contains_key(name) {
+        true => Rule::PendingRemoval {
+            name: name.to_owned(),
+        },
+        false => Rule::NotFound {
+            name: name.to_owned(),
+            kind: NodeKind::Decision,
+        },
+    };
+    Err(Fault::at(field, rule))
 }
 
-/// The survivor and the absorbed decision of `op`: two decisions, each of
-/// which held the choice `op` expects of it when the batch began.
-fn merged<'e>(edit: &'e Edit<'_>, op: &Merge) -> Result<(&'e Decision, &'e Decision), Fault> {
-    let survivor = existing(edit, &op.survivor, Field::Survivor)?;
-    if op.absorbed == op.survivor {
-        return Err(Fault::at(Field::Absorbed, Rule::SameNode));
-    }
-    let absorbed = existing(edit, &op.absorbed, Field::Absorbed)?;
-    if let Some(read) = &op.expects {
-        let path = |field: Field| format!("{}.{}", Field::Expects.as_str(), field.as_str());
-        check_read(edit, &op.survivor, &read.survivor, path(Field::Survivor))?;
-        check_read(edit, &op.absorbed, &read.absorbed, path(Field::Absorbed))?;
-    }
-    Ok((survivor, absorbed))
-}
-
-pub(super) fn remove(edit: &mut Edit<'_>, op: Remove) -> Result<Done, Fault> {
-    existing(edit, &op.name, Field::Name)?;
-    if let Some(read) = &op.expects {
-        check_read(edit, &op.name, read, Field::Expects.as_str().to_owned())?;
-    }
-    match &op.repoint_to {
-        Some(heir) if *heir == op.name => {
-            return Err(Fault::at(Field::RepointTo, Rule::SameNode));
-        }
-        Some(heir) => {
-            existing(edit, heir, Field::RepointTo)?;
-        }
-        None => {
-            let names = dependents(edit, &op.name);
-            if !names.is_empty() {
-                return Err(Fault::op(Rule::Dependents { names }));
-            }
-        }
-    }
-    edit.take_decision(&op.name);
-    edit.end(&op.name);
-    let rewrote = repoint_dependents(edit, &op.name, op.repoint_to.as_deref());
-    if let Some(heir) = &op.repoint_to
-        && rewrote > 0
-    {
-        closes_no_cycle(edit, heir, Field::RepointTo)?;
-    }
-    Ok(Done {
-        repoint_to: op.repoint_to,
-        rewrote,
-        ..Done::of(OpKind::Remove, op.name)
-    })
-}
-
-/// The decision `name`, given as `field`, as the graph holds it now.
-fn existing<'e>(edit: &'e Edit<'_>, name: &str, field: Field) -> Result<&'e Decision, Fault> {
-    edit.state().decisions.get(name).ok_or_else(|| {
-        Fault::at(
+/// Refused at `field` when `decision`, named `name`, carries a removal
+/// that waits for the owner: no op changes it, removes it again or merges
+/// into it meanwhile.
+pub(super) fn not_pending(name: &str, decision: &Decision, field: Field) -> Result<(), Fault> {
+    match decision.removal {
+        Some(_) => Err(Fault::at(
             field,
-            Rule::NotFound {
+            Rule::PendingRemoval {
                 name: name.to_owned(),
-                kind: NodeKind::Decision,
             },
-        )
-    })
+        )),
+        None => Ok(()),
+    }
+}
+
+/// Refused when `after`, the revision of `before`, narrows what an
+/// accepted decision that asks the owner first governs: it drops an anchor,
+/// refused at `dropped`, the argument that would, or it leaves for a
+/// component where it would not ask first. Added anchors widen it, and a
+/// move into an `ask_first` component keeps it asking.
+fn keeps_scope(
+    state: &ProjectState,
+    before: &Decision,
+    after: &Decision,
+    dropped: Field,
+) -> Result<(), Fault> {
+    if !(before.status.ever_accepted() && state.asks_first(before)) {
+        return Ok(());
+    }
+    let anchors: Vec<String> = before
+        .anchors
+        .difference(&after.anchors)
+        .map(ToString::to_string)
+        .collect();
+    if !anchors.is_empty() {
+        return Err(Fault::at(dropped, Rule::NarrowsArchitecture { anchors }));
+    }
+    if !state.asks_first(after) {
+        // clone: the refusal outlives the revision.
+        let component = after.component.clone();
+        return Err(Fault::at(
+            Field::Component,
+            Rule::LeavesAskFirst { component },
+        ));
+    }
+    Ok(())
 }
 
 /// Refused at the argument `path` unless the decision now named `name`
@@ -324,7 +296,12 @@ fn existing<'e>(edit: &'e Edit<'_>, name: &str, field: Field) -> Result<&'e Deci
 /// held another choice. The batch began on the graph the writer loaded under its
 /// exclusive lock, so no other write lands between this comparison and
 /// the batch's commit.
-fn check_read(edit: &Edit<'_>, name: &str, read: &str, path: String) -> Result<(), Fault> {
+pub(super) fn check_read(
+    edit: &Edit<'_>,
+    name: &str,
+    read: &str,
+    path: String,
+) -> Result<(), Fault> {
     let Some((start, held)) = edit.at_start(name) else {
         let name = name.to_owned();
         return Err(Fault::named(path, Rule::NotRead { name }));
@@ -353,50 +330,80 @@ fn component(edit: &Edit<'_>, component: &str) -> Result<(), Fault> {
     ))
 }
 
-/// Why `from` may not depend on `target`, if it may not.
+/// Why `from` may not depend on `target`, if it may not: a decision whose
+/// removal waits for the owner takes no new edge.
 fn dependency(edit: &Edit<'_>, from: &str, target: &str) -> Option<Rule> {
     if target == from {
-        Some(Rule::SelfEdge)
-    } else if edit.state().decisions.contains_key(target) {
-        None
-    } else {
-        Some(Rule::DependencyMissing {
+        return Some(Rule::SelfEdge);
+    }
+    match edit.state().decision_file(target) {
+        Some(decision) if decision.removal.is_some() => Some(Rule::PendingRemoval {
+            name: target.to_owned(),
+        }),
+        Some(_) => None,
+        None => Some(Rule::DependencyMissing {
             target: target.to_owned(),
-        })
+        }),
     }
 }
 
 /// Refused when the edges the op added at `pivot` closed a cycle the batch
 /// began without; `field` is the argument that added them.
-fn closes_no_cycle(edit: &mut Edit<'_>, pivot: &str, field: Field) -> Result<(), Fault> {
+pub(super) fn closes_no_cycle(edit: &mut Edit<'_>, pivot: &str, field: Field) -> Result<(), Fault> {
     match edit.new_cycle(pivot) {
         Some(members) => Err(Fault::at(field, Rule::Cycle { members })),
         None => Ok(()),
     }
 }
 
-/// The decisions other than `name` that depend on it, by name.
-fn dependents(edit: &Edit<'_>, name: &str) -> Vec<String> {
+/// The decision files other than `name` that name it, governing or
+/// removed, by name: in `depends_on`, or as the decision a pending
+/// removal goes to.
+pub(super) fn dependents(edit: &Edit<'_>, name: &str) -> Vec<String> {
+    let names_it = |decision: &Decision| {
+        let target = decision.removal.as_ref().and_then(|r| r.kind.target());
+        decision.depends_on.contains(name) || target == Some(name)
+    };
     edit.state()
-        .decisions
-        .iter()
-        .filter(|(other, decision)| *other != name && decision.depends_on.contains(name))
+        .decision_files()
+        .filter(|(other, decision)| *other != name && names_it(decision))
         .map(|(other, _)| other.to_owned())
         .collect()
 }
 
 /// Point every edge at `from` at `to` instead, or drop it for `None`, and
-/// count the decisions rewritten. An edge that would point at the decision
-/// it leaves is dropped: the heir held what it depended on.
-fn repoint_dependents(edit: &mut Edit<'_>, from: &str, to: Option<&str>) -> usize {
+/// count the decisions rewritten; a pending removal that goes to `from`
+/// goes to `to`. An edge that would point at the decision it leaves is
+/// dropped: the heir held what it depended on.
+pub(super) fn repoint_dependents(edit: &mut Edit<'_>, from: &str, to: Option<&str>) -> usize {
     let names = dependents(edit, from);
     for name in &names {
         let heir = to.filter(|heir| heir != name);
         if let Some(decision) = edit.decision_mut(name) {
             repoint(&mut decision.depends_on, from, heir);
+            if let Some(removal) = &mut decision.removal {
+                retarget(&mut removal.kind, from, to);
+            }
         }
     }
     names.len()
+}
+
+/// The decision `kind` goes to, `to` in place of `from`: a remove whose
+/// heir is gone repoints to none.
+fn retarget(kind: &mut RemovalKind, from: &str, to: Option<&str>) {
+    match kind {
+        RemovalKind::Merge { into } if into == from => {
+            if let Some(to) = to {
+                to.clone_into(into);
+            }
+        }
+        RemovalKind::Remove { repoint_to } if repoint_to.as_deref() == Some(from) => {
+            *repoint_to = to.map(str::to_owned);
+        }
+        // A removal that goes elsewhere.
+        RemovalKind::Merge { .. } | RemovalKind::Remove { .. } => {}
+    }
 }
 
 fn repoint(depends_on: &mut BTreeSet<String>, from: &str, to: Option<&str>) {
@@ -492,8 +499,9 @@ mod tests {
         AcceptedText, AcceptedVia, Anchor, ProofInput, Status, StatusName, TestInput,
     };
     use crate::store::testing::{
-        add, anchor, apply, apply_batch, batch_under, decision, graph, record, refused, rename,
-        revise, rule, rule_input, sample_component, sample_decision, test_proof, write_node,
+        add, anchor, apply, apply_batch, ask_first, batch_under, decision, graph, proposed_graph,
+        record, refused, rename, revise, rule, rule_input, sample_component, sample_decision,
+        test_proof, write_node,
     };
     use crate::store::{Field, Store};
 
@@ -515,7 +523,7 @@ mod tests {
                 accepted_text: None
             }
         );
-        assert_eq!(written.origin.as_deref(), Some("row 7"));
+        assert_eq!(written.origin.as_deref(), Some("signing keys"));
         assert_eq!(written.depends_on, ["sign"].map(String::from).into());
         let text = fs::read_to_string(store.decision_path("expire")).unwrap();
         assert_eq!(text, canonical(&written));
@@ -799,7 +807,7 @@ mod tests {
         );
         let removed = decision(&store, "sign");
         assert_eq!(removed.proof, None);
-        assert_eq!(removed.origin.as_deref(), Some("row 7"));
+        assert_eq!(removed.origin.as_deref(), Some("signing keys"));
         let Status::Proposed {
             accepted_text: Some(accepted),
         } = removed.status
@@ -932,10 +940,12 @@ mod tests {
         assert_eq!(survivor, Some(test_proof("tests/sign.rs", "signs")));
     }
 
+    /// `billing` asks first too, so the move keeps `audit` asking first.
     #[test]
     fn an_anchor_edge_or_component_change_keeps_the_status_and_the_origin() {
         let tmp = TempDir::new().unwrap();
         let store = graph(tmp.path());
+        ask_first(&store, &["billing", "project"]);
         let mut op = revise("audit");
         op.depends_on = add(&["sign"]);
         op.component = Some("billing".into());
@@ -959,7 +969,7 @@ mod tests {
     fn a_text_revision_takes_its_batch_origin() {
         let tmp = TempDir::new().unwrap();
         let store = graph(tmp.path());
-        for (index, origin) in [Some("row 8"), None].into_iter().enumerate() {
+        for (index, origin) in [Some("a later change"), None].into_iter().enumerate() {
             let mut op = revise("sign");
             op.choice = Some(format!("Sign with key {index}"));
 
@@ -971,7 +981,7 @@ mod tests {
 
     /// The graph of `graph`, each decision's choice `Choice of <name>`.
     fn distinct(dir: &std::path::Path) -> Store {
-        let store = graph(dir);
+        let store = proposed_graph(dir);
         for name in ["sign", "rotate", "audit"] {
             let mut held = decision(&store, name);
             held.choice = format!("Choice of {name}");
@@ -1306,7 +1316,7 @@ mod tests {
     #[test]
     fn a_remove_with_dependents_is_refused_unless_it_repoints_them() {
         let tmp = TempDir::new().unwrap();
-        let store = graph(tmp.path());
+        let store = proposed_graph(tmp.path());
         let remove = |name: &str, repoint_to: Option<&str>| {
             vec![Op::Remove(Remove {
                 name: name.into(),
@@ -1368,5 +1378,68 @@ mod tests {
         )
         .unwrap();
         assert!(decision(&store, "rotate").depends_on.is_empty());
+    }
+
+    /// `audit`, accepted and asking first, governs `src/audit.rs` and
+    /// `src/log.rs`: a revise that drops one, in either form, or moves it
+    /// where it would not ask first is refused; one that adds an anchor is
+    /// written. A decision that asks no one first narrows as it will.
+    #[test]
+    fn a_revise_that_narrows_an_accepted_decision_that_asks_first_is_refused() {
+        let tmp = TempDir::new().unwrap();
+        let store = graph(tmp.path());
+        let mut audit = decision(&store, "audit");
+        audit.anchors = ["src/audit.rs", "src/log.rs"]
+            .map(|file| Anchor::new(file.into(), None).unwrap())
+            .into();
+        write_node(&store, &NodeFile::Decision("audit".into()), &audit);
+        let anchors = |edit: ListEdit<AnchorInput>| {
+            let mut op = revise("audit");
+            op.anchors = edit;
+            Op::Revise(op)
+        };
+        let dropped = Rule::NarrowsArchitecture {
+            anchors: vec!["src/log.rs".into()],
+        };
+        let mut moved = revise("audit");
+        moved.component = Some("billing".into());
+        let cases = [
+            (
+                anchors(ListEdit {
+                    remove: Some(vec![anchor("src/log.rs", None)]),
+                    ..ListEdit::keep()
+                }),
+                "ops[0].remove_anchors",
+                dropped.clone(),
+            ),
+            (
+                anchors(ListEdit {
+                    whole: Some(vec![anchor("src/audit.rs", None)]),
+                    ..ListEdit::keep()
+                }),
+                "ops[0].anchors",
+                dropped,
+            ),
+            (
+                Op::Revise(moved),
+                "ops[0].component",
+                Rule::LeavesAskFirst {
+                    component: "billing".into(),
+                },
+            ),
+        ];
+        for (op, path, rule) in cases {
+            let refusal = refused(&store, vec![op]);
+            assert_eq!((refusal.path(), refusal.rule), (path.to_owned(), rule));
+        }
+
+        let wider = ListEdit {
+            add: Some(vec![anchor("src/trail.rs", None)]),
+            ..ListEdit::keep()
+        };
+        apply(&store, vec![anchors(wider)]).unwrap();
+        let mut local = revise("sign");
+        local.component = Some("billing".into());
+        apply(&store, vec![Op::Revise(local)]).unwrap();
     }
 }

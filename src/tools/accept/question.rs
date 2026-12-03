@@ -1,0 +1,189 @@
+//! What `accept` asks the owner: each decision the call selects that
+//! waits for an answer, in the queue's order, with what the owner judges
+//! it by; and the names it cannot ask, each with why.
+
+use std::collections::BTreeSet;
+
+use crate::sources;
+use crate::store::{ProjectState, ProofKind, RemovalKind, Status, Store, TextKey, text_faulty};
+use crate::tools::result::ToolError;
+use crate::tools::spec::tool::Outcome;
+use crate::tools::status::{QueueItem, ranked};
+
+/// The decisions a call names: by name, or every one an `origin` put in
+/// the queue.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub(crate) enum Selection {
+    Names(Vec<String>),
+    Origin(String),
+}
+
+/// One decision put to the owner.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub(super) struct Question {
+    pub(super) name: String,
+    /// The key of the text the question shows, which the write compares.
+    pub(super) key: TextKey,
+    pub(super) waits: Waits,
+    pub(super) asks_first: bool,
+    pub(super) choice: String,
+    pub(super) alternatives: Vec<String>,
+    pub(super) reason: String,
+    /// What holds it beyond its text; `None` on trust.
+    pub(super) held_by: Option<ProofKind>,
+    /// The change that put it in the queue.
+    pub(super) origin: Option<String>,
+    /// An anchor or its proof's test is planned: it can be rejected, not
+    /// accepted.
+    pub(super) planned: bool,
+}
+
+/// What of a decision waits for the owner.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub(super) enum Waits {
+    /// A decision never accepted.
+    Proposal,
+    /// A revision of the text the owner accepted, `accepted_choice` its
+    /// choice.
+    Revision { accepted_choice: String },
+    /// The removal or merge of a decision the owner accepted.
+    Removal(RemovalKind),
+}
+
+/// A name the call gives that is not asked.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub(super) enum NotAsked {
+    /// No decision file has it.
+    Unknown,
+    /// Accepted, with nothing waiting.
+    NotWaiting,
+    /// A text of its file breaks its rule, and may hide what it shows.
+    TextFault,
+    /// Its text is not the one a surface showed, by the key it gave.
+    Changed,
+}
+
+/// What a selection asks and what it cannot.
+#[derive(Debug, Default)]
+pub(super) struct Questions {
+    pub(super) asked: Vec<Question>,
+    pub(super) not_asked: Vec<(String, NotAsked)>,
+}
+
+/// The questions `selection` makes of `state`, in the queue's order, with
+/// the planned anchors and tests read from the tree at `store`'s code root.
+/// An origin under which nothing waits is refused.
+pub(super) fn questions(
+    store: &Store,
+    state: &ProjectState,
+    selection: &Selection,
+) -> Outcome<Questions> {
+    let origin = match selection {
+        Selection::Names(_) => None,
+        Selection::Origin(origin) => Some(origin.as_str()),
+    };
+    let named = named(selection)?;
+    let (items, _) = ranked(state, origin);
+    let selected = items
+        .into_iter()
+        .filter(|item| origin.is_some() || named.contains(item.decision.as_str()));
+    let mut questions = Questions::default();
+    for item in selected {
+        match question(state, item) {
+            Some(Ok(question)) => questions.asked.push(question),
+            Some(Err(not_asked)) => questions.not_asked.push(not_asked),
+            None => {}
+        }
+    }
+    match selection {
+        Selection::Names(names) => questions.not_waiting(state, names),
+        Selection::Origin(origin) if questions.is_empty() => {
+            let message = format!("nothing proposed by `{origin}` waits for the owner's answer");
+            return Err(ToolError::invalid("origin", message));
+        }
+        Selection::Origin(_) => {}
+    }
+    questions.mark_planned(store, state);
+    Ok(questions)
+}
+
+/// The names `selection` gives, none for an origin; refused when one is
+/// given twice.
+fn named(selection: &Selection) -> Outcome<BTreeSet<&str>> {
+    let Selection::Names(names) = selection else {
+        return Ok(BTreeSet::new());
+    };
+    let named: BTreeSet<&str> = names.iter().map(String::as_str).collect();
+    if named.len() < names.len() {
+        let message = "a decision is named twice: name each once";
+        return Err(ToolError::invalid("names", message));
+    }
+    Ok(named)
+}
+
+/// The question the queue's `item` makes of `state`, or the name with why
+/// it is not asked; `None` when no file has it.
+fn question(state: &ProjectState, item: QueueItem) -> Option<Result<Question, (String, NotAsked)>> {
+    let decision = state.decision_file(&item.decision)?;
+    if text_faulty(&item.decision, decision) {
+        return Some(Err((item.decision, NotAsked::TextFault)));
+    }
+    let waits = match (&decision.removal, &decision.status, item.accepted_choice) {
+        // clone: the question outlives the state it reads.
+        (Some(removal), _, _) => Waits::Removal(removal.kind.clone()),
+        (None, Status::Proposed { .. }, Some(accepted_choice)) => {
+            Waits::Revision { accepted_choice }
+        }
+        (None, _, _) => Waits::Proposal,
+    };
+    Some(Ok(Question {
+        key: state.text_key(&item.decision, decision),
+        name: item.decision,
+        waits,
+        asks_first: item.asks_first,
+        choice: item.choice,
+        // clone: the question outlives the state it reads.
+        alternatives: decision.alternatives.clone(),
+        reason: decision.reason.clone(),
+        held_by: item.held_by,
+        origin: item.origin,
+        planned: false,
+    }))
+}
+
+impl Questions {
+    /// Whether it neither asks nor refuses a name.
+    fn is_empty(&self) -> bool {
+        self.asked.is_empty() && self.not_asked.is_empty()
+    }
+
+    /// Each of `names` neither asked nor refused, refused as waiting for
+    /// nothing, or as unknown when no file of `state` has it.
+    fn not_waiting(&mut self, state: &ProjectState, names: &[String]) {
+        for name in names {
+            let asked = self.asked.iter().map(|question| &question.name);
+            let not_asked = self.not_asked.iter().map(|(name, _)| name);
+            if asked.chain(not_asked).any(|given| given == name) {
+                continue;
+            }
+            let why = match state.decision_file(name) {
+                Some(_) => NotAsked::NotWaiting,
+                None => NotAsked::Unknown,
+            };
+            // clone: the refusal names what the call gave.
+            self.not_asked.push((name.clone(), why));
+        }
+    }
+
+    /// Mark each question asked whose anchor or proof's test is planned in
+    /// the tree at `store`'s code root.
+    fn mark_planned(&mut self, store: &Store, state: &ProjectState) {
+        let asked = self.asked.iter().map(|question| &question.name);
+        let decisions = asked.filter_map(|name| Some((name, state.decision_file(name)?)));
+        let planned = sources::planned(store, decisions);
+        let planned: BTreeSet<String> = planned.into_iter().map(str::to_owned).collect();
+        for question in &mut self.asked {
+            question.planned = planned.contains(&question.name);
+        }
+    }
+}

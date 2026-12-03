@@ -3,8 +3,9 @@
 //! A decision shows its name, component, status, the marks of its status
 //! and of what holds it, its choice, its anchors, and with files the anchor
 //! that reached one; at `full` depth its reason and alternatives too. A proposed decision
-//! carries the `origin` that proposed it, and a proposed revision the
-//! choice the owner accepted.
+//! carries the `origin` that proposed it, a proposed revision the choice
+//! the owner accepted, and one whose removal waits for the owner that
+//! removal.
 //!
 //! One that passes a page alone has its longest texts cut until it fits,
 //! each ending in the marker [`cut`] writes; when cutting them cannot make
@@ -17,7 +18,7 @@ use std::cmp::Reverse;
 
 use serde_json::Value;
 
-use crate::store::{ASKS_FIRST, Decision, HELD_BY, Label, ProofKind, StatusName};
+use crate::store::{ASKS_FIRST, Decision, HELD_BY, Label, ProofKind, Removal, StatusName};
 use crate::tools::paging::{PagedDecision, cut};
 use crate::tools::spec::output::{Bool, Count, Nested, Str, Tag, Texts};
 use crate::tools::spec::{Output, Shown, to_value};
@@ -46,6 +47,8 @@ pub(crate) struct BriefItem {
     choice: String,
     /// On a proposed revision alone.
     accepted_choice: Option<String>,
+    /// The removal or merge that waits for the owner.
+    removal: Option<Removal>,
     /// At `full` depth alone, as `alternatives`.
     reason: Option<String>,
     alternatives: Option<Vec<String>>,
@@ -82,6 +85,7 @@ impl BriefItem {
             origin: label.origin.map(str::to_owned),
             choice: decision.choice.clone(),
             accepted_choice: label.accepted_choice.map(str::to_owned),
+            removal: label.removal.cloned(),
             reason: full.then(|| decision.reason.clone()),
             alternatives: full.then(|| decision.alternatives.clone()),
             alternatives_omitted: 0,
@@ -103,6 +107,10 @@ impl BriefItem {
     /// anchor, which their limits bound.
     fn texts(&mut self) -> Vec<&mut String> {
         let alternatives = self.alternatives.iter_mut().flatten();
+        let removal = self
+            .removal
+            .as_mut()
+            .and_then(|removal| removal.origin.as_mut());
         let optional = [
             &mut self.origin,
             &mut self.accepted_choice,
@@ -111,6 +119,7 @@ impl BriefItem {
         [&mut self.component, &mut self.choice]
             .into_iter()
             .chain(optional.into_iter().flatten())
+            .chain(removal)
             .chain(alternatives)
             .collect()
     }
@@ -173,7 +182,7 @@ impl PagedDecision for BriefItem {
     /// decision the store loads that is unreachable: so made, it is a name
     /// of at most 255 bytes, its marks, one anchor and the matched path of
     /// at most 500 + 2 + 200 and 500 bytes, each at most doubled by JSON's
-    /// escapes, and five texts cut to a marker of at most 36 bytes, under
+    /// escapes, and six texts cut to a marker of at most 36 bytes, under
     /// 6 KiB beside a page's room of over 24 KiB.
     fn fitted(mut self, room: usize) -> Option<Self> {
         if json_len(&to_value(&self)) <= room {
@@ -225,6 +234,10 @@ impl Output for BriefItem {
         fields.optional("accepted_choice", accepted, &Str, |item| {
             item.accepted_choice.as_deref()
         });
+        let removal = "The removal or merge of it that waits for the owner: it binds until the \
+                       owner confirms the removal; one that stopped its decision is in no brief.";
+        let kind = Nested::<Removal>::new();
+        fields.optional("removal", removal, &kind, |item| item.removal.as_ref());
         declare_lists(fields);
         let matched = "With `files`: the anchor that reaches one of them nearest, and that file.";
         let kind = Nested::<Matched>::new();
@@ -380,6 +393,26 @@ mod tests {
         let keys = ["status", "revised", "origin", "choice", "accepted_choice"];
         keys.map(|key| item.get(key).cloned().unwrap_or_default())
             .into()
+    }
+
+    /// A decision whose removal waits shows it, with the change that
+    /// proposed it: it binds until the owner answers.
+    #[test]
+    fn a_decision_whose_removal_waits_is_labelled_with_it() {
+        let mut decision = labelled(None, false);
+        decision.removal = Some(Removal {
+            origin: Some("one decision".into()),
+            stopped: false,
+            kind: crate::store::RemovalKind::Merge {
+                into: "survivor".into(),
+            },
+        });
+
+        let item = to_value(&BriefItem::new("d", &decision, true, Depth::Choices));
+
+        let shown = json!({ "origin": "one decision", "stopped": false, "merge_into": "survivor" });
+        assert_eq!(item["removal"], shown);
+        assert_eq!(item["status"], "accepted");
     }
 
     /// Accepted: no origin. Proposed: its origin. A revision: marked, with

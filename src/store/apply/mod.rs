@@ -13,8 +13,11 @@
 //! changes are written.
 //!
 //! The batch is run in `run.rs`, its files committed in `files.rs`, and
-//! what it did is `applied.rs`'s.
+//! what it did is `applied.rs`'s. A merge or remove of a decision the owner
+//! accepted once waits for the owner (`removal.rs`), whose answers are the
+//! other write here (`answer.rs`), the one that accepts a decision.
 
+mod answer;
 mod applied;
 mod check;
 mod component;
@@ -24,11 +27,13 @@ mod edit;
 mod files;
 mod ops;
 mod refusal;
+mod removal;
 mod repair;
 mod run;
 mod warning;
 
-pub(crate) use applied::{Applied, Done, LeftRepair, Repaired};
+pub(crate) use answer::{Answer, Answered, Effect, Unanswered, Verdict};
+pub(crate) use applied::{Applied, Done, LeftRepair, Pending, Repaired};
 pub(crate) use ops::{
     AddComponent, AnchorInput, Batch, Field, ListEdit, Merge, MergeExpects, Op, OpKind, Record,
     Remove, RemoveComponent, RemoveProof, Rename, Repair, RepairAnchors, Revise, ReviseComponent,

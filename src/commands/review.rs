@@ -294,7 +294,8 @@ fn block(touched: &Touched<'_>, alternatives: bool) -> String {
 }
 
 /// The marks of `label`: its status, a revision, the origin of a proposed
-/// decision, what holds it, and whether it asks the owner first.
+/// decision, what holds it, a removal that waits for the owner, and
+/// whether it asks the owner first.
 fn marks(label: &Label<'_>) -> String {
     let status = match (label.status, label.revised) {
         (StatusName::Accepted, _) => "accepted",
@@ -307,6 +308,9 @@ fn marks(label: &Label<'_>) -> String {
     }
     if let Some(held_by) = label.held_by {
         let _ = write!(marks, ", held by a {}", held_by.as_str());
+    }
+    if label.removal.is_some() {
+        marks.push_str(", removal proposed");
     }
     if label.asks_first {
         marks.push_str("; asks the owner first");

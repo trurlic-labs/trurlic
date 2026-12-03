@@ -15,12 +15,14 @@ store      → git                         graph files: schema, canonical form, 
                                          by a name another process could replace, a file outside
                                          the graph replaced by stage and rename
 tools      → store, lint, sources,       the tools, known to no surface: specs (schema = parser),
-             budget, discovery           `brief`, `apply`, `status`, `map` (listed by no MCP
-                                         client), registry, result cap; `check`'s verdict, a
+             budget, discovery           `brief`, `apply`, `accept`, `status`, `map` (listed by
+                                         no MCP client), registry, result cap; the owner a tool
+                                         asks, a seam each surface fills; `check`'s verdict, a
                                          result no tool returns
-mcp        → tools, budget               JSON-RPC stdio server: protocol, client, envelope, `tools/list`
-commands   → store, tools, mcp (serve),  init, apply, status, map, brief, check, fmt, migrate,
-             git, discovery, budget,     install, serve, ui, review
+mcp        → tools, budget               JSON-RPC stdio server: protocol, client, envelope,
+                                         `tools/list`, the owner's forms (elicitation)
+commands   → store, tools, mcp (serve),  init, apply, accept, status, map, brief, check, fmt,
+             git, discovery, budget,     migrate, install, serve, ui, review
              review, sources
 cli        → commands, store, tools      clap definitions and dispatch
 discovery  → store, git                  graph and code root from the calling directory
@@ -44,7 +46,8 @@ code       → store (types)               pure code index: its values (`index/`
                                          and a node's address, a file's frame, a search,
                                          what a path names and a rule over the edges judged
 git        → —                           `git` as a child process; `git::graph` = the graph's own repo
-budget     → —                           a tool call's byte limits, fitting output into a byte budget
+budget     → —                           a tool call's and a form's byte limits, fitting output
+                                         into a byte budget
 error      → store (types)               `Error`, `Result`
 console    → —                           `out!` (stdout), `diag!` (stderr)
 failpoint  → console                     the named sites a test aborts, pauses, fails or panics at
@@ -67,6 +70,7 @@ purity     → code (tests only)           what a module's non-test code may nam
 | Text rules / write-only quality bar | `store/model/text.rs` / `store/quality/` |
 | Canonical serializer (the only one) | `store/format/canonical.rs` |
 | The one write: ops, cascades, undo | `store/apply/` |
+| A remove or merge and the `[removal]` that waits for the owner / the owner's answers, the one write that accepts / the key of the text answered | `store/apply/removal.rs` / `store/apply/answer.rs` / `store/format/key.rs` |
 | Commit, journal, recovery | `store/write/commit.rs`, `journal.rs`, `recovery.rs` |
 | Shared-graph history | `store/write/history.rs`, `git/graph/` |
 | Format version check / migration registry / carrying one out | `store/format/standing.rs` / `store/format/migration/` / `store/write/migrate.rs` |
@@ -76,8 +80,9 @@ purity     → code (tests only)           what a module's non-test code may nam
 | `[ownership] ask_first` / whether a decision asks the owner first | `store/model/ownership.rs` / `store/graph/ownership.rs` |
 | Tool specs (schema = parser) | `tools/spec/` |
 | Refusal JSON, result fitting | `tools/result.rs`, `tools/truncate.rs` |
+| `accept`: the owner as a surface reaches them / the questions and their forms / the asking and the one write / the form as an MCP client gets it / on a terminal / the answers a surface gives as data, the page's | `tools/accept/owner.rs` / `tools/accept/question.rs`, `form.rs` / `tools/accept/answer.rs` / `mcp/form.rs` / `commands/accept.rs` / `tools/accept/given.rs` |
 | Tool registry / its MCP listing and result envelope | `tools/registry.rs` / `mcp/listing.rs`, `mcp/envelope.rs` |
-| The decisions on a set of paths, in the order a brief lists them / `brief`'s arguments, labels and pages | `store/graph/query.rs` (`decisions_on`), `Anchor::reach` in `store/model/schema.rs` / `tools/brief/` |
+| The decisions on a set of paths, in the order a brief lists them / `brief`'s arguments, labels and pages | `store/graph/query.rs` (`decisions_on`), `Anchor::reach` in `store/model/anchor.rs` / `tools/brief/` |
 | The code tree a level at a time: its nodes and a node's address / a level's files, sums, edges and anchors / its values with the decisions, what a node is / `map`'s pages and `trurlic map --json` | `code/facts/tree.rs` / `code/facts/level.rs` / `sources/level.rs`, `roles.rs` / `tools/map/`, `commands/map.rs` |
 | A decision as a list of a node or a file shows it / the decisions at and under a node | `sources/listed.rs` / `tools/map/decisions.rs` |
 | A file's frame: its definitions and impls by name / where anchors lie in its lines / its values with the decisions / its pages | `code/facts/frame.rs` / `code/facts/coverage.rs` / `sources/frame.rs` / `tools/map/frame.rs` |
@@ -86,7 +91,7 @@ purity     → code (tests only)           what a module's non-test code may nam
 | A change of a range, the index or the work tree: its facts, one plumbing diff, the settings pinned / its output read as git prints it, its bounds / the code of both sides / which decisions it touched / the review's report | `git/diff.rs` (`DiffFacts`, `PINNED`) / `git/patch.rs` (`MAX_DIFF_FILES`, `MAX_DIFF_HUNKS`) / `sources/sides.rs` / `review/` / `commands/review.rs` |
 | The staged side: the index a `pre-commit` hook names, and where the disk cannot stand for the index / the code tree a commit's rules are judged in | `git/staged.rs` / `sources/staged.rs` (`staged_rules`), `sources/reads.rs` (`Reads::stage`) |
 | The protocol `install` writes: its one text / the skill and the marker / the instruction file's block / the MCP entry / the profile, the skill file and the user scope's order | `commands/install/protocol.md` / `commands/install/protocol.rs` / `commands/install/block.rs` / `commands/install/claude.rs` / `commands/install/user.rs` |
-| The UI's server (`trurlic ui`): HTTP, routes / the change stamp, a file's text / the page's files | `commands/ui/` / `tools/stamp.rs`, `tools/text.rs`, `sources/text.rs` / `ui/` |
+| The UI's server (`trurlic ui`): HTTP, routes, the token and the one `POST`, the owner's answers / the change stamp, a file's text / the page's files, the marks in `ui/answers.js` and `ui/logic/marks.js` | `commands/ui/` / `tools/stamp.rs`, `tools/text.rs`, `sources/text.rs` / `ui/` |
 | The page: a module per place and per shared piece, its stylesheet / its pure logic, checked without the DOM / its routes' JSON types and their generator / its unit tests | `ui/*.js`, `ui/page.css` / `ui/logic/` / `ui/types/routes.d.ts`, `ui/tools/types.js` / `ui/test/` |
 | `check`'s verdict, gathered once, its repair prompt / its JSON pages / one decision's anchor findings (`--decision`) / one order of items paged from a position | `tools/check/verdict.rs` / `tools/check/page.rs` / `tools/check/decision.rs` / `tools/paging.rs` |
 | Index work budgets / cache encoding | `code/index/work.rs` / `code/index/encoding/` |
@@ -186,7 +191,8 @@ This project records its architecture decisions in `.trurlic/`, one TOML file pe
 - Where a test of the project holds the choice, name it as the decision's proof, `proof = {test = {file, symbol}}`; trurlic checks that it names a test and never runs it. Where neither a test nor a rule can hold the choice, say so in its reason.
 - Every change of a decision's text is one batch through `apply`, the MCP tool or `trurlic apply <file>`, with an origin that names the change in words. A decision your change makes wrong or stale is revised, renamed or removed in the same batch.
 - A decision that `brief` marks as asking first is an architecture choice. Put it to the owner as a question with its options and your recommendation before you build on it, and record the answer.
-- Only the owner accepts a decision. Set `status = "accepted"` in a decision's file only for a choice the owner made in the conversation.
+- Only the owner accepts a decision, through `accept`: call it with the decisions' names, or with the origin of your change, and the owner answers each form it shows. Without a form in your client it is refused: ask the owner to run `trurlic accept --origin <origin>` in a terminal. Never set `status = "accepted"` in a decision's file yourself.
+- An alternative the owner prefers comes back from `accept` with a prompt: revise the decision to it through `apply`, then put it to the owner again.
 
 ### Before your last message
 

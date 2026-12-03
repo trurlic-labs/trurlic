@@ -1,5 +1,10 @@
 {
   "counts": {
+    "accepted_changes": {
+      "merged": 0,
+      "removed": 0,
+      "revised": 1
+    },
     "by_rule": 9,
     "by_test": 0,
     "components": 0,

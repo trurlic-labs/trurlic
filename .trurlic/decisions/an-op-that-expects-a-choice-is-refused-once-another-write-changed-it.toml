@@ -13,9 +13,9 @@ origin = "an op that states the choice it read is refused once another write cha
 created = "2026-12-03T09:59:33.897375789Z"
 anchors = [
     { file = "src/store/apply/decision.rs", symbol = "check_read" },
-    { file = "src/store/apply/decision.rs", symbol = "merged" },
     { file = "src/store/apply/edit.rs", symbol = "Edit::at_start" },
     { file = "src/store/apply/ops.rs", symbol = "MergeExpects" },
+    { file = "src/store/apply/removal.rs", symbol = "merged" },
     { file = "src/store/apply/run.rs", symbol = "Writer::apply" },
 ]
 depends_on = [

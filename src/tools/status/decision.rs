@@ -2,6 +2,8 @@
 //! the owner reads it from the queue or the map. Its text, a proof
 //! included, and, beside a proposed revision, the text the owner accepted,
 //! each alternative marked when one text holds it and the other does not;
+//! the key of its text, the removal that waits for the owner and whether it
+//! governs, a removed decision's file read as one that does;
 //! whether it asks first ([`ProjectState::asks_first`]); its edges both
 //! ways; each anchor with what the calling tree says of it, git not asked;
 //! what its rules find there, as the `rules` section lists it, with
@@ -27,7 +29,8 @@ use crate::sources::{
     TestReadings,
 };
 use crate::store::{
-    ASKS_FIRST, Decision, HELD_BY, Label, ProjectState, Proof, ProofKind, Status, StatusName, Store,
+    ASKS_FIRST, Decision, HELD_BY, Label, ProjectState, Proof, ProofKind, Removal, RemovalKind,
+    Status, StatusName, Store,
 };
 use crate::tools::apply::{Nearest, nearest};
 use crate::tools::result::ToolError;
@@ -50,6 +53,8 @@ const MIN_DEPENDENTS_BYTES: usize = MAX_TOOL_RESULT_BYTES / 12;
 /// One decision whole.
 pub(crate) struct WholeDecision {
     pub(crate) decision: String,
+    /// The key of its text, which the owner's answer names.
+    pub(crate) key: String,
     pub(crate) component: String,
     pub(crate) status: StatusName,
     pub(crate) revised: bool,
@@ -72,6 +77,10 @@ pub(crate) struct WholeDecision {
     pub(crate) proposes_other_proof: bool,
     /// Beside a proposed revision of an accepted decision alone.
     pub(crate) accepted_text: Option<AcceptedText>,
+    /// The removal or merge that waits for the owner.
+    pub(crate) removal: Option<Removal>,
+    /// Whether it governs: false once a removal stopped it.
+    pub(crate) governs: bool,
     pub(crate) depends_on: Vec<String>,
     /// The decisions whose `depends_on` names it, by name.
     pub(crate) dependents: Part<String>,
@@ -160,6 +169,7 @@ pub(super) fn whole(store: &Store, state: &ProjectState, name: &str) -> Outcome<
     // clone: the report outlives the state it reads.
     Ok(WholeDecision {
         decision: name.clone(),
+        key: state.text_key(name, decision).to_string(),
         component: decision.component.clone(),
         status: decision.status.kind(),
         revised: decision.status.is_revision(),
@@ -176,6 +186,8 @@ pub(super) fn whole(store: &Store, state: &ProjectState, name: &str) -> Outcome<
         proposes_other_proof: decision.status.is_revision()
             && proofs.governing != decision.proof.as_ref(),
         accepted_text,
+        removal: decision.removal.clone(),
+        governs: ProjectState::governs(decision),
         depends_on: decision.depends_on.iter().cloned().collect(),
         dependents: dependents(state, name),
         anchors: readings.anchors,
@@ -206,21 +218,23 @@ fn ruled(
     (broken, entries_not_resolving, item)
 }
 
-/// The decision of `state` named `name`, by its name as the graph holds
-/// it; refused, naming `argument`, the argument that gave it, when no
-/// decision has the name.
+/// The decision file of `state` named `name`, governing or removed, by its
+/// name as the graph holds it; refused, naming `argument`, the argument
+/// that gave it, when no decision has the name.
 pub(in crate::tools) fn named<'s>(
     state: &'s ProjectState,
     argument: &str,
     name: &str,
 ) -> Outcome<(&'s String, &'s Decision)> {
-    state.decisions.get_key_value(name).ok_or_else(|| {
-        let message = format!(
-            "no decision is named `{name}`: a name is a file stem of .trurlic/decisions/, as \
+    let held = state.decisions.get_key_value(name);
+    held.or_else(|| state.removed.get_key_value(name))
+        .ok_or_else(|| {
+            let message = format!(
+                "no decision is named `{name}`: a name is a file stem of .trurlic/decisions/, as \
              the queue and the map list it"
-        );
-        ToolError::invalid(argument, message)
-    })
+            );
+            ToolError::invalid(argument, message)
+        })
 }
 
 /// Every decision whose `depends_on` names `name`, by name.
@@ -340,6 +354,9 @@ const _: () = assert!(
 impl Output for WholeDecision {
     fn declare(fields: &mut Shown<'_, Self>) {
         fields.required("decision", "Its name.", &Str, |d| &d.decision);
+        let key = "The key of its text: the owner's answer names it, and is refused once the \
+                   text changed.";
+        fields.required("key", key, &Str, |d| &d.key);
         let component = "Its component, or `project`.";
         fields.required("component", component, &Str, |d| &d.component);
         let status = Tag {
@@ -397,6 +414,14 @@ fn declare_proofs(fields: &mut Shown<'_, WholeDecision>) {
     fields.optional("accepted_text", accepted, &kind, |d| {
         d.accepted_text.as_ref()
     });
+    let removal = "The removal or merge of it that waits for the owner, who confirms it or \
+                   keeps the decision.";
+    let kind = Nested::<Removal>::new();
+    fields.optional("removal", removal, &kind, |d| d.removal.as_ref());
+    let governs = "Whether it governs: false once a removal of it stopped it when it was \
+                   made (`removal.stopped`), its effects run; its file stays until the owner \
+                   answers.";
+    fields.required("governs", governs, &Bool, |d| &d.governs);
 }
 
 /// The fields of a [`WholeDecision`] that reach past its text: its edges,
@@ -464,6 +489,28 @@ impl Output for AcceptedText {
         let proof = "The accepted proof, which governs until the owner answers.";
         let kind = Nested::<StatedProof>::new();
         fields.optional("proof", proof, &kind, |a| a.proof.as_ref());
+    }
+}
+
+/// A removal or merge as its decision's `[removal]` states it.
+impl Output for Removal {
+    fn declare(fields: &mut Shown<'_, Self>) {
+        let origin = "The change that proposed it, as `apply` was given it.";
+        fields.optional("origin", origin, &Str, |r| r.origin.as_deref());
+        let stopped = "Whether it stopped the decision governing when it was made and ran its \
+                       effects then, as for one that asked no one first; else the decision \
+                       governs until the owner answers and the confirmation runs them.";
+        fields.required("stopped", stopped, &Bool, |r| &r.stopped);
+        let into = "On a merge: the decision it merges into.";
+        fields.optional("merge_into", into, &Str, |r| match &r.kind {
+            RemovalKind::Merge { into } => Some(into.as_str()),
+            RemovalKind::Remove { .. } => None,
+        });
+        let heir = "On a remove: the decision the edges that named it point to, when one does.";
+        fields.optional("repoint_to", heir, &Str, |r| match &r.kind {
+            RemovalKind::Remove { repoint_to } => repoint_to.as_deref(),
+            RemovalKind::Merge { .. } => None,
+        });
     }
 }
 

@@ -7,9 +7,10 @@
 //! an element at a different place merge without a conflict. A key at its
 //! default is left out, so one value has one spelling: an empty set or
 //! list, a rule's `ordered = false`, and `[ownership]` naming `project`
-//! alone, whose empty `ask_first` is the one empty list written. A proof is
-//! a `[proof.rule]` or `[proof.test]` table, after the decision's keys and
-//! before `[accepted_text]`, whose own proof follows its keys. A string
+//! alone, whose empty `ask_first` is the one empty list written. After the
+//! decision's keys come `[removal]`, then a proof as a `[proof.rule]` or
+//! `[proof.test]` table, then `[accepted_text]`, whose own proof follows
+//! its keys. A string
 //! holding a line break is a `"""` string, a `[quality]` pattern a `'...'`
 //! literal when it can be one, every other one a basic `"..."` string.
 //!
@@ -20,7 +21,9 @@
 
 use std::fmt::{self, Write};
 
-use crate::store::model::{AcceptedVia, Anchor, Component, Decision, Project, Proof, Status};
+use crate::store::model::{
+    AcceptedVia, Anchor, Component, Decision, Project, Proof, RemovalKind, Status,
+};
 use crate::store::model::{Ownership, Pattern, Quality, WordRange};
 
 /// A file type with a canonical form.
@@ -63,7 +66,7 @@ impl Write for Compare<'_> {
 }
 
 /// Writes keys and values in the canonical layout.
-pub(in crate::store) struct Emitter<W>(W);
+pub(in crate::store) struct Emitter<W>(pub(super) W);
 
 impl<W: Write> Emitter<W> {
     fn string(&mut self, key: &str, value: &str) -> fmt::Result {
@@ -84,7 +87,7 @@ impl<W: Write> Emitter<W> {
     }
 
     /// One element per line; nothing for an empty sequence.
-    fn array<T>(
+    pub(super) fn array<T>(
         &mut self,
         key: &str,
         items: impl IntoIterator<Item = T>,
@@ -111,7 +114,7 @@ impl<W: Write> Emitter<W> {
         self.array(key, items, |out, item| out.text(item))
     }
 
-    fn anchor(&mut self, anchor: &Anchor) -> fmt::Result {
+    pub(super) fn anchor(&mut self, anchor: &Anchor) -> fmt::Result {
         self.0.write_str("{ file = ")?;
         self.text(anchor.file())?;
         if let Some(symbol) = anchor.symbol() {
@@ -300,6 +303,24 @@ impl Canonical for Component {
 
 impl Canonical for Decision {
     fn emit<W: Write>(&self, out: &mut Emitter<W>) -> fmt::Result {
+        self.emit_answered(out, |out| {
+            out.optional("origin", self.origin.as_deref())?;
+            out.display("created", &self.created)?;
+            out.array("anchors", &self.anchors, Emitter::anchor)?;
+            out.strings("depends_on", &self.depends_on)
+        })
+    }
+}
+
+impl Decision {
+    /// The decision's keys in their canonical order, with `place`
+    /// writing its origin, its creation and where it applies in their
+    /// place: the rest is what the owner answers.
+    pub(in crate::store) fn emit_answered<W: Write>(
+        &self,
+        out: &mut Emitter<W>,
+        place: impl FnOnce(&mut Emitter<W>) -> fmt::Result,
+    ) -> fmt::Result {
         out.string("component", &self.component)?;
         out.string("choice", &self.choice)?;
         out.string("reason", &self.reason)?;
@@ -310,10 +331,18 @@ impl Canonical for Decision {
             Status::Proposed { .. } => None,
         };
         out.optional("accepted_via", via)?;
-        out.optional("origin", self.origin.as_deref())?;
-        out.display("created", &self.created)?;
-        out.array("anchors", &self.anchors, Emitter::anchor)?;
-        out.strings("depends_on", &self.depends_on)?;
+        place(out)?;
+        if let Some(removal) = &self.removal {
+            out.table("removal")?;
+            out.optional("origin", removal.origin.as_deref())?;
+            out.flag("stopped", removal.stopped)?;
+            match &removal.kind {
+                RemovalKind::Merge { into } => out.string("merge_into", into)?,
+                RemovalKind::Remove { repoint_to } => {
+                    out.optional("repoint_to", repoint_to.as_deref())?;
+                }
+            }
+        }
         if let Some(proof) = &self.proof {
             out.proof("proof", proof)?;
         }
@@ -337,7 +366,7 @@ impl Canonical for Decision {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::store::model::{AcceptedText, Placement, RuleInput, Test};
+    use crate::store::model::{AcceptedText, Placement, Removal, RuleInput, Test};
     use crate::store::testing::{proof, rule_input, sample_decision, ts};
     use crate::store::{FORMAT_VERSION, Timestamp};
 
@@ -370,6 +399,13 @@ mod tests {
                 ordered: true,
                 ..rule_input(&["src/b", "src/a"], &["src/lib.rs", "src/error.rs"])
             })),
+            removal: Some(Removal {
+                origin: Some("one decision of signing".into()),
+                stopped: true,
+                kind: RemovalKind::Merge {
+                    into: "sign-tokens".into(),
+                },
+            }),
         }
     }
 
@@ -400,6 +436,11 @@ depends_on = [
     "a-rule",
     "b-rule",
 ]
+
+[removal]
+origin = "one decision of signing"
+stopped = true
+merge_into = "sign-tokens"
 
 [proof.rule]
 nodes = [

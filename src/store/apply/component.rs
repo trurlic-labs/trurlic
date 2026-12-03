@@ -111,11 +111,12 @@ fn existing<'e>(edit: &'e Edit<'_>, name: &str, field: Field) -> Result<&'e Comp
     })
 }
 
-/// The decisions of the component `name`, by name.
+/// The decision files of the component `name`, governing or removed, by
+/// name: a removed one keeps its component for the owner to keep it.
 fn decisions_of(edit: &Edit<'_>, name: &str) -> Vec<String> {
     edit.state()
-        .decisions_of(name)
-        .into_iter()
+        .decision_files()
+        .filter(|(_, decision)| decision.component == name)
         .map(|(decision, _)| decision.to_owned())
         .collect()
 }

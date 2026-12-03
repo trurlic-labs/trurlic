@@ -9,7 +9,7 @@ use super::context::Context;
 use super::edit::Edit;
 use super::ops::{Batch, Op};
 use super::refusal::{OpAt, Rule, refused};
-use super::{component, decision, repair, warning};
+use super::{component, decision, removal, repair, warning};
 use crate::Result;
 use crate::store::model::{DecisionField, TextField};
 use crate::store::quality::{Bar, Hit, PreparedBar, Scan};
@@ -140,8 +140,8 @@ fn apply_op(
         Op::Revise(op) => decision::revise(edit, op, context),
         Op::RemoveProof(op) => decision::remove_proof(edit, op, context),
         Op::Rename(op) => decision::rename(edit, op),
-        Op::Merge(op) => decision::merge(edit, op, context),
-        Op::Remove(op) => decision::remove(edit, op),
+        Op::Merge(op) => removal::merge(edit, op, context),
+        Op::Remove(op) => removal::remove(edit, op, context),
         Op::AddComponent(op) => component::add(edit, op),
         Op::ReviseComponent(op) => component::revise(edit, op),
         Op::RenameComponent(op) => component::rename(edit, op),

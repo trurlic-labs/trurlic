@@ -12,8 +12,8 @@ origin = "brief"
 created = "2026-11-24T01:00:00Z"
 anchors = [
     { file = "src/store/graph/query.rs", symbol = "ProjectState::decisions_on" },
-    { file = "src/store/model/schema.rs", symbol = "Anchor::reach" },
-    { file = "src/store/model/schema.rs", symbol = "Reach" },
+    { file = "src/store/model/anchor.rs", symbol = "Anchor::reach" },
+    { file = "src/store/model/anchor.rs", symbol = "Reach" },
     { file = "tests/integration/brief.rs", symbol = "a_path_on_no_disk_gets_the_decisions_of_its_directories" },
 ]
 depends_on = [

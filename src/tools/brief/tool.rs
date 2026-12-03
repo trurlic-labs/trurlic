@@ -30,7 +30,8 @@ first, then the path, then the directories above it, the nearer first, then by n
 component's, those that ask first first, then by name. A decision is `proposed` until the owner accepts it: one that \
 asks first and is proposed may not be built on. A proposed revision of an accepted decision \
 is `revised`, with the `origin` that proposed it and the `accepted_choice`: its `choice` \
-binds at once, but where it asks first `accepted_choice` binds until the owner answers. \
+binds at once, but where it asks first `accepted_choice` binds until the owner answers. A \
+decision that asks first and carries a `removal` binds until the owner confirms the removal. \
 `depth: \"full\"` adds each reason and its alternatives. A page lists the decisions from \
 `from_position` while they fit the result budget, with `total`; `next` names where the next \
 page starts. A decision past a page alone is cut, then leaves out its alternatives and its \

@@ -2,8 +2,10 @@ project: review (tracked)
 components: 1
 decisions: 4 (0 project-wide, 1 proposed; 1 held by a rule, 1 by a test, 2 on trust)
 edges: 2
+accepted, waiting for the owner: 1 revised, 0 removed, 0 merged
 quality: the built-in rules
 decision `rule` (store, proposed, revised, 2026-06-01T00:00:00Z, origin `change one`, asks first)
+  key b6c761b9732c17d130a1a9679ab0c9e3
   choice: Choice of twin
   reason: Reason of twin
   alternative: Kept: rejected

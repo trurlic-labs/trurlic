@@ -44,9 +44,9 @@ batch began (`changed_since_read`). A revise of the text (choice, reason, altern
 remove_proof takes the batch's `origin`, or none, and of an accepted decision proposes the \
 new text, keeping the accepted one (its proof governing) until the owner answers; revising \
 back accepts it. A repair leaves the status alone.\n\
-A proof is a rule over the code tree's edges; a decision it holds asks the owner first. A \
-rule reads every `cfg` branch, each target apart, and judges no file no resolver reads; what \
-else it reads and misses is in `status`'s description.\n\
+A proof is a rule over the code tree's edges, which makes a decision ask the owner first, or a \
+test, `{test: {file, symbol}}`, judged as an anchor and never run. What a rule reads and \
+misses is in `status`'s description.\n\
 Quality: each field an op changes meets the built-in bar (a one-line choice of at most 200 \
 bytes, a real reason, an alternative and an anchor at least, no hidden character), then \
 `[quality]`; a `warn` pattern or a likely duplicate only warns. The result names each op's \

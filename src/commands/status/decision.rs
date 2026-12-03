@@ -5,12 +5,13 @@ use crate::console::out;
 use crate::sources::TestReadings;
 use crate::tools::{AcceptedText, StatedProof, WholeDecision};
 
-use super::omitted;
 use super::rules::ruled;
+use super::{omitted, removal_text};
 
-/// One decision whole: a line of its facts, its text, the accepted text
-/// beside a revision, its edges, its anchors, what its rules find, the
-/// tests its proofs name, its likely duplicates.
+/// One decision whole: a line of its facts, the key of its text, the
+/// removal that waits for the owner, its text, the accepted text beside a
+/// revision, its edges, its anchors, what its rules find, the tests its
+/// proofs name, its likely duplicates.
 pub(super) fn whole(decision: &WholeDecision) -> Result<()> {
     let origin = decision
         .origin
@@ -23,13 +24,26 @@ pub(super) fn whole(decision: &WholeDecision) -> Result<()> {
         ""
     };
     let broken = if decision.broken { ", broken" } else { "" };
+    let governs = if decision.governs {
+        ""
+    } else {
+        ", no longer governs"
+    };
     out!(
-        "decision `{}` ({}, {}{revised}, {}{origin}{asks}{broken})",
+        "decision `{}` ({}, {}{revised}, {}{origin}{asks}{broken}{governs})",
         decision.decision,
         decision.component,
         decision.status.as_str(),
         decision.created
     )?;
+    out!("  key {}", decision.key)?;
+    if let Some(removal) = &decision.removal {
+        let origin = removal
+            .origin
+            .as_ref()
+            .map_or_else(String::new, |origin| format!(" (origin `{origin}`)"));
+        out!("  {}{origin}", removal_text(removal))?;
+    }
     text(decision)?;
     out!("  depends on: {}", listed(&decision.depends_on))?;
     out!("  depended on by: {}", listed(&decision.dependents.items))?;

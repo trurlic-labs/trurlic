@@ -56,7 +56,7 @@ pub(super) fn new_name(edit: &Edit<'_>, name: &str, field: Field) -> Result<(), 
     if let Some(fault) = name_fault(name) {
         return Err(Fault::at(field, Rule::Name(fault)));
     }
-    let holder = if edit.state().decisions.contains_key(name) {
+    let holder = if edit.state().decision_file(name).is_some() {
         NodeKind::Decision
     } else if edit.state().components.contains_key(name) {
         NodeKind::Component
@@ -668,7 +668,7 @@ mod tests {
         for (field, path, at) in cases {
             let tmp = TempDir::new().unwrap();
             let (store, ops) = under_pattern(&tmp, field, "refuse");
-            let err = apply_batch(&store, batch_under(Some("zz row"), ops)).unwrap_err();
+            let err = apply_batch(&store, batch_under(Some("zz signing keys"), ops)).unwrap_err();
             let Error::Refused(refusal) = err else {
                 panic!("{err}")
             };
@@ -679,7 +679,8 @@ mod tests {
 
             let tmp = TempDir::new().unwrap();
             let (store, ops) = under_pattern(&tmp, field, "warn");
-            let applied: Applied = apply_batch(&store, batch_under(Some("zz row"), ops)).unwrap();
+            let applied: Applied =
+                apply_batch(&store, batch_under(Some("zz signing keys"), ops)).unwrap();
             let [warning] = applied.warnings.as_slice() else {
                 panic!("{field}: {:?}", applied.warnings)
             };
@@ -700,7 +701,11 @@ mod tests {
             let tmp = TempDir::new().unwrap();
             let (store, ops) = under_pattern(&tmp, field, "refuse");
             let clean = ops_without_zz_in(ops, field);
-            let origin = if field == "origin" { "row 7" } else { "zz row" };
+            let origin = if field == "origin" {
+                "signing keys"
+            } else {
+                "zz signing keys"
+            };
             apply_batch(&store, batch_under(Some(origin), clean))
                 .unwrap_or_else(|e| panic!("{field} matched another field: {e}"));
         }
@@ -775,36 +780,42 @@ mod tests {
         assert_eq!((rule, path.as_str()), ("anchor_required", "ops[0].anchors"));
     }
 
-    /// A merge is judged in the anchors it brings the survivor.
+    /// A merge is judged in the anchors it brings the survivor: at once
+    /// where it runs at once, in `auth`, and as its confirmation would
+    /// leave them where the absorbed decision governs until the owner
+    /// answers, project-wide.
     #[test]
     fn a_merge_that_takes_the_survivor_past_a_limit_is_refused() {
-        let tmp = TempDir::new().unwrap();
-        let store = store_under(&tmp, Some("anchors_max = 1"));
-        for (name, file) in [
-            ("one", "src/one.rs"),
-            ("two", "src/two.rs"),
-            ("same", "src/one.rs"),
-        ] {
-            let mut decision = sample_decision("auth");
-            decision.anchors = [Anchor::new(file.into(), None).unwrap()].into();
-            write_node(&store, &NodeFile::Decision(name.into()), &decision);
+        for component in ["auth", "project"] {
+            let tmp = TempDir::new().unwrap();
+            let store = store_under(&tmp, Some("anchors_max = 1"));
+            for (name, file) in [
+                ("one", "src/one.rs"),
+                ("two", "src/two.rs"),
+                ("same", "src/one.rs"),
+            ] {
+                let mut decision = sample_decision(component);
+                decision.anchors = [Anchor::new(file.into(), None).unwrap()].into();
+                write_node(&store, &NodeFile::Decision(name.into()), &decision);
+            }
+            let merge = |absorbed: &str| {
+                vec![Op::Merge(Merge {
+                    survivor: "one".into(),
+                    absorbed: absorbed.into(),
+                    expects: None,
+                })]
+            };
+
+            let (rule, path, message) = named(&refused(&store, merge("two")));
+
+            assert_eq!((rule, path.as_str()), ("anchors_max", "ops[0].anchors"));
+            assert!(
+                message.contains("2 anchors, over the maximum of 1"),
+                "{message}"
+            );
+            let same = apply(&store, merge("same"));
+            same.expect("a merge that adds no anchor is not judged on them");
         }
-        let merge = |absorbed: &str| {
-            vec![Op::Merge(Merge {
-                survivor: "one".into(),
-                absorbed: absorbed.into(),
-                expects: None,
-            })]
-        };
-
-        let (rule, path, message) = named(&refused(&store, merge("two")));
-
-        assert_eq!((rule, path.as_str()), ("anchors_max", "ops[0].anchors"));
-        assert!(
-            message.contains("2 anchors, over the maximum of 1"),
-            "{message}"
-        );
-        apply(&store, merge("same")).expect("a merge that adds no anchor is not judged on them");
     }
 
     /// The batch is refused before any op when a pattern does not compile,

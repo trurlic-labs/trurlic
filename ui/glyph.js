@@ -48,6 +48,15 @@ export function glyph(state) {
 }
 
 /**
+ * The chip of an accepted decision taken away: removed or merged, the
+ * owner's answer waiting, or its file deleted.
+ * @returns {HTMLElement}
+ */
+export function removalGlyph() {
+  return h('span', { class: 'g gone', role: 'img', 'aria-label': 'taken away', title: 'taken away' }, 'D');
+}
+
+/**
  * The chip of `state` beside its word, which a reader hears alone.
  * @param {State} state
  * @returns {HTMLElement}

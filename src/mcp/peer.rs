@@ -15,6 +15,7 @@ use std::io::{self, BufRead, Write};
 use serde_json::{Map, Value, json};
 
 use super::protocol::{self, Message, Notification, Request, SERVER_BUSY};
+use super::server::Revision;
 use crate::console::diag;
 
 /// Requests queued behind a tool call that waits on the client; the next
@@ -48,14 +49,17 @@ impl ClientCapabilities {
 pub(super) struct Client {
     /// `None` until `initialize`.
     capabilities: Option<ClientCapabilities>,
+    /// The revision `initialize` negotiated.
+    revision: Revision,
     /// The id of the server's last request; each one takes the next.
     last_request_id: u64,
     queued: VecDeque<Request>,
 }
 
 impl Client {
-    pub(super) fn initialize(&mut self, capabilities: ClientCapabilities) {
+    pub(super) fn initialize(&mut self, capabilities: ClientCapabilities, revision: Revision) {
         self.capabilities = Some(capabilities);
+        self.revision = revision;
     }
 
     pub(super) const fn is_initialized(&self) -> bool {
@@ -72,13 +76,6 @@ impl Client {
 #[derive(Debug, Clone, Copy)]
 pub(super) enum ServerMethod {
     /// `elicitation/create` in form mode: a form the person fills in.
-    #[cfg_attr(
-        not(any(test, feature = "failpoints")),
-        expect(
-            dead_code,
-            reason = "no tool sends the client a form until `accept` asks through one"
-        )
-    )]
     CreateElicitation,
 }
 
@@ -163,17 +160,14 @@ impl<'a> Peer<'a> {
         self.cancelled
     }
 
+    /// The revision `initialize` negotiated.
+    pub(super) const fn revision(&self) -> Revision {
+        self.client.revision
+    }
+
     /// Send `method` with `params` and wait for the client's answer, its
     /// `result` on success. Refused without a request when the client did
     /// not declare the capability `method` needs.
-    #[cfg_attr(
-        not(any(test, feature = "failpoints")),
-        expect(
-            dead_code,
-            reason = "no tool sends the client a request until `accept` asks through an \
-                      elicitation form"
-        )
-    )]
     pub(super) fn request(
         &mut self,
         method: ServerMethod,
@@ -279,7 +273,8 @@ mod tests {
     fn client(elicitation: Value) -> Client {
         let params = json!({ "capabilities": { "elicitation": elicitation } });
         let mut client = Client::default();
-        client.initialize(ClientCapabilities::declared_in(params.as_object().unwrap()));
+        let capabilities = ClientCapabilities::declared_in(params.as_object().unwrap());
+        client.initialize(capabilities, Revision::Current);
         client
     }
 

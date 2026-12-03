@@ -1,0 +1,29 @@
+component = "store"
+choice = "Writer::answer writes the owner's accepts and rejects of proposals, revisions and removals in one commit of accept; an answer it cannot write is refused by name and the rest written"
+reason = "No apply op writes accepted or accepted_via: this write is the tools' one path to acceptance, with the via the surface names (elicitation, cli, ui). Accept of a proposal or revision sets accepted; it is refused while an anchor or a proof's test of its file is missing in the calling tree, a revision's included, a name the caller reads from the code before its forms, with no lock, since the store asks the code nothing. That read may be stale by the write: an anchor added meanwhile changes the key and refuses the answer; code removed meanwhile is not seen, and check then fails the missing anchor as stale. Reject of a revision restores accepted_text with its proof and its accepted_via. Reject of a proposal deletes its file and drops every edge that named it, counted. Confirming a removal runs it, or deletes the file of one that stopped; keeping it drops [removal]. Under the lock every answer is first judged against the graph as loaded, before any answer of the call is applied: gone, then waiting for nothing, then its key, then the reject of a proposal a waiting removal goes to, which the owner answers first. So no answer of the call decides another: a merge it confirms cannot fold an accepted text into a proposal it then deletes, whatever their order. Then an accept found planned, and an answer whose effect would break a rule, are refused by name: each is run in order on a copy of the graph, an answer that fails there undone before the next, so which answers the commit holds is known before it is made. The write is refused whole when the answers leave the graph a validation issue it lacked."
+alternatives = [
+    "An apply op that accepts: rejected because an agent could then accept its own proposals, the one thing the owner alone does",
+    "One commit per answer: rejected because rejecting a change's proposals would land as many commits, and a stop between them would leave half an answer",
+    "Refuse the whole write for one changed key: rejected because the owner would answer every item again for one text another session revised",
+    "The store reads which anchors are planned: rejected because the store asks the code nothing, and the caller already reads the findings",
+    "Key the planned facts with the text, the code tree read under the lock: rejected because the store reads no code and the tree cannot be locked; check already fails what goes stale",
+]
+status = "proposed"
+origin = "the owner's answers judged against the graph as loaded, marks kept under the graph they answer, the texts made true"
+created = "2026-12-03T11:06:16.694983210Z"
+anchors = [
+    { file = "src/store/apply/answer.rs", symbol = "Effect" },
+    { file = "src/store/apply/answer.rs", symbol = "Writer::answer" },
+    { file = "src/store/apply/answer.rs", symbol = "pending_to" },
+    { file = "src/store/apply/answer.rs", symbol = "unshown" },
+    { file = "src/store/apply/answer.rs", symbol = "written" },
+]
+depends_on = [
+    "a-revision-of-an-accepted-text-is-proposed-and-keeps-the-accepted-text",
+    "the-owner-answers-a-decision-s-text-by-its-key",
+    "the-removal-of-a-decision-ever-accepted-waits-for-the-owner-in-its-file",
+]
+
+[proof.test]
+file = "src/store/apply/answer.rs"
+symbol = "tests::a_proposal_a_pending_merge_goes_to_is_not_rejected_in_either_order"

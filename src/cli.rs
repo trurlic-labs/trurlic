@@ -166,6 +166,27 @@ enum ToolCommand {
         json: bool,
     },
 
+    /// Put what waits for your answer to you, form by form, and write
+    /// your answers: the one way the tools accept a decision.
+    ///
+    /// It needs a terminal on stdin and stdout, and is refused without
+    /// one, so an ordinary call from a script or an agent's shell does not
+    /// accept by mistake; `trurlic ui` answers on a page.
+    Accept {
+        /// The decisions to ask about, by name.
+        #[arg(required_unless_present = "origin", conflicts_with = "origin")]
+        names: Vec<String>,
+
+        /// Ask about every decision waiting under this origin, the change
+        /// that proposed them.
+        #[arg(long)]
+        origin: Option<String>,
+
+        /// Print the tool's JSON result instead of a line per answer.
+        #[arg(long)]
+        json: bool,
+    },
+
     /// Show the graph at a glance: counts, issues, history, components;
     /// asked for, the anchor findings, the queue of proposed decisions,
     /// what the decisions' rules find or one decision whole.
@@ -380,6 +401,11 @@ fn run_tool(command: ToolCommand) -> std::result::Result<(), ToolError> {
         // `--json` is required: the JSON is the one form `brief` prints.
         ToolCommand::Brief(brief) => commands::brief(&cwd, brief.flags()),
         ToolCommand::Apply { file, json } => commands::apply(&cwd, &file, format(json)),
+        ToolCommand::Accept {
+            names,
+            origin,
+            json,
+        } => commands::accept(&cwd, &names, origin.as_deref(), format(json)),
         ToolCommand::Status {
             section,
             origin,

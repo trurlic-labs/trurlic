@@ -9,6 +9,7 @@
 //! verdict, and the change stamp ([`stamp`]); and a file's text by a
 //! window of lines ([`text`]), a tool no MCP client lists.
 
+mod accept;
 mod apply;
 mod brief;
 pub(crate) mod check;
@@ -24,6 +25,11 @@ pub(crate) mod testing;
 mod text;
 mod truncate;
 
+pub(crate) use accept::{
+    ACCEPT, Accepted, Done, Form, GivenArgs, Owner, Reply, Unasked, Via, given,
+};
+#[cfg(test)]
+pub(crate) use accept::{Choice, FormAnswer};
 pub(crate) use apply::{APPLY, Answer, Duplicates};
 pub(crate) use brief::{BRIEF, depth_names};
 pub(crate) use map::{DECISIONS, FRAME, MAP, SEARCH};

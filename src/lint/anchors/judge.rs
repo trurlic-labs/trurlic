@@ -4,11 +4,13 @@
 //! is judged as an anchor is, and then by what the index says of it: a
 //! test, no test, or what the index cannot tell.
 
+use std::collections::BTreeSet;
+
 use crate::code::{Resolution, Role, Target, TestMark};
 use crate::store::{Anchor, Status};
 
 use super::finding::{
-    Checked, Class, Finding, InTree, Kind, NotTest, Part, Unasked, Unread, Verdict,
+    Checked, Class, Finding, InTree, Kind, KindName, NotTest, Part, Unasked, Unread, Verdict,
 };
 use super::trees::{Asked, Decisions, Here, named};
 
@@ -52,6 +54,19 @@ pub(crate) fn unasked<'s>(
     here: &Here<'s, '_>,
 ) -> Vec<Finding<'s, Unasked>> {
     judged(decisions, here, |_, accepted| accepted.then_some(Unasked))
+}
+
+/// The decisions of `decisions` with an anchor or a test missing in the
+/// calling tree, each judged as a text never accepted is, whatever its
+/// status: what an accept of a proposed text refuses, a revision's
+/// included, whose missing anchor `check` calls stale. Git is not asked:
+/// code that another tree holds is not written here.
+pub(crate) fn planned<'s>(decisions: &Decisions<'s>, here: &Here<'s, '_>) -> BTreeSet<&'s str> {
+    let found = judged(decisions, here, |_, _| Some(InTree::Planned));
+    let planned = found
+        .into_iter()
+        .filter(|finding| finding.kind.name() == KindName::Planned);
+    planned.map(|finding| finding.decision).collect()
 }
 
 /// What an anchor of a decision of `status` that resolves to

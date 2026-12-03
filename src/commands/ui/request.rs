@@ -1,9 +1,10 @@
-//! A request as the UI's server reads it: its head alone, read within a
-//! bound of bytes for the request line and for the header block and one
-//! bound of time for the whole head, then parsed into the path and the
-//! decoded query of a `GET` from a browser on this machine.
+//! A request as the UI's server reads it: its head, read within a bound of
+//! bytes for the request line and for the header block and one bound of
+//! time for the whole request, then parsed into the path and the decoded
+//! query of a `GET`, or the body of the one `POST`, from a browser on this
+//! machine.
 //!
-//! HTTP/1.1 alone, one request a connection, no body: a request that
+//! HTTP/1.1 alone, one request a connection. A `GET` has no body: one that
 //! states one, by `Content-Length` other than 0 or by `Transfer-Encoding`,
 //! is malformed, as is every line that breaks the grammar, so nothing the
 //! server reads is guessed at. `Host` must be the loopback name the server
@@ -11,11 +12,27 @@
 //! the server through a name of its own that resolves to this machine. A
 //! request whose browser says another site sent it, by `Sec-Fetch-Site`,
 //! is refused before it costs a route's work.
+//!
+//! The one `POST`, at [`ANSWERS_PATH`], carries the owner's answers. Its
+//! `Origin` must be `http://` and the `Host` it names, so a page of another
+//! origin, a name rebound to this machine's address among them, cannot
+//! post; it must carry in `X-Trurlic-Token` the token the server made at
+//! its start and served the page with, which a page of another origin
+//! cannot read; and its body is JSON of at most [`MAX_ANSWERS_BODY_BYTES`],
+//! by `Content-Length` in digits alone, read within the same bound of time
+//! as the head. `Origin` and `X-Trurlic-Token` given twice, as `Host`, are
+//! malformed. The token keeps another web origin out and nothing else: any
+//! process that can reach the loopback port, of any account of this
+//! machine, can read the page, the token in it, and post the answers,
+//! though one of another account cannot edit the graph's files.
 
 use std::fmt;
 use std::io::{ErrorKind, Read};
 use std::net::TcpStream;
 use std::time::{Duration, Instant};
+
+/// The path of the one `POST`: the owner's answers.
+pub(super) const ANSWERS_PATH: &str = "/api/accept";
 
 /// The most bytes of a request line, its line break apart: the longest
 /// path a file system names, 4,096 bytes, percent-encoded at three bytes
@@ -33,6 +50,10 @@ pub(super) const MAX_HEADER_BYTES: usize = 32 * 1024;
 /// page needs.
 pub(super) const READ_TIME_BOUND: Duration = Duration::from_secs(5);
 
+/// The most bytes of the body of the owner's answers: two hundred answers
+/// of a name, a key and an answer, with room to spare.
+pub(super) const MAX_ANSWERS_BODY_BYTES: usize = 64 * 1024;
+
 /// The one version the server reads.
 const VERSION: &str = "HTTP/1.1";
 
@@ -40,12 +61,27 @@ const VERSION: &str = "HTTP/1.1";
 /// binds, and the name every system resolves to it.
 const HOSTS: [&str; 2] = ["127.0.0.1", "localhost"];
 
-/// A request the server answers: the path of its target and its query.
+/// A request the server answers: the path of its target and its query,
+/// or the owner's answers.
 #[derive(Debug, PartialEq, Eq)]
-pub(super) struct Request {
-    pub(super) path: String,
-    /// Each pair of the query, decoded, in order; no key twice.
-    pub(super) query: Vec<(String, String)>,
+pub(super) enum Request {
+    /// A `GET`.
+    Get {
+        path: String,
+        /// Each pair of the query, decoded, in order; no key twice.
+        query: Vec<(String, String)>,
+    },
+    /// The `POST` of the owner's answers, its body of this many bytes yet
+    /// to read.
+    Answers { length: usize },
+}
+
+/// The head of a request and the bytes read past it, with the time by
+/// which the whole request must have arrived.
+pub(super) struct Incoming {
+    pub(super) head: Vec<u8>,
+    rest: Vec<u8>,
+    deadline: Instant,
 }
 
 /// Why a whole head is refused, each with the status that answers it.
@@ -57,8 +93,20 @@ pub(super) enum Refused {
     Host,
     /// The browser says another site sent it: answered 403.
     CrossSite,
-    /// A method other than `GET`: answered 405.
+    /// A method other than `GET`, or `POST` at another path than
+    /// [`ANSWERS_PATH`]: answered 405.
     Method,
+    /// A `GET` at [`ANSWERS_PATH`]: answered 405.
+    PostOnly,
+    /// The answers' `Origin` is absent or not the server's own: answered
+    /// 403.
+    Origin,
+    /// The answers carry no token, or another than the server's: answered
+    /// 403.
+    Token,
+    /// The answers' body is not JSON of a stated length within its bound:
+    /// answered 400.
+    Body,
 }
 
 /// What breaks the grammar of a head.
@@ -73,6 +121,9 @@ pub(super) enum Malformed {
     Header,
     /// No `Host`, or two.
     Host,
+    /// A header the server reads once given twice: `Origin` or
+    /// `X-Trurlic-Token`.
+    Twice(&'static str),
     /// A body is stated.
     Body,
     /// The query does not decode.
@@ -102,6 +153,7 @@ impl fmt::Display for Malformed {
             Self::Target => f.write_str("the target is no path from `/`"),
             Self::Header => f.write_str("a header line is not `<name>: <value>`"),
             Self::Host => f.write_str("a request names one `Host`"),
+            Self::Twice(name) => write!(f, "a request names one `{name}`"),
             Self::Body => f.write_str("a request has no body"),
             Self::Query(QueryFault::Pair) => f.write_str("a pair of the query is not `<key>=`"),
             Self::Query(QueryFault::Escape) => {
@@ -116,28 +168,69 @@ impl fmt::Display for Malformed {
 
 /// Read the head of the request on `stream`, within the bounds above: its
 /// bytes to the blank line that ends it, or to a line feed with no
-/// carriage return before it, which [`parse`] refuses. What follows is not
-/// read. `None` when the client passes a bound, closes the connection
+/// carriage return before it, which [`parse`] refuses, with what was read
+/// past it. `None` when the client passes a bound, closes the connection
 /// first, or the read fails: the connection is closed with no answer.
-pub(super) fn read_head(stream: &mut TcpStream) -> Option<Vec<u8>> {
+pub(super) fn read_head(stream: &mut TcpStream) -> Option<Incoming> {
     let deadline = Instant::now() + READ_TIME_BOUND;
     let mut head = Vec::new();
     let mut scan = Scan::default();
-    let mut chunk = [0; 4096];
     loop {
         match scan.next(&head) {
             Scanned::Ends(end) => {
-                head.truncate(end);
-                return Some(head);
+                let rest = head.split_off(end);
+                return Some(Incoming {
+                    head,
+                    rest,
+                    deadline,
+                });
             }
             Scanned::Past => return None,
             Scanned::Partial => {}
         }
+        if !read_more(stream, &mut head, deadline)? {
+            return None;
+        }
+    }
+}
+
+/// The body of `length` bytes that follows `incoming`'s head on `stream`,
+/// read by the request's deadline; `None` when the client sends less or
+/// more by then, closes first, or the read fails.
+pub(super) fn read_body(
+    stream: &mut TcpStream,
+    incoming: Incoming,
+    length: usize,
+) -> Option<Vec<u8>> {
+    let Incoming {
+        rest: mut body,
+        deadline,
+        ..
+    } = incoming;
+    while body.len() < length {
+        if !read_more(stream, &mut body, deadline)? {
+            return None;
+        }
+    }
+    (body.len() == length).then_some(body)
+}
+
+/// Read what `stream` gives by `deadline` onto `bytes`: `Some(false)` when
+/// the client closed, `None` past the deadline or when the read fails.
+fn read_more(stream: &mut TcpStream, bytes: &mut Vec<u8>, deadline: Instant) -> Option<bool> {
+    let mut chunk = [0; 4096];
+    loop {
         let left = deadline.saturating_duration_since(Instant::now());
+        if left.is_zero() {
+            return None;
+        }
         stream.set_read_timeout(Some(left)).ok()?;
         match stream.read(&mut chunk) {
-            Ok(0) => return None,
-            Ok(read) => head.extend(chunk.iter().take(read)),
+            Ok(0) => return Some(false),
+            Ok(read) => {
+                bytes.extend(chunk.iter().take(read));
+                return Some(true);
+            }
             Err(e) if e.kind() == ErrorKind::Interrupted => {}
             // Past the deadline, or a read that failed.
             Err(_) => return None,
@@ -202,34 +295,85 @@ impl Scan {
     }
 }
 
-/// The request `head` holds, a head [`read_head`] read, for the server
-/// bound to `port`: the grammar first, then `Host` and the site the
-/// browser says sent it, then the method.
-pub(super) fn parse(head: &[u8], port: u16) -> Result<Request, Refused> {
+/// The server a request must reach: the port it is bound to, and the
+/// token it made at its start, which the answers must carry.
+#[derive(Debug, Clone, Copy)]
+pub(super) struct Server<'s> {
+    pub(super) port: u16,
+    pub(super) token: &'s str,
+}
+
+/// The request `head` holds, a head [`read_head`] read, for `server`: the
+/// grammar first, then `Host` and the site the browser says sent it, then
+/// the method and the path; for the answers, then `Origin`, the token and
+/// the body's framing.
+pub(super) fn parse(head: &[u8], server: Server<'_>) -> Result<Request, Refused> {
     let malformed = |fault| Refused::Malformed(fault);
     let head = head.strip_suffix(b"\r\n").unwrap_or(head);
     let mut lines = head.split_inclusive(|&byte| byte == b'\n');
     let line = lines.next().unwrap_or_default();
     let (method, target) = request_line(line).ok_or(malformed(Malformed::RequestLine))?;
     let headers = headers(lines).map_err(malformed)?;
-    if !names_server(&headers.host, port) {
+    if !names_server(&headers.host, server.port) {
         return Err(Refused::Host);
     }
     if headers.from_another_site {
         return Err(Refused::CrossSite);
     }
-    if method != "GET" {
-        return Err(Refused::Method);
+    match method {
+        "GET" => {}
+        "POST" if target == ANSWERS_PATH => return answers(&headers, server.token),
+        _ => return Err(Refused::Method),
+    }
+    if headers.body.is_some() {
+        return Err(malformed(Malformed::Body));
     }
     let (path, query) = target.split_once('?').unwrap_or((target, ""));
     if !path.starts_with('/') || target.contains('#') {
         return Err(malformed(Malformed::Target));
     }
+    if path == ANSWERS_PATH {
+        return Err(Refused::PostOnly);
+    }
     let query = decoded_query(query).map_err(|fault| malformed(Malformed::Query(fault)))?;
-    Ok(Request {
+    Ok(Request::Get {
         path: path.to_owned(),
         query,
     })
+}
+
+/// The `POST` of the owner's answers `headers` frame, for a server whose
+/// token is `token`: its `Origin` the server's own, its token the
+/// server's, its body JSON of a length within its bound.
+fn answers(headers: &Headers, token: &str) -> Result<Request, Refused> {
+    let own = format!("http://{}", headers.host);
+    if headers.origin.as_deref() != Some(own.as_str()) {
+        return Err(Refused::Origin);
+    }
+    let given = headers.token.as_deref().unwrap_or_default();
+    if !same(given.as_bytes(), token.as_bytes()) {
+        return Err(Refused::Token);
+    }
+    let json = headers.content_type.as_deref().is_some_and(|kind| {
+        let kind = kind.split(';').next().unwrap_or_default();
+        kind.trim().eq_ignore_ascii_case("application/json")
+    });
+    match headers.body {
+        Some(Body::Length(length)) if json && length <= MAX_ANSWERS_BODY_BYTES => {
+            Ok(Request::Answers { length })
+        }
+        Some(Body::Length(_) | Body::Other) | None => Err(Refused::Body),
+    }
+}
+
+/// Whether `given` and `own` are equal, compared to the end whatever
+/// differs, so the time taken says nothing of where they part.
+fn same(given: &[u8], own: &[u8]) -> bool {
+    let differ = given
+        .iter()
+        .zip(own)
+        .fold(0, |differ, (a, b)| differ | (a ^ b));
+    given.len() == own.len() && differ == 0
 }
 
 /// The method and the target of a request line, `line` with its line
@@ -251,39 +395,76 @@ fn request_line(line: &[u8]) -> Option<(&str, &str)> {
 }
 
 /// The headers of a request the server reads.
+#[derive(Default)]
 struct Headers {
     host: String,
     /// Whether `Sec-Fetch-Site` says another site sent the request:
     /// `cross-site`, or `same-site`, another port of this machine's name.
     from_another_site: bool,
+    origin: Option<String>,
+    /// `X-Trurlic-Token`.
+    token: Option<String>,
+    content_type: Option<String>,
+    /// The body stated; none for no body, `Content-Length: 0` among it.
+    body: Option<Body>,
+}
+
+/// A body a head states.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+enum Body {
+    /// By `Content-Length`, once.
+    Length(usize),
+    /// By `Transfer-Encoding`, by two lengths or by one that is not
+    /// digits alone.
+    Other,
 }
 
 /// The headers of a head's header `lines`, each with its line break:
 /// refused when a line is no header, when no `Host` or two are given, or
-/// when a body is stated.
+/// when `Origin` or `X-Trurlic-Token` is given twice.
 fn headers<'h>(lines: impl Iterator<Item = &'h [u8]>) -> Result<Headers, Malformed> {
     let mut host = None;
-    let mut from_another_site = false;
+    let mut headers = Headers::default();
     for line in lines {
         let line = line.strip_suffix(b"\r\n").ok_or(Malformed::Header)?;
         let (name, value) = header(line).ok_or(Malformed::Header)?;
-        if name.eq_ignore_ascii_case("host") {
+        let is = |known: &str| name.eq_ignore_ascii_case(known);
+        if is("host") {
             if host.replace(value).is_some() {
                 return Err(Malformed::Host);
             }
-        } else if name.eq_ignore_ascii_case("sec-fetch-site") {
-            from_another_site |= ["cross-site", "same-site"].contains(&value.as_str());
-        } else if name.eq_ignore_ascii_case("transfer-encoding")
-            || (name.eq_ignore_ascii_case("content-length") && value != "0")
-        {
-            return Err(Malformed::Body);
+        } else if is("sec-fetch-site") {
+            headers.from_another_site |= ["cross-site", "same-site"].contains(&value.as_str());
+        } else if is("origin") {
+            once(&mut headers.origin, value, "Origin")?;
+        } else if is("x-trurlic-token") {
+            once(&mut headers.token, value, "X-Trurlic-Token")?;
+        } else if is("content-type") {
+            headers.content_type = Some(value);
+        } else if is("transfer-encoding") {
+            headers.body = Some(Body::Other);
+        } else if is("content-length") {
+            let digits = !value.is_empty() && value.bytes().all(|byte| byte.is_ascii_digit());
+            let length = value.parse::<usize>().ok().filter(|_| digits);
+            headers.body = match (headers.body, length) {
+                (None, Some(0)) => None,
+                (None, Some(length)) => Some(Body::Length(length)),
+                // A second length, a length beside an encoding, or no number.
+                (_, _) => Some(Body::Other),
+            };
         }
     }
-    let host = host.ok_or(Malformed::Host)?;
-    Ok(Headers {
-        host,
-        from_another_site,
-    })
+    headers.host = host.ok_or(Malformed::Host)?;
+    Ok(headers)
+}
+
+/// `value` the one of the header `name`, held in `slot`; refused when the
+/// slot holds one already.
+fn once(slot: &mut Option<String>, value: String, name: &'static str) -> Result<(), Malformed> {
+    match slot.replace(value) {
+        Some(_) => Err(Malformed::Twice(name)),
+        None => Ok(()),
+    }
 }
 
 /// The name and the value of a header `line`: a token, a colon, then the
@@ -378,6 +559,21 @@ mod tests {
 
     const PORT: u16 = 7000;
 
+    const TOKEN: &str = "0123456789abcdef0123456789abcdef";
+
+    const SERVER: Server<'static> = Server {
+        port: PORT,
+        token: TOKEN,
+    };
+
+    /// The path and the query of a `GET`.
+    fn got(request: Result<Request, Refused>) -> (String, Vec<(String, String)>) {
+        match request {
+            Ok(Request::Get { path, query }) => (path, query),
+            other => panic!("{other:?}"),
+        }
+    }
+
     fn head(request_line: &str, headers: &[&str]) -> Vec<u8> {
         let mut text = format!("{request_line}\r\n");
         for header in headers {
@@ -391,7 +587,7 @@ mod tests {
     fn get(target: &str) -> Result<Request, Refused> {
         parse(
             &head(&format!("GET {target} HTTP/1.1"), &["Host: 127.0.0.1:7000"]),
-            PORT,
+            SERVER,
         )
     }
 
@@ -404,12 +600,12 @@ mod tests {
                 &[&header],
             );
 
-            let request = parse(&head, PORT).unwrap();
+            let (path, query_read) = got(parse(&head, SERVER));
 
-            assert_eq!(request.path, "/api/status");
+            assert_eq!(path, "/api/status");
             let query = [("name", "a b/c"), ("from", "\u{e9}")]
                 .map(|(key, value)| (key.to_owned(), value.to_owned()));
-            assert_eq!(request.query, query);
+            assert_eq!(query_read, query);
         }
     }
 
@@ -424,20 +620,126 @@ mod tests {
             "localhost:7000:7000",
         ] {
             let header = format!("Host: {host}");
-            let refused = parse(&head("GET / HTTP/1.1", &[&header]), PORT);
+            let refused = parse(&head("GET / HTTP/1.1", &[&header]), SERVER);
 
             assert_eq!(refused, Err(Refused::Host), "{host}");
         }
-        let at_80 = parse(&head("GET / HTTP/1.1", &["Host: localhost"]), 80);
+        let at_80 = Server { port: 80, ..SERVER };
+        let at_80 = parse(&head("GET / HTTP/1.1", &["Host: localhost"]), at_80);
         assert!(at_80.is_ok());
+    }
+
+    /// The headers of the owner's answers as the page sends them, with
+    /// `others` after.
+    fn answers(others: &[&str]) -> Vec<u8> {
+        let mut headers = vec![
+            "Host: localhost:7000",
+            "Origin: http://localhost:7000",
+            "Content-Type: application/json",
+            "Content-Length: 12",
+        ];
+        let token = format!("X-Trurlic-Token: {TOKEN}");
+        headers.push(&token);
+        headers.extend(others);
+        head("POST /api/accept HTTP/1.1", &headers)
+    }
+
+    #[test]
+    fn the_answers_from_the_server_s_own_origin_with_its_token_are_read_by_their_length() {
+        assert_eq!(
+            parse(&answers(&[]), SERVER),
+            Ok(Request::Answers { length: 12 })
+        );
+    }
+
+    /// Each header of the answers that is missing or not the server's
+    /// refuses them, the origin before the token, the token before the
+    /// body; a `GET` of their path is refused as no `GET` route.
+    #[test]
+    fn answers_from_another_origin_without_the_token_or_with_another_body_are_refused() {
+        let replace = |name: &str, value: Option<&str>| {
+            let text = String::from_utf8(answers(&[])).unwrap();
+            let kept: Vec<&str> = text
+                .split("\r\n")
+                .skip(1)
+                .filter(|line| !line.is_empty() && !line.starts_with(name))
+                .collect();
+            let mut lines: Vec<String> = kept.into_iter().map(str::to_owned).collect();
+            if let Some(value) = value {
+                lines.push(format!("{name}: {value}"));
+            }
+            let lines: Vec<&str> = lines.iter().map(String::as_str).collect();
+            parse(&head("POST /api/accept HTTP/1.1", &lines), SERVER)
+        };
+        let past = (MAX_ANSWERS_BODY_BYTES + 1).to_string();
+        let other_token = "1".repeat(TOKEN.len());
+        let cases: [(&str, Option<&str>, Refused); 10] = [
+            ("Origin", None, Refused::Origin),
+            ("Origin", Some("http://evil.example"), Refused::Origin),
+            ("Origin", Some("http://127.0.0.1:7000"), Refused::Origin),
+            ("Origin", Some("null"), Refused::Origin),
+            ("X-Trurlic-Token", None, Refused::Token),
+            ("X-Trurlic-Token", Some(&other_token), Refused::Token),
+            ("X-Trurlic-Token", Some("0123"), Refused::Token),
+            ("Content-Type", Some("text/plain"), Refused::Body),
+            ("Content-Length", None, Refused::Body),
+            ("Content-Length", Some(&past), Refused::Body),
+        ];
+        for (name, value, refused) in cases {
+            assert_eq!(replace(name, value), Err(refused), "{name}: {value:?}");
+        }
+        let chunked = parse(&answers(&["Transfer-Encoding: chunked"]), SERVER);
+        assert_eq!(chunked, Err(Refused::Body));
+        let get = parse(
+            &head("GET /api/accept HTTP/1.1", &["Host: localhost:7000"]),
+            SERVER,
+        );
+        assert_eq!(get, Err(Refused::PostOnly));
+        let elsewhere = parse(
+            &head("POST /api/status HTTP/1.1", &["Host: localhost:7000"]),
+            SERVER,
+        );
+        assert_eq!(elsewhere, Err(Refused::Method));
+    }
+
+    /// `Origin` or the token given twice is malformed, whichever value
+    /// comes last, as `Host` given twice is; a length with a sign or a
+    /// blank inside is no length.
+    #[test]
+    fn answers_with_a_header_given_twice_or_a_length_not_digits_alone_are_refused() {
+        let token = format!("X-Trurlic-Token: {TOKEN}");
+        for (twice, name) in [
+            ("Origin: http://evil.example", "Origin"),
+            ("Origin: http://localhost:7000", "Origin"),
+            (token.as_str(), "X-Trurlic-Token"),
+        ] {
+            let refused = parse(&answers(&[twice]), SERVER);
+
+            assert_eq!(
+                refused,
+                Err(Refused::Malformed(Malformed::Twice(name))),
+                "{twice}"
+            );
+        }
+        for length in ["+12", "1 2", "0x0c", ""] {
+            let text = String::from_utf8(answers(&[])).unwrap();
+            let line = format!("Content-Length: {length}");
+            let text = text.replace("Content-Length: 12", &line);
+
+            assert_eq!(
+                parse(text.as_bytes(), SERVER),
+                Err(Refused::Body),
+                "{length:?}"
+            );
+        }
     }
 
     #[test]
     fn a_method_other_than_get_is_refused_after_the_host() {
         for method in ["POST", "HEAD", "OPTIONS", "PUT"] {
             let line = format!("{method} / HTTP/1.1");
-            let ours = parse(&head(&line, &["Host: 127.0.0.1:7000"]), PORT);
-            let foreign = parse(&head(&line, &["Host: evil.example:7000"]), PORT);
+            let ours = parse(&head(&line, &["Host: 127.0.0.1:7000"]), SERVER);
+            let foreign = parse(&head(&line, &["Host: evil.example:7000"]), SERVER);
 
             assert_eq!(ours, Err(Refused::Method), "{method}");
             assert_eq!(foreign, Err(Refused::Host), "{method}");
@@ -458,7 +760,7 @@ mod tests {
             "",
             "\u{0}\u{1}\u{2}",
         ] {
-            let refused = parse(&head(line, &["Host: 127.0.0.1:7000"]), PORT);
+            let refused = parse(&head(line, &["Host: 127.0.0.1:7000"]), SERVER);
 
             let expected = Err(Refused::Malformed(Malformed::RequestLine));
             assert_eq!(refused, expected, "{line:?}");
@@ -490,7 +792,7 @@ mod tests {
             (&["Host: 127.0.0.1:7000", "Bad Name: x"], Malformed::Header),
         ];
         for (headers, fault) in cases {
-            let refused = parse(&head("GET / HTTP/1.1", headers), PORT);
+            let refused = parse(&head("GET / HTTP/1.1", headers), SERVER);
 
             assert_eq!(refused, Err(Refused::Malformed(fault)), "{headers:?}");
         }
@@ -498,7 +800,7 @@ mod tests {
             "GET / HTTP/1.1",
             &["Host: 127.0.0.1:7000", "Content-Length: 0"],
         );
-        assert!(parse(&empty_body, PORT).is_ok());
+        assert!(parse(&empty_body, SERVER).is_ok());
     }
 
     #[test]
@@ -511,8 +813,11 @@ mod tests {
             ("none", false),
         ] {
             let header = format!("Sec-Fetch-Site: {site}");
-            let ours = parse(&head("GET / HTTP/1.1", &[host, &header]), PORT);
-            let foreign = parse(&head("GET / HTTP/1.1", &["Host: evil:7000", &header]), PORT);
+            let ours = parse(&head("GET / HTTP/1.1", &[host, &header]), SERVER);
+            let foreign = parse(
+                &head("GET / HTTP/1.1", &["Host: evil:7000", &header]),
+                SERVER,
+            );
 
             assert_eq!(ours.err() == Some(Refused::CrossSite), refused, "{site}");
             assert_eq!(foreign, Err(Refused::Host), "{site}");
@@ -523,7 +828,7 @@ mod tests {
     fn a_line_ended_by_a_bare_line_feed_is_malformed() {
         let head = b"GET / HTTP/1.1\nHost: 127.0.0.1:7000\r\n\r\n";
 
-        let refused = parse(head, PORT);
+        let refused = parse(head, SERVER);
 
         assert_eq!(refused, Err(Refused::Malformed(Malformed::RequestLine)));
     }
@@ -562,8 +867,8 @@ mod tests {
                 "{target}"
             );
         }
-        assert_eq!(get("/?").unwrap().query, []);
-        assert_eq!(get("/?a=").unwrap().query, [("a".into(), String::new())]);
+        assert_eq!(got(get("/?")).1, []);
+        assert_eq!(got(get("/?a=")).1, [("a".into(), String::new())]);
     }
 
     /// How far `bytes` go, read at once.
@@ -643,7 +948,7 @@ mod tests {
                 })
                 .collect();
             if let Scanned::Ends(end) = scanned(&bytes) {
-                let _ = parse(&bytes[..end], PORT);
+                let _ = parse(&bytes[..end], SERVER);
             }
         }
     }

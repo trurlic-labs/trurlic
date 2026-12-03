@@ -1,15 +1,16 @@
 //! The counts of the `status` report: the graph's nodes, edges and issues,
-//! what holds its decisions, the findings of each section that counts
+//! what holds its decisions, the changes of accepted decisions that wait
+//! for the owner, the findings of each section that counts
 //! them, and what `[quality]` adds to the built-in write rules. Each is
 //! read from the graph alone.
 
-use crate::store::{Level, PROJECT_COMPONENT, ProjectState, Proof, Quality, Status};
+use crate::store::{Level, PROJECT_COMPONENT, ProjectState, Proof, Quality, RemovalKind, Status};
 use crate::tools::spec::output::{Count, Nested};
 use crate::tools::spec::{Output, Shown};
 
 use super::anchors::AnchorCounts;
 use super::lint::LintCounts;
-use super::queue::QueueCounts;
+use super::queue::{QueueCounts, waiting_origin};
 use super::rules::RuleCounts;
 
 pub(crate) struct Counts {
@@ -24,6 +25,8 @@ pub(crate) struct Counts {
     /// Of the decisions, those no proof holds.
     pub(crate) on_trust: usize,
     pub(crate) edges: usize,
+    /// What waits for the owner of the accepted decisions.
+    pub(crate) accepted_changes: AcceptedChanges,
     issues: usize,
     pub(crate) non_canonical: usize,
     pub(crate) lint: Option<LintCounts>,
@@ -34,6 +37,15 @@ pub(crate) struct Counts {
     /// The decisions that hold a rule by result, when the report has the
     /// section.
     pub(crate) rules: Option<RuleCounts>,
+}
+
+/// The decisions the owner accepted that a change waits on the owner's
+/// answer for, by the change: a revision, a removal, a merge.
+#[derive(Default)]
+pub(crate) struct AcceptedChanges {
+    pub(crate) revised: usize,
+    pub(crate) removed: usize,
+    pub(crate) merged: usize,
 }
 
 /// What `[quality]` adds to the built-in rules, counted.
@@ -63,6 +75,21 @@ pub(super) fn counts(state: &ProjectState, origin: Option<&str>, issues: usize) 
             None => on_trust += 1,
         }
     }
+    let mut accepted_changes = AcceptedChanges::default();
+    let changed = state
+        .decision_files()
+        .map(|(_, decision)| decision)
+        .filter(|decision| origin.is_none_or(|origin| waiting_origin(decision) == Some(origin)));
+    for decision in changed {
+        match &decision.removal {
+            Some(removal) => match removal.kind {
+                RemovalKind::Remove { .. } => accepted_changes.removed += 1,
+                RemovalKind::Merge { .. } => accepted_changes.merged += 1,
+            },
+            None if decision.status.is_revision() => accepted_changes.revised += 1,
+            None => {}
+        }
+    }
     Counts {
         components: state.components.len(),
         decisions: decisions.len(),
@@ -78,6 +105,7 @@ pub(super) fn counts(state: &ProjectState, origin: Option<&str>, issues: usize) 
         by_test,
         on_trust,
         edges,
+        accepted_changes,
         issues,
         non_canonical: state.non_canonical.len(),
         lint: None,
@@ -143,6 +171,12 @@ impl Output for Counts {
         fields.required("edges", "`depends_on` edges.", &Count, |counts| {
             &counts.edges
         });
+        let changes = "The accepted decisions a change waits on the owner's answer for, under \
+                       `origin`, the change's, when given: revised, removed, merged.";
+        let kind = Nested::<AcceptedChanges>::new();
+        fields.required("accepted_changes", changes, &kind, |counts| {
+            &counts.accepted_changes
+        });
         fields.required("issues", "Validation issues.", &Count, |counts| {
             &counts.issues
         });
@@ -173,6 +207,18 @@ fn declare_sections(fields: &mut Shown<'_, Counts>) {
                  under `origin` when given, when the report has the `rules` section.";
     let kind = Nested::<RuleCounts>::new();
     fields.optional("rules", rules, &kind, |counts| counts.rules.as_ref());
+}
+
+impl Output for AcceptedChanges {
+    fn declare(fields: &mut Shown<'_, Self>) {
+        let revised = "Revised: the proposed text waits beside the accepted one.";
+        fields.required("revised", revised, &Count, |c| &c.revised);
+        let removed = "Removed: the removal waits; one that stopped its decision when it was \
+                       made no longer governs, and is not among `decisions`.";
+        fields.required("removed", removed, &Count, |c| &c.removed);
+        let merged = "Merged into another, waiting as a removal is.";
+        fields.required("merged", merged, &Count, |c| &c.merged);
+    }
 }
 
 impl Output for QualityCounts {
@@ -258,5 +304,55 @@ mod tests {
 
         let held = (counts.by_rule, counts.by_test, counts.on_trust);
         assert_eq!(held, (1, 2, 1));
+    }
+
+    /// The accepted decisions an answer waits for are counted by what
+    /// waits: a revision, a remove or a merge, a removal of a revision
+    /// counted as the removal, whether it stopped the decision or not.
+    #[test]
+    fn the_accepted_changes_are_counted_by_what_waits() {
+        use crate::store::testing::{empty_state, sample_decision};
+        use crate::store::{AcceptedText, Decision, Removal, RemovalKind};
+
+        let revised = || {
+            let mut decision = sample_decision("store");
+            decision.status = Status::Proposed {
+                accepted_text: Some(AcceptedText {
+                    choice: "Before".into(),
+                    reason: decision.reason.clone(),
+                    alternatives: Vec::new(),
+                    via: None,
+                    proof: None,
+                }),
+            };
+            decision
+        };
+        let removed = |mut decision: Decision, stopped: bool, kind: RemovalKind| {
+            decision.removal = Some(Removal {
+                origin: None,
+                stopped,
+                kind,
+            });
+            decision
+        };
+        let remove = || RemovalKind::Remove { repoint_to: None };
+        let merge = || RemovalKind::Merge { into: "r1".into() };
+        let mut state = empty_state();
+        let decisions = [
+            ("r1", revised()),
+            ("x1", removed(sample_decision("store"), false, remove())),
+            ("x2", removed(revised(), true, remove())),
+            ("m1", removed(sample_decision("store"), false, merge())),
+            ("m2", removed(sample_decision("store"), true, merge())),
+            ("m3", removed(revised(), false, merge())),
+        ];
+        for (name, decision) in decisions {
+            state.place(name.into(), decision);
+        }
+
+        let changes = counts(&state, None, 0).accepted_changes;
+
+        let counted = (changes.revised, changes.removed, changes.merged);
+        assert_eq!(counted, (1, 2, 3));
     }
 }

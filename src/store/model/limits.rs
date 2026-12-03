@@ -5,9 +5,9 @@
 /// before it is parsed: a node holds a decision, not a document, and the
 /// cap bounds what one hostile file can cost a load. No write stages a
 /// file over it (`Store::prepare_write`), and one record at every limit
-/// below stays under it, its text and the accepted text a revision keeps
-/// beside it included (the test below).
-pub(in crate::store) const MAX_NODE_FILE_BYTES: usize = 1024 * 1024;
+/// below stays under it, its text, the accepted text a revision keeps
+/// beside it and a pending removal included (the test below).
+pub(crate) const MAX_NODE_FILE_BYTES: usize = 1024 * 1024;
 
 /// Maximum byte length for a decision's `reason` and a component's
 /// `description`.
@@ -157,14 +157,17 @@ pub(crate) const MAX_WARN_MESSAGES_BYTES: usize = 1_536;
 mod tests {
     use super::*;
     use crate::store::format::canonical;
-    use crate::store::model::{AcceptedText, Anchor, Proof, RuleInput, Status, Test};
+    use crate::store::model::{
+        AcceptedText, Anchor, Proof, Removal, RemovalKind, RuleInput, Status, Test,
+    };
     use crate::store::testing::{proof, sample_decision};
 
     /// One record at every limit of the `apply` spec, each text full of
-    /// the characters the canonical form escapes, and the accepted text a
+    /// the characters the canonical form escapes, the accepted text a
     /// revision keeps beside it, each form of a proof in both, a rule at
-    /// its every entry and a test at its anchor's limits: about 960 KB,
-    /// under the cap a load reads.
+    /// its every entry and a test at its anchor's limits, and the
+    /// `[removal]` a merge of it waits with: about 960 KB, under the cap a
+    /// load reads.
     /// Only growth across ops (`add_*`, a merge's union) can pass the cap,
     /// which `Store::prepare_write` refuses.
     #[test]
@@ -195,6 +198,11 @@ mod tests {
         };
         let file = format!("t{:\"<width$}", "", width = MAX_ANCHOR_PATH_BYTES - 1);
         let test = Anchor::new(file, Some(text(MAX_ANCHOR_SYMBOL_BYTES))).unwrap();
+        decision.removal = Some(Removal {
+            origin: Some(text(MAX_ORIGIN_BYTES)),
+            stopped: true,
+            kind: RemovalKind::Merge { into: name(1) },
+        });
 
         for held in [proof(rule), Proof::Test(Test::of(test).unwrap())] {
             decision.proof = Some(held);

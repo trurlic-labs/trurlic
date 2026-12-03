@@ -121,6 +121,22 @@ pub(crate) fn tree_findings<'s>(
     anchors::unasked(&decisions, &Here::of(&decisions, &facts))
 }
 
+/// The names of `decisions` with an anchor or a proof's test planned,
+/// judged in the tree at `store`'s code root alone, the project's git
+/// asked nothing: what `accept` hands the store, which reads no code.
+/// Decisions with no anchor and no test read no file.
+pub(crate) fn planned<'s>(
+    store: &Store,
+    decisions: impl IntoIterator<Item = (&'s String, &'s Decision)>,
+) -> BTreeSet<&'s str> {
+    let decisions = anchored(decisions);
+    if decisions.is_empty() {
+        return BTreeSet::new();
+    }
+    let facts = calling_facts(store, &decisions);
+    anchors::planned(&decisions, &Here::of(&decisions, &facts))
+}
+
 /// The rules `decisions` hold, judged in the code tree of the walk of the
 /// tree at `store`'s code root: what `status` lists, the project's git
 /// asked nothing. No file is read when none of them holds a rule.

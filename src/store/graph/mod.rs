@@ -19,5 +19,5 @@ pub(in crate::store) use placement::{listed, partition};
 pub(crate) use query::{HELD_BY, Label, Reached, normalize_path};
 pub(crate) use state::NodeFile;
 pub use state::ProjectState;
-pub(crate) use validate::{Issue, IssueKind};
+pub(crate) use validate::{Issue, IssueKind, text_faulty};
 pub(in crate::store) use validate::{carry_members, introduced};

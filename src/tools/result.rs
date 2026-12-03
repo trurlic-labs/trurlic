@@ -35,6 +35,9 @@ enum ErrorKind {
     /// The store could not be read or written: I/O, a malformed node file,
     /// a lock held too long.
     StoreError,
+    /// The surface cannot put a form to the owner: `message` says why and
+    /// where the owner answers instead.
+    CannotAsk,
     /// A failpoint's call the client refused; no tool returns it.
     #[cfg(any(test, feature = "failpoints"))]
     Refused,
@@ -68,6 +71,16 @@ impl ToolError {
     #[cfg(any(test, feature = "failpoints"))]
     pub(crate) fn refused(message: impl Into<String>) -> Self {
         Self::new(ErrorKind::Refused, None, message.into())
+    }
+
+    /// A call that asks the owner, refused before any form because the
+    /// surface cannot ask, for `why`.
+    pub(super) fn cannot_ask(why: &str) -> Self {
+        let message = format!(
+            "the owner cannot be asked here: {why}. The owner answers with `trurlic accept` \
+             in a terminal, or on the page `trurlic ui` serves"
+        );
+        Self::new(ErrorKind::CannotAsk, None, message)
     }
 
     const fn new(kind: ErrorKind, field: Option<String>, message: String) -> Self {

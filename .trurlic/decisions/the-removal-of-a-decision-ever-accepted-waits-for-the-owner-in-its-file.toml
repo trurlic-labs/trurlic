@@ -1,0 +1,26 @@
+component = "store"
+choice = "A remove or merge of a decision ever accepted writes [removal] into its file: one that asks first governs until the owner answers, any other stops at once, runs its effects and says so as stopped"
+reason = "A decision the owner accepted, or whose accepted text a revision keeps, is the owner's to retire; one never accepted is the agent's own proposal and goes at once. [removal] holds the batch's origin, stopped, and merge_into or repoint_to; on a decision never accepted it is refused at load. The op records once, as stopped = true, that it stopped the decision governing and ran its effects; absent, the decision governs and the confirmation runs them, so a hand-written [removal] runs nothing early. ProjectState::governs reads that key alone to place each file in decisions or removed, so a later edit of ask_first moves nothing and the confirmation neither skips the effects nor runs them twice. One that asks first keeps binding until the owner confirms; its op is refused with the fault the confirmation would meet on the graph as the op leaves it, run on a copy with the survivor held to the bar in the anchors it would gain; a later write can still close a cycle through it, and the answer is then refused by name. Any other stops at once: the survivor takes its anchors and edges, its dependents point at the heir, and the file stays as the text the owner may keep. Every op that names a decision whose removal waits is refused as pending_removal: a revise, rename, remove_proof, merge or remove of it, a listed repair of it, an edge or a merge to it; an edge in to a removed one is a validation issue. A waiting removal follows its target through a rename or merge. Keeping a removal that stopped its decision is not exact: what its effects did to other decisions stands, and the answer says so (effects_stand); a keep after a remove with no repoint_to is exact."
+alternatives = [
+    "Hold the removal outside the decision's file, in git's history or a file of waiting removals: rejected because the owner would learn of a retired rule after agents stopped following it, or keep two files in step",
+    "One mode for every removal: rejected because governing until the answer binds agents to text a local change retired, and running no effect until then leaves the absorbed decision's code under no decision in brief",
+    "Place a waiting removal by whether its decision asks first at each load: rejected because a hand edit of ask_first between the removal and the answer made the confirmation skip the effects or run them twice",
+    "Check a removal that governs only when the owner confirms it: rejected because apply would write one the owner could never confirm, and no op could touch the decision meanwhile",
+    "Record what a local removal's effects gained, so a keep undoes it exactly: rejected because every removal would carry a second state of other decisions' anchors and edges for the rare keep",
+]
+status = "proposed"
+origin = "accept: the claims it holds, no text that breaks its rule shown, every form bounded, keys judged before the call's answers"
+created = "2026-12-03T11:06:16.694983210Z"
+anchors = [
+    { file = "src/store/apply/removal.rs", symbol = "confirm" },
+    { file = "src/store/apply/removal.rs", symbol = "confirmable" },
+    { file = "src/store/apply/removal.rs", symbol = "pend" },
+    { file = "src/store/apply/removal.rs", symbol = "pending" },
+    { file = "src/store/graph/state.rs", symbol = "ProjectState::governs" },
+    { file = "src/store/model/schema.rs", symbol = "Removal" },
+]
+depends_on = [
+    "a-merge-keeps-the-survivor-s-text-and-unions-the-absorbed-anchors-and-edges",
+    "a-remove-with-dependents-is-refused-unless-repoint-to-names-their-target",
+    "one-function-answers-whether-a-decision-asks-the-owner-first",
+]

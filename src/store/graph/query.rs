@@ -6,7 +6,7 @@
 use std::collections::BTreeMap;
 
 use super::state::ProjectState;
-use crate::store::model::{Anchor, Decision, PathFault, Proof, ProofKind, Reach, Status};
+use crate::store::model::{Anchor, Decision, PathFault, Proof, ProofKind, Reach, Removal, Status};
 use crate::store::model::{StatusName, path_fault};
 
 /// A decision as a query answers it: its name and its file.
@@ -45,8 +45,8 @@ pub(crate) const HELD_BY: &str = "What holds it beyond its text: the form of the
 /// whether it asks the owner first, whether it is a proposed revision of
 /// accepted text, what holds it, the `origin` of a proposed one, and, for
 /// every proposed revision, the accepted choice, which binds until the
-/// owner answers where the decision asks first: the marks a brief and a
-/// review show.
+/// owner answers where the decision asks first, and the removal that waits
+/// for the owner: the marks a brief and a review show.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub(crate) struct Label<'s> {
     pub(crate) status: StatusName,
@@ -60,6 +60,10 @@ pub(crate) struct Label<'s> {
     /// On a proposed revision alone: the choice the owner accepted, which
     /// binds until the owner answers where the decision asks first.
     pub(crate) accepted_choice: Option<&'s str>,
+    /// The removal or merge that waits for the owner: a decision that
+    /// governs with one asks the owner first and binds until the owner
+    /// confirms it.
+    pub(crate) removal: Option<&'s Removal>,
 }
 
 impl<'s> Label<'s> {
@@ -79,6 +83,7 @@ impl<'s> Label<'s> {
             held_by: decision.proofs().governing.map(Proof::kind),
             origin: accepted_text.and(decision.origin.as_deref()),
             accepted_choice,
+            removal: decision.removal.as_ref(),
         }
     }
 }

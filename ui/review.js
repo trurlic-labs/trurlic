@@ -7,9 +7,10 @@
 // beyond anchors and the errors of rules, each list in its order; and the
 // anchors and rule entries that do not resolve. Last the queue in its
 // order, a decision in the section of the first mark it carries, the rest
-// by change, each row with what holds its decision. `check` is asked each
-// time the place opens, as other worktrees are no part of the change
-// stamp.
+// by change, each row with what holds its decision and the owner's mark
+// on it, a change's local proposals marked accepted together. Above all,
+// what the answers last sent wrote. `check` is asked each time the place
+// opens, as other worktrees are no part of the change stamp.
 
 /** @import { StatusResult, CheckResult } from './types/routes.js' */
 /** @import { View, Where } from './shell.js' */
@@ -17,6 +18,7 @@
 /** @import { QueueItem as Item, RulesItem } from './pages.js' */
 /** @import { Pages } from './pages.js' */
 
+import { keepQueued, lastAnswer, mark, markOf, ring } from './answers.js';
 import { h, promptBlock } from './dom.js';
 import { COUNTED, bareGlyph, findingOf, glyph, heldBy, marked, offence } from './glyph.js';
 import { visible } from './logic/names.js';
@@ -47,19 +49,22 @@ export async function review() {
   const [queue, check, rules] = await Promise.all([
     readQueue(), readAll('/api/check', {}, afterPosition), readAll('/api/status', { section: 'rules' }, afterRules)]);
   if (queue.kind !== 'result') return { where, node: h('div', { class: 'scroll' }, stopped(queue)), keys: [] };
+  keepQueued(queue.items);
   const { counts } = queue.results[0];
   if (!counts.queue) throw new Error('status gave its queue section with no queue counts');
   const { items } = queue;
   const failing = check.kind === 'result' ? check.results[0].counts : null;
+  const choices = new Map(items.map((item) => [item.decision, item.choice]));
   const node = h('div', { class: 'scroll', 'data-scroll': true },
     h('div', { class: 'home' },
       band(counts, counts.queue, failing),
+      lastAnswer((name) => choices.get(name)),
       cuts(queue.results),
       broken(rules),
       check.kind === 'result' ? [cuts(check.results), beyondAnchors(check.results), notResolving(check.results)] : section('unres', [stopped(check)]),
-      flagged(items.filter((item) => item.asks_first), 'ask'),
+      flagged(items.filter((item) => item.asks_first && !item.removal), 'ask'),
       flagged(items.filter((item) => item.revised && !item.asks_first), 'rev'),
-      byChange(items.filter((item) => !item.asks_first && !item.revised))));
+      byChange(items.filter((item) => !item.asks_first && !item.revised && !item.removal))));
   return { where, node, keys: [['1', 'review'], ['2', 'system']] };
 }
 
@@ -258,10 +263,12 @@ function notResolving(pages) {
  */
 function row(item, state) {
   const choice = item.accepted_choice === undefined ? [item.choice] : marked(item.accepted_choice, item.choice);
+  const held = markOf(item.decision);
   return h('a', { class: 'ql', href: href({ place: 'decision', name: item.decision }) },
     glyph(state),
     h('span', { class: 'tx' }, h('span', { class: 'ch' }, choice)),
     h('span', { class: 'meta' },
+      held ? ring(held) : null,
       item.revised && state !== 'rev' ? glyph('rev') : null,
       heldBy(item.held_by),
       item.dependent_count > 0
@@ -283,7 +290,8 @@ function flagged(items, state) {
 
 /**
  * The rest of the queue by the change that last wrote it, each change in
- * the queue's order of its first decision.
+ * the queue's order of its first decision, its proposals marked accepted
+ * together by `Accept all`.
  * @param {Item[]} items
  * @returns {HTMLElement | null}
  */
@@ -292,8 +300,13 @@ function byChange(items) {
   /** @type {Map<string | undefined, Item[]>} */
   const changes = new Map();
   for (const item of items) changes.set(item.origin, [...(changes.get(item.origin) ?? []), item]);
+  /** @param {Item[]} grouped */
+  const acceptAll = (grouped) => h('button', {
+    type: 'button', class: 'abtn',
+    on: { click: () => { mark(...grouped.map((item) => ({ name: item.decision, key: item.key, choice: item.choice, mark: /** @type {const} */ ({ answer: 'accept' }) }))); } },
+  }, 'Accept all');
   const groups = [...changes].map(([origin, grouped]) => h('div', { class: 'chg' },
-    h('h3', { class: 'chh' }, origin ?? h('i', {}, 'written under no change')),
+    h('h3', { class: 'chh' }, origin ?? h('i', {}, 'written under no change'), origin === undefined ? null : acceptAll(grouped)),
     h('div', { class: 'rows' }, grouped.map((item) => row(item, 'prop')))));
   return section('prop', groups);
 }

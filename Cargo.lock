@@ -795,6 +795,7 @@ dependencies = [
  "blake3",
  "clap",
  "criterion",
+ "getrandom",
  "libc",
  "rayon",
  "regex",

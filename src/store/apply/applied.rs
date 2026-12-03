@@ -69,6 +69,9 @@ pub(crate) struct Done {
     pub(crate) changed: Vec<Field>,
     /// The decision's status, when the op changed it.
     pub(crate) status: Option<StatusName>,
+    /// On a remove or merge of a decision the owner accepted once: how
+    /// its file, kept with `[removal]`, waits for the owner's answer.
+    pub(crate) removal: Option<Pending>,
     /// Files of other nodes the op rewrote: dependents repointed, a
     /// component's decisions renamed, the decisions a repair changed after
     /// its first.
@@ -87,8 +90,32 @@ impl Done {
             repoint_to: None,
             changed: Vec::new(),
             status: None,
+            removal: None,
             rewrote: 0,
             more_warnings: 0,
+        }
+    }
+}
+
+/// How a removal of a decision the owner accepted waits for the owner.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub(crate) enum Pending {
+    /// It asks the owner first: it governs, and nothing else changed,
+    /// until the owner confirms the removal.
+    Governs,
+    /// It stopped governing and the removal's effects ran; its file keeps
+    /// the text until the owner confirms or keeps it.
+    Stopped,
+}
+
+impl Pending {
+    pub(crate) const ALL: [Self; 2] = [Self::Governs, Self::Stopped];
+
+    #[must_use]
+    pub(crate) const fn as_str(self) -> &'static str {
+        match self {
+            Self::Governs => "governs",
+            Self::Stopped => "stopped",
         }
     }
 }

@@ -54,6 +54,12 @@ fn moved_and_renamed() -> Project {
             &anchors("{ file = \"src/old.rs\", symbol = \"kept\" }, { file = \"src/old.rs\" }"),
         ),
     );
+    // No decision asks first: a listed repair of one that does is refused.
+    let header = project.read("project.toml");
+    project.write(
+        "project.toml",
+        &format!("{header}\n[ownership]\nask_first = []\n"),
+    );
     project.run_ok(&["fmt"]);
     git(project.path(), &["add", "--all"]);
     git(project.path(), &["commit", "--quiet", "-m", "code"]);
@@ -732,8 +738,11 @@ fn every_repair_leaves_a_repair_a_quality_pattern_refuses() {
         ],
     );
     let header = project.read("project.toml");
+    // A listed repair of a decision that asks first is refused before the
+    // pattern is judged.
     let table = "[quality]\n\n[[quality.patterns]]\npattern = '^src/legacy/'\n\
-                 fields = [\"anchors\"]\nlevel = \"refuse\"\nmessage = \"No legacy code.\"\n";
+                 fields = [\"anchors\"]\nlevel = \"refuse\"\nmessage = \"No legacy code.\"\n\
+                 \n[ownership]\nask_first = []\n";
     project.write("project.toml", &format!("{header}\n{table}"));
     let (mut client, _) = McpClient::connect(&project);
     let listed = json!({ "origin": "repair", "ops": [{ "op": "repair_anchors", "repairs": [{

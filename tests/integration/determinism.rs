@@ -86,7 +86,7 @@ fn read_calls() -> Vec<(&'static str, Value)> {
         ("status", json!({ "section": "anchors" })),
         (
             "status",
-            json!({ "section": "components", "origin": "row 1" }),
+            json!({ "section": "components", "origin": "first change" }),
         ),
         // Every decision shares its reason, so many pairs tie on their
         // score and are ordered by name.

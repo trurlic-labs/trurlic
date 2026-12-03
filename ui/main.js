@@ -1,4 +1,5 @@
-// The page: the place the hash names, the keys, and the change stamp.
+// The page: the place the hash names, the keys, the control that sends
+// the owner's marks, and the change stamp.
 // Each place is a function of its route that reads what it shows and
 // gives its view. The stamp is asked every `STAMP_PERIOD` while the tab
 // is shown, and never while it is hidden; when it moves, every result
@@ -6,13 +7,16 @@
 // shown draws a failure a later answer may cure and the server answers
 // again; any other failure stays until the stamp moves. A reload is the
 // refresh, and returns the colours to the system's scheme, which Shift+T
-// turns to the other until then.
+// turns to the other until then. A mark chosen, taken back or sent draws
+// the place again. A key the place takes is its own before the page's,
+// so a digit on a question prefers an option and does not switch tabs.
 
 /** @import { Held } from './api.js' */
 /** @import { Route } from './logic/route.js' */
 /** @import { View } from './shell.js' */
 
 import { ask, forget, stampAfter } from './api.js';
+import { onChange, submit, submitControl, unmark } from './answers.js';
 import { byId } from './dom.js';
 import { openGoto } from './goto.js';
 import { decision } from './decision.js';
@@ -60,11 +64,19 @@ async function render() {
     node: stopped({ kind: 'failure', message: `The page failed: ${error instanceof Error ? error.message : String(error)}`, curable: false }),
     keys: [],
   }));
-  const [view, status] = await Promise.all([placed, ask('/api/status', {})]);
+  const [placedView, status] = await Promise.all([placed, ask('/api/status', {})]);
   if (turn !== rendering) return;
+  const control = submitControl();
+  const own = new Set(placedView.keys.map(([key]) => key));
+  /** @type {View} */
+  const view = control === null ? placedView : {
+    ...placedView,
+    keys: [...placedView.keys, ['\u21e7\u21b5', 'send the answers'], ...(own.has('u') ? [] : /** @type {[string, string][]} */ ([['u', 'unmark the last']]))],
+  };
   shown = view;
   shownHash = hash;
   stage.replaceChildren(view.node);
+  byId('submit', HTMLElement).replaceChildren(...(control === null ? [] : [control]));
   showFrame(view, status);
   view.mounted?.();
   stage.querySelectorAll('[data-scroll]').forEach((node, at) => {
@@ -128,6 +140,15 @@ function toggleScheme() {
 document.addEventListener('keydown', (event) => {
   if (!taken(event)) return;
   const go = (/** @type {string} */ hash) => { location.hash = hash; };
+  if (event.key === 'Enter' && event.shiftKey) {
+    submit();
+    event.preventDefault();
+    return;
+  }
+  if (shown?.onKey?.(event.key)) {
+    event.preventDefault();
+    return;
+  }
   switch (event.key) {
     case '1': go(href({ place: 'review' })); break;
     case '2': go(href({ place: 'system', node: null })); break;
@@ -136,12 +157,14 @@ document.addEventListener('keydown', (event) => {
     case 'b': history.back(); break;
     case 'T': toggleScheme(); break;
     case 'Escape': if (shown?.up) go(shown.up); break;
-    default: if (!shown?.onKey?.(event.key)) return;
+    case 'u': if (!unmark()) return; break;
+    default: return;
   }
   event.preventDefault();
 });
 
 byId('goto-open', HTMLElement).addEventListener('click', openGoto);
 window.addEventListener('hashchange', render);
+onChange(render);
 render();
 poll();

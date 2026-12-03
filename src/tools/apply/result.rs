@@ -6,7 +6,9 @@
 //! longest refusal of a batch to the result budget.
 
 use crate::budget::MAX_TOOL_RESULT_BYTES;
-use crate::store::{Applied, Done, Field, OpKind, PatternNote, StatusName, Warning, WarningName};
+use crate::store::{
+    Applied, Done, Field, OpKind, PatternNote, Pending, StatusName, Warning, WarningName,
+};
 use crate::tools::spec::output::{Count, Items, Nested, Str, Tag};
 use crate::tools::spec::{Output, Shown, to_value};
 use crate::tools::truncate::json_len;
@@ -233,6 +235,10 @@ const CHANGED: Items<Tag<Field>> = Items {
         name: Field::as_str,
     },
 };
+const PENDING: Tag<Pending> = Tag {
+    all: &Pending::ALL,
+    name: Pending::as_str,
+};
 const STATUS: Tag<StatusName> = Tag {
     all: &StatusName::ALL,
     name: StatusName::as_str,
@@ -257,6 +263,11 @@ impl Output for Done {
         });
         let status = "The decision's new status, when the op changed it.";
         fields.optional("status", status, &STATUS, |done| done.status.as_ref());
+        let removal = "On a remove or merge of a decision the owner accepted once, which keeps \
+                       its file with `[removal]` until the owner answers: `governs` when it \
+                       asks the owner first and governs until then, nothing else changed; \
+                       `stopped` when it stopped governing and the op's effects ran.";
+        fields.optional("removal", removal, &PENDING, |done| done.removal.as_ref());
         let rewrote = "Files of other nodes it rewrote: edges repointed, a component's \
                        decisions renamed, the decisions a repair changed after its first.";
         fields.optional("rewrote", rewrote, &Count, |done| {
@@ -281,15 +292,16 @@ mod tests {
 
     /// The longest result a batch can have fits the result budget whole.
     ///
-    /// The arithmetic. An op's entry is longest for a merge or a rename,
-    /// two names of `MAX_NAME_BYTES` and a count of 20 digits, with the
-    /// count of its warnings not listed: about 350 bytes, 17.5 KB for
-    /// fifty. A `warn` pattern warns once per op, so fifty ops can draw
-    /// 1,600 warnings, which no result lists beside the ops: each op, and
-    /// the batch's origin, lists `MAX_WARNINGS_PER_OP` and counts the
-    /// rest. A listed warning names its argument, the rule, the pattern by
-    /// its index and the offset, at most about 82 bytes: 4.2 KB for fifty
-    /// ops and the origin. The message of each pattern a warning names is
+    /// The arithmetic. An op's entry is longest for a merge, two names of
+    /// `MAX_NAME_BYTES`, a count of 20 digits and the removal that waits
+    /// for the owner, with the count of its warnings not listed: about 370
+    /// bytes, 18.5 KB for fifty. A `warn` pattern warns once per op, so
+    /// fifty ops can draw 1,600 warnings, which no result lists beside the
+    /// ops: each op, and the batch's origin, lists `MAX_WARNINGS_PER_OP`
+    /// and counts the rest. A listed warning names its argument, the rule,
+    /// the pattern by its index and the offset, at most about 82 bytes,
+    /// and a merge's names the survivor's anchors, about 70: 3.6 KB for
+    /// fifty merges and the origin. The message of each pattern a warning names is
     /// carried once: 32 frames of about 25 bytes and at most
     /// `MAX_WARN_MESSAGES_BYTES` of escaped messages, 2.3 KB. A likely
     /// duplicate's warning names a decision and its three nearest with
@@ -309,7 +321,21 @@ mod tests {
 
         let name = || "n".repeat(MAX_NAME_BYTES);
         let unlisted = MAX_QUALITY_PATTERNS - MAX_WARNINGS_PER_OP;
-        let longest = OpKind::ALL
+        let warning = |op: Option<usize>, argument: &str| Warning {
+            field: match op {
+                Some(index) => format!("ops[{index}].{argument}"),
+                None => "origin".into(),
+            },
+            op,
+            kind: WarningKind::Pattern(WarnMatch {
+                pattern: MAX_QUALITY_PATTERNS - 1,
+                at: MAX_TEXT_FIELD_BYTES,
+            }),
+        };
+        let alternative = format!("add_alternatives[{}]", MAX_LIST_ITEMS - 1);
+        // Each op with the longest argument a warning of it may name: a
+        // merge's names the survivor's anchors, and a remove writes no text.
+        let (longest, argument) = OpKind::ALL
             .into_iter()
             .map(|op| {
                 let mut done = Done {
@@ -320,13 +346,24 @@ mod tests {
                     repoint_to: None,
                     changed: Vec::new(),
                     status: None,
+                    removal: None,
                     rewrote: usize::MAX,
                     more_warnings: unlisted,
                 };
+                let mut argument = Some(alternative.as_str());
                 match op {
                     OpKind::Rename | OpKind::RenameComponent => done.to = Some(name()),
-                    OpKind::Merge => done.absorbed = Some(name()),
-                    OpKind::Remove => done.repoint_to = Some(name()),
+                    OpKind::Merge => {
+                        done.absorbed = Some(name());
+                        done.removal = Some(Pending::Stopped);
+                        argument = Some("anchors");
+                    }
+                    OpKind::Remove => {
+                        done.repoint_to = Some(name());
+                        done.removal = Some(Pending::Stopped);
+                        done.more_warnings = 0;
+                        argument = None;
+                    }
                     OpKind::Revise => {
                         let decision = |&field: &Field| field != Field::Description;
                         done.changed = Field::CHANGEABLE.into_iter().filter(decision).collect();
@@ -337,28 +374,26 @@ mod tests {
                     OpKind::RemoveProof => done.changed = vec![Field::Proof],
                     OpKind::Record | OpKind::AddComponent | OpKind::RemoveComponent => {}
                 }
-                done
+                (done, argument)
             })
-            .max_by_key(|done| to_value(done).to_string().len())
+            .max_by_key(|(done, argument)| {
+                let warned = argument.map_or(0, |argument| {
+                    let warned = warning(Some(MAX_BATCH_OPS - 1), argument);
+                    to_value(&warned).to_string().len()
+                });
+                to_value(done).to_string().len() + warned
+            })
             .unwrap();
-        let warning = |op: Option<usize>| Warning {
-            field: match op {
-                Some(index) => format!("ops[{index}].add_alternatives[{}]", MAX_LIST_ITEMS - 1),
-                None => "origin".into(),
-            },
-            op,
-            kind: WarningKind::Pattern(WarnMatch {
-                pattern: MAX_QUALITY_PATTERNS - 1,
-                at: MAX_TEXT_FIELD_BYTES,
-            }),
-        };
-        let listed = (0..MAX_BATCH_OPS).map(Some).chain([None]);
+        let listed = (0..MAX_BATCH_OPS)
+            .filter(|_| argument.is_some())
+            .map(Some)
+            .chain([None]);
         // Every `"` is written escaped, two bytes, as the bound counts it.
         let quotes = MAX_WARN_MESSAGES_BYTES / 2 / MAX_QUALITY_PATTERNS;
         let applied = Applied {
             ops: vec![longest; MAX_BATCH_OPS],
             warnings: listed
-                .flat_map(|op| vec![warning(op); MAX_WARNINGS_PER_OP])
+                .flat_map(|op| vec![warning(op, argument.unwrap_or_default()); MAX_WARNINGS_PER_OP])
                 .collect(),
             more_origin_warnings: unlisted,
             patterns: (0..MAX_QUALITY_PATTERNS)

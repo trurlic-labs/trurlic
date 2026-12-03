@@ -13,6 +13,7 @@ use crate::failpoint::{self, Site};
 use crate::tools::ToolError;
 use crate::tools::{self, ToolResult};
 
+use super::form::Elicitation;
 use super::peer::Peer;
 use super::reply::{Body, Reply, invalid_params};
 
@@ -45,7 +46,12 @@ pub(super) fn call_tool(
         let result = ask_the_client(peer);
         return answered(peer, result);
     }
-    let result = tool.call(cwd, arguments);
+    let revision = peer.revision();
+    let mut owner = Elicitation {
+        peer: &mut *peer,
+        revision,
+    };
+    let result = tool.call(cwd, arguments, &mut owner);
     answered(peer, result)
 }
 

@@ -3,7 +3,9 @@
 //! command prints under `--json` for the same arguments; every refusal and
 //! every bound is met at its stated status; every response carries the
 //! same headers; the change stamp moves with the files and the commit,
-//! and not with the index's cache.
+//! and not with the index's cache. The owner's answers are taken by `POST`
+//! from the server's own origin with the token it served the page with,
+//! and written as given through the page.
 
 use std::collections::BTreeSet;
 use std::io::{ErrorKind, Read, Write};
@@ -82,6 +84,41 @@ impl Ui {
             self.port
         );
         Answer::of(&self.send(request.as_bytes()))
+    }
+
+    /// The token the page is served with.
+    fn token(&self) -> String {
+        let page = self.get("/").body;
+        let (_, rest) = page
+            .split_once("<meta name=\"trurlic-token\" content=\"")
+            .unwrap_or_else(|| panic!("no token: {page}"));
+        rest[..rest.find('"').unwrap()].to_owned()
+    }
+
+    /// The answer to the owner's answers `body` posted with `headers`, the
+    /// server's `Host` and the body's length.
+    fn post(&self, headers: &[String], body: &str) -> Answer {
+        let mut request = format!(
+            "POST /api/accept HTTP/1.1\r\nHost: 127.0.0.1:{}\r\nContent-Length: {}\r\n",
+            self.port,
+            body.len()
+        );
+        for header in headers {
+            request.push_str(header);
+            request.push_str("\r\n");
+        }
+        request.push_str("\r\n");
+        request.push_str(body);
+        Answer::of(&self.send(request.as_bytes()))
+    }
+
+    /// The headers the page posts the answers with, its token `token`.
+    fn page_headers(&self, token: &str) -> Vec<String> {
+        vec![
+            format!("Origin: http://127.0.0.1:{}", self.port),
+            "Content-Type: application/json".to_owned(),
+            format!("X-Trurlic-Token: {token}"),
+        ]
     }
 
     /// The JSON of the route at `target`, which must answer 200.
@@ -166,8 +203,11 @@ impl Answer {
             .iter()
             .find(|(name, _)| name.to_ascii_lowercase().starts_with("access-control-"));
         assert_eq!(cross_origin, None);
-        let allow = (self.status == 405).then_some("GET");
-        assert_eq!(self.header("Allow"), allow, "{}", self.status);
+        let allow = self.header("Allow");
+        match self.status {
+            405 => assert!(matches!(allow, Some("GET" | "POST")), "{allow:?}"),
+            _ => assert_eq!(allow, None, "{}", self.status),
+        }
     }
 }
 
@@ -318,7 +358,7 @@ fn command_rows() -> Vec<(String, Vec<String>)> {
 }
 
 /// The routes the page alone reads, which no command prints.
-const PAGE_ONLY: [&str; 2] = ["/api/stamp", "/api/text"];
+const PAGE_ONLY: [&str; 3] = ["/api/accept", "/api/stamp", "/api/text"];
 
 /// The path of a row's target.
 fn path_of(target: &str) -> &str {
@@ -361,8 +401,12 @@ fn every_command_route_answers_the_json_its_command_prints_for_the_same_argument
 fn where_no_graph_is_every_route_says_so_naming_init_and_the_page_is_served() {
     let dir = Project::without_store();
     let ui = Ui::start(dir.path(), &[]);
+    let token = ui.token();
     for route in routes() {
-        let answer = ui.get(&route);
+        let answer = match route.as_str() {
+            "/api/accept" => ui.post(&ui.page_headers(&token), r#"{"answers":[]}"#),
+            _ => ui.get(&route),
+        };
 
         assert_eq!(answer.status, 422, "{route}");
         let refusal: Value = serde_json::from_str(&answer.body).unwrap();
@@ -399,6 +443,11 @@ fn every_response_carries_its_length_its_type_and_the_fixed_headers() {
         (format!("GET /api/nope HTTP/1.1\r\n{host}\r\n\r\n"), 404),
         (format!("GET /?a=%zz HTTP/1.1\r\n{host}\r\n\r\n"), 400),
         (format!("POST / HTTP/1.1\r\n{host}\r\n\r\n"), 405),
+        (format!("GET /api/accept HTTP/1.1\r\n{host}\r\n\r\n"), 405),
+        (
+            format!("POST /api/accept HTTP/1.1\r\n{host}\r\nContent-Length: 2\r\n\r\n{{}}"),
+            403,
+        ),
         (
             "GET / HTTP/1.1\r\nHost: evil.example\r\n\r\n".to_owned(),
             403,
@@ -774,4 +823,141 @@ fn the_page_refers_only_to_files_the_server_serves_and_holds_nothing_inline() {
     }
     let modules = seen.iter().filter(|path| path.ends_with(".js")).count();
     assert!(modules > 10, "{seen:?}");
+}
+
+/// The kind of the refusal `answer` carries as JSON.
+fn refused_kind(answer: &Answer) -> String {
+    let body: Value = serde_json::from_str(&answer.body)
+        .unwrap_or_else(|_| panic!("no JSON refusal: {}", answer.body));
+    body["error"]["kind"].as_str().unwrap().to_owned()
+}
+
+/// Answers with no token, with the token of an earlier start of the
+/// server, or from another origin are refused 403, each by a JSON refusal
+/// naming why, and write nothing; each start makes another token.
+#[test]
+fn answers_without_the_token_with_an_earlier_one_or_from_another_origin_are_refused() {
+    let project = project();
+    let earlier = Ui::start(project.path(), &[]).token();
+    let ui = Ui::start(project.path(), &[]);
+    let token = ui.token();
+    let body = r#"{"answers":[{"name":"run-app","key":"00000000000000000000000000000000","answer":"reject"}]}"#;
+    let headers = ui.page_headers(&token);
+    let without = |name: &str| -> Vec<String> {
+        let kept = headers.iter().filter(|header| !header.starts_with(name));
+        kept.cloned().collect()
+    };
+    let with = |name: &str, value: &str| -> Vec<String> {
+        let mut changed = without(name);
+        changed.push(format!("{name}: {value}"));
+        changed
+    };
+
+    assert_eq!(token.len(), 32, "{token}");
+    assert_ne!(token, earlier);
+    for (headers, kind) in [
+        (without("X-Trurlic-Token"), "token"),
+        (with("X-Trurlic-Token", &earlier), "token"),
+        (without("Origin"), "origin"),
+        (with("Origin", "http://evil.example"), "origin"),
+        (
+            with("Origin", &format!("http://localhost:{}", ui.port)),
+            "origin",
+        ),
+    ] {
+        let answer = ui.post(&headers, body);
+
+        assert_eq!(answer.status, 403, "{headers:?}: {}", answer.body);
+        answer.assert_headers();
+        assert_eq!(refused_kind(&answer), kind, "{headers:?}");
+    }
+    assert!(
+        project
+            .read("decisions/run-app.toml")
+            .contains("status = \"proposed\"")
+    );
+}
+
+/// A body past its bound, of another type, or that is no JSON object is
+/// refused 400 by a JSON refusal, and so is one that arrives short.
+#[test]
+fn answers_whose_body_is_past_its_bound_or_no_json_object_are_refused_400() {
+    let project = project();
+    let ui = Ui::start(project.path(), &[]);
+    let headers = ui.page_headers(&ui.token());
+    let past = format!("{{\"answers\":\"{}\"}}", "a".repeat(64 * 1024));
+    let mut plain = headers.clone();
+    plain.retain(|header| !header.starts_with("Content-Type"));
+    plain.push("Content-Type: text/plain".to_owned());
+
+    for (headers, body) in [
+        (&headers, past.as_str()),
+        (&headers, "[]"),
+        (&headers, "{not json"),
+        (&plain, "{}"),
+    ] {
+        let answer = ui.post(headers, body);
+
+        assert_eq!(answer.status, 400, "{body:.40}: {}", answer.body);
+        assert_eq!(refused_kind(&answer), "body");
+    }
+}
+
+/// Answers the page posts with its token, each by the key `status` gave,
+/// are written as given through the page: an accept records `ui`, an
+/// accept of a decision whose anchor names a file not written is refused
+/// as planned, an answer by a key its text no longer has as changed.
+#[test]
+fn answers_posted_with_the_token_are_written_as_given_through_the_page() {
+    let project = project();
+    anchored(&project, "keep-run", &["src/store.rs::run"], "proposed");
+    anchored(&project, "keep-moved", &["src/store.rs::keep"], "proposed");
+    project.run_ok(&["fmt"]);
+    let ui = Ui::start(project.path(), &[]);
+    let queue = ui.json("/api/status?section=queue");
+    let key = |name: &str| -> String {
+        let items = queue["queue"]["items"].as_array().unwrap();
+        let item = items.iter().find(|item| item["decision"] == name).unwrap();
+        item["key"].as_str().unwrap().to_owned()
+    };
+    let moved = project.read("decisions/keep-moved.toml");
+    project.write(
+        "decisions/keep-moved.toml",
+        &moved.replace("Rule keep-moved", "Rule keep-moved, reworded"),
+    );
+    let body = serde_json::json!({ "answers": [
+        { "name": "keep-run", "key": key("keep-run"), "answer": "accept" },
+        { "name": "run-app", "key": key("run-app"), "answer": "accept" },
+        { "name": "keep-moved", "key": key("keep-moved"), "answer": "accept" },
+    ]});
+
+    let answer = ui.post(&ui.page_headers(&ui.token()), &body.to_string());
+
+    assert_eq!(answer.status, 200, "{}", answer.body);
+    let result: Value = serde_json::from_str(&answer.body).unwrap();
+    assert_eq!(
+        result["answered"],
+        serde_json::json!([{ "decision": "keep-run", "outcome": "accepted" }])
+    );
+    let mut refused: Vec<(String, String)> = result["refused"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .map(|item| {
+            (
+                item["decision"].as_str().unwrap().to_owned(),
+                item["kind"].as_str().unwrap().to_owned(),
+            )
+        })
+        .collect();
+    refused.sort();
+    assert_eq!(
+        refused,
+        [
+            ("keep-moved".to_owned(), "changed".to_owned()),
+            ("run-app".to_owned(), "planned".to_owned())
+        ]
+    );
+    let written = project.read("decisions/keep-run.toml");
+    assert!(written.contains("accepted_via = \"ui\""), "{written}");
 }

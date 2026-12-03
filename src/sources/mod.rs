@@ -61,7 +61,7 @@ pub(crate) use anchored::{
     AnchorDefinition, AnchorReading, MAX_LISTED_DEFINITIONS, Reading, Resolved, TargetKind,
     TestReadings, anchor_readings,
 };
-pub(crate) use findings::{checked_findings, checked_tree, tree_findings, tree_rules};
+pub(crate) use findings::{checked_findings, checked_tree, planned, tree_findings, tree_rules};
 pub(crate) use frame::{
     AnchoredDecision, DEFINITION_KINDS, FileDefinition, Frame, ImplBlock, Impls, IndexState,
     LineRange, UnspannedAnchor, VISIBILITIES, frame,

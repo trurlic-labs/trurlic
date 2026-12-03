@@ -115,11 +115,14 @@ fn an_origin_narrows_the_findings_to_its_decisions() {
     let text = project.read("decisions/drafted.toml");
     project.write(
         "decisions/drafted.toml",
-        &format!("{text}origin = \"row 1\"\n"),
+        &format!("{text}origin = \"first change\"\n"),
     );
     let (mut client, _) = McpClient::connect(&project);
 
-    let narrowed = client.call_tool("status", json!({ "section": "anchors", "origin": "row 1" }));
+    let narrowed = client.call_tool(
+        "status",
+        json!({ "section": "anchors", "origin": "first change" }),
+    );
 
     let items = narrowed["anchors"]["items"].as_array().unwrap();
     assert_eq!(items.len(), 1, "{narrowed}");
@@ -440,12 +443,15 @@ fn an_origin_leaves_the_verdict_on_an_anchor_as_it_is() {
     let text = project.read("decisions/kept.toml");
     project.write(
         "decisions/kept.toml",
-        &format!("{text}origin = \"row 1\"\n"),
+        &format!("{text}origin = \"first change\"\n"),
     );
     let (mut client, _) = McpClient::connect(&project);
 
     let whole = anchors(&mut client);
-    let narrowed = client.call_tool("status", json!({ "section": "anchors", "origin": "row 1" }));
+    let narrowed = client.call_tool(
+        "status",
+        json!({ "section": "anchors", "origin": "first change" }),
+    );
 
     assert_eq!(whole["anchors"]["items"], json!([]), "{whole}");
     assert_eq!(narrowed["anchors"]["items"], json!([]), "{narrowed}");

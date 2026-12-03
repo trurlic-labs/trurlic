@@ -20,7 +20,7 @@ import { pathToFileURL } from 'node:url';
 /** The keywords a schema may hold. */
 const KNOWN = new Set([
   'type', 'properties', 'required', 'additionalProperties', 'items', 'enum', 'oneOf',
-  'description', 'minimum', 'maxLength', 'minLength', 'pattern',
+  'description', 'minimum', 'maxLength', 'minLength', 'maxItems', 'minItems', 'pattern',
 ]);
 
 /** Where the schemas are and where the types go, from `ui/`. */

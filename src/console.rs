@@ -55,6 +55,14 @@ fn stderr() -> io::Stderr {
     io::stderr()
 }
 
+/// Whether stdin and stdout are both terminals, so a person at one reads
+/// what a command prints and types what it reads.
+#[expect(clippy::disallowed_methods, reason = "this module owns stdout")]
+pub(crate) fn is_interactive() -> bool {
+    use std::io::IsTerminal;
+    std::io::stdin().is_terminal() && std::io::stdout().is_terminal()
+}
+
 /// `println!` for command output, returning `crate::Result<()>`.
 macro_rules! out {
     () => {

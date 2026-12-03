@@ -9,9 +9,9 @@ use std::fmt;
 
 use serde::Deserialize;
 
+use super::anchor::{Anchor, AnchorFault, Test};
 use super::limits::MAX_RULE_ENTRIES;
 use super::path::{PathFault, path_fault};
-use super::schema::{Anchor, AnchorFault, Test};
 
 /// What holds a decision beyond its text, as `proof = {rule = {..}}` or
 /// `proof = {test = {..}}` states it. A value is valid by construction:

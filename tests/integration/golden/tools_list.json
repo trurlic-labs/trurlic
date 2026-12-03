@@ -8,7 +8,7 @@
         "readOnlyHint": true,
         "title": "Brief"
       },
-      "description": "The decisions that bind the files you will read or edit, or those of one component, each with its choice, status and anchors. Give `files` or `component`, not both. A path is relative to the code root and need not exist: it gets the decisions anchored at a symbol in it, at it, and at each directory above it, so a file not yet written gets those of its directories. Project-wide rules anchored nowhere in the files are not listed: `component: \"project\"` lists them. The order: the decisions that ask the owner first (architecture, `asks_first`), then by the anchor that reaches a path, a symbol in it first, then the path, then the directories above it, the nearer first, then by name; a component's, those that ask first first, then by name. A decision is `proposed` until the owner accepts it: one that asks first and is proposed may not be built on. A proposed revision of an accepted decision is `revised`, with the `origin` that proposed it and the `accepted_choice`: its `choice` binds at once, but where it asks first `accepted_choice` binds until the owner answers. `depth: \"full\"` adds each reason and its alternatives. A page lists the decisions from `from_position` while they fit the result budget, with `total`; `next` names where the next page starts. A decision past a page alone is cut, then leaves out its alternatives and its anchors but the matched one, counted. The whole text of a decision is its file, .trurlic/decisions/<decision>.toml.",
+      "description": "The decisions that bind the files you will read or edit, or those of one component, each with its choice, status and anchors. Give `files` or `component`, not both. A path is relative to the code root and need not exist: it gets the decisions anchored at a symbol in it, at it, and at each directory above it, so a file not yet written gets those of its directories. Project-wide rules anchored nowhere in the files are not listed: `component: \"project\"` lists them. The order: the decisions that ask the owner first (architecture, `asks_first`), then by the anchor that reaches a path, a symbol in it first, then the path, then the directories above it, the nearer first, then by name; a component's, those that ask first first, then by name. A decision is `proposed` until the owner accepts it: one that asks first and is proposed may not be built on. A proposed revision of an accepted decision is `revised`, with the `origin` that proposed it and the `accepted_choice`: its `choice` binds at once, but where it asks first `accepted_choice` binds until the owner answers. A decision that asks first and carries a `removal` binds until the owner confirms the removal. `depth: \"full\"` adds each reason and its alternatives. A page lists the decisions from `from_position` while they fit the result budget, with `total`; `next` names where the next page starts. A decision past a page alone is cut, then leaves out its alternatives and its anchors but the matched one, counted. The whole text of a decision is its file, .trurlic/decisions/<decision>.toml.",
       "inputSchema": {
         "additionalProperties": false,
         "properties": {
@@ -131,6 +131,32 @@
                   "description": "With `depth: \"full\"`: its reason.",
                   "type": "string"
                 },
+                "removal": {
+                  "additionalProperties": false,
+                  "description": "The removal or merge of it that waits for the owner: it binds until the owner confirms the removal; one that stopped its decision is in no brief.",
+                  "properties": {
+                    "merge_into": {
+                      "description": "On a merge: the decision it merges into.",
+                      "type": "string"
+                    },
+                    "origin": {
+                      "description": "The change that proposed it, as `apply` was given it.",
+                      "type": "string"
+                    },
+                    "repoint_to": {
+                      "description": "On a remove: the decision the edges that named it point to, when one does.",
+                      "type": "string"
+                    },
+                    "stopped": {
+                      "description": "Whether it stopped the decision governing when it was made and ran its effects then, as for one that asked no one first; else the decision governs until the owner answers and the confirmation runs them.",
+                      "type": "boolean"
+                    }
+                  },
+                  "required": [
+                    "stopped"
+                  ],
+                  "type": "object"
+                },
                 "revised": {
                   "description": "Whether it is a proposed revision of an accepted decision.",
                   "type": "boolean"
@@ -201,7 +227,7 @@
         "readOnlyHint": false,
         "title": "Apply"
       },
-      "description": "The one write: a batch of ops committed together, or refused whole. Ops apply in order: a component before its decisions, a decision before its dependents. A refusal names the first `op` at fault, its `field` and the `rule`.\nOps (`op` tag): record a decision (always `proposed`, with `origin`); revise any field, a list whole or by `add_*`/`remove_*` (never both for one list); remove_proof; rename (rewrites every edge to it); merge `absorbed` into `survivor` (its edges and anchors join, its text dropped; refused if a proof would be); remove (refused while decisions depend on it, unless `repoint_to` names their heir); add_component, revise_component (its description), rename_component (rewrites its decisions and `ask_first`), remove_component (refused while a decision or `ask_first` names it); repair_anchors (the `repairs` given, or each `trurlic check` shows that the bar admits, in every decision ever accepted holding the stale anchor; listed with those left).\nRefused too: a revise that changes nothing, an edge to a missing node or itself, a depends_on cycle, a revise, merge or remove whose `expects` is not the choice held as the batch began (`changed_since_read`). A revise of the text (choice, reason, alternatives, proof) or a remove_proof takes the batch's `origin`, or none, and of an accepted decision proposes the new text, keeping the accepted one (its proof governing) until the owner answers; revising back accepts it. A repair leaves the status alone.\nA proof is a rule over the code tree's edges; a decision it holds asks the owner first. A rule reads every `cfg` branch, each target apart, and judges no file no resolver reads; what else it reads and misses is in `status`'s description.\nQuality: each field an op changes meets the built-in bar (a one-line choice of at most 200 bytes, a real reason, an alternative and an anchor at least, no hidden character), then `[quality]`; a `warn` pattern or a likely duplicate only warns. The result names each op's node and changed fields, never texts.",
+      "description": "The one write: a batch of ops committed together, or refused whole. Ops apply in order: a component before its decisions, a decision before its dependents. A refusal names the first `op` at fault, its `field` and the `rule`.\nOps (`op` tag): record a decision (always `proposed`, with `origin`); revise any field, a list whole or by `add_*`/`remove_*` (never both for one list); remove_proof; rename (rewrites every edge to it); merge `absorbed` into `survivor` (its edges and anchors join, its text dropped; refused if a proof would be); remove (refused while decisions depend on it, unless `repoint_to` names their heir); add_component, revise_component (its description), rename_component (rewrites its decisions and `ask_first`), remove_component (refused while a decision or `ask_first` names it); repair_anchors (the `repairs` given, or each `trurlic check` shows that the bar admits, in every decision ever accepted holding the stale anchor; listed with those left).\nRefused too: a revise that changes nothing, an edge to a missing node or itself, a depends_on cycle, a revise, merge or remove whose `expects` is not the choice held as the batch began (`changed_since_read`). A revise of the text (choice, reason, alternatives, proof) or a remove_proof takes the batch's `origin`, or none, and of an accepted decision proposes the new text, keeping the accepted one (its proof governing) until the owner answers; revising back accepts it. A repair leaves the status alone.\nA proof is a rule over the code tree's edges, which makes a decision ask the owner first, or a test, `{test: {file, symbol}}`, judged as an anchor and never run. What a rule reads and misses is in `status`'s description.\nQuality: each field an op changes meets the built-in bar (a one-line choice of at most 200 bytes, a real reason, an alternative and an anchor at least, no hidden character), then `[quality]`; a `warn` pattern or a likely duplicate only warns. The result names each op's node and changed fields, never texts.",
       "inputSchema": {
         "additionalProperties": false,
         "properties": {
@@ -1046,6 +1072,14 @@
                   ],
                   "type": "string"
                 },
+                "removal": {
+                  "description": "On a remove or merge of a decision the owner accepted once, which keeps its file with `[removal]` until the owner answers: `governs` when it asks the owner first and governs until then, nothing else changed; `stopped` when it stopped governing and the op's effects ran.",
+                  "enum": [
+                    "governs",
+                    "stopped"
+                  ],
+                  "type": "string"
+                },
                 "repoint_to": {
                   "description": "Where a remove pointed the edges to its decision.",
                   "type": "string"
@@ -1188,6 +1222,201 @@
         "type": "object"
       },
       "title": "Apply"
+    },
+    {
+      "annotations": {
+        "destructiveHint": true,
+        "idempotentHint": false,
+        "openWorldHint": false,
+        "readOnlyHint": false,
+        "title": "Accept"
+      },
+      "description": "Puts what waits for the owner to the owner, in a form, and writes the answers: the one way the tools accept a decision. Give `names`, the decisions to ask about, or `origin`, every one the change of that origin put in the queue (`status` section `queue`). Each decision is shown with its choice as the recommendation, its alternatives, the start of its reason, what holds it (a rule, a test, or nothing: on trust) and, for a revision, the accepted choice; a removal or merge waiting is confirmed or kept. A decision that asks the owner first, a revision and a removal are each asked alone, first; under `origin` the other proposals are asked together, one answer for all or each alone. The forms are shown with no lock held; the answers are then written in one commit, and one whose decision's text changed since its form showed it is refused by name (`changed`), the rest written. A decision whose anchor or proof's test is not written yet is not accepted (`planned`), and one whose text breaks its rule is not shown (`text_fault`). An alternative the owner prefers is written nowhere: it comes back in `preferred` with a prompt to revise the decision to it. A declined form leaves its decisions waiting; a cancelled one ends the asking, the earlier answers written. Refused as `cannot_ask` when the client takes no form (elicitation): the owner answers with `trurlic accept` in a terminal or on the page `trurlic ui` serves.",
+      "inputSchema": {
+        "additionalProperties": false,
+        "oneOf": [
+          {
+            "required": [
+              "names"
+            ]
+          },
+          {
+            "required": [
+              "origin"
+            ]
+          }
+        ],
+        "properties": {
+          "names": {
+            "description": "The decisions to ask about, by name.",
+            "items": {
+              "maxLength": 1020,
+              "type": "string"
+            },
+            "maxItems": 100,
+            "minItems": 1,
+            "type": "array"
+          },
+          "origin": {
+            "description": "The change whose decisions to ask about: every one waiting under this `origin`.",
+            "maxLength": 200,
+            "type": "string"
+          }
+        },
+        "type": "object"
+      },
+      "name": "accept",
+      "outputSchema": {
+        "additionalProperties": false,
+        "properties": {
+          "answered": {
+            "description": "Each answer written, in the order asked: `accepted`; `removed`, a proposal rejected and its file deleted; `restored`, a revision rejected and the accepted text, its proof included, its own again; `confirmed`, a removal confirmed; `kept`, a removal rejected.",
+            "items": {
+              "additionalProperties": false,
+              "properties": {
+                "decision": {
+                  "description": "The decision.",
+                  "type": "string"
+                },
+                "outcome": {
+                  "description": "What the answer wrote.",
+                  "enum": [
+                    "accepted",
+                    "removed",
+                    "restored",
+                    "confirmed",
+                    "kept"
+                  ],
+                  "type": "string"
+                }
+              },
+              "required": [
+                "decision",
+                "outcome"
+              ],
+              "type": "object"
+            },
+            "type": "array"
+          },
+          "dropped_edges": {
+            "description": "The `depends_on` edges dropped with the rejected proposals they named.",
+            "minimum": 0,
+            "type": "integer"
+          },
+          "effects_stand": {
+            "description": "The decisions kept whose removal had stopped them governing at once: what it did to other decisions stands, a merge's survivor keeping the anchors and edges it gained, the dependents of a remove pointing at its heir. Revise them if the owner wants it undone.",
+            "items": {
+              "type": "string"
+            },
+            "type": "array"
+          },
+          "on_trust": {
+            "description": "The decisions accepted that no rule and no test holds.",
+            "items": {
+              "type": "string"
+            },
+            "type": "array"
+          },
+          "preferred": {
+            "description": "Each alternative the owner prefers to a decision's choice, written nowhere: `prompt` has an agent revise the decision to it.",
+            "items": {
+              "additionalProperties": false,
+              "properties": {
+                "decision": {
+                  "description": "The decision.",
+                  "type": "string"
+                },
+                "option": {
+                  "description": "The alternative's place in the decision's `alternatives`, from 1.",
+                  "minimum": 0,
+                  "type": "integer"
+                },
+                "prompt": {
+                  "description": "The text that has an agent revise the decision to it.",
+                  "type": "string"
+                },
+                "text": {
+                  "description": "The alternative, as the decision states it.",
+                  "type": "string"
+                }
+              },
+              "required": [
+                "decision",
+                "option",
+                "text",
+                "prompt"
+              ],
+              "type": "object"
+            },
+            "type": "array"
+          },
+          "refused": {
+            "description": "The decisions whose answer was not written, each with why.",
+            "items": {
+              "additionalProperties": false,
+              "properties": {
+                "decision": {
+                  "description": "The name given.",
+                  "type": "string"
+                },
+                "kind": {
+                  "description": "`unknown`: no decision has the name; `not_waiting`: nothing of it waits; `gone`: removed since it was shown; `changed`: its text is not the one the answer was given to; `planned`: an anchor or its proof's test is not written yet; `text_fault`: a text of its file breaks its rule, which `trurlic check` names, so it is not shown; `rule`: the answer would break a rule of the graph.",
+                  "enum": [
+                    "unknown",
+                    "not_waiting",
+                    "gone",
+                    "changed",
+                    "planned",
+                    "text_fault",
+                    "rule"
+                  ],
+                  "type": "string"
+                },
+                "message": {
+                  "description": "Why, in words.",
+                  "type": "string"
+                }
+              },
+              "required": [
+                "decision",
+                "kind",
+                "message"
+              ],
+              "type": "object"
+            },
+            "type": "array"
+          },
+          "stopped": {
+            "description": "Why the asking ended before every form was answered.",
+            "type": "string"
+          },
+          "truncated": {
+            "description": "Present only when the result was cut to fit the result budget: each cut, by JSON pointer, with what it omitted.",
+            "items": {
+              "type": "object"
+            },
+            "type": "array"
+          },
+          "unanswered": {
+            "description": "The decisions asked but not answered: a form declined, or not asked once the asking stopped. They still wait.",
+            "items": {
+              "type": "string"
+            },
+            "type": "array"
+          }
+        },
+        "required": [
+          "answered",
+          "on_trust",
+          "effects_stand",
+          "dropped_edges",
+          "preferred",
+          "unanswered",
+          "refused"
+        ],
+        "type": "object"
+      },
+      "title": "Accept"
     },
     {
       "annotations": {
@@ -1404,6 +1633,33 @@
             "additionalProperties": false,
             "description": "The graph's counts.",
             "properties": {
+              "accepted_changes": {
+                "additionalProperties": false,
+                "description": "The accepted decisions a change waits on the owner's answer for, under `origin`, the change's, when given: revised, removed, merged.",
+                "properties": {
+                  "merged": {
+                    "description": "Merged into another, waiting as a removal is.",
+                    "minimum": 0,
+                    "type": "integer"
+                  },
+                  "removed": {
+                    "description": "Removed: the removal waits; one that stopped its decision when it was made no longer governs, and is not among `decisions`.",
+                    "minimum": 0,
+                    "type": "integer"
+                  },
+                  "revised": {
+                    "description": "Revised: the proposed text waits beside the accepted one.",
+                    "minimum": 0,
+                    "type": "integer"
+                  }
+                },
+                "required": [
+                  "revised",
+                  "removed",
+                  "merged"
+                ],
+                "type": "object"
+              },
               "anchors": {
                 "additionalProperties": false,
                 "description": "The anchor findings by kind, under `origin` when given, when the report has the `anchors` section.",
@@ -1673,7 +1929,7 @@
                 "description": "The queue's totals under `origin` when given, when the report has the `queue` section.",
                 "properties": {
                   "accepted": {
-                    "description": "Of `counts.decisions`, the accepted: the rest is the queue.",
+                    "description": "The accepted decisions with nothing waiting for the owner: every other decision file is in the queue.",
                     "minimum": 0,
                     "type": "integer"
                   },
@@ -1708,6 +1964,11 @@
                     },
                     "type": "array"
                   },
+                  "removals": {
+                    "description": "Of the queue, the removals and merges of accepted decisions.",
+                    "minimum": 0,
+                    "type": "integer"
+                  },
                   "revised": {
                     "description": "Of the queue, the revisions of accepted decisions; one that also asks first is counted under each.",
                     "minimum": 0,
@@ -1718,6 +1979,7 @@
                   "accepted",
                   "asks_first",
                   "revised",
+                  "removals",
                   "origins"
                 ],
                 "type": "object"
@@ -1769,6 +2031,7 @@
               "by_test",
               "on_trust",
               "edges",
+              "accepted_changes",
               "issues",
               "non_canonical"
             ],
@@ -2242,12 +2505,20 @@
                 },
                 "type": "object"
               },
+              "governs": {
+                "description": "Whether it governs: false once a removal of it stopped it when it was made (`removal.stopped`), its effects run; its file stays until the owner answers.",
+                "type": "boolean"
+              },
               "held_by": {
                 "description": "What holds it beyond its text: the form of the proof that governs it, on a revision the one the owner accepted; absent when nothing does.",
                 "enum": [
                   "rule",
                   "test"
                 ],
+                "type": "string"
+              },
+              "key": {
+                "description": "The key of its text: the owner's answer names it, and is refused once the text changed.",
                 "type": "string"
               },
               "origin": {
@@ -2329,6 +2600,32 @@
               "reason": {
                 "description": "Its reason.",
                 "type": "string"
+              },
+              "removal": {
+                "additionalProperties": false,
+                "description": "The removal or merge of it that waits for the owner, who confirms it or keeps the decision.",
+                "properties": {
+                  "merge_into": {
+                    "description": "On a merge: the decision it merges into.",
+                    "type": "string"
+                  },
+                  "origin": {
+                    "description": "The change that proposed it, as `apply` was given it.",
+                    "type": "string"
+                  },
+                  "repoint_to": {
+                    "description": "On a remove: the decision the edges that named it point to, when one does.",
+                    "type": "string"
+                  },
+                  "stopped": {
+                    "description": "Whether it stopped the decision governing when it was made and ran its effects then, as for one that asked no one first; else the decision governs until the owner answers and the confirmation runs them.",
+                    "type": "boolean"
+                  }
+                },
+                "required": [
+                  "stopped"
+                ],
+                "type": "object"
               },
               "revised": {
                 "description": "Whether it is a proposed revision of an accepted decision.",
@@ -2907,6 +3204,7 @@
             },
             "required": [
               "decision",
+              "key",
               "component",
               "status",
               "revised",
@@ -2917,6 +3215,7 @@
               "reason",
               "alternatives",
               "proposes_other_proof",
+              "governs",
               "depends_on",
               "dependents",
               "anchors",
@@ -2999,6 +3298,7 @@
                         "name_shared",
                         "component_missing",
                         "dependency_missing",
+                        "removal_target_missing",
                         "ask_first_missing",
                         "self_edge",
                         "depends_on_cycle",
@@ -3252,17 +3552,48 @@
                       ],
                       "type": "string"
                     },
-                    "origin": {
-                      "description": "The change that last wrote its text, as `apply` was given it.",
+                    "key": {
+                      "description": "The key of the text the item shows: the owner's answer names it, and is refused once the text changed.",
                       "type": "string"
                     },
+                    "origin": {
+                      "description": "The change that put it in the queue, as `apply` was given it: the one that proposed its removal, else the one that last wrote its text.",
+                      "type": "string"
+                    },
+                    "removal": {
+                      "additionalProperties": false,
+                      "description": "The removal or merge of an accepted decision that waits for the owner: an answer that accepts it confirms it, one that rejects it keeps the decision. Unless `stopped`, the decision governs until then. Its origin is the item's `origin`.",
+                      "properties": {
+                        "merge_into": {
+                          "description": "On a merge: the decision it merges into.",
+                          "type": "string"
+                        },
+                        "origin": {
+                          "description": "The change that proposed it, as `apply` was given it.",
+                          "type": "string"
+                        },
+                        "repoint_to": {
+                          "description": "On a remove: the decision the edges that named it point to, when one does.",
+                          "type": "string"
+                        },
+                        "stopped": {
+                          "description": "Whether it stopped the decision governing when it was made and ran its effects then, as for one that asked no one first; else the decision governs until the owner answers and the confirmation runs them.",
+                          "type": "boolean"
+                        }
+                      },
+                      "required": [
+                        "stopped"
+                      ],
+                      "type": "object"
+                    },
                     "revised": {
-                      "description": "Whether it is a revision of an accepted decision.",
+                      "description": "Whether it is a revision of an accepted decision, with no removal waiting.",
                       "type": "boolean"
                     }
                   },
                   "required": [
                     "decision",
+                    "key",
                     "component",
                     "choice",
                     "asks_first",

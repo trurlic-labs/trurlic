@@ -12,12 +12,10 @@ use std::fmt;
 
 use serde::Deserialize;
 
-use super::limits::MAX_ANCHOR_SYMBOL_BYTES;
+use super::anchor::Anchor;
 use super::ownership::Ownership;
-use super::path::{Character, PathFault, path_fault};
-use super::proof::{Proof, ProofFault, Proofs};
+use super::proof::{Proof, Proofs};
 use super::quality::Quality;
-use super::text::hidden_character;
 use super::time::Timestamp;
 use super::version::FormatVersion;
 
@@ -88,6 +86,9 @@ pub struct Decision {
     /// What holds the decision beyond its text; text of the decision, as
     /// its choice is.
     pub(crate) proof: Option<Proof>,
+    /// A removal or merge of the decision that waits for the owner; only a
+    /// decision the owner accepted once carries one.
+    pub(crate) removal: Option<Removal>,
 }
 
 impl Decision {
@@ -199,6 +200,8 @@ pub(crate) enum AcceptedVia {
     Elicitation,
     /// The owner accepted it on a terminal.
     Cli,
+    /// The owner answered on the page `trurlic ui` serves.
+    Ui,
 }
 
 impl AcceptedVia {
@@ -207,7 +210,90 @@ impl AcceptedVia {
         match self {
             Self::Elicitation => "elicitation",
             Self::Cli => "cli",
+            Self::Ui => "ui",
         }
+    }
+}
+
+/// A removal or merge of an accepted decision that waits for the owner,
+/// as `[removal]` states it: the owner confirms it, which deletes the
+/// file, or keeps the decision, which drops the table.
+#[derive(Debug, Clone, PartialEq, Eq, Deserialize)]
+#[serde(try_from = "RemovalFields")]
+pub(crate) struct Removal {
+    /// The `origin` of the batch that removed it; `None` for a batch with
+    /// none.
+    pub(crate) origin: Option<String>,
+    /// Whether the removal stopped the decision governing when it was made
+    /// and ran its effects then, as it does for one that asked no one
+    /// first; else the decision governs until the owner answers and the
+    /// confirmation runs them. Written once, by the op that removed it: an
+    /// edit of `[ownership] ask_first` afterwards moves nothing. Absent,
+    /// `false`: a `[removal]` written by hand governs and runs nothing
+    /// before the owner confirms it.
+    pub(crate) stopped: bool,
+    pub(crate) kind: RemovalKind,
+}
+
+/// What a [`Removal`] does once the owner confirms it.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub(crate) enum RemovalKind {
+    /// Removed; each edge that pointed at it points at `repoint_to`
+    /// instead, or is dropped for `None`.
+    Remove { repoint_to: Option<String> },
+    /// Folded into the decision `into`, which keeps its own text.
+    Merge { into: String },
+}
+
+impl RemovalKind {
+    /// The decision it names: a merge's survivor, a remove's heir.
+    #[must_use]
+    pub(crate) fn target(&self) -> Option<&str> {
+        match self {
+            Self::Remove { repoint_to } => repoint_to.as_deref(),
+            Self::Merge { into } => Some(into),
+        }
+    }
+}
+
+/// `[removal]` as TOML states it.
+#[derive(Deserialize)]
+#[serde(deny_unknown_fields)]
+struct RemovalFields {
+    origin: Option<String>,
+    #[serde(default)]
+    stopped: bool,
+    merge_into: Option<String>,
+    repoint_to: Option<String>,
+}
+
+/// `[removal]` that names both a survivor and an heir.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+struct BothTargets;
+
+impl fmt::Display for BothTargets {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        f.write_str(
+            "`[removal]` sets both `merge_into` and `repoint_to`: a merge points the edges at \
+             the decision it merges into",
+        )
+    }
+}
+
+impl TryFrom<RemovalFields> for Removal {
+    type Error = BothTargets;
+
+    fn try_from(fields: RemovalFields) -> Result<Self, BothTargets> {
+        let kind = match (fields.merge_into, fields.repoint_to) {
+            (Some(_), Some(_)) => return Err(BothTargets),
+            (Some(into), None) => RemovalKind::Merge { into },
+            (None, repoint_to) => RemovalKind::Remove { repoint_to },
+        };
+        Ok(Self {
+            origin: fields.origin,
+            stopped: fields.stopped,
+            kind,
+        })
     }
 }
 
@@ -246,6 +332,7 @@ struct DecisionFields {
     #[serde(default)]
     depends_on: BTreeSet<String>,
     proof: Option<Proof>,
+    removal: Option<Removal>,
 }
 
 /// A status its fields contradict.
@@ -255,6 +342,9 @@ enum StatusFault {
     ProposedWithVia,
     /// `accepted_text` on an accepted decision.
     AcceptedWithText,
+    /// `[removal]` on a decision the owner never accepted, which a remove
+    /// deletes at once.
+    RemovalOfProposal,
 }
 
 impl fmt::Display for StatusFault {
@@ -267,6 +357,10 @@ impl fmt::Display for StatusFault {
             Self::AcceptedWithText => {
                 "`accepted_text` is set, but `status` is \"accepted\": it holds the \
                  accepted text only while a revision is proposed"
+            }
+            Self::RemovalOfProposal => {
+                "`[removal]` is set on a decision the owner never accepted: only the removal \
+                 of an accepted decision waits for the owner"
             }
         })
     }
@@ -282,6 +376,9 @@ impl TryFrom<DecisionFields> for Decision {
             (StatusName::Proposed, None, accepted_text) => Status::Proposed { accepted_text },
             (StatusName::Accepted, via, None) => Status::Accepted { via },
         };
+        if fields.removal.is_some() && !status.ever_accepted() {
+            return Err(StatusFault::RemovalOfProposal);
+        }
         Ok(Self {
             component: fields.component,
             choice: fields.choice,
@@ -293,174 +390,8 @@ impl TryFrom<DecisionFields> for Decision {
             anchors: fields.anchors,
             depends_on: fields.depends_on,
             proof: fields.proof,
+            removal: fields.removal,
         })
-    }
-}
-
-// -- anchors -----------------------------------------------------------------
-
-/// Where a decision applies in the code: a file or a directory, relative to
-/// the code root, and optionally a symbol in it. An anchor always holds a
-/// path in its one spelling, so two anchors are equal exactly when they name
-/// the same place.
-#[derive(Debug, Clone, PartialEq, Eq, PartialOrd, Ord, Deserialize)]
-#[serde(try_from = "AnchorFields")]
-pub struct Anchor {
-    file: String,
-    /// Empty for an anchor with no symbol: the grammar refuses an empty
-    /// symbol, so a [`Test`] reads its own without a branch. Empty orders
-    /// first, as `None` would.
-    symbol: String,
-}
-
-#[derive(Deserialize)]
-#[serde(deny_unknown_fields)]
-struct AnchorFields {
-    file: String,
-    symbol: Option<String>,
-}
-
-impl TryFrom<AnchorFields> for Anchor {
-    type Error = AnchorFault;
-
-    fn try_from(fields: AnchorFields) -> Result<Self, AnchorFault> {
-        Self::new(fields.file, fields.symbol)
-    }
-}
-
-impl Anchor {
-    /// `file`, `/`-separated and relative to the code root, refused when it
-    /// could name a place outside the root or name one place two ways.
-    pub(crate) fn new(file: String, symbol: Option<String>) -> Result<Self, AnchorFault> {
-        path_fault(&file).map_or(Ok(()), |fault| Err(AnchorFault::Path(fault)))?;
-        if let Some(symbol) = &symbol {
-            symbol_fault(symbol).map_or(Ok(()), Err)?;
-        }
-        let symbol = symbol.unwrap_or_default();
-        Ok(Self { file, symbol })
-    }
-
-    #[must_use]
-    pub fn file(&self) -> &str {
-        &self.file
-    }
-
-    #[must_use]
-    pub(crate) fn symbol(&self) -> Option<&str> {
-        (!self.symbol.is_empty()).then_some(self.symbol.as_str())
-    }
-
-    /// How this anchor reaches `path`, a file or a directory in an
-    /// anchor's spelling, compared by whole segments: `None` when it names
-    /// another place or one under `path`. An anchor on a directory above
-    /// reaches it whatever its symbol, which `check` finds malformed.
-    #[must_use]
-    pub(crate) fn reach(&self, path: &str) -> Option<Reach> {
-        let rest = path.strip_prefix(self.file.as_str())?;
-        if rest.is_empty() {
-            return Some(match self.symbol() {
-                Some(_) => Reach::Symbol,
-                None => Reach::File,
-            });
-        }
-        rest.starts_with('/').then(|| Reach::Directory {
-            levels: rest.matches('/').count(),
-        })
-    }
-}
-
-/// The test a proof names: an anchor that names a symbol, which the
-/// judgement borrows as it borrows every anchor. Only [`Test::of`] builds
-/// one, so its anchor always names a symbol.
-#[derive(Debug, Clone, PartialEq, Eq, PartialOrd, Ord)]
-pub(crate) struct Test(Anchor);
-
-impl Test {
-    /// `anchor` as a test, or the fault when it names no symbol.
-    pub(crate) fn of(anchor: Anchor) -> Result<Self, ProofFault> {
-        anchor.symbol().ok_or(ProofFault::NoSymbol)?;
-        Ok(Self(anchor))
-    }
-
-    #[must_use]
-    pub(crate) const fn anchor(&self) -> &Anchor {
-        &self.0
-    }
-
-    #[must_use]
-    pub(crate) fn file(&self) -> &str {
-        &self.0.file
-    }
-
-    #[must_use]
-    pub(crate) fn symbol(&self) -> &str {
-        &self.0.symbol
-    }
-}
-
-/// How an anchor reaches a path, the nearest first: at a symbol in it, as
-/// the path itself, or as a directory above it.
-#[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord)]
-pub(crate) enum Reach {
-    Symbol,
-    File,
-    /// `levels` segments above the path: 1 for the directory that holds it.
-    Directory {
-        levels: usize,
-    },
-}
-
-impl fmt::Display for Anchor {
-    /// `file` or `file::symbol`.
-    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
-        f.write_str(&self.file)?;
-        match self.symbol() {
-            Some(symbol) => write!(f, "::{symbol}"),
-            None => Ok(()),
-        }
-    }
-}
-
-/// Why an anchor is refused: its `file` out of the path grammar
-/// ([`PathFault`]), or its `symbol` empty, too long or holding a hidden
-/// character.
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub enum AnchorFault {
-    Path(PathFault),
-    EmptySymbol,
-    SymbolTooLong,
-    /// A character no text may hold (`store::model::text`), at its byte offset.
-    SymbolCharacter {
-        found: char,
-        at: usize,
-    },
-}
-
-impl fmt::Display for AnchorFault {
-    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
-        match self {
-            Self::Path(fault) => write!(f, "an anchor's `file` {fault}"),
-            Self::EmptySymbol => f.write_str("an anchor's `symbol` is empty"),
-            Self::SymbolTooLong => write!(
-                f,
-                "an anchor's `symbol` is longer than {MAX_ANCHOR_SYMBOL_BYTES} bytes"
-            ),
-            Self::SymbolCharacter { found, at } => {
-                write!(f, "an anchor's `symbol` {}", Character(*found, *at))
-            }
-        }
-    }
-}
-
-fn symbol_fault(symbol: &str) -> Option<AnchorFault> {
-    if symbol.trim().is_empty() {
-        Some(AnchorFault::EmptySymbol)
-    } else if symbol.len() > MAX_ANCHOR_SYMBOL_BYTES {
-        Some(AnchorFault::SymbolTooLong)
-    } else if let Some((found, at)) = hidden_character(symbol) {
-        Some(AnchorFault::SymbolCharacter { found, at })
-    } else {
-        None
     }
 }
 
@@ -488,7 +419,6 @@ pub(crate) const STATE_DIR: &str = ".state";
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::store::model::limits::MAX_ANCHOR_PATH_BYTES;
     use crate::store::testing::{rule, sample_decision};
 
     const DECISION: &str = r#"
@@ -561,6 +491,36 @@ created = "2025-06-01T10:30:00Z"
         assert!(err.message().contains("`accepted_text` is set"), "{err}");
     }
 
+    /// `[removal]` reads as a remove, with or without an heir, or as a
+    /// merge; one naming both targets, one on a decision never accepted and
+    /// one with a key of its own are refused at the read.
+    #[test]
+    fn a_removal_reads_as_one_kind_and_only_on_a_decision_once_accepted() {
+        let merge = "\n[removal]\norigin = \"one\"\nstopped = true\nmerge_into = \"b\"\n";
+        assert_eq!(
+            decision(merge).unwrap().removal,
+            Some(Removal {
+                origin: Some("one".into()),
+                stopped: true,
+                kind: RemovalKind::Merge { into: "b".into() }
+            })
+        );
+        let remove = decision("\n[removal]\n").unwrap();
+        let kind = RemovalKind::Remove { repoint_to: None };
+        assert_eq!(remove.removal.map(|removal| removal.kind), Some(kind));
+
+        let both = decision("\n[removal]\nmerge_into = \"b\"\nrepoint_to = \"c\"\n");
+        let err = both.unwrap_err();
+        assert!(err.message().contains("sets both"), "{err}");
+        let proposed = DECISION.replace("accepted", "proposed");
+        let err = toml::from_str::<Decision>(&format!("{proposed}\n[removal]\n")).unwrap_err();
+        assert!(err.message().contains("never accepted"), "{err}");
+        assert!(decision("\n[removal]\nweight = 1\n").is_err());
+        let revision = "\n[accepted_text]\nchoice = \"Old\"\nreason = \"Old reason text\"\n";
+        let revised = format!("{proposed}{revision}\n[removal]\n");
+        assert!(toml::from_str::<Decision>(&revised).is_ok());
+    }
+
     #[test]
     fn an_unknown_key_is_refused_in_every_type() {
         assert!(decision("name = \"sign-tokens\"\n").is_err());
@@ -576,114 +536,6 @@ created = "2025-06-01T10:30:00Z"
         let ownership = format!("{project}[ownership]\nask_later = []\n");
         let err = toml::from_str::<Project>(&ownership).unwrap_err();
         assert!(err.message().contains("unknown field `ask_later`"), "{err}");
-    }
-
-    #[test]
-    fn an_anchor_path_has_one_spelling_below_the_root() {
-        for (file, fault) in [
-            ("", PathFault::Empty),
-            ("/etc/passwd", PathFault::Absolute),
-            ("C:/x.rs", PathFault::Absolute),
-            ("D:", PathFault::Absolute),
-            ("../x.rs", PathFault::Traversal),
-            ("src/../../x.rs", PathFault::Traversal),
-            ("src\\x.rs", PathFault::Backslash),
-            ("src/\u{0}x.rs", PathFault::Character { found: '\0', at: 4 }),
-            ("src/\nx.rs", PathFault::Character { found: '\n', at: 4 }),
-            (
-                "src/x\u{202E}.rs",
-                PathFault::Character {
-                    found: '\u{202E}',
-                    at: 5,
-                },
-            ),
-            ("./src/x.rs", PathFault::Unnormalized),
-            (".", PathFault::Unnormalized),
-            ("src//x.rs", PathFault::Unnormalized),
-            ("src/", PathFault::Unnormalized),
-        ] {
-            assert_eq!(
-                Anchor::new(file.into(), None),
-                Err(AnchorFault::Path(fault)),
-                "{file:?}"
-            );
-        }
-        let long = "x".repeat(MAX_ANCHOR_PATH_BYTES + 1);
-        assert_eq!(
-            Anchor::new(long, None),
-            Err(AnchorFault::Path(PathFault::TooLong))
-        );
-        for file in ["src/store", "src/a..b.rs", "src/a:b.rs", "README.md"] {
-            assert!(Anchor::new(file.into(), None).is_ok(), "{file}");
-        }
-    }
-
-    #[test]
-    fn an_anchor_symbol_is_one_non_blank_line() {
-        let anchor = |symbol: &str| Anchor::new("src/a.rs".into(), Some(symbol.into()));
-        assert_eq!(anchor(" "), Err(AnchorFault::EmptySymbol));
-        assert_eq!(
-            anchor("a\nb"),
-            Err(AnchorFault::SymbolCharacter { found: '\n', at: 1 })
-        );
-        assert_eq!(
-            anchor("a\u{200B}b"),
-            Err(AnchorFault::SymbolCharacter {
-                found: '\u{200B}',
-                at: 1
-            })
-        );
-        assert_eq!(
-            anchor(&"s".repeat(MAX_ANCHOR_SYMBOL_BYTES + 1)),
-            Err(AnchorFault::SymbolTooLong)
-        );
-        assert_eq!(
-            anchor("Store::load_state").unwrap().to_string(),
-            "src/a.rs::Store::load_state"
-        );
-    }
-
-    #[test]
-    fn an_anchor_reaches_its_own_path_and_the_paths_below_by_whole_segments() {
-        let anchor = |file: &str, symbol: Option<&str>| {
-            Anchor::new(file.into(), symbol.map(str::to_owned)).unwrap()
-        };
-        let path = "src/store/load.rs";
-        let cases = [
-            (anchor(path, Some("load")), Some(Reach::Symbol)),
-            (anchor(path, None), Some(Reach::File)),
-            (
-                anchor("src/store", None),
-                Some(Reach::Directory { levels: 1 }),
-            ),
-            (
-                anchor("src", Some("x")),
-                Some(Reach::Directory { levels: 2 }),
-            ),
-            (anchor("src/store/load.rs/x", None), None),
-            (anchor("src/sto", None), None),
-            (anchor("src/store/load", None), None),
-            (anchor("lib", None), None),
-        ];
-        for (anchor, reach) in cases {
-            assert_eq!(anchor.reach(path), reach, "{anchor}");
-        }
-    }
-
-    #[test]
-    fn anchors_order_by_file_then_symbol_with_the_bare_file_first() {
-        let anchor = |file: &str, symbol: Option<&str>| {
-            Anchor::new(file.into(), symbol.map(str::to_owned)).unwrap()
-        };
-        let set: BTreeSet<Anchor> = [
-            anchor("b.rs", None),
-            anchor("a.rs", Some("g")),
-            anchor("a.rs", None),
-            anchor("a.rs", Some("f")),
-        ]
-        .into();
-        let order: Vec<String> = set.iter().map(ToString::to_string).collect();
-        assert_eq!(order, ["a.rs", "a.rs::f", "a.rs::g", "b.rs"]);
     }
 
     /// A revision keeps the accepted proof governing and proposes its own

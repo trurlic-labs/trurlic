@@ -116,12 +116,12 @@ impl Store {
         }
         let components = by_name(components, NodeFile::Component, &mut non_canonical);
         let decisions = by_name(decisions, NodeFile::Decision, &mut non_canonical);
-        Ok(ProjectState {
+        Ok(ProjectState::new(
             project,
             components,
             decisions,
             non_canonical,
-        })
+        ))
     }
 
     /// Every file of `dir` read as `T`, in name order, in parallel. When

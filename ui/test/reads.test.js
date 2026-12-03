@@ -1,7 +1,7 @@
 import { deepEqual, equal } from 'node:assert/strict';
 import { test } from 'node:test';
 
-import { ask, stampAfter } from '../api.js';
+import { ask, send, stampAfter } from '../api.js';
 import { target } from '../logic/query.js';
 import { doorAt, href, parse, upFrom } from '../logic/route.js';
 import { signalOf, stateOf } from '../logic/state.js';
@@ -24,10 +24,10 @@ test('a target names its arguments by name, one absent left out, the text percen
  * @returns {StatusResult}
  */
 function queuePage(next) {
-  const queue = { accepted: 0, asks_first: 0, revised: 0, origins: [] };
+  const queue = { accepted: 0, asks_first: 0, revised: 0, removals: 0, origins: [] };
   return {
     project: 'p', placement: 'tracked', quality: { limits: 0, refusing: 0, warning: 0 },
-    counts: { components: 0, decisions: 0, project_wide: 0, proposed: 0, by_rule: 0, by_test: 0, on_trust: 0, edges: 0, issues: 0, non_canonical: 0, queue: next === undefined ? queue : { ...queue, next } },
+    counts: { components: 0, decisions: 0, project_wide: 0, proposed: 0, by_rule: 0, by_test: 0, on_trust: 0, edges: 0, accepted_changes: { revised: 0, removed: 0, merged: 0 }, issues: 0, non_canonical: 0, queue: next === undefined ? queue : { ...queue, next } },
   };
 }
 
@@ -147,6 +147,31 @@ test('no server and a server with every connection taken are failures a later an
 
   globalThis.fetch = async () => new Response('busy', { status: 503 });
   deepEqual(shape(await ask('/api/check', {})), { kind: 'failure', curable: true });
+});
+
+test('the answers are posted as JSON with the page\'s token, and the server\'s own refusal of them is a refusal', async () => {
+  // The page's document as the server serves it, its token in its one element.
+  globalThis.document = /** @type {Document} */ (/** @type {unknown} */ ({ querySelector: () => ({ getAttribute: () => 'f00d' }) }));
+  /** @type {Array<RequestInit | undefined>} */
+  const sent = [];
+  /** @param {number} status @param {string} body */
+  const answering = (status, body) => {
+    globalThis.fetch = async (_, init) => {
+      sent.push(init);
+      return new Response(body, { status });
+    };
+  };
+  const body = { answers: [{ name: 'a', key: '0'.repeat(32), answer: /** @type {const} */ ('accept') }] };
+
+  answering(403, JSON.stringify({ error: { kind: 'token', message: 'reload the page' } }));
+  deepEqual(await send(body), { kind: 'refusal', refusal: { kind: 'token', message: 'reload the page' } });
+  answering(405, 'GET alone');
+  equal((await send(body)).kind, 'failure');
+
+  const init = sent[0];
+  equal(init?.method, 'POST');
+  deepEqual(init?.headers, { Accept: 'application/json', 'Content-Type': 'application/json', 'X-Trurlic-Token': 'f00d' });
+  equal(init?.body, JSON.stringify(body));
 });
 
 /** A route of each place. @type {Record<Route['place'], Route>} */

@@ -168,8 +168,8 @@ fn every_stop_in_a_format_recovers_the_old_or_the_new_graph() {
 }
 
 /// A graph a batch changes in every way a commit can: `sign` renamed,
-/// with `rotate`'s edge to it rewritten, `old` removed and `auth`
-/// revised; the batch file beside it.
+/// with `rotate`'s edge to it rewritten, `old`, never accepted, removed
+/// and `auth` revised; the batch file beside it.
 fn graph_and_batch(project: &Project) {
     project.write("components/auth.toml", "description = \"Auth\"\n");
     project.write("decisions/sign.toml", &decision("auth", "Sign tokens", ""));
@@ -177,8 +177,9 @@ fn graph_and_batch(project: &Project) {
         "decisions/rotate.toml",
         &decision("auth", "Rotate keys", "depends_on = [\"sign\"]\n"),
     );
-    project.write("decisions/old.toml", &decision("auth", "An old rule", ""));
-    let batch = json!({ "origin": "row 7", "ops": [
+    let old = decision("auth", "An old rule", "").replace("accepted", "proposed");
+    project.write("decisions/old.toml", &old);
+    let batch = json!({ "origin": "signing keys", "ops": [
         { "op": "rename", "name": "sign", "to": "sign-tokens" },
         { "op": "remove", "name": "old" },
         { "op": "revise_component", "name": "auth", "description": "Sign-in" },
@@ -207,7 +208,7 @@ fn listed_component_and_batch(project: &Project) {
     );
     project.write("components/auth.toml", "description = \"Auth\"\n");
     project.write("decisions/sign.toml", &decision("auth", "Sign tokens", ""));
-    let batch = json!({ "origin": "row 7", "ops": [
+    let batch = json!({ "origin": "signing keys", "ops": [
         { "op": "rename_component", "name": "auth", "to": "identity" },
     ]});
     fs::write(project.path().join("batch.json"), batch.to_string()).unwrap();

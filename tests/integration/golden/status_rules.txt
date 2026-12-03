@@ -4,6 +4,7 @@ project: rules (tracked)
 components: 0
 decisions: 9 (9 project-wide, 4 proposed; 9 held by a rule, 0 by a test, 0 on trust)
 edges: 0
+accepted, waiting for the owner: 1 revised, 0 removed, 0 merged
 quality: the built-in rules
 rules: 9 decision(s) hold one; governing: 4 broken, 2 with an unknown node, 2 undecided, 1 held
   broken `broken` (error)

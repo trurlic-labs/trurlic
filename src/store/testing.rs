@@ -37,13 +37,13 @@ pub(super) fn setup_store_with_version(dir: &Path, version: &str) -> Store {
 }
 
 /// An empty `shared` store, whose repository holds the `init` commit.
-pub(super) fn shared_store(dir: &Path) -> Store {
+pub(crate) fn shared_store(dir: &Path) -> Store {
     Store::create(dir, "test-project", Placement::Shared).unwrap()
 }
 
 /// `git <args>` in the graph directory of `store`, as a person with no
 /// user or system configuration; it must succeed.
-pub(super) fn graph_git(store: &Store, args: &[&str]) -> String {
+pub(crate) fn graph_git(store: &Store, args: &[&str]) -> String {
     let output = crate::git::testing::isolated(store.root())
         .args([
             "-c",
@@ -60,7 +60,7 @@ pub(super) fn graph_git(store: &Store, args: &[&str]) -> String {
 
 /// The messages of the graph's history, newest first, each trimmed of
 /// the line breaks around it.
-pub(super) fn graph_log(store: &Store) -> Vec<String> {
+pub(crate) fn graph_log(store: &Store) -> Vec<String> {
     graph_git(store, &["log", "--format=%B%x00"])
         .split('\0')
         .map(|message| message.trim_matches('\n').to_owned())
@@ -107,6 +107,7 @@ pub(crate) fn sample_decision(component: &str) -> Decision {
         anchors: std::collections::BTreeSet::new(),
         depends_on: std::collections::BTreeSet::new(),
         proof: None,
+        removal: None,
     }
 }
 
@@ -181,18 +182,14 @@ pub(crate) fn wide() -> Decision {
 
 /// A state with no node.
 pub(crate) fn empty_state() -> ProjectState {
-    ProjectState {
-        project: Project {
-            format_version: FORMAT_VERSION,
-            name: "test".into(),
-            placement: Placement::Tracked,
-            quality: Quality::default(),
-            ownership: Ownership::default(),
-        },
-        components: BTreeMap::new(),
-        decisions: BTreeMap::new(),
-        non_canonical: Vec::new(),
-    }
+    let project = Project {
+        format_version: FORMAT_VERSION,
+        name: "test".into(),
+        placement: Placement::Tracked,
+        quality: Quality::default(),
+        ownership: Ownership::default(),
+    };
+    ProjectState::new(project, BTreeMap::new(), BTreeMap::new(), Vec::new())
 }
 
 /// Project-wide decisions joined by `depends_on` edges in the given
@@ -218,7 +215,16 @@ pub(super) fn depends_on_state(edges: &[(&str, &str)]) -> ProjectState {
 /// `auth` and `billing`; `sign` and `rotate` of `auth`, `rotate`
 /// depending on `sign`; `audit`, project-wide, depending on `rotate`.
 pub(super) fn graph(dir: &Path) -> Store {
-    let store = setup_store(dir);
+    filled(setup_store(dir))
+}
+
+/// [`graph`] placed `shared`, the nodes a hand edit of its history.
+pub(super) fn shared_graph(dir: &Path) -> Store {
+    filled(shared_store(dir))
+}
+
+/// `store` with the nodes of [`graph`] written.
+fn filled(store: Store) -> Store {
     for name in ["auth", "billing"] {
         write_node(
             &store,
@@ -240,6 +246,19 @@ pub(super) fn graph(dir: &Path) -> Store {
     store
 }
 
+/// [`graph`] with each decision proposed, never accepted: a merge or a
+/// remove takes one out at once.
+pub(super) fn proposed_graph(dir: &Path) -> Store {
+    let store = graph(dir);
+    for (name, mut decision) in store.load_state().unwrap().decisions {
+        decision.status = Status::Proposed {
+            accepted_text: None,
+        };
+        write_node(&store, &NodeFile::Decision(name), &decision);
+    }
+    store
+}
+
 /// `project.toml` of `store` rewritten with `[ownership] ask_first`
 /// listing `names`.
 pub(super) fn ask_first(store: &Store, names: &[&str]) {
@@ -249,7 +268,7 @@ pub(super) fn ask_first(store: &Store, names: &[&str]) {
 }
 
 pub(super) fn batch(ops: Vec<Op>) -> Batch {
-    batch_under(Some("row 7"), ops)
+    batch_under(Some("signing keys"), ops)
 }
 
 /// `ops` as a batch of `origin`.

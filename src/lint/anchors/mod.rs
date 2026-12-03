@@ -43,7 +43,7 @@ pub(crate) use finding::{
     AnchorFinding, Checked, Finding, FindingLine, Kind, KindName, Part, Repair, Unasked, Verdict,
     Worktree,
 };
-pub(crate) use judge::{WEAK_FILES, findings, in_tree, named_in_tree, unasked};
+pub(crate) use judge::{WEAK_FILES, findings, in_tree, named_in_tree, planned, unasked};
 pub(crate) use repair::{Prior, Renames};
 pub(crate) use trees::{Asked, Decisions, Elsewhere, Here, Named, named};
 

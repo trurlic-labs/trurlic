@@ -142,6 +142,24 @@ pub(crate) enum Rule {
     Dependents {
         names: Vec<String>,
     },
+    /// The decision `name` carries a removal that waits for the owner's
+    /// answer, which no op changes.
+    PendingRemoval {
+        name: String,
+    },
+    /// A revise that drops `anchors` from an accepted decision that asks
+    /// the owner first, narrowing what it governs.
+    NarrowsArchitecture {
+        anchors: Vec<String>,
+    },
+    /// A repair the caller lists of an accepted decision that asks the
+    /// owner first: only a repair the tree carries keeps its scope.
+    ListedRepairOfArchitecture,
+    /// A move of an accepted decision that asks the owner first to
+    /// `component`, where it would not.
+    LeavesAskFirst {
+        component: String,
+    },
     /// A component removed while decisions belong to it, by name.
     InUse {
         decisions: Vec<String>,
@@ -209,6 +227,10 @@ impl Rule {
             Self::ChangedSinceRead { .. } => "changed_since_read",
             Self::NotRead { .. } => "not_read",
             Self::Dependents { .. } => "has_dependents",
+            Self::PendingRemoval { .. } => "pending_removal",
+            Self::NarrowsArchitecture { .. } => "narrows_architecture",
+            Self::ListedRepairOfArchitecture => "listed_repair_of_architecture",
+            Self::LeavesAskFirst { .. } => "leaves_ask_first",
             Self::InUse { .. } => "component_in_use",
             Self::AsksFirst => "component_asks_first",
             Self::BothForms { .. } => "both_forms",
@@ -278,6 +300,30 @@ impl fmt::Display for Rule {
                 "{} decision(s) depend on it: {}; give `repoint_to`, or revise them first",
                 names.len(),
                 listed(names)
+            ),
+            Self::PendingRemoval { name } => write!(
+                f,
+                "`{name}` waits for the owner's answer to its removal, which `accept` gives: \
+                 the owner confirms the removal or keeps the decision; no op changes it or \
+                 points at it meanwhile"
+            ),
+            Self::NarrowsArchitecture { anchors } => write!(
+                f,
+                "drops {} from an accepted decision that asks the owner first, narrowing what \
+                 it governs: record the narrower decision and remove this one in one batch, \
+                 and the removal waits for the owner",
+                listed(anchors)
+            ),
+            Self::ListedRepairOfArchitecture => f.write_str(
+                "lists a repair of an accepted decision that asks the owner first, which may \
+                 narrow what it governs: give `repair_anchors` no `repairs`, which applies the \
+                 repairs `trurlic check` carries, where git says the code moved",
+            ),
+            Self::LeavesAskFirst { component } => write!(
+                f,
+                "moves an accepted decision that asks the owner first to `{component}`, where \
+                 it would not: record it anew there and remove this one, and the removal waits \
+                 for the owner"
             ),
             Self::InUse { decisions } => write!(
                 f,

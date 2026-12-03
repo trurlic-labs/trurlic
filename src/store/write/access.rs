@@ -186,8 +186,7 @@ impl Writer<'_> {
                 .map(|component| store.prepare_write(&path, component))
                 .transpose(),
             NodeFile::Decision(name) => state
-                .decisions
-                .get(name)
+                .decision_file(name)
                 .map(|decision| store.prepare_write(&path, decision))
                 .transpose(),
         }

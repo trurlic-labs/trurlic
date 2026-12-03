@@ -163,10 +163,13 @@ impl Server {
         let Some(requested) = params.get("protocolVersion").and_then(Value::as_str) else {
             return invalid_params("initialize needs a string `protocolVersion`");
         };
-        self.client
-            .initialize(ClientCapabilities::declared_in(params));
+        let version = negotiate(requested);
+        self.client.initialize(
+            ClientCapabilities::declared_in(params),
+            Revision::of(version),
+        );
         Reply::Success(Body::Value(json!({
-            "protocolVersion": negotiate(requested),
+            "protocolVersion": version,
             "capabilities": { "tools": {} },
             "serverInfo": {
                 "name": "trurlic",
@@ -182,6 +185,27 @@ fn negotiate(requested: &str) -> &'static str {
         .into_iter()
         .find(|version| *version == requested)
         .unwrap_or(LATEST_PROTOCOL_VERSION)
+}
+
+/// A protocol revision the server speaks, as what differs between them
+/// reads it: the shape of a form's single-select.
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]
+pub(super) enum Revision {
+    /// [`LATEST_PROTOCOL_VERSION`].
+    #[default]
+    Current,
+    /// 2025-06-18.
+    Previous,
+}
+
+impl Revision {
+    /// The revision `version`, one of [`PROTOCOL_VERSIONS`], names.
+    fn of(version: &str) -> Self {
+        match version == LATEST_PROTOCOL_VERSION {
+            true => Self::Current,
+            false => Self::Previous,
+        }
+    }
 }
 
 fn panicked(method: &str, payload: &(dyn Any + Send)) -> String {

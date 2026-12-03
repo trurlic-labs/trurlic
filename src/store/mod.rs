@@ -23,10 +23,12 @@ mod quality;
 pub(crate) mod testing;
 mod write;
 
+pub(crate) use apply::Effect;
 pub(crate) use apply::{
-    AddComponent, AnchorInput, Applied, Batch, Done, Field, LeftRepair, ListEdit, Merge,
-    MergeExpects, Op, OpKind, PatternNote, Record, Refusal, Remove, RemoveComponent, RemoveProof,
-    Rename, Repair, RepairAnchors, Repaired, Revise, ReviseComponent, Warning, WarningName,
+    AddComponent, AnchorInput, Answer, Answered, Applied, Batch, Done, Field, LeftRepair, ListEdit,
+    Merge, MergeExpects, Op, OpKind, PatternNote, Pending, Record, Refusal, Remove,
+    RemoveComponent, RemoveProof, Rename, Repair, RepairAnchors, Repaired, Revise, ReviseComponent,
+    Unanswered, Verdict, Warning, WarningName,
 };
 #[cfg(test)]
 pub(crate) use apply::{WarnMatch, WarningKind};
@@ -34,6 +36,7 @@ pub(crate) use cache::SymbolsKey;
 #[cfg(test)]
 pub(crate) use corpus::seeded;
 pub use format::Store;
+pub(crate) use format::TextKey;
 pub(crate) use format::{
     Fact, Loss, MigrationReport, PatternRecord, PlacementBasis, PlacementSource,
 };
@@ -42,13 +45,13 @@ pub(crate) use format::{ReadFailure, read_regular, read_regular_nofollow};
 pub use graph::ProjectState;
 pub(crate) use graph::{
     ASKS_FIRST, HELD_BY, Issue, IssueKind, Label, LinkedGraph, MainWorktree, PlacementFacts,
-    Reached, WorkTreeFacts, normalize_path,
+    Reached, WorkTreeFacts, normalize_path, text_faulty,
 };
 pub(crate) use model::limits;
 pub(crate) use model::{
-    Anchor, Decision, EdgeRule, FormatVersion, Level, PROJECT_COMPONENT, PROJECT_FILE, PathFault,
-    Proof, ProofInput, ProofKind, Quality, Reach, RuleInput, STORE_DIR, Status, StatusName,
-    TestInput, Timestamp, TimestampError,
+    AcceptedVia, Anchor, Decision, EdgeRule, FormatVersion, Level, PROJECT_COMPONENT, PROJECT_FILE,
+    PathFault, Proof, ProofInput, ProofKind, Quality, Reach, Removal, RemovalKind, RuleInput,
+    STORE_DIR, Status, StatusName, TestInput, Timestamp, TimestampError,
 };
 pub use model::{FORMAT_VERSION, Placement};
 pub(crate) use quality::Bar;

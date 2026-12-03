@@ -85,6 +85,67 @@ fn the_queue_ranks_each_decision_by_one_rule_of_its_order() {
     assert_golden("status_queue.json", &json);
 }
 
+/// The removal of `rule`, which asks first, and of `user`, which does
+/// not, each wait in the queue with the key of the text it shows and the
+/// change that proposed it: `rule` governs until the owner answers, `user`
+/// stopped at once, and the counts say what waits of the accepted ones.
+#[test]
+fn a_removal_of_an_accepted_decision_waits_in_the_queue_with_its_key() {
+    let project = ranked_once();
+    let batch = serde_json::json!({ "origin": "retire two", "ops": [
+        { "op": "remove", "name": "rule" },
+        { "op": "remove", "name": "user" },
+    ]});
+    let output = project.apply(&batch, &["--json"]);
+    assert!(output.status.success(), "{output:?}");
+
+    let json = trurlic_ok(project.path(), &["status", "--section", "queue", "--json"]);
+    let report: Value = serde_json::from_str(&json).unwrap();
+    let whole = |name: &str| {
+        let args = ["status", "--section", "decision", "--name", name, "--json"];
+        let json: Value = serde_json::from_str(&trurlic_ok(project.path(), &args)).unwrap();
+        json["decision"].clone()
+    };
+
+    let items = report["queue"]["items"].as_array().unwrap();
+    let removals: Vec<(&str, bool, &str)> = items
+        .iter()
+        .filter(|item| item.get("removal").is_some())
+        .map(|item| {
+            let name = item["decision"].as_str().unwrap();
+            (
+                name,
+                item["asks_first"].as_bool().unwrap(),
+                item["origin"].as_str().unwrap(),
+            )
+        })
+        .collect();
+    assert_eq!(
+        removals,
+        [("rule", true, "retire two"), ("user", false, "retire two")]
+    );
+    let counts = &report["counts"];
+    assert_eq!(
+        (
+            counts["queue"]["removals"].clone(),
+            counts["queue"]["accepted"].clone()
+        ),
+        (2.into(), 0.into())
+    );
+    assert_eq!(counts["accepted_changes"]["removed"], 2);
+    let (rule, user) = (whole("rule"), whole("user"));
+    assert_eq!(
+        (rule["governs"].clone(), user["governs"].clone()),
+        (true.into(), false.into())
+    );
+    assert_eq!(user["removal"]["origin"], "retire two");
+    let keyed = items
+        .iter()
+        .find(|item| item["decision"] == "user")
+        .unwrap();
+    assert_eq!(keyed["key"], user["key"]);
+}
+
 /// The JSON of `trurlic status --section queue` in `dir`, from `from`.
 fn page(dir: &Path, from: Option<&str>) -> (usize, Value) {
     let mut args = vec!["status", "--section", "queue", "--json"];

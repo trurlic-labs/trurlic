@@ -174,6 +174,27 @@ a.ql:hover { background: var(--panel); }
 .chh i { font-family: var(--sans); font-weight: 500; color: var(--muted); }
 .sh + .chg .chh { border-top: 0; }
 
+/* the owner's answers: a mark in its dashed ring, the
+   bar a question is answered in, the control that sends the marks, and
+   what the last send wrote, a text changed since it was read in blue */
+.mring { flex: none; display: inline-grid; place-items: center; width: 20px; height: 20px; border: 1.5px dashed var(--text); border-radius: 50%; font-family: var(--mono); font-size: 11px; font-weight: 700; line-height: 1; color: var(--text); }
+.mring.done { border-style: solid; border-color: var(--line2); color: var(--muted); }
+.mring.again { border-color: var(--acc); color: var(--acc); }
+.abar { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; }
+.abtn { display: inline-flex; align-items: center; gap: 8px; min-height: 34px; padding: 0 8px 0 12px; border: 1px solid var(--line2); border-radius: 8px; font-size: 13px; font-weight: 500; }
+.abtn:hover { background: var(--line); }
+.abtn[aria-pressed="true"] { border-style: dashed; border-color: var(--text); }
+.abtn.quiet { color: var(--muted); }
+.chh .abtn { min-height: 28px; margin-left: 12px; font-family: var(--sans); }
+.submit { display: inline-flex; align-items: center; gap: 8px; height: 36px; padding: 0 6px 0 12px; border: 1.5px dashed var(--text); border-radius: 8px; font-size: 13px; font-weight: 600; }
+.submit:disabled { opacity: .6; cursor: default; }
+.drec { font-size: 12px; color: var(--faint); }
+.rmv { display: flex; flex-direction: column; gap: 6px; padding: 14px 18px; border: 1px dashed var(--line2); border-radius: 12px; font-size: 14px; }
+.rmh { display: flex; align-items: center; gap: 10px; }
+.rmv .quiet { color: var(--muted); }
+.sent .block { margin-top: 12px; }
+.chh.again { color: var(--acc); }
+
 /* a prompt to copy for an agent */
 .pblk { display: flex; flex-direction: column; border: 1px solid var(--line2); border-radius: 12px; background: var(--panel); overflow: hidden; }
 .pbh { display: flex; align-items: center; justify-content: space-between; gap: 12px; min-height: 46px; padding: 4px 8px 4px 18px; border-bottom: 1px solid var(--line); background: var(--raised); }

@@ -117,7 +117,7 @@ fn an_empty_batch_and_an_origin_of_two_lines_are_refused() {
     );
 
     let mut forged = batch(vec![Op::Record(record("new", "auth"))]);
-    forged.origin = Some("row 7\nOrigin: forged".into());
+    forged.origin = Some("signing keys\nOrigin: forged".into());
     let err = apply_batch(&store, forged).unwrap_err();
     let Error::Refused(refusal) = err else {
         panic!("{err}");
@@ -127,7 +127,7 @@ fn an_empty_batch_and_an_origin_of_two_lines_are_refused() {
         refusal.rule,
         Rule::Text {
             field: crate::store::TextField::Origin,
-            fault: TextFault::LineBreak { at: 5 }
+            fault: TextFault::LineBreak { at: 12 }
         }
     );
 }
@@ -151,7 +151,11 @@ fn a_batch_is_one_history_commit_of_its_files() {
 
     assert_eq!(
         graph_log(&store),
-        ["apply\n\nOrigin: row 7", "apply\n\nOrigin: row 7", "init"]
+        [
+            "apply\n\nOrigin: signing keys",
+            "apply\n\nOrigin: signing keys",
+            "init"
+        ]
     );
     assert_eq!(
         changed_in(&store, "HEAD"),
@@ -182,9 +186,9 @@ fn a_rename_of_a_listed_component_commits_project_toml_with_its_files() {
     assert_eq!(
         graph_log(&store),
         [
-            "apply\n\nOrigin: row 7",
+            "apply\n\nOrigin: signing keys",
             "hand edit",
-            "apply\n\nOrigin: row 7",
+            "apply\n\nOrigin: signing keys",
             "init"
         ]
     );

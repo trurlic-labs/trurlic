@@ -9,7 +9,9 @@
 //! route's input schema states, so the spec that parses a call's
 //! arguments parses them, and an unknown or malformed one is the
 //! command's own refusal. A result is answered 200, a refusal 422, each
-//! with the JSON `--json` prints.
+//! with the JSON `--json` prints. The owner's answers are the one route
+//! taken by `POST`, its body the arguments, written by the write every
+//! answer ends in, as given through the page.
 
 use std::path::Path;
 
@@ -19,13 +21,13 @@ use crate::discovery::discover;
 use crate::git::{self, DotGit};
 use crate::tools::check::{CheckArgs, DecisionArgs};
 use crate::tools::{
-    DECISIONS, FRAME, GitFacts, MAP, ResultKind, SEARCH, STATUS, Stamp, StampArgs, TEXT, Tool,
-    ToolError, ToolResult, input_schema, parsed, stamp,
+    DECISIONS, FRAME, GitFacts, GivenArgs, MAP, ResultKind, SEARCH, STATUS, Stamp, StampArgs, TEXT,
+    Tool, ToolError, ToolResult, Via, given, input_schema, parsed, stamp,
 };
 
 use super::super::check::{decision_json, json_page};
 use super::super::fitted;
-use super::request::Request;
+use super::request::ANSWERS_PATH;
 use super::response::{Response, Status};
 
 /// The type of the page's scripts, native ES modules.
@@ -35,7 +37,7 @@ const SCRIPT: &str = "text/javascript; charset=utf-8";
 /// files of `ui/` and of `ui/logic/`, compiled into the binary as they
 /// are, so nothing is read from disk for them and no build step stands
 /// between.
-const PAGE: [(&str, &str, &[u8]); 26] = [
+const PAGE: [(&str, &str, &[u8]); 28] = [
     (
         "/",
         "text/html; charset=utf-8",
@@ -45,6 +47,11 @@ const PAGE: [(&str, &str, &[u8]); 26] = [
         "/page.css",
         "text/css; charset=utf-8",
         include_bytes!("../../../ui/page.css"),
+    ),
+    (
+        "/answers.js",
+        SCRIPT,
+        include_bytes!("../../../ui/answers.js"),
     ),
     ("/api.js", SCRIPT, include_bytes!("../../../ui/api.js")),
     (
@@ -106,6 +113,11 @@ const PAGE: [(&str, &str, &[u8]); 26] = [
         include_bytes!("../../../ui/logic/margin.js"),
     ),
     (
+        "/logic/marks.js",
+        SCRIPT,
+        include_bytes!("../../../ui/logic/marks.js"),
+    ),
+    (
         "/logic/names.js",
         SCRIPT,
         include_bytes!("../../../ui/logic/names.js"),
@@ -153,10 +165,12 @@ pub(super) enum Route {
     Stamp,
     /// A file's text by a window of lines.
     Text,
+    /// The owner's answers, by `POST`.
+    Accept,
 }
 
 impl Route {
-    pub(super) const ALL: [Self; 9] = [
+    pub(super) const ALL: [Self; 10] = [
         Self::Status,
         Self::Check,
         Self::CheckDecision,
@@ -166,6 +180,7 @@ impl Route {
         Self::Search,
         Self::Stamp,
         Self::Text,
+        Self::Accept,
     ];
 
     pub(super) const fn path(self) -> &'static str {
@@ -179,6 +194,7 @@ impl Route {
             Self::Search => "/api/map/search",
             Self::Stamp => "/api/stamp",
             Self::Text => "/api/text",
+            Self::Accept => ANSWERS_PATH,
         }
     }
 
@@ -194,6 +210,7 @@ impl Route {
             Self::Search => Value::Object(SEARCH.input_schema()),
             Self::Stamp => Value::Object(input_schema::<StampArgs>()),
             Self::Text => Value::Object(TEXT.input_schema()),
+            Self::Accept => Value::Object(input_schema::<GivenArgs>()),
         }
     }
 
@@ -210,22 +227,68 @@ impl Route {
             Self::Search => fitted(&SEARCH.run(cwd, arguments)),
             Self::Stamp => fitted(&stamp_of(cwd, arguments)),
             Self::Text => fitted(&TEXT.run(cwd, arguments)),
+            Self::Accept => fitted(&given(cwd, arguments, Via::Ui)),
         }
     }
 }
 
-/// The answer to `request`, a `GET` the server read, found from `cwd`.
-pub(super) fn answer(cwd: &Path, request: &Request) -> Response {
-    let path = request.path.as_str();
-    if let Some((_, content_type, bytes)) = PAGE.iter().find(|(served, ..)| *served == path) {
-        return Response::file(content_type, bytes);
+/// The name the page keeps the owner's marks under: 32 hexadecimal digits
+/// of BLAKE3 over the canonical path of the graph found from `cwd`, or of
+/// `cwd` where none is found. Nothing secret, and the same for every
+/// server of one graph, so marks made for one graph are never read, or
+/// sent, by the page of another served on the same port.
+fn graph_of(cwd: &Path) -> String {
+    let dir = discover(cwd).map_or_else(|_| cwd.to_path_buf(), |store| store.root().to_path_buf());
+    let dir = dir.canonicalize().unwrap_or(dir);
+    let hash = blake3::hash(dir.as_os_str().as_encoded_bytes());
+    hash.as_bytes()[..GRAPH_NAME_BYTES]
+        .iter()
+        .map(|byte| format!("{byte:02x}"))
+        .collect()
+}
+
+/// The bytes of the hash that name a graph: 128 bits, as a key's.
+const GRAPH_NAME_BYTES: usize = 16;
+
+/// The answer to a `GET` of `path` with `query`, found from `cwd`; the
+/// document is served with `token` and the name of the graph it serves.
+pub(super) fn answer(cwd: &Path, path: &str, query: &[(String, String)], token: &str) -> Response {
+    if let Some((served, content_type, bytes)) = PAGE.iter().find(|(served, ..)| *served == path) {
+        return match *served {
+            "/" => Response::document(content_type, bytes, token, &graph_of(cwd)),
+            _ => Response::file(content_type, bytes),
+        };
     }
-    let Some(route) = Route::ALL.into_iter().find(|route| route.path() == path) else {
+    // The answers are no `GET`'s, whatever reached here.
+    let mut routes = Route::ALL
+        .into_iter()
+        .filter(|&route| route != Route::Accept);
+    let Some(route) = routes.find(|route| route.path() == path) else {
         let message = format!("`{path}` is no route and no file of the page");
         return Response::text(Status::NotFound, message);
     };
-    let arguments = arguments(&request.query, &route.input_schema());
-    let (text, kind) = route.answer(cwd, &arguments).into_parts();
+    let arguments = arguments(query, &route.input_schema());
+    json(route.answer(cwd, &arguments))
+}
+
+/// The answer to the owner's answers, `body` the JSON of their arguments,
+/// found from `cwd`.
+pub(super) fn answers(cwd: &Path, body: &[u8]) -> Response {
+    match serde_json::from_slice::<Value>(body) {
+        Ok(Value::Object(arguments)) => json(Route::Accept.answer(cwd, &arguments)),
+        // Any other text, or JSON that is no object.
+        _ => Response::refusal(
+            Status::BadRequest,
+            "body",
+            "the answers' body is a JSON object of their arguments",
+        ),
+    }
+}
+
+/// The response of a route's `result`: 200 with a result, 422 with a
+/// refusal.
+fn json(result: ToolResult) -> Response {
+    let (text, kind) = result.into_parts();
     let status = match kind {
         ResultKind::Structured(_) => Status::Ok,
         ResultKind::Refusal => Status::UnprocessableContent,
@@ -277,10 +340,16 @@ fn stamp_of(cwd: &Path, arguments: &Map<String, Value>) -> Result<Stamp, ToolErr
 
 #[cfg(test)]
 mod tests {
+    use std::fs;
+
+    use tempfile::TempDir;
+
+    use super::super::response::{GRAPH_SLOT, TOKEN_SLOT};
     use super::*;
+    use crate::store::testing::shared_store;
     use crate::tools::check::{CheckPage, DecisionCheck};
-    use crate::tools::result_schema;
     use crate::tools::testing::assert_golden;
+    use crate::tools::{Accepted, result_schema};
 
     /// The schemas of every route, by path: what the page's types are
     /// generated from, and the routes an integration test asks, each
@@ -300,6 +369,7 @@ mod tests {
                     Route::Search => SEARCH.output_schema(),
                     Route::Stamp => result_schema::<Stamp>(),
                     Route::Text => TEXT.output_schema(),
+                    Route::Accept => result_schema::<Accepted>(),
                 });
                 let schemas = serde_json::json!({
                     "inputSchema": route.input_schema(),
@@ -431,6 +501,53 @@ mod tests {
                 }
             }
         }
+    }
+
+    /// The document holds the elements its token and its graph's name are
+    /// served in once each, and each is served in its own; no other file
+    /// holds them.
+    #[test]
+    fn the_document_is_served_with_the_token_and_the_graph_in_their_one_slots() {
+        let token = "0123456789abcdef0123456789abcdef";
+        for (path, _, bytes) in PAGE {
+            let text = std::str::from_utf8(bytes).unwrap();
+            for slot in [TOKEN_SLOT, GRAPH_SLOT] {
+                assert_eq!(
+                    text.matches(slot).count(),
+                    usize::from(path == "/"),
+                    "{path}"
+                );
+            }
+        }
+
+        let document = answer(Path::new("."), "/", &[], token);
+
+        let text = String::from_utf8(document.body().to_vec()).unwrap();
+        assert!(text.contains(&format!(
+            "<meta name=\"trurlic-token\" content=\"{token}\">"
+        )));
+        let graph = graph_of(Path::new("."));
+        assert!(text.contains(&format!(
+            "<meta name=\"trurlic-graph\" content=\"{graph}\">"
+        )));
+    }
+
+    /// A graph is named alike from any directory of its project and apart
+    /// from another graph's, so marks follow the graph and not the port.
+    #[test]
+    fn a_graph_is_named_alike_from_its_tree_and_apart_from_another() {
+        let (one, other) = (TempDir::new().unwrap(), TempDir::new().unwrap());
+        for tmp in [&one, &other] {
+            shared_store(tmp.path());
+            fs::create_dir(tmp.path().join("src")).unwrap();
+        }
+
+        let named = graph_of(one.path());
+
+        assert_eq!(named.len(), 32);
+        assert!(named.bytes().all(|byte| byte.is_ascii_hexdigit()));
+        assert_eq!(graph_of(&one.path().join("src")), named);
+        assert_ne!(graph_of(other.path()), named);
     }
 
     #[test]

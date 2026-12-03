@@ -13,12 +13,20 @@
 //! each decision gained, a repair to an anchor it held already gaining
 //! none, and judge no proof; a refusal names that decision, and the repair
 //! when one was listed. A change of anchors leaves the status alone.
+//!
+//! A listed repair is the caller's word, which may narrow what a decision
+//! governs, so one of an accepted decision that asks the owner first is
+//! refused; the map is the repairs the tree carries, where git says the
+//! code moved, which keep the scope and repair every decision ever
+//! accepted that governs. A decision whose removal waits is not repaired by
+//! a listed repair.
 
 use std::collections::{BTreeMap, BTreeSet};
 
 use super::applied::{Done, LeftRepair, Repaired};
 use super::check::{Fault, Sources};
 use super::context::Context;
+use super::decision::{existing, not_pending};
 use super::edit::Edit;
 use super::ops::{AnchorInput, Field, OpKind, Repair, RepairAnchors};
 use super::refusal::{NodeKind, Rule};
@@ -108,6 +116,12 @@ fn replace(edit: &mut Edit<'_>, index: usize, repair: Repair) -> Result<Change, 
     let to = anchor(to).map_err(|rule| at("to", rule))?;
     if to == from {
         return Err(at("to", Rule::NoChange));
+    }
+    let named = |fault: Fault| at("decision", fault.rule);
+    let held = existing(edit, &decision, Field::Repairs).map_err(named)?;
+    not_pending(&decision, held, Field::Repairs).map_err(named)?;
+    if held.status.ever_accepted() && edit.state().asks_first(held) {
+        return Err(at("decision", Rule::ListedRepairOfArchitecture));
     }
     let Some(held) = edit.decision_mut(&decision) else {
         let kind = NodeKind::Decision;
@@ -413,8 +427,8 @@ mod tests {
     use crate::store::graph::NodeFile;
     use crate::store::model::{AcceptedText, Anchor, Status};
     use crate::store::testing::{
-        OUTGROWS_ITS_CACHE, anchor, apply, changed_in, coin_flips, files, graph, graph_log, named,
-        refused, sample_decision, shared_store, test_proof, write_node,
+        OUTGROWS_ITS_CACHE, anchor, apply, ask_first, changed_in, coin_flips, files, graph,
+        graph_log, named, refused, sample_decision, shared_store, test_proof, write_node,
     };
     use crate::store::{AnchorInput, Field, Store};
 
@@ -441,6 +455,8 @@ mod tests {
         for (name, decision) in [("sign", sign), ("rotate", rotate), ("audit", audit)] {
             write_node(store, &NodeFile::Decision(name.into()), &decision);
         }
+        // A listed repair of a decision that asks first is refused.
+        ask_first(store, &[]);
     }
 
     fn repair(decision: &str, from: AnchorInput, to: AnchorInput) -> Repair {
@@ -551,7 +567,7 @@ mod tests {
             .filter(|key| after[*key] != before[*key])
             .collect();
         assert_eq!(changed, ["decisions/rotate.toml", "decisions/sign.toml"]);
-        assert_eq!(graph_log(&store)[0], "apply\n\nOrigin: row 7");
+        assert_eq!(graph_log(&store)[0], "apply\n\nOrigin: signing keys");
         assert_eq!(
             changed_in(&store, "HEAD"),
             ["decisions/rotate.toml", "decisions/sign.toml"]
@@ -582,6 +598,8 @@ mod tests {
         for (name, decision) in [("sign", sign), ("rotate", rotate)] {
             write_node(&store, &NodeFile::Decision(name.into()), &decision);
         }
+        // A listed repair of a decision that asks first is refused.
+        ask_first(&store, &[]);
         let listed = repair(
             "sign",
             anchor("tests/old.rs", Some("signs")),
@@ -743,6 +761,47 @@ mod tests {
         assert_eq!(files(&store), before);
     }
 
+    /// `sign`, accepted and asking first: a repair the caller lists may
+    /// narrow it and is refused, naming the form that keeps its scope; the
+    /// repairs the tree carries are written, and it stays accepted.
+    #[test]
+    fn a_listed_repair_of_a_decision_that_asks_first_is_refused_and_the_carried_one_kept() {
+        let tmp = TempDir::new().unwrap();
+        let store = graph(tmp.path());
+        anchored(&store);
+        ask_first(&store, &["project"]);
+        let listed = repair(
+            "sign",
+            anchor("src/old.rs", Some("sign")),
+            anchor("src/new.rs", Some("sign")),
+        );
+
+        let refusal = refused(&store, op(vec![listed]));
+
+        let (rule, path, message) = named(&refusal);
+        assert_eq!(
+            (rule, path.as_str()),
+            (
+                "listed_repair_of_architecture",
+                "ops[0].repairs[0].decision"
+            )
+        );
+        assert!(message.contains("no `repairs`"), "{message}");
+        apply(
+            &store,
+            vec![every(&[("src/old.rs::sign", "src/new.rs::sign")])],
+        )
+        .unwrap();
+        assert_eq!(anchors(&store, "sign"), ["src/kept.rs", "src/new.rs::sign"]);
+        let sign = store
+            .load_state()
+            .unwrap()
+            .decisions
+            .remove("sign")
+            .unwrap();
+        assert_eq!(sign.status, Status::Accepted { via: None });
+    }
+
     /// The decisions `a` to `e`, each holding the anchors listed, under
     /// `anchors_max = 1` and a `refuse` pattern for `vendor/` over anchors.
     fn vendored(tmp: &TempDir) -> Store {
@@ -758,6 +817,8 @@ mod tests {
             decision.anchors = held_anchors.iter().map(|spelled| held(spelled)).collect();
             write_node(&store, &NodeFile::Decision(name.into()), &decision);
         }
+        // A listed repair of a decision that asks first is refused.
+        ask_first(&store, &[]);
         let path = store.project_path();
         let text = fs::read_to_string(&path).unwrap();
         let table = "[quality]\nanchors_max = 1\n[[quality.patterns]]\npattern = 'vendor/'\n\

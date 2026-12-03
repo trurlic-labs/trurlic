@@ -9,6 +9,7 @@
 //! moved.
 
 mod canonical;
+mod key;
 mod layout;
 mod load;
 pub(in crate::store) mod migration;
@@ -18,6 +19,7 @@ mod standing;
 #[cfg(test)]
 pub(in crate::store) use canonical::is_canonical;
 pub(in crate::store) use canonical::{Canonical, canonical};
+pub(crate) use key::TextKey;
 pub use layout::Store;
 pub(crate) use layout::StorePathFault;
 #[cfg(test)]

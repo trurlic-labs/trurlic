@@ -26,18 +26,34 @@ const JSON: &str = "application/json";
 /// The type of a message the server writes itself.
 const TEXT: &str = "text/plain; charset=utf-8";
 
+/// The element of the page's document that the server serves with its
+/// token as the content.
+pub(super) const TOKEN_SLOT: &str = "<meta name=\"trurlic-token\" content=\"\">";
+
+/// The element of the page's document that the server serves with the
+/// name of the graph it serves as the content.
+pub(super) const GRAPH_SLOT: &str = "<meta name=\"trurlic-graph\" content=\"\">";
+
+/// The method of every path but the answers'.
+const GET: &str = "GET";
+
+/// The method of the answers' path.
+const POST: &str = "POST";
+
 /// The statuses the server answers with.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub(super) enum Status {
     /// A page's file, or a command's result.
     Ok,
-    /// A head or a query that breaks the grammar.
+    /// A head or a query that breaks the grammar, or answers whose body is
+    /// not one the server reads.
     BadRequest,
-    /// A `Host` that names another server, or a request another site sent.
+    /// A `Host` that names another server, a request another site sent,
+    /// or answers from another origin or without the server's token.
     Forbidden,
     /// A path that is no route and no file of the page.
     NotFound,
-    /// A method other than `GET`.
+    /// A method the path is not served by.
     MethodNotAllowed,
     /// A command's refusal, its JSON the body.
     UnprocessableContent,
@@ -62,11 +78,13 @@ impl Status {
     }
 }
 
-/// A response: its status, the type of its body and the body.
+/// A response: its status, the type of its body and the body, and on a
+/// 405 the methods the path is served by.
 pub(super) struct Response {
     status: Status,
     content_type: &'static str,
     body: Cow<'static, [u8]>,
+    allow: &'static str,
 }
 
 impl Response {
@@ -76,6 +94,29 @@ impl Response {
             status: Status::Ok,
             content_type,
             body: Cow::Borrowed(bytes),
+            allow: GET,
+        }
+    }
+
+    /// The page's document, [`TOKEN_SLOT`] holding `token` and
+    /// [`GRAPH_SLOT`] `graph`, each hexadecimal digits, which no markup can
+    /// be made of.
+    pub(super) fn document(
+        content_type: &'static str,
+        bytes: &'static [u8],
+        token: &str,
+        graph: &str,
+    ) -> Self {
+        let token = format!("<meta name=\"trurlic-token\" content=\"{token}\">");
+        let graph = format!("<meta name=\"trurlic-graph\" content=\"{graph}\">");
+        let text = String::from_utf8_lossy(bytes)
+            .replacen(TOKEN_SLOT, &token, 1)
+            .replacen(GRAPH_SLOT, &graph, 1);
+        Self {
+            status: Status::Ok,
+            content_type,
+            body: Cow::Owned(text.into_bytes()),
+            allow: GET,
         }
     }
 
@@ -85,7 +126,15 @@ impl Response {
             status,
             content_type: JSON,
             body: Cow::Owned(text.into_bytes()),
+            allow: GET,
         }
+    }
+
+    /// A refusal the server makes itself, as a command's is written:
+    /// `{"error": {"kind", "message"}}`.
+    pub(super) fn refusal(status: Status, kind: &str, message: &str) -> Self {
+        let error = serde_json::json!({ "error": { "kind": kind, "message": message } });
+        Self::json(status, error.to_string())
     }
 
     /// A line the server writes itself, of why it answers `status`.
@@ -94,7 +143,22 @@ impl Response {
             status,
             content_type: TEXT,
             body: Cow::Owned(message.into_bytes()),
+            allow: GET,
         }
+    }
+
+    /// The 405 of the path served by `POST` alone, of why.
+    pub(super) fn not_allowed_but_post(message: String) -> Self {
+        Self {
+            allow: POST,
+            ..Self::text(Status::MethodNotAllowed, message)
+        }
+    }
+
+    /// The body.
+    #[cfg(test)]
+    pub(super) fn body(&self) -> &[u8] {
+        &self.body
     }
 
     /// Write this response to `stream` within [`WRITE_TIME_BOUND`], then
@@ -123,7 +187,7 @@ impl Response {
     /// line and the body.
     fn bytes(&self) -> Vec<u8> {
         let allow = match self.status {
-            Status::MethodNotAllowed => "Allow: GET\r\n",
+            Status::MethodNotAllowed => format!("Allow: {}\r\n", self.allow),
             // Every other status names no method.
             Status::Ok
             | Status::BadRequest
@@ -131,7 +195,7 @@ impl Response {
             | Status::NotFound
             | Status::UnprocessableContent
             | Status::InternalError
-            | Status::Unavailable => "",
+            | Status::Unavailable => String::new(),
         };
         let head = format!(
             "HTTP/1.1 {}\r\n\

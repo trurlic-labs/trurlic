@@ -1,13 +1,13 @@
 component = "commands"
 choice = "trurlic ui serves on 127.0.0.1 one page compiled into the binary and the JSON the commands print, holds no state between requests and computes no fact"
-reason = "The owner reads the design on a page whose every count, rank and status is a field a command gives, so the page and the command line cannot disagree. The server sits in commands and reaches the tools through tools alone, never through mcp. Every route but two is the JSON a command prints with --json for the same arguments: status with each of its sections, check --json, and map --json for a level, a file's frame and a search. The two the page alone reads, the change stamp and a file's text by a window of lines, are Output types in tools beside the others, so the page's types are generated from their outputSchema as from the rest; tests/integration/golden/ui_routes.json pins every route's schemas by path. Like serve, the server keeps only the directory it was started in: each request finds the store and loads what it reads, so a hand edit is on the page at its next request, and where no graph is every route is the no_project refusal naming trurlic init while the page is still served. The page's files are a closed table of paths to bytes compiled in from ui/, so nothing is read from disk for them. It prints its address and opens no browser."
+reason = "The owner reads the design on a page whose every count, rank and status is a field a command gives, so the page and the command line cannot disagree. The server sits in commands and reaches the tools through tools alone, never through mcp. Every route but three is the JSON a command prints with --json for the same arguments: status with each of its sections, check --json, map --json for a level, a file's frame and a search, and review --json. The three the page alone reads, the change stamp, a file's text by a window of lines and the owner's answers, are Output types in tools beside the others, so the page's types are generated from their schemas as from the rest; tests/integration/golden/ui_routes.json pins every route's schemas by path. Like serve, the server keeps only the directory it was started in and its token: each request finds the store and loads what it reads, so a hand edit is on the page at its next request, and where no graph is every route is the no_project refusal naming trurlic init while the page is still served. The page's files are a closed table of paths to bytes compiled in from ui/, so nothing is read from disk for them. It prints its address and opens no browser."
 alternatives = [
     "Serve the routes through the MCP server's tool calls: rejected because the page speaks HTTP and would depend on a module of a protocol it does not speak, and check is no tool",
     "Read the page's files from disk at run time: rejected because the binary and a directory beside it could drift apart, and a path to serve from is a second file read to guard",
     "Open a browser on start: rejected because the owner may keep the page open across restarts or run the server where no browser is",
 ]
-status = "accepted"
-origin = "trurlic ui: the server of the owner's page"
+status = "proposed"
+origin = "the owner's answers on the page: one POST with the server's token, marks sent to the one write"
 created = "2026-11-30T23:48:56.030839609Z"
 anchors = [
     { file = "src/cli.rs", symbol = "ProjectCommand::Ui" },
@@ -18,4 +18,13 @@ anchors = [
 ]
 depends_on = [
     "no-process-holds-the-graph-between-calls-and-no-cache-stands-in-for-a-load",
+]
+
+[accepted_text]
+choice = "trurlic ui serves on 127.0.0.1 one page compiled into the binary and the JSON the commands print, holds no state between requests and computes no fact"
+reason = "The owner reads the design on a page whose every count, rank and status is a field a command gives, so the page and the command line cannot disagree. The server sits in commands and reaches the tools through tools alone, never through mcp. Every route but two is the JSON a command prints with --json for the same arguments: status with each of its sections, check --json, and map --json for a level, a file's frame and a search. The two the page alone reads, the change stamp and a file's text by a window of lines, are Output types in tools beside the others, so the page's types are generated from their outputSchema as from the rest; tests/integration/golden/ui_routes.json pins every route's schemas by path. Like serve, the server keeps only the directory it was started in: each request finds the store and loads what it reads, so a hand edit is on the page at its next request, and where no graph is every route is the no_project refusal naming trurlic init while the page is still served. The page's files are a closed table of paths to bytes compiled in from ui/, so nothing is read from disk for them. It prints its address and opens no browser."
+alternatives = [
+    "Serve the routes through the MCP server's tool calls: rejected because the page speaks HTTP and would depend on a module of a protocol it does not speak, and check is no tool",
+    "Read the page's files from disk at run time: rejected because the binary and a directory beside it could drift apart, and a path to serve from is a second file read to guard",
+    "Open a browser on start: rejected because the owner may keep the page open across restarts or run the server where no browser is",
 ]

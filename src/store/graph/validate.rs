@@ -10,7 +10,7 @@ use std::collections::{BTreeMap, BTreeSet};
 use std::fmt;
 
 use super::state::{NodeFile, ProjectState};
-use crate::store::model::{Decision, PROJECT_COMPONENT, Status};
+use crate::store::model::{Decision, PROJECT_COMPONENT, RemovalKind, Status};
 use crate::store::model::{NameFault, name_fault};
 use crate::store::model::{TextField, fault};
 
@@ -25,8 +25,11 @@ pub(crate) enum IssueKind {
     NameShared,
     /// A decision whose component does not exist.
     ComponentMissing,
-    /// A `depends_on` that names no decision.
+    /// A `depends_on` that names no decision that governs.
     DependencyMissing,
+    /// A pending removal's `merge_into` or `repoint_to` that names no
+    /// decision that governs.
+    RemovalTargetMissing,
     /// A name `[ownership] ask_first` lists that is neither a component
     /// nor `project`.
     AskFirstMissing,
@@ -58,12 +61,13 @@ pub(crate) enum IssueKind {
 }
 
 impl IssueKind {
-    pub(crate) const ALL: [Self; 18] = [
+    pub(crate) const ALL: [Self; 19] = [
         Self::NameInvalid,
         Self::NameReserved,
         Self::NameShared,
         Self::ComponentMissing,
         Self::DependencyMissing,
+        Self::RemovalTargetMissing,
         Self::AskFirstMissing,
         Self::SelfEdge,
         Self::DependsOnCycle,
@@ -88,6 +92,7 @@ impl IssueKind {
             Self::NameShared => "name_shared",
             Self::ComponentMissing => "component_missing",
             Self::DependencyMissing => "dependency_missing",
+            Self::RemovalTargetMissing => "removal_target_missing",
             Self::AskFirstMissing => "ask_first_missing",
             Self::SelfEdge => "self_edge",
             Self::DependsOnCycle => "depends_on_cycle",
@@ -138,11 +143,16 @@ impl Issue {
             | IssueKind::InvalidAlternative
             | IssueKind::InvalidOrigin
             | IssueKind::InvalidDescription => subject == name,
-            IssueKind::DependencyMissing | IssueKind::SelfEdge => {
+            IssueKind::DependencyMissing
+            | IssueKind::RemovalTargetMissing
+            | IssueKind::SelfEdge => {
                 let from = subject
                     .strip_prefix(name)
                     .is_some_and(|rest| rest.starts_with(" -> "));
-                from || subject.ends_with(&format!(" -> {name} ({DEPENDS_ON})"))
+                let to = subject
+                    .rsplit_once(" (")
+                    .is_some_and(|(edge, _)| edge.ends_with(&format!(" -> {name}")));
+                from || to
             }
             IssueKind::DependsOnCycle => subject.split(", ").any(|member| member == name),
             // Placement issues are about the graph directory, not a node.
@@ -171,16 +181,18 @@ impl Issue {
             | IssueKind::InvalidAlternative
             | IssueKind::InvalidOrigin
             | IssueKind::InvalidDescription => carried_name(subject, carried).to_owned(),
-            IssueKind::DependencyMissing => match subject.split_once(" -> ") {
-                Some((from, rest)) => format!("{} -> {rest}", carried_name(from, carried)),
-                None => subject.to_owned(),
-            },
-            IssueKind::SelfEdge => match subject.split_once(" -> ") {
-                Some((node, _)) => {
-                    let node = carried_name(node, carried);
-                    format!("{node} -> {node} ({DEPENDS_ON})")
+            IssueKind::DependencyMissing | IssueKind::RemovalTargetMissing => {
+                match subject.split_once(" -> ") {
+                    Some((from, rest)) => format!("{} -> {rest}", carried_name(from, carried)),
+                    None => subject.to_owned(),
                 }
-                None => subject.to_owned(),
+            }
+            IssueKind::SelfEdge => match (subject.split_once(" -> "), subject.rsplit_once(" (")) {
+                (Some((node, _)), Some((_, key))) => {
+                    let node = carried_name(node, carried);
+                    format!("{node} -> {node} ({key}")
+                }
+                _ => subject.to_owned(),
             },
             IssueKind::DependsOnCycle => carry_members(subject.split(", "), carried).join(", "),
             // A listed name that names no component: no node a write
@@ -198,6 +210,21 @@ impl Issue {
 
 /// The edge field, as an edge subject names it.
 const DEPENDS_ON: &str = "depends_on";
+
+/// Whether the decision `decision`, the file `name`, holds a text that
+/// breaks its rule, each an issue `check` reports: its name, a field of its
+/// text or of the accepted text a revision keeps, an origin, or the name its
+/// removal goes to. Such a text may hold a character that hides or
+/// reorders what a surface shows, so no surface puts it to the owner.
+#[must_use]
+pub(crate) fn text_faulty(name: &str, decision: &Decision) -> bool {
+    let mut issues = Vec::new();
+    check_text(&mut issues, name, decision);
+    let target = decision.removal.as_ref().and_then(|r| r.kind.target());
+    !issues.is_empty()
+        || name_fault(name).is_some()
+        || target.is_some_and(|target| name_fault(target).is_some())
+}
 
 impl ProjectState {
     /// Every issue in the graph, sorted by kind, subject and message. Empty
@@ -221,9 +248,8 @@ impl ProjectState {
             .keys()
             .map(|name| (name, component_file as FileOf));
         let decisions = self
-            .decisions
-            .keys()
-            .map(|name| (name, decision_file as FileOf));
+            .decision_files()
+            .map(|(name, _)| (name, decision_file as FileOf));
         for (name, file) in components.chain(decisions) {
             if let Some(fault) = name_fault(name) {
                 let kind = match fault {
@@ -235,7 +261,7 @@ impl ProjectState {
             }
         }
         for name in self.components.keys() {
-            if self.decisions.contains_key(name) {
+            if self.decision_file(name).is_some() {
                 issues.push(issue(
                     IssueKind::NameShared,
                     name,
@@ -262,11 +288,12 @@ impl ProjectState {
         }
     }
 
-    /// Each decision's component exists, each `depends_on` names a
-    /// decision, not its own, and every text it holds meets
-    /// `store::model::text`.
+    /// Each decision's component exists, each `depends_on` and the
+    /// decision a pending removal names is a decision that governs, not its
+    /// own, and every text it holds meets `store::model::text`; a removed
+    /// decision's file is held to them as well, so the owner can keep it.
     fn check_decisions(&self, issues: &mut Vec<Issue>) {
-        for (name, decision) in &self.decisions {
+        for (name, decision) in self.decision_files() {
             let component = &decision.component;
             if component != PROJECT_COMPONENT && !self.components.contains_key(component) {
                 issues.push(issue(
@@ -279,27 +306,47 @@ impl ProjectState {
                 ));
             }
             for target in &decision.depends_on {
-                self.check_edge(issues, name, target);
+                self.check_edge(issues, name, target, DEPENDS_ON);
+            }
+            if let Some(removal) = &decision.removal
+                && let Some(target) = removal.kind.target()
+            {
+                let key = match removal.kind {
+                    RemovalKind::Merge { .. } => "removal.merge_into",
+                    RemovalKind::Remove { .. } => "removal.repoint_to",
+                };
+                self.check_edge(issues, name, target, key);
             }
             check_text(issues, name, decision);
         }
     }
 
-    /// The edge `from -> to` of `depends_on` names a decision, not `from`.
-    fn check_edge(&self, issues: &mut Vec<Issue>, from: &str, to: &str) {
+    /// The edge `from -> to` of the key `key` names a decision that
+    /// governs, not `from`.
+    fn check_edge(&self, issues: &mut Vec<Issue>, from: &str, to: &str, key: &str) {
         let file = decision_file(from);
-        let subject = format!("{from} -> {to} ({DEPENDS_ON})");
+        let subject = format!("{from} -> {to} ({key})");
+        let missing = match key {
+            DEPENDS_ON => IssueKind::DependencyMissing,
+            _ => IssueKind::RemovalTargetMissing,
+        };
         if from == to {
             issues.push(issue(
                 IssueKind::SelfEdge,
                 &subject,
-                format!("{file}: `{DEPENDS_ON}` names the node itself"),
+                format!("{file}: `{key}` names the node itself"),
+            ));
+        } else if self.removed.contains_key(to) {
+            issues.push(issue(
+                missing,
+                &subject,
+                format!("{file}: `{key}` names `{to}`, whose removal waits for the owner"),
             ));
         } else if !self.decisions.contains_key(to) {
             issues.push(issue(
-                IssueKind::DependencyMissing,
+                missing,
                 &subject,
-                format!("{file}: `{DEPENDS_ON}` names `{to}`, which is no decision"),
+                format!("{file}: `{key}` names `{to}`, which is no decision"),
             ));
         }
     }
@@ -357,6 +404,9 @@ fn check_text(issues: &mut Vec<Issue>, name: &str, decision: &Decision) {
     );
     if let Some(origin) = &decision.origin {
         check(TextField::Origin, &"origin", origin);
+    }
+    if let Some(origin) = decision.removal.as_ref().and_then(|r| r.origin.as_ref()) {
+        check(TextField::Origin, &"removal.origin", origin);
     }
     if let Status::Proposed {
         accepted_text: Some(accepted),
@@ -524,6 +574,42 @@ mod tests {
         assert_eq!(
             issues[1].message,
             "decisions/a.toml: `depends_on` names `gone`, which is no decision"
+        );
+    }
+
+    /// An edge to a decision whose removal stopped it governing dangles,
+    /// naming why; a removal's own target is held as an edge of its key.
+    #[test]
+    fn an_edge_to_a_removed_decision_and_a_removal_s_missing_target_dangle() {
+        let mut state = depends_on_state(&[("a", "b")]);
+        let mut b = state.decisions.remove("b").unwrap();
+        b.removal = Some(crate::store::model::Removal {
+            origin: None,
+            stopped: true,
+            kind: RemovalKind::Remove {
+                repoint_to: Some("gone".into()),
+            },
+        });
+        state.removed.insert("b".into(), b);
+
+        let issues = state.validate();
+
+        assert_eq!(
+            kinds(&state),
+            [
+                (
+                    IssueKind::DependencyMissing,
+                    "a -> b (depends_on)".to_owned()
+                ),
+                (
+                    IssueKind::RemovalTargetMissing,
+                    "b -> gone (removal.repoint_to)".to_owned()
+                ),
+            ]
+        );
+        assert_eq!(
+            issues[0].message,
+            "decisions/a.toml: `depends_on` names `b`, whose removal waits for the owner"
         );
     }
 

@@ -255,17 +255,20 @@ fn status_on_the_command_line_is_the_tool() {
     let project = Project::init();
     let record = |name: &str| record(name, "project", &format!("Rule {name}"));
     project.apply(
-        &json!({ "origin": "row 1", "ops": [record("a"), record("b")] }),
+        &json!({ "origin": "first change", "ops": [record("a"), record("b")] }),
         &[],
     );
-    project.apply(&json!({ "origin": "row 2", "ops": [record("c")] }), &[]);
+    project.apply(
+        &json!({ "origin": "second change", "ops": [record("c")] }),
+        &[],
+    );
     let (mut client, _) = McpClient::connect(&project);
 
     for (flags, arguments) in [
         (vec![], json!({})),
         (
-            vec!["--origin", "row 1", "--section", "components"],
-            json!({ "origin": "row 1", "section": "components" }),
+            vec!["--origin", "first change", "--section", "components"],
+            json!({ "origin": "first change", "section": "components" }),
         ),
     ] {
         let tool = client.call_tool_text("status", arguments);
@@ -274,7 +277,7 @@ fn status_on_the_command_line_is_the_tool() {
         let command = String::from_utf8(project.run_ok(&args).stdout).unwrap();
         assert_eq!(command, format!("{tool}\n"));
     }
-    let narrowed = client.call_tool("status", json!({ "origin": "row 1" }));
+    let narrowed = client.call_tool("status", json!({ "origin": "first change" }));
     assert_eq!(narrowed["counts"]["decisions"], 2, "{narrowed}");
     assert_eq!(narrowed["counts"]["proposed"], 2, "{narrowed}");
     assert_eq!(
@@ -442,7 +445,7 @@ fn the_quality_table_holds_both_surfaces_alike() {
     project.write("project.toml", &format!("{header}\n{table}"));
     let mut long = record("long", "project", "A rule");
     long["reason"] = json!("one two three four five six");
-    let long = json!({ "origin": "row 1", "ops": [long] });
+    let long = json!({ "origin": "first change", "ops": [long] });
     let (mut client, _) = McpClient::connect(&project);
 
     let refusal = client.call_tool_refusal("apply", long.clone());
@@ -471,8 +474,7 @@ fn the_quality_table_holds_both_surfaces_alike() {
         (&json!("origin_required"), &json!("origin"))
     );
 
-    let warned =
-        |name: &str| json!({ "origin": "row 1", "ops": [record(name, "project", "Rule zz")] });
+    let warned = |name: &str| json!({ "origin": "first change", "ops": [record(name, "project", "Rule zz")] });
     let result = client.call_tool("apply", warned("zz-one"));
     assert_eq!(
         (&result["warnings"], &result["patterns"]),
@@ -532,7 +534,7 @@ fn a_batch_past_the_pattern_work_is_refused_alike_over_both_surfaces() {
     let ops: Vec<Value> = (0..12)
         .map(|index| json!({ "op": "revise", "name": "wide", "add_alternatives": [format!("Way {index}")] }))
         .collect();
-    let batch = json!({ "origin": "row 1", "ops": ops });
+    let batch = json!({ "origin": "first change", "ops": ops });
     let before = project.graph_files();
     let (mut client, _) = McpClient::connect(&project);
 

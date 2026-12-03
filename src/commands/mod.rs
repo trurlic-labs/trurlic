@@ -1,3 +1,4 @@
+mod accept;
 mod apply;
 mod brief;
 mod check;
@@ -12,6 +13,7 @@ mod serve;
 mod status;
 mod ui;
 
+pub(crate) use accept::accept;
 pub(crate) use apply::apply;
 pub(crate) use brief::{BriefFlags, brief};
 pub(crate) use check::{check, check_decision};

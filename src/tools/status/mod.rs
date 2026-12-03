@@ -39,6 +39,7 @@ pub(in crate::tools) use history::{HistoryItem, history_item};
 pub(in crate::tools) use issues::{IssueItem, issue_item};
 pub(crate) use lint::{Cut, LintItem, PAIRS_MORE, PairCounts, PatternCounts};
 pub(crate) use part::Part;
+pub(in crate::tools) use queue::ranked;
 pub(crate) use queue::{OriginCount, QueueCounts, QueueItem};
 pub(in crate::tools) use report::PLACEMENT;
 pub(crate) use report::Report;

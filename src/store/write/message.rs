@@ -16,6 +16,8 @@ pub(crate) enum Tool {
     Fmt,
     Migrate,
     Apply,
+    /// The owner's answers, the one write that accepts a decision.
+    Accept,
 }
 
 impl Tool {
@@ -26,6 +28,7 @@ impl Tool {
             Self::Fmt => "fmt",
             Self::Migrate => "migrate",
             Self::Apply => "apply",
+            Self::Accept => "accept",
         }
     }
 }

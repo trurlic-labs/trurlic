@@ -138,6 +138,7 @@ mod tests {
             repoint_to: None,
             changed: Vec::new(),
             status: None,
+            removal: None,
             rewrote: 0,
             more_warnings: 0,
         }

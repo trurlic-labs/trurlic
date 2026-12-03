@@ -70,19 +70,24 @@ impl<'s> Edit<'s> {
         self.state
     }
 
+    /// The decision of the file `name`, governing or removed, to change in
+    /// a way that keeps where it is placed: its edges, its component's name.
     pub(super) fn decision_mut(&mut self, name: &str) -> Option<&mut Decision> {
         self.touch_decision(name);
-        self.state.decisions.get_mut(name)
+        self.state.decision_file_mut(name)
     }
 
+    /// Put `decision` at `name`, in the map [`ProjectState::governs`]
+    /// says.
     pub(super) fn put_decision(&mut self, name: String, decision: Decision) {
         self.touch_decision(&name);
-        self.state.decisions.insert(name, decision);
+        self.state.place(name, decision);
     }
 
+    /// Take the decision of the file `name`, governing or removed.
     pub(super) fn take_decision(&mut self, name: &str) -> Option<Decision> {
         self.touch_decision(name);
-        self.state.decisions.remove(name)
+        self.state.take(name)
     }
 
     pub(super) fn put_component(&mut self, name: String, component: Component) {
@@ -109,7 +114,7 @@ impl<'s> Edit<'s> {
     fn touch_decision(&mut self, name: &str) {
         if !self.before.decisions.contains_key(name) {
             // clone: the batch's first change of a node keeps its old value.
-            let old = self.state.decisions.get(name).cloned();
+            let old = self.state.decision_file(name).cloned();
             self.before.decisions.insert(name.to_owned(), old);
         }
         self.changed_by_this_op(name);
@@ -278,22 +283,25 @@ impl Before {
     }
 
     /// Exchange the values held here with the ones in `state`: twice is
-    /// no change.
+    /// no change. `project.toml` goes first: where a decision is placed
+    /// follows its `[ownership]`.
     fn swap(&mut self, state: &mut ProjectState) {
-        swap_nodes(&mut self.decisions, &mut state.decisions);
-        swap_nodes(&mut self.components, &mut state.components);
         if let Some(project) = &mut self.project {
             mem::swap(project, &mut state.project);
         }
-    }
-}
-
-fn swap_nodes<T>(held: &mut BTreeMap<String, Option<T>>, nodes: &mut BTreeMap<String, T>) {
-    for (name, value) in held {
-        let current = nodes.remove(name);
-        if let Some(old) = mem::replace(value, current) {
-            // clone: the map takes its own key back.
-            nodes.insert(name.clone(), old);
+        for (name, value) in &mut self.decisions {
+            let current = state.take(name);
+            if let Some(old) = mem::replace(value, current) {
+                // clone: the map takes its own key back.
+                state.place(name.clone(), old);
+            }
+        }
+        for (name, value) in &mut self.components {
+            let current = state.components.remove(name);
+            if let Some(old) = mem::replace(value, current) {
+                // clone: the map takes its own key back.
+                state.components.insert(name.clone(), old);
+            }
         }
     }
 }
@@ -305,7 +313,7 @@ mod tests {
     use crate::store::apply::*;
     use crate::store::graph::NodeFile;
     use crate::store::testing::{
-        add, apply, decision, graph, record, refused, rename, revise, write_node,
+        add, apply, decision, graph, proposed_graph, record, refused, rename, revise, write_node,
     };
     use crate::store::{IssueKind, Store};
 
@@ -375,7 +383,7 @@ mod tests {
     #[test]
     fn a_rename_or_a_merge_carries_the_issues_a_node_had() {
         let tmp = TempDir::new().unwrap();
-        let store = graph(tmp.path());
+        let store = proposed_graph(tmp.path());
         with_issues(&store);
         let issues = |store: &Store| -> Vec<(IssueKind, String)> {
             let state = store.load_state().unwrap();
@@ -464,7 +472,7 @@ mod tests {
     #[test]
     fn a_cycle_the_graph_began_with_is_known_under_its_members_new_names() {
         let tmp = TempDir::new().unwrap();
-        let store = graph(tmp.path());
+        let store = proposed_graph(tmp.path());
         with_cycle(&store);
         let mut rotate = revise("rotate");
         rotate.depends_on = add(&["expire"]);
@@ -503,7 +511,7 @@ mod tests {
     #[test]
     fn a_cycle_through_a_node_made_under_a_removed_members_name_is_new() {
         let tmp = TempDir::new().unwrap();
-        let store = graph(tmp.path());
+        let store = proposed_graph(tmp.path());
         with_cycle(&store);
         let mut again = record("sign", "auth");
         again.depends_on = vec!["audit".into()];

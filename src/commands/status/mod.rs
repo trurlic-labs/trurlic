@@ -11,6 +11,7 @@ use serde_json::{Map, Value};
 
 use crate::Result;
 use crate::console::out;
+use crate::store::{Removal, RemovalKind};
 use crate::tools::{
     AnchorCounts, Cut, LintItem, OriginCount, PairCounts, Part, PatternCounts, QualityCounts,
     QueueCounts, QueueItem, Report, STATUS, ToolError,
@@ -70,6 +71,15 @@ fn print(report: &Report, origin: Option<&str>) -> Result<()> {
          rule, {by_test} by a test, {on_trust} on trust)"
     )?;
     out!("edges: {}", counts.edges)?;
+    let changes = &counts.accepted_changes;
+    if changes.revised + changes.removed + changes.merged > 0 {
+        out!(
+            "accepted, waiting for the owner{under}: {} revised, {} removed, {} merged",
+            changes.revised,
+            changes.removed,
+            changes.merged
+        )?;
+    }
     quality(&report.quality)?;
     if counts.non_canonical > 0 {
         out!("not in canonical form: {}", counts.non_canonical)?;
@@ -118,14 +128,14 @@ fn queue(report: &Report, origin: Option<&str>) -> Result<()> {
         accepted,
         asks_first,
         revised,
+        removals,
         origins,
         next,
     } = counts;
     out!(
-        "queue: {} proposed ({asks_first} ask first, {revised} revised); {accepted} of {} \
-         decision(s) accepted",
+        "queue: {} waiting ({asks_first} ask first, {revised} revised, {removals} removal(s)); \
+         {accepted} accepted with nothing waiting",
         section.total,
-        report.counts.decisions
     )?;
     for item in &section.items {
         queued(item)?;
@@ -150,15 +160,19 @@ pub(super) fn read_on(section: &str, origin: Option<&str>, next: Option<&str>) -
     out!("  `trurlic status --section {section}{under} --from {next}` lists on from `{next}`")
 }
 
-/// One decision of the queue: its flags, name, component, when it was
-/// recorded, how many depend on it and its origin, then its choice, and beside a
-/// revision the accepted choice.
+/// One item of the queue: its flags, name, component, when it was
+/// recorded, how many depend on it and its origin, then its choice, beside
+/// a revision the accepted choice and beside a removal what it does, then
+/// the key the owner's answer names.
 fn queued(item: &QueueItem) -> Result<()> {
-    let flag = match (item.asks_first, item.revised) {
-        (true, true) => "ask first, revised",
-        (true, false) => "ask first",
-        (false, true) => "revised",
-        (false, false) => "proposed",
+    let change = match (&item.removal, item.revised) {
+        (Some(_), _) => "removal",
+        (None, true) => "revised",
+        (None, false) => "proposed",
+    };
+    let flag = match item.asks_first {
+        true => format!("ask first, {change}"),
+        false => change.to_owned(),
     };
     let origin = item
         .origin
@@ -172,9 +186,23 @@ fn queued(item: &QueueItem) -> Result<()> {
         item.dependent_count,
         item.choice
     )?;
-    match &item.accepted_choice {
-        Some(accepted) => out!("    accepted: {accepted}"),
-        None => Ok(()),
+    if let Some(accepted) = &item.accepted_choice {
+        out!("    accepted: {accepted}")?;
+    }
+    if let Some(removal) = &item.removal {
+        out!("    {}", removal_text(removal))?;
+    }
+    out!("    key {}", item.key)
+}
+
+/// What a removal that waits for the owner does, in words.
+pub(super) fn removal_text(removal: &Removal) -> String {
+    match &removal.kind {
+        RemovalKind::Merge { into } => format!("removal: merge into `{into}`"),
+        RemovalKind::Remove {
+            repoint_to: Some(heir),
+        } => format!("removal: remove, its dependents pointed at `{heir}`"),
+        RemovalKind::Remove { repoint_to: None } => "removal: remove".to_owned(),
     }
 }
 

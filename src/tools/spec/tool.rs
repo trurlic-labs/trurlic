@@ -17,6 +17,7 @@ use super::invalid::At;
 use super::output::{Output, result_schema, to_value};
 use crate::discovery::discover;
 use crate::store::{ProjectState, Store, Writer};
+use crate::tools::accept::Owner;
 use crate::tools::result::{ToolError, ToolResult};
 
 /// A tool's outcome: its result, or why it refused.
@@ -108,9 +109,12 @@ pub(crate) trait Tool: Sync {
     /// `truncated` notice a result cut to the budget carries.
     fn output_schema(&self) -> Map<String, Value>;
 
-    /// [`ToolSpec::run`], its result or its refusal fitted to the result
-    /// budget.
-    fn call(&self, cwd: &Path, arguments: &Map<String, Value>) -> ToolResult;
+    /// Run the tool with `arguments` on the store found from `cwd`, its
+    /// result or its refusal fitted to the result budget. `owner` is the
+    /// owner as the calling surface reaches them, which a tool that asks
+    /// the owner puts its forms to and every other tool leaves alone.
+    fn call(&self, cwd: &Path, arguments: &Map<String, Value>, owner: &mut dyn Owner)
+    -> ToolResult;
 }
 
 impl<A: Args, O: Output> Tool for ToolSpec<A, O>
@@ -145,7 +149,8 @@ where
         result_schema::<O>()
     }
 
-    fn call(&self, cwd: &Path, arguments: &Map<String, Value>) -> ToolResult {
+    /// [`ToolSpec::run`]: a spec's tool asks the owner nothing.
+    fn call(&self, cwd: &Path, arguments: &Map<String, Value>, _: &mut dyn Owner) -> ToolResult {
         self.run(cwd, arguments).map_or_else(
             |refused| ToolResult::refusal(&refused),
             |result| ToolResult::structured(to_value(&result)),
