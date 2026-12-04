@@ -1,0 +1,21 @@
+component = "tools"
+choice = "A broken decision's fix_prompt tells an agent to change the code to keep the decision, and never to change the decision, its rule or its anchors"
+reason = "Only the owner changes a decision, so an agent told to choose would loosen the rule. fix_prompt is the only template of this text. It quotes each path and name as a JSON string, so a quote or a line break in a name adds no line to the instruction. It lists the offences that fit MAX_FIX_PROMPT_BYTES and counts the rest, so no page cuts it."
+alternatives = [
+    "Let the agent choose between the code and the rule: an agent told either would loosen a rule that only the owner changes",
+    "Quote paths raw in backticks: a directory named with a backtick and a line break puts an instruction on a line of its own",
+    "Let a page cut the prompt like other text: a cut prompt is an instruction with its end missing",
+]
+status = "accepted"
+accepted_via = "elicitation"
+origin = "decision cleanup"
+created = "2026-12-02T19:36:50.047751648Z"
+anchors = [
+    { file = "src/tools/status/fix.rs", symbol = "MAX_FIX_PROMPT_BYTES" },
+    { file = "src/tools/status/fix.rs", symbol = "fix_prompt" },
+    { file = "src/tools/status/rules.rs", symbol = "RulesItem::of" },
+]
+
+[proof.test]
+file = "src/tools/status/fix.rs"
+symbol = "tests::a_path_that_holds_a_quote_and_line_breaks_writes_no_line_of_its_own"

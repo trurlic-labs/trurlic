@@ -1,0 +1,23 @@
+component = "code"
+choice = "The index keeps a Rust doc's first paragraph, read in rustdoc's order, as one line of at most MAX_DOC_BYTES, 512, with a flag when it is cut"
+reason = "A map shows each file and definition with its rustdoc summary, and a warm call reads that summary from the cache without a parse. The read takes every doc form that rustdoc reads and passes over a plain comment. A doc attribute whose value is not a string ends the read, and a doc under cfg_attr is not read. The bound stops a long doc from filling an entry, and a decode refuses a doc past it. A pub use leaf keeps no doc of its own."
+alternatives = [
+    "Read docs from the file when a command needs them: a warm call would read and parse every file that it shows",
+    "Read only ///: an item documented by a block doc or a doc attribute would show no summary",
+    "Mark a cut doc by an ellipsis in its text: a reader cannot tell it from a paragraph that ends in one",
+]
+status = "accepted"
+accepted_via = "elicitation"
+origin = "decision cleanup"
+created = "2026-11-27T21:21:19.817755843Z"
+anchors = [
+    { file = "src/code/index/encoding/read.rs", symbol = "Reader::doc" },
+    { file = "src/code/index/file.rs", symbol = "Doc::new" },
+    { file = "src/code/index/file.rs", symbol = "MAX_DOC_BYTES" },
+    { file = "src/code/parse/rust/docs.rs", symbol = "Paragraph::take" },
+    { file = "src/code/parse/rust/docs.rs", symbol = "first_paragraph" },
+]
+
+[proof.test]
+file = "src/code/parse/rust/docs.rs"
+symbol = "a_paragraph_past_the_bound_is_cut_on_a_char_boundary_and_marked_cut"

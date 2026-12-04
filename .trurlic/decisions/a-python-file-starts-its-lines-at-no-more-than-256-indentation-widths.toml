@@ -1,20 +1,23 @@
 component = "code"
-choice = "A Python file whose lines start at more than 256 distinct indentation widths is refused before the parse as TooManyIndentations"
-reason = "tree-sitter-python's scanner keeps the widths of the open blocks on a stack and writes them, two bytes each, after the open string delimiters into tree-sitter's buffer of 1,024 bytes; its loop stops at the buffer's size only on an even count, so some 380 open blocks under an odd number of open strings write one byte past it, and tree-sitter's assertion aborts the process, which no unwind catches. The stack holds strictly increasing widths, each measured from a line break, so it is no deeper than the distinct widths the file's lines start at, counted as the scanner counts them: a space 1, a tab 8, in 16 bits that wrap, every line counted, one inside a string or brackets too. A backslash before a line break continues a width only while the width is open; after any other byte, a comment's last among them, the line break starts a width, since the scanner ends the comment there and pushes what follows. At 256 every entry and delimiter fits with room. The check runs before the parse, since the abort happens during it."
+choice = "The index refuses a Python file whose lines start at more than 256 distinct indentation widths as TooManyIndentations, before the parse"
+reason = "tree-sitter-python's scanner writes the widths of the open blocks into a buffer of 1,024 bytes. Enough open blocks write one byte past it, and tree-sitter's assertion aborts the process, which no unwind catches. The scanner's stack contains strictly increasing widths, so its depth is at most the count of distinct widths. The check counts widths as the scanner does, a space 1 and a tab 8 in 16 bits that wrap, and runs before the parse."
 alternatives = [
-    "A bound on the tree's nesting: rejected because the abort happens during the parse, before any tree",
-    "A patched copy of the grammar's scanner: rejected because a vendored fork of a C grammar must be kept in step with every release",
-    "Parse in a child process: rejected because it spawns a process per file and a call would no longer be one process",
+    "A patched copy of the grammar's scanner: a fork of a C grammar must follow every upstream release",
+    "Parse in a child process: each file then costs a process, and a call is more than one process",
 ]
 status = "accepted"
-origin = "languages as query files"
+accepted_via = "elicitation"
+origin = "decision cleanup"
 created = "2026-11-25T16:53:23.387185487Z"
 anchors = [
     { file = "src/code/parse/language/python.rs", symbol = "MAX_INDENTATIONS" },
-    { file = "src/code/parse/language/python.rs", symbol = "a_comment_ending_in_a_backslash_continues_no_width_the_bound_counts" },
     { file = "src/code/parse/language/python.rs", symbol = "check_indentations" },
-    { file = "src/code/parse/language/python.rs", symbol = "indentations_past_the_scanners_bound_are_refused_before_the_parse" },
+    { file = "src/code/parse/language/row.rs", symbol = "PYTHON" },
 ]
 depends_on = [
     "a-language-beyond-rust-is-a-grammar-and-a-query-file",
 ]
+
+[proof.test]
+file = "src/code/parse/language/python.rs"
+symbol = "tests::indentations_past_the_scanners_bound_are_refused_before_the_parse"

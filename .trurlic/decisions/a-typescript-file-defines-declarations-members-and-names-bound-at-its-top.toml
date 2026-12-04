@@ -1,0 +1,18 @@
+component = "code"
+choice = "A TypeScript or JavaScript file defines its declarations and their members, the functions and classes that a name binds, and the names bound at a module's top"
+reason = "An arrow function, function expression or class expression that a name binds is a function or a class at any depth. Any other name that const, let or var binds is a variable only at a module's or namespace's top. A type literal's members belong to its type alias. An object literal's methods are defined only under a top-level const or a default export, because an object passed to a call has no name that a reader uses. A file that an IIFE, UMD or AMD wrapper contains whole is read as its module."
+alternatives = [
+    "Variables at any depth: a function's locals are not part of what a module offers",
+    "Methods of every object literal: an object that a call takes defines nothing that a reader names",
+]
+status = "accepted"
+accepted_via = "elicitation"
+origin = "decision cleanup"
+created = "2026-11-25T18:18:55.579282906Z"
+anchors = [
+    { file = "src/code/parse/language/typescript.scm" },
+]
+
+[proof.test]
+file = "src/code/parse/general/tests.rs"
+symbol = "a_class_expression_is_a_class_where_a_name_holds_it"

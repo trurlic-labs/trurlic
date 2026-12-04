@@ -1,0 +1,24 @@
+component = "tools"
+choice = "brief takes files, up to 100 paths, or one component, never both, and pages the decisions they select from from_position at depth choices or full"
+reason = "An agent that edits files needs the decisions that bind them, and an agent that designs a component needs that component's decisions. A path that could leave the code root is refused. A component is refused when it is not project, has no file in components/ and no decision names it. A decision too large for a page has its texts cut, then loses its alternatives and every anchor but the matched one. trurlic brief requires --json."
+alternatives = [
+    "One tool per selection: two reads of one list in two shapes become different",
+    "Cut an oversized brief to its first decisions: the agent never reads the decisions that were cut",
+]
+status = "accepted"
+accepted_via = "elicitation"
+origin = "decision cleanup"
+created = "2026-12-02T09:42:04.227650034Z"
+anchors = [
+    { file = "src/commands/brief.rs", symbol = "brief" },
+    { file = "src/tools/brief/page.rs", symbol = "BriefItem::fitted" },
+    { file = "src/tools/brief/tool.rs", symbol = "BRIEF" },
+    { file = "src/tools/brief/tool.rs", symbol = "BriefArgs" },
+]
+depends_on = [
+    "an-anchor-reaches-its-own-path-and-the-paths-below-it",
+]
+
+[proof.test]
+file = "src/tools/brief/tool.rs"
+symbol = "tests::a_call_naming_neither_or_both_selectors_or_no_file_is_refused_naming_files"

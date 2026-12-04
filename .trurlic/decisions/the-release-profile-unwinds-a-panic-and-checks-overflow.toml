@@ -1,0 +1,15 @@
+component = "project"
+choice = "The release profile sets panic = unwind and overflow-checks = true, and builds with fat LTO, one codegen unit and stripped symbols"
+reason = "With unwind, the MCP server and the UI server catch a panic in a request and serve the next request. With abort, one bug in one tool call ends the session. The lints deny every panicking path outside tests, so only a bug unwinds. An arithmetic overflow panics and does not wrap silently. The binary is distributed, so its size and speed are worth the longer build. The dev profile builds dependencies at opt-level 2, so tests run fast."
+alternatives = [
+    "panic = abort: one panic in one tool call ends the MCP session and every call after it",
+    "The default release profile: the binary is distributed, and its size and speed matter",
+]
+status = "accepted"
+accepted_via = "elicitation"
+origin = "decision cleanup"
+created = "2026-11-23T23:15:10.778578750Z"
+anchors = [
+    { file = "Cargo.toml", symbol = "profile::dev" },
+    { file = "Cargo.toml", symbol = "profile::release" },
+]

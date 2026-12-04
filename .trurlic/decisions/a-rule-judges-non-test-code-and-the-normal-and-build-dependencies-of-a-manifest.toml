@@ -1,0 +1,20 @@
+component = "code"
+choice = "A rule judges the names in a judged node's non-test code and the normal and build path dependencies of its Cargo.toml, and nothing else"
+reason = "Crates and modules are nodes of one tree, so one membership judges both. A dependency is judged once a kind and crate, at the first line that names it. Dev-dependencies and test code are not in a build of the code, so neither breaks a layering. A registry, git or patch dependency names no node of the tree. Cargo's link from a target to its own library has no line, so it is not judged."
+alternatives = [
+    "Rules over crates apart from rules over modules: one membership reads a crate as the directory it is",
+    "Judge dev-dependencies too: a test helper crate would break a layering that only the code must keep",
+]
+status = "accepted"
+accepted_via = "elicitation"
+origin = "decision cleanup"
+created = "2026-12-02T16:14:01.293502299Z"
+anchors = [
+    { file = "src/code/facts/crate_graph.rs", symbol = "Required" },
+    { file = "src/code/facts/names.rs", symbol = "CodeTree::read_file" },
+    { file = "src/code/facts/names.rs", symbol = "manifest_names" },
+]
+
+[proof.test]
+file = "src/code/facts/rule.rs"
+symbol = "tests::crates_are_judged_on_their_manifests_and_code_at_the_line_that_names_each"

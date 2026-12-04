@@ -1,0 +1,28 @@
+component = "git"
+choice = "Only git::graph::Repository runs git in a graph directory, and every call goes through isolated(), which reads no system or user configuration"
+reason = "trurlic runs inside the project's git hooks, and no configuration of the caller or the user may break, sign, hook or redirect a history commit. Every call names the repository with --git-dir and --work-tree, so git discovers nothing. GIT_CONFIG_NOSYSTEM and GIT_CONFIG_GLOBAL exclude the system and user files, whose keys no list of overrides can cover. OVERRIDES sets each key of the repository's own configuration that runs code or changes bytes. The author and committer are trurlic. The info/attributes file unsets each converting attribute, so a commit has the bytes on disk."
+alternatives = [
+    "Override the user's configuration key by key: rejected because its keys are open-ended, and one missed key breaks or redirects a commit",
+    "Pass extra arguments to the project runner at each call site: rejected because one call site could then run git in the graph without isolation",
+    "The user's identity and hooks: rejected because a person did not make the commit, and a hook could refuse or rewrite it",
+]
+status = "accepted"
+accepted_via = "elicitation"
+origin = "decision cleanup"
+created = "2026-11-24T12:00:00Z"
+anchors = [
+    { file = "src/git/graph/index.rs", symbol = "Repository::unset_conversions" },
+    { file = "src/git/graph/isolation.rs", symbol = "ATTRIBUTES" },
+    { file = "src/git/graph/isolation.rs", symbol = "ENVIRONMENT" },
+    { file = "src/git/graph/isolation.rs", symbol = "OVERRIDES" },
+    { file = "src/git/graph/isolation.rs", symbol = "isolated" },
+    { file = "src/git/graph/repository.rs", symbol = "Repository::command_in" },
+    { file = "src/git/graph/repository.rs", symbol = "Repository::commit" },
+]
+depends_on = [
+    "every-git-invocation-clears-the-variables-that-redirect-git",
+]
+
+[proof.test]
+file = "tests/integration/history.rs"
+symbol = "no_configuration_or_environment_breaks_or_redirects_a_commit"

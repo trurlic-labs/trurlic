@@ -1,0 +1,28 @@
+component = "store"
+choice = "A write charges each pattern's bytes to MAX_WRITE_PATTERN_BYTES before the pattern reads them, and its cache growth to MAX_PATTERN_CACHE_TOTAL_BYTES"
+reason = "A write judges under the exclusive lock, and every other caller waits at most 5 s for that lock, so the pattern cost of a write needs a bound. Each pattern charges the bytes of a text before it reads them, and past the bound apply refuses the batch as pattern_work at that op. Cache growth is charged after each search, so the total can pass by one pattern's two caches. apply refuses a full cache as pattern_gave_up and the total as pattern_cache_total. Bytes that a search read stay charged, also when its repair is undone."
+alternatives = [
+    "Charge the whole batch before any pattern runs: a second pass, and a copy of each decision that an op wrote",
+    "Retry an op over fresh caches after a give-up: each retry fills the caches again under the lock",
+    "One bound for a report and a write: a bound that suits a report passes the lock timeout of every other caller",
+]
+status = "accepted"
+accepted_via = "elicitation"
+origin = "decision cleanup"
+created = "2026-11-25T16:43:33.912873622Z"
+anchors = [
+    { file = "src/store/apply/refusal.rs", symbol = "Rule::PatternWork" },
+    { file = "src/store/apply/run.rs", symbol = "origin_hits" },
+    { file = "src/store/model/limits.rs", symbol = "MAX_PATTERN_CACHE_TOTAL_BYTES" },
+    { file = "src/store/model/limits.rs", symbol = "MAX_WRITE_PATTERN_BYTES" },
+    { file = "src/store/quality/bar.rs", symbol = "Bar::judge_patterns" },
+    { file = "src/store/quality/pattern.rs", symbol = "Scan" },
+]
+depends_on = [
+    "apply-refuses-a-changed-field-below-the-quality-bar-naming-its-measure",
+    "quality-patterns-compile-within-bounds-and-run-on-the-lazy-dfa-alone",
+]
+
+[proof.test]
+file = "src/store/quality/bar.rs"
+symbol = "tests::a_pattern_charges_its_texts_before_it_reads_them"

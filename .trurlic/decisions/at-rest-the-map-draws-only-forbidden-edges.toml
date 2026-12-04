@@ -1,0 +1,16 @@
+component = "commands"
+choice = "At rest the map draws only the edges whose names a rule forbids, and focus on a tile also draws that tile's edges and names what lies outside the level"
+reason = "Every edge drawn at rest makes a tangle that nobody can follow, so at rest only the rows show what uses what. A forbidden edge is drawn at rest in the broken state's colour, because a broken contract must show without a search. A link to a node outside the level is no edge, so focus names that node and draws nothing to it. No transition, animation or timer draws."
+alternatives = [
+    "Every edge of a level drawn at rest: a level of fifteen tiles in eight rows becomes a tangle",
+    "Edges drawn in with motion: motion reads as a change of the facts where none happened",
+    "A forbidden edge drawn only on focus: a broken rule hides until the owner focuses the right tile",
+]
+status = "accepted"
+accepted_via = "elicitation"
+origin = "decision cleanup"
+created = "2026-12-01T00:07:10.452627803Z"
+anchors = [
+    { file = "ui/system.js", symbol = "breaking" },
+    { file = "ui/system.js", symbol = "map" },
+]

@@ -1,0 +1,24 @@
+component = "code"
+choice = "A TypeScript span hash marks each statement and member as a group and leaves out the quotes, semicolons, commas, parentheses and operators that prettier trades without a change of meaning"
+reason = "A line break can be syntax that no token contains: return, then x on the next line, is two statements. So each statement and each member is a group whose marks enter the hash, and the separators between them add nothing. Any other token that a formatter trades is left out only where no program of another meaning differs only by it. A string is spelled by what it means. A template string is hashed token by token, and JSX text as the JSX transform renders it."
+alternatives = [
+    "Hash only the leaves: a statement split by a line break leaves the hash as it was",
+    "Every comma and parenthesis in the hash: prettier writes them by line width and option, so a reformat moves most hashes",
+]
+status = "accepted"
+accepted_via = "elicitation"
+origin = "decision cleanup"
+created = "2026-11-25T18:18:55.579282906Z"
+anchors = [
+    { file = "src/code/parse/language/tsx.scm" },
+    { file = "src/code/parse/language/typescript.scm" },
+    { file = "src/code/parse/units/jsx.rs", symbol = "push_chars" },
+    { file = "src/code/parse/units/spelling.rs", symbol = "escape" },
+]
+depends_on = [
+    "a-span-hash-is-t1-over-the-tokens-without-comments",
+]
+
+[proof.test]
+file = "src/code/parse/general/tests.rs"
+symbol = "prettiers_quotes_trailing_commas_and_arrow_parentheses_leave_a_typescript_hash"

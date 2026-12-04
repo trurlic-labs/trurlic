@@ -1,0 +1,30 @@
+component = "commands"
+choice = "install --git-hook writes marked pre-commit and pre-merge-commit scripts that run trurlic hook pre-commit from PATH and refuse a commit only on its status 1"
+reason = "The hooks contain no logic, so a new build serves every clone and worktree at once. git merge runs pre-merge-commit before a merge commit that it makes, so install writes both hooks with one text. git rev-parse --git-path hooks names their directory, so core.hooksPath and linked worktrees work. The script lets any status other than 1 through with one line, because an older trurlic answers the hidden subcommand with usage status 2. Without trurlic on PATH, the script prints one line and exits 0."
+alternatives = [
+    "The absolute path of the installing binary in the hook: a rebuilt or moved binary breaks every commit",
+    "Refuse on any status other than 0: a clone with an older build or without trurlic cannot commit, and --no-verify becomes the habit",
+    "Only pre-commit: a merge commit that git makes itself passes with no verdict",
+]
+status = "accepted"
+accepted_via = "elicitation"
+origin = "decision cleanup"
+created = "2026-12-03T14:16:48.159652734Z"
+anchors = [
+    { file = "src/cli/entry.rs", symbol = "HookCommand" },
+    { file = "src/commands/hook.rs", symbol = "REFUSED" },
+    { file = "src/commands/hook.rs", symbol = "pre_commit" },
+    { file = "src/commands/install/hook.rs", symbol = "HOOKS" },
+    { file = "src/commands/install/hook.rs", symbol = "hook_text" },
+    { file = "src/commands/install/hook.rs", symbol = "install" },
+    { file = "src/commands/install/hook.rs", symbol = "owner_line" },
+    { file = "src/git/layout.rs", symbol = "hooks_dir" },
+]
+depends_on = [
+    "install-replaces-or-removes-only-a-file-that-carries-its-marker",
+    "the-commit-gate-judges-the-staged-side-as-check-does",
+]
+
+[proof.test]
+file = "tests/integration/hook.rs"
+symbol = "a_trurlic_with_no_gate_or_that_dies_lets_the_commit_through_with_a_line"

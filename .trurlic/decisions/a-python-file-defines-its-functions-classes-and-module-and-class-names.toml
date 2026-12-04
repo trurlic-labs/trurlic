@@ -1,0 +1,18 @@
+component = "code"
+choice = "A Python file defines its def and class statements and the names that its module and classes assign; a name with a leading underscore is private unless it is a dunder name"
+reason = "A name that a function binds is a local, and self.x is an instance attribute that no class statement declares, so neither is a definition. A test_ function, a Test class and a TestCase subclass are test code with everything they contain. A leading underscore is the private mark that PEP 8 states and import * follows. The language reads a dunder name such as __init__ from outside, so it is public."
+alternatives = [
+    "Instance attributes from self.x in __init__: which attributes an instance gets is a runtime question that no class statement answers",
+    "A dunder name private too: __init__ and __all__ are read from outside the class or module",
+]
+status = "accepted"
+accepted_via = "elicitation"
+origin = "decision cleanup"
+created = "2026-11-25T16:53:23.387185487Z"
+anchors = [
+    { file = "src/code/parse/language/python.scm" },
+]
+
+[proof.test]
+file = "src/code/parse/general/tests.rs"
+symbol = "a_leading_underscore_is_private_and_a_dunder_public"

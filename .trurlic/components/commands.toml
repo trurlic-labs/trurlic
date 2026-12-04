@@ -1,1 +1,1 @@
-description = "CLI command handlers: init, check, fmt, migrate, install, the CLI twins of the tools (brief, apply, status) and of map, and the serve entry point, with the clap definitions that dispatch them (cli)"
+description = "The commands of the CLI, with their clap definitions in cli. A command gathers the facts of the repository, runs a tool or the store, and prints or serves the result."

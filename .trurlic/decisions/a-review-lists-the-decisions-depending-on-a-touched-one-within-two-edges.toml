@@ -1,19 +1,17 @@
 component = "review"
-choice = "A review lists the decisions that depend on a touched one within two depends_on edges, each with its edges and the touched decision it reaches, the touched left out"
-reason = "A decision that depends on one the change touched may rest on the code that moved, though no anchor of its own was reached: B depends on A where A constrains B. Two edges reach what a change can break through one decision between, and a third would list most of a connected graph. Each is listed once, at its nearest touched decision, with the count of edges, so the agent rereads the near ones first."
+choice = "A review lists the decisions that depend on a touched decision within MAX_HOPS (2) depends_on edges, each once at its nearest touched decision, the touched ones left out"
+reason = "A decision that depends on a touched one can depend on the code that changed, though no anchor of its own was reached. Two edges reach what a change can break through one decision between. A third edge would list most of a connected graph. Each dependent shows its count of edges, so the agent reads the near ones first."
 alternatives = [
-    "Every decision reachable by depends_on: rejected because in a connected graph it lists most decisions for any change",
-    "One edge: rejected because a decision constrained through one between is missed",
+    "Every decision reachable by depends_on: in a connected graph it lists most decisions for any change",
+    "One edge: a decision constrained through one decision between is missed",
 ]
-status = "proposed"
-origin = "each fact of the staged read and the commit's rules stated in one decision, the page's change anchored on its reads, and the tests that hold three decisions named as their proofs"
+status = "accepted"
+accepted_via = "elicitation"
+origin = "decision cleanup"
 created = "2026-12-03T11:45:37.846343127Z"
 anchors = [
     { file = "src/review/dependents.rs", symbol = "MAX_HOPS" },
     { file = "src/review/dependents.rs", symbol = "dependents" },
-]
-depends_on = [
-    "edges-live-in-the-file-of-their-source",
 ]
 
 [proof.test]

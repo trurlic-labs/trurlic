@@ -1,0 +1,21 @@
+component = "tools"
+choice = "Each tool declares its arguments in Args::declare and its result in Output::declare, and one walk of each gives the schema and the parse or the JSON"
+reason = "A schema written apart from the code that reads or builds a value drifts from that code. One walk of a declaration records the schema, and a walk over a value parses or writes it, so no field is read or written without a declaration. Every bounded kind has its limit as a field. A key that the declaration does not read is refused as invalid_argument naming its path. The types enforce this, so no test is its proof."
+alternatives = [
+    "A hand-written schema beside hand parsing: the two drift, and nothing refuses an unknown key",
+    "schemars with serde: a new dependency, and serde's deny_unknown_fields error names no path",
+    "Static schema data with getters by field name: a getter for an undeclared field compiles and fails only when called",
+]
+status = "accepted"
+accepted_via = "elicitation"
+origin = "decision cleanup"
+created = "2026-11-23T23:15:10.849084332Z"
+anchors = [
+    { file = "src/tools/spec/args.rs", symbol = "Args" },
+    { file = "src/tools/spec/args.rs", symbol = "Fields::field" },
+    { file = "src/tools/spec/args.rs", symbol = "Kind" },
+    { file = "src/tools/spec/args.rs", symbol = "read_fields" },
+    { file = "src/tools/spec/output.rs", symbol = "Output" },
+    { file = "src/tools/spec/output.rs", symbol = "Shown" },
+    { file = "src/tools/spec/tool.rs", symbol = "ToolSpec" },
+]

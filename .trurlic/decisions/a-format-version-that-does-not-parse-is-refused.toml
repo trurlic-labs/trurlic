@@ -1,0 +1,21 @@
+component = "store"
+choice = "project.toml states format_version as MAJOR.MINOR.PATCH apart from the crate version, and every load and migrate refuse one that does not parse"
+reason = "A lenient parse would read a typo as an older format, and migrate would rewrite the store from it. FormatVersion::parse reads only the exact form that Display writes, and the error names the file and the text. The version is also read under the older keys trurlic_version and trurl_version, so an old store is told to run trurlic migrate. standing is the only check, for every read, write and migrate. It refuses a newer format, sends an older one that the registry names to migrate, and refuses any other."
+alternatives = [
+    "Name the key trurlic_version: it reads as the release version, which the format does not follow",
+    "Parse leniently and read a bad value as the oldest format: migrate rewrites a store whose version is a typo",
+]
+status = "accepted"
+accepted_via = "elicitation"
+origin = "decision cleanup"
+created = "2026-11-23T22:52:37.674454592Z"
+anchors = [
+    { file = "src/error.rs", symbol = "Error::BadFormatVersion" },
+    { file = "src/store/format/standing.rs", symbol = "Store::read_current_table" },
+    { file = "src/store/format/standing.rs", symbol = "standing" },
+    { file = "src/store/model/version.rs", symbol = "FormatVersion::parse" },
+]
+
+[proof.test]
+file = "src/store/model/version.rs"
+symbol = "tests::parse_refuses_every_other_form"

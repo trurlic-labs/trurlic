@@ -1,0 +1,22 @@
+component = "code"
+choice = "A search matches addresses and definition paths, ASCII case alike, and ranks an exact name, then a prefix, then a substring, the shorter path first"
+reason = "A search text most likely names a thing whole, else starts its name, else is part of its path. In one class the shorter path is the nearer match, and the path breaks a tie, so every page reads in one order. Every node is searched, anchored paths included, so a hit names a node that a level lists. Each definition is a hit of its own, so cfg twins are two hits. A search reads the code tree, never the decisions."
+alternatives = [
+    "A fuzzy score over subsequences: no reader can predict its order, and ties still need a rule",
+    "Unicode case folding: a folded name can change length, so a byte prefix stops being a prefix of the name",
+    "One hit for the definitions of one path: cfg twins are two places that a view opens apart",
+]
+status = "accepted"
+accepted_via = "elicitation"
+origin = "decision cleanup"
+created = "2026-11-28T02:57:55.156109733Z"
+anchors = [
+    { file = "src/code/facts/search.rs", symbol = "CodeTree::search" },
+    { file = "src/code/facts/search.rs", symbol = "matched" },
+    { file = "src/code/facts/search.rs", symbol = "name_match" },
+    { file = "src/code/facts/search.rs", symbol = "rank" },
+]
+
+[proof.test]
+file = "src/code/facts/search.rs"
+symbol = "tests::hits_of_one_match_are_ranked_by_the_shorter_path_then_its_bytes"

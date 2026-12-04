@@ -1,0 +1,24 @@
+component = "store"
+choice = "apply refuses a revise or a listed repair that drops an anchor of an accepted decision that asks first, and a revise that moves it out of ask_first"
+reason = "The owner accepted what such a decision governs. Anchors and the component are not text, so a revise of them proposes nothing and binds at once. A decision counts as accepted when the owner ever accepted it. A repair from the map still applies, because git showed that the code moved. To narrow the decision, record a narrower one and remove this one, and the removal waits for the owner."
+alternatives = [
+    "Let a revise narrow it and queue the change: the narrowed anchors bind at once while the owner has not answered",
+    "Refuse the repairs from the map too: an agent cannot follow a move that git shows, and the anchor stays stale",
+    "Refuse only dropped anchors: a move out of ask_first ends the owner's control of every later change",
+]
+status = "accepted"
+accepted_via = "elicitation"
+origin = "decision cleanup"
+created = "2026-12-03T11:06:16.694983210Z"
+anchors = [
+    { file = "src/store/apply/decision.rs", symbol = "keeps_scope" },
+    { file = "src/store/apply/repair.rs", symbol = "listed" },
+]
+depends_on = [
+    "a-decision-asks-first-by-its-listed-component-or-a-rule-proof",
+    "an-accepted-decision-s-removal-waits-in-its-file-for-the-owner",
+]
+
+[proof.test]
+file = "src/store/apply/decision.rs"
+symbol = "tests::a_revise_that_narrows_an_accepted_decision_that_asks_first_is_refused"

@@ -1,0 +1,26 @@
+component = "store"
+choice = "Under shared each write ends with one commit to the git repository in .trurlic/, and under tracked trurlic never commits"
+reason = "Node files keep no history, so a graph outside the project's git has no other record of a revision. Under tracked the project's git records every revision, and a commit by trurlic would land among the owner's commits. Under shared nothing else versions the graph, so .trurlic/ is the repository. History::of is the only code that chooses the history from the placement."
+alternatives = [
+    "Commit to the project's repository under both placements: a shared graph stays out of the project's git by definition, and tracked commits would land among the owner's",
+    "A history file in .state/ or beside each node: node files keep no history, and git already gives log, diff, blame and revert",
+    "A bare repository beside the graph that each write copies into: each write copies the graph, and the owner cannot run git in .trurlic/",
+]
+status = "accepted"
+accepted_via = "elicitation"
+origin = "decision cleanup"
+created = "2026-11-24T12:00:00Z"
+anchors = [
+    { file = "src/store/write/access.rs", symbol = "Writer::commit" },
+    { file = "src/store/write/commit.rs", symbol = "Store::commit_batch" },
+    { file = "src/store/write/create.rs", symbol = "Store::create" },
+    { file = "src/store/write/history.rs", symbol = "History" },
+    { file = "src/store/write/migrate.rs", symbol = "Store::commit_migration" },
+]
+depends_on = [
+    "the-graph-is-one-toml-file-per-node",
+]
+
+[proof.test]
+file = "src/store/write/history.rs"
+symbol = "tests::each_write_is_one_commit_of_its_files_with_its_origin"

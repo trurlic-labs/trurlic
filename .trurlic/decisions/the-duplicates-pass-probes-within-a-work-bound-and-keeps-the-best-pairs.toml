@@ -1,0 +1,26 @@
+component = "lint"
+choice = "The duplicates pass probes the decisions by name within MAX_DUPLICATE_WORK, counts every pair it finds and keeps only the best pairs that a result can show"
+reason = "An inverted index gives the exact pairs, but a term that most decisions contain makes the pass test nearly every pair. The pass counts the work of each probe before the probe runs. Past the bound the pass stops and does not refuse, and Ranked counts the decisions compared and the decisions left. A bounded selection over a total order, score descending and then the names, keeps the best pairs. So memory grows with the result, and the kept pairs are the same on any number of threads."
+alternatives = [
+    "Locality-sensitive hashing: it can miss a pair, and the list must be exact",
+    "Refuse the whole pass past the bound: a graph past it lists no pair, while the decisions within the bound still give their pairs",
+    "Collect every pair, then cut the list: memory and time grow with the pairs, not with the result",
+]
+status = "accepted"
+accepted_via = "elicitation"
+origin = "decision cleanup"
+created = "2026-11-24T09:53:20.687376285Z"
+anchors = [
+    { file = "src/lint/duplicates/best.rs", symbol = "Best" },
+    { file = "src/lint/duplicates/similarity.rs", symbol = "PAIR_WORK" },
+    { file = "src/lint/duplicates/similarity.rs", symbol = "Similarity::pairs" },
+    { file = "src/lint/duplicates/similarity.rs", symbol = "Similarity::works" },
+    { file = "src/store/model/limits.rs", symbol = "MAX_DUPLICATE_WORK" },
+]
+depends_on = [
+    "likely-duplicates-are-pairs-at-a-tf-idf-cosine-of-one-half",
+]
+
+[proof.test]
+file = "src/lint/duplicates/tests.rs"
+symbol = "on_a_dense_graph_the_best_pairs_are_kept_and_every_pair_counted"

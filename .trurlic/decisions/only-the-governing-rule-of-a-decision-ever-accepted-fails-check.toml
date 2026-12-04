@@ -1,0 +1,24 @@
+component = "lint"
+choice = "Only the governing rule of a decision ever accepted fails check, with a broken rule or an unknown entry as an error and an undecided name as a warning"
+reason = "Decision::proofs names the governing rule. On a revision it is the accepted rule, which the owner agreed to. The rule of the revision is judged apart, as notes, so the owner sees what an accept changes. Every finding of a decision never accepted is a note. Undecided is a warning, because a name that the index cannot place does not show that the rule is broken. lint::rules::severity is the only code that sets this severity."
+alternatives = [
+    "Judge the own rule of the decision, proposed or not: a revision would loosen the rule that check applies to the code before the owner accepts it",
+    "Undecided as an error: a rule over a node of an unread language would fail check whatever its code names",
+    "Every finding of a decision never accepted as an error: a proposed rule can state a layering that the code does not reach yet",
+]
+status = "accepted"
+accepted_via = "elicitation"
+origin = "decision cleanup"
+created = "2026-12-02T16:51:39.511894250Z"
+anchors = [
+    { file = "src/lint/rules.rs", symbol = "RuleJudgment::result_severity" },
+    { file = "src/lint/rules.rs", symbol = "judged" },
+    { file = "src/lint/rules.rs", symbol = "severity" },
+]
+depends_on = [
+    "the-accepted-proof-governs-a-proposed-revision",
+]
+
+[proof.test]
+file = "src/lint/rules.rs"
+symbol = "tests::only_the_governing_rule_of_a_decision_ever_accepted_fails_check"

@@ -1,0 +1,23 @@
+component = "commands"
+choice = "The page reads the change from review over its default range, each section in its own call and read whole by position"
+reason = "The page computes no fact, so what a change did comes from review, the same call that the twin makes with no argument. A fitted call cuts every section to one level, and drops lines of a file's gutter or rows of the tree. With changes only, each stretch of more than CONTEXT lines between changes folds into one row. The folded lines are still fetched, because the lines below them are coloured from them. An accepted decision that the change took away shows with the restore command that review composes."
+alternatives = [
+    "One fitted call for every section: the budget cuts the hunks and the files that the gutter and the tree show whole",
+    "Fold by the page's own diff of the file against git: the page runs no git",
+]
+status = "accepted"
+accepted_via = "elicitation"
+origin = "decision cleanup"
+created = "2026-12-03T13:51:17.339143972Z"
+anchors = [
+    { file = "ui/change.js", symbol = "acceptedChanges" },
+    { file = "ui/change.js", symbol = "hunksOf" },
+    { file = "ui/change.js", symbol = "touchedDecisions" },
+    { file = "ui/change.js", symbol = "touchedFiles" },
+    { file = "ui/logic/fold.js", symbol = "CONTEXT" },
+    { file = "ui/logic/fold.js", symbol = "Rows" },
+]
+depends_on = [
+    "a-line-is-coloured-from-what-the-line-above-leaves-open",
+    "review-lists-each-accepted-decision-a-change-changed-with-its-restore",
+]

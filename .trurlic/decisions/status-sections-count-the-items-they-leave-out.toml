@@ -1,0 +1,24 @@
+component = "tools"
+choice = "status keeps the leading items of each section at one level of the budget, and a cut section counts the rest in omitted and names in more where it is"
+reason = "A broken graph can have thousands of issues, so one section can exceed the budget alone. budget::level keeps short sections whole and cuts long ones to a prefix, and the generic truncation cuts no section. more names trurlic check or the node files, which list the rest. A call with section gives that section the whole budget. Only the lint, queue and rules sections page with from, because no other surface lists their items. The decision section gives its dependents at least a twelfth of the result."
+alternatives = [
+    "Fixed item counts per section: item sizes vary, so a count either wastes the budget or exceeds it",
+    "A cursor on every section: trurlic check lists every issue and the files have every row, so only three sections need one",
+]
+status = "accepted"
+accepted_via = "elicitation"
+origin = "decision cleanup"
+created = "2026-11-24T03:12:39.892717421Z"
+anchors = [
+    { file = "src/tools/part.rs", symbol = "Part" },
+    { file = "src/tools/part.rs", symbol = "Sizes" },
+    { file = "src/tools/status/decision.rs", symbol = "MIN_DEPENDENTS_BYTES" },
+    { file = "src/tools/status/fit.rs", symbol = "fill" },
+]
+depends_on = [
+    "every-tool-result-fits-the-result-budget-and-names-each-cut",
+]
+
+[proof.test]
+file = "tests/integration/budget.rs"
+symbol = "status_fits_the_budget_and_counts_what_it_leaves_out"

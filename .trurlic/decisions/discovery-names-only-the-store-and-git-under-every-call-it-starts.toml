@@ -1,11 +1,12 @@
 component = "discovery"
-choice = "discovery names only the store, git and the root's Error and Result, beneath every tool and command that calls it"
-reason = "Discovery walks up from the calling directory to the graph and its code root, builds a Store for what it finds, and asks git for the main worktree of a linked one. It is the first step of every tool and command; importing any of them would make that step depend on what it serves. src/lib.rs, its route to Error, binds main and FORMAT_VERSION besides."
+choice = "discovery names only the store, git and the crate root's Error and Result, and no tool or command that calls it"
+reason = "Every tool and command calls discovery first, to find the graph and the code root. If discovery imported a tool or a command, the first step of every call would depend on what it serves. discovery builds the Store and runs git for the worktree list, so it names both. The rule admits src/lib.rs for Error and Result, so it also admits main and FORMAT_VERSION."
 alternatives = [
-    "Run git through a child process of its own instead of naming git: rejected because inside a hook GIT_DIR would point it at the hook's repository, and git alone clears those variables",
+    "Run git through its own child process: rejected because inside a hook GIT_DIR would point it at the hook's repository, and only the git module clears those variables",
 ]
 status = "accepted"
-origin = "this repository's module map held by rules"
+accepted_via = "elicitation"
+origin = "decision cleanup"
 created = "2026-12-02T19:17:39.313320890Z"
 anchors = [
     { file = "src/discovery.rs" },

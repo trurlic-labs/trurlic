@@ -1,14 +1,14 @@
 component = "sources"
-choice = "sources holds four parts that depend one way, read, anchors, map, then diff, and each names only the parts before it"
-reason = "src/sources holds four parts, each a sub-module whose mod.rs re-exports what the later parts and the crate use. read walks a tree and reads its files: the bounded read, the index and its cache, the indexer's threads, git's blobs and a file's text. anchors judges the decisions in the calling tree, for check in the other worktrees and git's history too, with the repairs of the stale anchors, and builds the one code tree of the walk and the anchored paths. map builds what map, the page and status show of that tree; one decision's anchors sit there, since their read counts the anchors that do not resolve as a listed decision does. diff reads a change's two sides for a review and a commit and judges its side after through anchors. A part names another only by its sub-module path, never through the root's re-exports, which serve the crate and hide the part an item comes from; outside sources it names only what the module's arrow reaches. The rule over the parts in this order holds it on the code tree, where the root and testing.rs are no part. An order cannot state two peers, so the rule lets diff name map, which no code does. The test each_part_of_sources_names_only_the_parts_before_it, read through crate::purity, holds every path a part spells to the same order."
+choice = "sources has four parts in one order, read, anchors, map and diff, and each part names only the parts before it"
+reason = "A part names another part by its sub-module path, never through the re-exports of the root, which hide where an item comes from. The rule states the order on the code tree, where the root and testing.rs are no part. An order cannot state two peers, so the rule lets diff name map, which no code does. The test each_part_of_sources_names_only_the_parts_before_it checks every path a part spells against the same order."
 alternatives = [
-    "Keep sources flat: its files have no order, so any file may call any other and a cycle between them goes unseen",
-    "Group the files by the tool that reads them, check, status, map and review: the read of a tree and the anchor findings serve every tool, so each part would name the others or hold a copy",
-    "Make each file a part of its own: level and listed, change and graph_files import each other, so no order holds them, and an order of over twenty parts states nothing a reader uses",
-    "Put one decision's anchors in anchors beside the findings: their read counts the anchors that do not resolve through listed, so anchors would name map and close a cycle",
+    "Keep sources flat: its files then have no order, and a cycle between them goes unseen",
+    "Group the files by the tool that reads them: the read of a tree and the anchor findings serve every tool, so each part names the others",
+    "Make each file a part: level and listed import each other, so they fit no order",
 ]
-status = "proposed"
-origin = "the parts of sources: its files grouped by what they read"
+status = "accepted"
+accepted_via = "elicitation"
+origin = "decision cleanup"
 created = "2026-12-03T18:18:23.778537532Z"
 anchors = [
     { file = "src/purity/layer.rs", symbol = "Crate::places_beyond" },

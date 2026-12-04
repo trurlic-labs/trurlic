@@ -1,0 +1,28 @@
+component = "commands"
+choice = "Every request except a GET of a page file other than the document proves the token trurlic ui printed: the document by query or cookie, the rest by X-Trurlic-Token"
+reason = "Every account on the machine can reach the loopback port, so only the holder of the printed address may read the graph. The token is 16 random bytes in memory only, and every comparison of it runs to the end. The document sets an HttpOnly, SameSite=Strict cookie that opens only the document, so a request that the browser sends by itself reaches no route. The POST also needs an Origin of http:// and its Host. A request without proof gets the same 403 on every path."
+alternatives = [
+    "Accept the cookie on every route: a request that the browser sends by itself then has the proof, and the answers rely only on SameSite",
+    "Serve the document with its token to any request: any process that reaches the port reads the page, the token and the whole graph",
+    "Keep the token on disk across restarts: another process can read the file, and a page opened before a restart stays valid",
+]
+status = "accepted"
+accepted_via = "elicitation"
+origin = "decision cleanup"
+created = "2026-12-03T14:17:09.555546357Z"
+anchors = [
+    { file = "src/commands/ui/mod.rs", symbol = "token" },
+    { file = "src/commands/ui/request.rs", symbol = "Server::admits" },
+    { file = "src/commands/ui/request.rs", symbol = "answers" },
+    { file = "src/commands/ui/request.rs", symbol = "same" },
+    { file = "src/commands/ui/response.rs", symbol = "Response::document" },
+    { file = "src/commands/ui/route.rs", symbol = "file" },
+    { file = "ui/api.js", symbol = "headers" },
+]
+depends_on = [
+    "the-ui-server-speaks-strict-http-1-1-over-std-net",
+]
+
+[proof.test]
+file = "tests/integration/ui.rs"
+symbol = "a_client_without_the_token_gets_one_refusal_from_the_document_and_every_route"

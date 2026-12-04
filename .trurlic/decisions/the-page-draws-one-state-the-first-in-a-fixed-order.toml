@@ -1,0 +1,16 @@
+component = "commands"
+choice = "The page draws a decision or a node in one state, the first of broken, unres, ask, rev, prop and acc, and that State value is its only CSS class"
+reason = "Each state has one glyph, colour and word on every place, from fields that a command gives. stateOf puts broken first, because the code breaks a contract that the owner accepted. An anchor or a rule entry that does not resolve comes next, whatever the status. ask and rev apply only to a proposal. signalOf draws a node by the first count above zero in the same order. Every state sets each --st- property that a chip reads, because a chip can sit inside a part of another state."
+alternatives = [
+    "Every state of a decision drawn at once: a row has three chips and says nothing first",
+    "A class for each component and state, such as s-, ds- or t-: each component declares the colours of each state again",
+]
+status = "accepted"
+accepted_via = "elicitation"
+origin = "decision cleanup"
+created = "2026-12-01T00:07:10.452627803Z"
+anchors = [
+    { file = "ui/logic/state.js", symbol = "signalOf" },
+    { file = "ui/logic/state.js", symbol = "stateOf" },
+    { file = "ui/page.css" },
+]

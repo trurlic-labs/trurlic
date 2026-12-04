@@ -1,0 +1,26 @@
+component = "code"
+choice = "Each budget of index work is a count per byte of the file, 32 progress operations a byte for a tree-sitter parse, and past a budget the file is TooComplex"
+reason = "The index reads hostile files, and no file may make it hang, abort or recurse without bound. A count per byte refuses a file on every machine or on none, and code reads no clock. The vendored runtime counts each parser action, each step of a stack walk and each 64 bytes it allocates as one progress operation. It releases its stack without recursion, and each walk of the index keeps an explicit stack. Each budget is in BOUNDS, so a changed budget changes the cache key."
+alternatives = [
+    "A wall-clock timeout: code reads no clock, and a file would be refused on a slow machine and read on a fast one",
+    "Only the released progress callback: the stack walks of error recovery never reach it, so the work between two calls grows with the file",
+]
+status = "accepted"
+accepted_via = "elicitation"
+origin = "decision cleanup"
+created = "2026-11-24T09:45:08.417022803Z"
+anchors = [
+    { file = "src/code/index/work.rs", symbol = "PARSE_OPERATIONS_PER_BYTE" },
+    { file = "src/code/index/work.rs", symbol = "Work" },
+    { file = "src/code/parse/parser.rs", symbol = "parse" },
+    { file = "vendor/tree-sitter/src/alloc.c", symbol = "ts_take_allocated_bytes" },
+    { file = "vendor/tree-sitter/src/parser.c", symbol = "ts_parser__check_progress" },
+    { file = "vendor/tree-sitter/src/stack.c", symbol = "stack_node_release" },
+]
+depends_on = [
+    "the-tree-sitter-runtime-is-vendored-with-the-patch-that-bounds-a-parse",
+]
+
+[proof.test]
+file = "src/code/parse/parser.rs"
+symbol = "error_recovery_past_its_operations_a_byte_is_refused_in_every_grammar"

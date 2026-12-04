@@ -1,0 +1,23 @@
+component = "tools"
+choice = "A brief marks each decision with status, revised, asks_first and held_by from Label::of, and gives a proposed revision's accepted_choice beside its choice"
+reason = "The brief must show an agent which text binds it. A proposed decision binds like an accepted one. On a revision that asks first, accepted_choice binds until the owner answers, and on any other revision the proposed text binds at once. held_by is absent when only the text supports the decision. Label::of makes the marks for every surface that lists a decision, so the surfaces agree."
+alternatives = [
+    "One label per decision, such as pending: a revision that asks first is several facts, and one word hides which text binds",
+    "Leave revisions out of a brief: a proposed revision binds, and the agent would build on text that is already replaced",
+]
+status = "accepted"
+accepted_via = "elicitation"
+origin = "decision cleanup"
+created = "2026-12-02T09:42:04.227650034Z"
+anchors = [
+    { file = "src/store/graph/query.rs", symbol = "Label::of" },
+    { file = "src/tools/brief/page.rs", symbol = "BriefItem" },
+    { file = "src/tools/brief/page.rs", symbol = "BriefItem::new" },
+]
+depends_on = [
+    "the-accepted-proof-governs-a-proposed-revision",
+]
+
+[proof.test]
+file = "src/tools/brief/page.rs"
+symbol = "tests::a_decision_is_labelled_by_its_status_and_its_revision"

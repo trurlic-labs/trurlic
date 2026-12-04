@@ -1,0 +1,26 @@
+component = "store"
+choice = "Under shared, check and status report a missing repository, a leftover index.lock and uncommitted graph files as HistoryFinding values, and write nothing to the repository"
+reason = "The owner learns from them what the history lacks before a review reads it. check fails only on a leftover index.lock, because it refuses every write. The next write mends the other two, so they warn. git status runs with --no-optional-locks, so a read saves no refreshed index and a leftover lock does not stop it. Under tracked there is no finding, because the project's git keeps the history."
+alternatives = [
+    "Run git status plainly: it saves a refreshed index when it can lock it, so a read writes to the repository",
+    "Make them validation issues: validate runs on every read and write without git, and the history is not the graph",
+]
+status = "accepted"
+accepted_via = "elicitation"
+origin = "decision cleanup"
+created = "2026-11-24T12:00:00Z"
+anchors = [
+    { file = "src/commands/check.rs", symbol = "check" },
+    { file = "src/git/graph/repository.rs", symbol = "Repository::status" },
+    { file = "src/store/write/history.rs", symbol = "HistoryFinding" },
+    { file = "src/store/write/history.rs", symbol = "HistoryFinding::is_error" },
+    { file = "src/store/write/history.rs", symbol = "Store::history_findings" },
+    { file = "src/tools/status/history.rs", symbol = "history_item" },
+]
+depends_on = [
+    "the-shared-history-holds-only-the-graph-files-one-level-deep",
+]
+
+[proof.test]
+file = "src/store/write/history.rs"
+symbol = "tests::findings_list_the_uncommitted_files_and_asking_writes_nothing"

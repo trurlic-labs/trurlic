@@ -1,0 +1,28 @@
+component = "tools"
+choice = "accept asks the owner only through the Owner trait, and refuses as cannot_ask before any form when the calling surface cannot show one"
+reason = "accept writes only what the owner answered in a form, so an ordinary agent call never accepts. One handler orders and asks the forms and writes the answers, so every surface has the same order, keys and refusals. trurlic accept asks only when stdin and stdout are both terminals. The handler releases the shared lock before the first form and gets the exclusive lock after the last."
+alternatives = [
+    "A handler per surface: the order of the forms, the keys and the refusals would be written three times and become different",
+    "Return the questions for the agent to ask in the conversation: the agent's own call would then write answers that no form showed",
+    "Keep the lock while the forms are open: a person can take minutes over a form, and every other write would wait",
+]
+status = "accepted"
+accepted_via = "elicitation"
+origin = "decision cleanup"
+created = "2026-12-03T12:06:03.987023458Z"
+anchors = [
+    { file = "src/commands/accept.rs", symbol = "Terminal" },
+    { file = "src/console.rs", symbol = "is_interactive" },
+    { file = "src/mcp/form.rs", symbol = "Elicitation" },
+    { file = "src/tools/accept/owner.rs", symbol = "Owner" },
+    { file = "src/tools/accept/tool.rs", symbol = "accept" },
+    { file = "src/tools/result.rs", symbol = "ToolError::cannot_ask" },
+]
+depends_on = [
+    "the-owner-s-answers-are-the-only-write-that-accepts",
+    "tools-knows-no-surface-and-mcp-is-the-transport-above-it",
+]
+
+[proof.test]
+file = "src/tools/accept/tool.rs"
+symbol = "tests::without_a_way_to_ask_the_call_is_refused_and_names_trurlic_accept"

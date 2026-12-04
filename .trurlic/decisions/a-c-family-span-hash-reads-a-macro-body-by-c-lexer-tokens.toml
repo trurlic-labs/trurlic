@@ -1,0 +1,24 @@
+component = "code"
+choice = "A C or C++ span hash takes a literal as one token and a #define body as the C lexer's tokens, and splices a line continuation inside a token"
+reason = "tree-sitter keeps a #define body as one leaf, so the C lexer splits it into tokens and drops its comments, and a reformat of the body moves no hash. A string, a character literal, a raw string and an include path are each one token with their spaces. A punctuator of several bytes, such as &&, is one token, so a && b and a & &b hash apart. A line continuation inside a token is spliced as the preprocessor splices it."
+alternatives = [
+    "A macro's body verbatim: a re-wrap over continued lines reads as a change",
+    "One token per punctuation byte: a && b and a & &b, two programs, then hash alike",
+]
+status = "accepted"
+accepted_via = "elicitation"
+origin = "decision cleanup"
+created = "2026-11-25T23:03:16.297379871Z"
+anchors = [
+    { file = "src/code/parse/language/c_lexer.rs", symbol = "PUNCTUATORS" },
+    { file = "src/code/parse/language/c_lexer.rs", symbol = "tokens" },
+    { file = "src/code/parse/tokens.rs", symbol = "Lexicon::joins" },
+    { file = "src/code/parse/units/leaves.rs", symbol = "Leaves::is_spliced" },
+]
+depends_on = [
+    "a-span-hash-is-t1-over-the-tokens-without-comments",
+]
+
+[proof.test]
+file = "src/code/parse/general/tests.rs"
+symbol = "a_macros_body_is_hashed_by_its_tokens_whatever_their_spacing"

@@ -1,0 +1,27 @@
+component = "store"
+choice = "A [quality] pattern is a Unicode regex that compiles within fixed bounds and runs only on regex-automata's lazy DFA, with a cache that fails the search when full"
+reason = "A rule such as a whole word or a sentence length needs classes and counts in any script. Compiled::new refuses a pattern past MAX_PATTERN_FOLDED_CODE_POINTS or MAX_PATTERN_COMPILED_BYTES, or whose start states do not fit its cache. A lazy DFA search is linear in the bytes it reads once its states exist. The cache fails the search when full instead of clearing, so a search fills it at most once. The regex crate falls back to the PikeVM, whose cost per byte follows the pattern, so Compiled::new refuses a Unicode word boundary and names a rewrite. A write compiles before it takes the lock."
+alternatives = [
+    "The meta engine of the regex crate: it falls back to the PikeVM, whose cost per byte follows the pattern",
+    "Clear the cache when full, as the engine does by default: each clear builds the states again, so one search has no bound",
+    "Compile under the write lock: a table near its bounds makes every other caller wait for its compile",
+]
+status = "accepted"
+accepted_via = "elicitation"
+origin = "decision cleanup"
+created = "2026-11-25T16:18:06.233347736Z"
+anchors = [
+    { file = "src/store/model/limits.rs", symbol = "MAX_PATTERN_CACHE_BYTES" },
+    { file = "src/store/quality/bar.rs", symbol = "Bar::compile" },
+    { file = "src/store/quality/folding.rs", symbol = "folded_code_points" },
+    { file = "src/store/quality/pattern.rs", symbol = "Compiled::new" },
+    { file = "src/store/write/access.rs", symbol = "Store::prepare_bar" },
+    { file = "src/tools/status/lint/patterns.rs", symbol = "Patterns::of" },
+]
+depends_on = [
+    "quality-in-project-toml-is-typed-optional-and-written-canonical",
+]
+
+[proof.test]
+file = "src/store/quality/bar.rs"
+symbol = "tests::a_pattern_the_lazy_dfa_cannot_run_is_refused_with_its_index"

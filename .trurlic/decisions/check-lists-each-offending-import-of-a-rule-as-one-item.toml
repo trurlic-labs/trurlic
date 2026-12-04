@@ -1,0 +1,23 @@
+component = "tools"
+choice = "check gives one item per offending import of a rule, with its file and line, one per unknown entry, and one per rule for its undecided names"
+reason = "An owner fixes a broken rule one import at a time, and a reader goes to the line of each. The cause of an undecided name is a kind of file or path, not a line, so one item counts a rule's undecided names by cause. Each item says whether the governing rule or a revision's rule found it. A page cuts no item, because the file system and the path grammar bound its fields."
+alternatives = [
+    "One item per rule, its offences listed inside it: a rule broken at hundreds of lines would be too large for a page",
+    "One item per judged file: a file that names three forbidden nodes is three fixes, and the item would need a list of its own",
+]
+status = "accepted"
+accepted_via = "elicitation"
+origin = "decision cleanup"
+created = "2026-12-02T16:51:39.511894250Z"
+anchors = [
+    { file = "src/tools/check/page.rs", symbol = "CheckPage" },
+    { file = "src/tools/check/rules.rs", symbol = "RuleItem" },
+    { file = "src/tools/check/rules.rs", symbol = "rule_items" },
+]
+depends_on = [
+    "check-json-prints-the-whole-verdict-and-every-reason-it-fails",
+]
+
+[proof.test]
+file = "tests/integration/rules.rs"
+symbol = "check_reports_every_finding_of_the_rules_by_severity"

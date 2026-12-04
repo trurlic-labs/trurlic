@@ -1,0 +1,24 @@
+component = "tools"
+choice = "trurlic map --json reads the code tree one unit per call, a level, a node's decisions, a file's frame or a search, and no MCP client lists map"
+reason = "The page computes no fact, so every number, status and edge it shows is a field of map's JSON. map is a ToolSpec, so its outputSchema generates the page's types. The registry does not list map, because an agent reads decisions through brief. --json is required, so a text form added later changes no output. A level pages from a child's address with --from, and every other unit from a position with --from-position."
+alternatives = [
+    "An MCP tool map: an agent reads the decisions of a file or a component through brief already",
+    "The whole tree in one call: the tree of a large project exceeds any result, and the page shows one level at a time",
+    "One --from flag for an address and a position: the command would guess the unit from the form of the value",
+]
+status = "accepted"
+accepted_via = "elicitation"
+origin = "decision cleanup"
+created = "2026-11-28T00:39:42.663158794Z"
+anchors = [
+    { file = "src/cli/tool.rs", symbol = "MapCommand" },
+    { file = "src/cli/tool.rs", symbol = "ToolCommand::Map" },
+    { file = "src/commands/map.rs", symbol = "map" },
+    { file = "src/sources/map/frame.rs", symbol = "Frame" },
+    { file = "src/tools/map/frame.rs", symbol = "FRAME" },
+    { file = "src/tools/map/tool.rs", symbol = "MAP" },
+]
+
+[proof.test]
+file = "tests/integration/map.rs"
+symbol = "two_units_or_a_start_of_another_unit_s_kind_is_a_usage_error"

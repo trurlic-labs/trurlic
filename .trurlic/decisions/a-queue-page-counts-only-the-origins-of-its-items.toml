@@ -1,0 +1,24 @@
+component = "tools"
+choice = "A queue page starts at the decision that from names, names the first decision it leaves out in next, and counts only the origins of its own items"
+reason = "A write between two calls moves every position, so from names a decision. A from that names no item of the queue is refused as invalid_argument, and the caller reads again from the start. A page always lists its first item and cuts its longest texts to fit. A graph can have hundreds of long origins, so counts.queue.origins lists only those of the page's items, each with the whole queue's total."
+alternatives = [
+    "Every origin's total on each page: hundreds of long origins fill the budget before any item is listed",
+]
+status = "accepted"
+accepted_via = "elicitation"
+origin = "decision cleanup"
+created = "2026-11-30T22:06:19.383811788Z"
+anchors = [
+    { file = "src/tools/status/queue.rs", symbol = "Entry::bytes" },
+    { file = "src/tools/status/queue.rs", symbol = "Queue::page" },
+    { file = "src/tools/status/queue.rs", symbol = "Queue::reserve" },
+    { file = "src/tools/status/queue.rs", symbol = "start" },
+]
+depends_on = [
+    "status-sections-count-the-items-they-leave-out",
+    "the-queue-orders-what-waits-by-what-blocks-agents-first",
+]
+
+[proof.test]
+file = "tests/integration/status.rs"
+symbol = "the_queue_pages_to_completion_with_each_decision_once"

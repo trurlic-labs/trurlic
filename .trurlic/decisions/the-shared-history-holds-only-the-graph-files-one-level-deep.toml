@@ -1,0 +1,23 @@
+component = "store"
+choice = "The shared history covers only project.toml, components/*.toml and decisions/*.toml one level deep, whether modified, deleted, new or ignored, and never .state/"
+reason = "The history contains what a load reads. git status runs with --untracked-files=all, --ignored and --no-renames, so no ignore rule keeps a graph file out of the history. .state/ contains the lock, the journal and temp files, and it is never matched, so a lost info/exclude cannot commit the journal. Another file in .trurlic/, such as notes of the owner, belongs to the owner. No commit takes it and no finding names it."
+alternatives = [
+    "git add -A over the graph directory: it commits .state/ once an ignore rule is lost, and every file that the owner keeps there",
+    "Every .toml at any depth: a load reads one level, so a deeper file is not part of the graph",
+]
+status = "accepted"
+accepted_via = "elicitation"
+origin = "decision cleanup"
+created = "2026-11-24T12:00:00Z"
+anchors = [
+    { file = "src/git/graph/repository.rs", symbol = "Repository::status" },
+    { file = "src/git/graph/repository.rs", symbol = "parse_status" },
+    { file = "src/store/write/history.rs", symbol = "graph_files" },
+]
+depends_on = [
+    "a-shared-write-first-commits-hand-edits-as-hand-edit",
+]
+
+[proof.test]
+file = "src/store/write/history.rs"
+symbol = "tests::the_graph_files_are_the_three_kinds_one_level_deep"

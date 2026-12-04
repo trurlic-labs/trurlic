@@ -1,0 +1,26 @@
+component = "store"
+choice = "A load reads every *.toml entry of the node directories, and when several files fail, its error names the first failing file by name"
+reason = "The history commits every *.toml entry, so a load that skipped one would leave a committed file that no load read. A name that is not UTF-8 fails the load as NodeFileName, and a stem that is no node name is a validation issue. The files are read on the rayon pool, and the results come back in name order, so a load fails the same way on every run. read_node_bytes reads each file once, and the same bytes are parsed and compared with the canonical form."
+alternatives = [
+    "Skip an entry that is not a regular file: the history would commit what the load never read",
+    "Read the files one after another: the open and read of each file add up, most of all with a cold cache",
+]
+status = "accepted"
+accepted_via = "elicitation"
+origin = "decision cleanup"
+created = "2026-06-15T09:45:56.889052260Z"
+anchors = [
+    { file = "src/error.rs", symbol = "Error::NodeFileName" },
+    { file = "src/store/format/load.rs", symbol = "Store::read_graph" },
+    { file = "src/store/format/load.rs", symbol = "Store::read_nodes" },
+    { file = "src/store/format/load.rs", symbol = "list_toml_stems" },
+    { file = "src/store/format/load.rs", symbol = "read_node_bytes" },
+]
+depends_on = [
+    "a-graph-file-over-1-mib-is-refused-at-read-and-at-write",
+    "a-load-fails-only-when-a-file-is-not-its-type",
+]
+
+[proof.test]
+file = "src/store/format/load.rs"
+symbol = "tests::of_two_broken_files_the_first_by_name_is_named"

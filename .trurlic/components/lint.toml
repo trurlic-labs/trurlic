@@ -1,1 +1,1 @@
-description = "Findings over the graph that no rule refuses, pure over the decisions and the facts a shell hands it: likely duplicate decisions, the rules of the bar a stored decision breaks, decisions with file anchors only, and the anchor findings of check and status with their repairs"
+description = "lint returns findings over the graph that refuse nothing, such as likely duplicates, broken quality rules and anchor findings. It is pure and reads no file."

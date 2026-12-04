@@ -1,11 +1,12 @@
 component = "project"
-choice = "budget names nothing of the crate"
-reason = "budget holds a tool call's byte limits and fits output into a byte budget, lists dropping trailing entries and texts cut at a character. tools, mcp and commands each fit through it, so it imports none of them: the limits are one set of constants every surface shares, and the fitting is tested on sizes alone."
+choice = "The budget module names no other module of the crate"
+reason = "budget has the byte limits of a tool call and fits output into a byte budget. tools, mcp and commands name budget to fit their output, so a name from budget into one of them makes a cycle. Every surface reads the same limits from budget. The tests of the fitting use only sizes and need no tool."
 alternatives = [
-    "Let budget fit a tool's result type directly: rejected because tools names budget to fit its results, a cycle, and the fitting could no longer be tested without a tool",
+    "budget fits the result type of a tool directly: tools names budget, so the two modules form a cycle, and a test of the fitting needs a tool",
 ]
 status = "accepted"
-origin = "this repository's module map held by rules"
+accepted_via = "elicitation"
+origin = "decision cleanup"
 created = "2026-12-02T19:17:39.313320890Z"
 anchors = [
     { file = "src/budget.rs" },

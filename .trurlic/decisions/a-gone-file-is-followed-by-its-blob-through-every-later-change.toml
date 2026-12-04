@@ -1,0 +1,22 @@
+component = "sources"
+choice = "A gone file moved to a path only where it was the only path to lose its blob and exactly one other path gained that blob"
+reason = "git pairs files by similarity, and a shared header pairs two unrelated files, so a file is followed by its bytes. Each later change of the new path is judged, oldest first. A move of the blob onward follows it, and an edit in place follows the edited blob. A deletion, or a change whose blob before is not the followed blob, gives no answer. A git failure leaves the anchors it concerned stale with no repair, and the finding says why."
+alternatives = [
+    "Follow the renames that git -M -C reports: similarity pairs unrelated files that share boilerplate",
+    "Judge only the next commit that changed the new path: an edit there hides a later deletion, and the anchor then follows an unrelated file",
+    "git log --follow per path: it reads one path per process and follows a path backward, not to where a gone file went",
+]
+status = "accepted"
+accepted_via = "elicitation"
+origin = "decision cleanup"
+created = "2026-11-24T11:34:48.414739583Z"
+anchors = [
+    { file = "src/git/diff.rs", symbol = "uncommitted" },
+    { file = "src/git/renames.rs", symbol = "walk" },
+    { file = "src/sources/anchors/repair/renames.rs", symbol = "History::renamed" },
+    { file = "src/sources/anchors/repair/renames.rs", symbol = "step" },
+]
+
+[proof.test]
+file = "src/sources/anchors/repair/renames.rs"
+symbol = "tests::a_moved_file_is_followed_through_every_later_change_of_its_path"

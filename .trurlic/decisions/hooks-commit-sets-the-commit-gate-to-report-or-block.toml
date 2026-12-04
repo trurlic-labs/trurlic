@@ -1,0 +1,22 @@
+component = "store"
+choice = "[hooks] commit in project.toml is report or block, report when absent, and the commit gate reads it from the project.toml on disk"
+reason = "Whether a finding refuses a commit is a rule of the team, so it is in the graph that every clone shares, not in a hook file under .git. Report is the default, so a hook installed in a project whose check already fails does not stop every commit. Store::commit_gate reads the project.toml on disk, so a commit that stages a new mode is judged by the mode in force. When project.toml does not parse, the gate prints that it did not check the commit and lets it through."
+alternatives = [
+    "A flag on the hook's command line or an environment variable: the mode differs between clones, outside the graph that the team reviews",
+    "Block by default: a hook installed in a project whose check already fails stops every commit",
+    "Read the mode from the staged project.toml: a commit could turn off its own gate",
+]
+status = "accepted"
+accepted_via = "elicitation"
+origin = "decision cleanup"
+created = "2026-12-03T14:16:48.159652734Z"
+anchors = [
+    { file = "src/store/format/canonical.rs", symbol = "Hooks::<Canonical>::emit" },
+    { file = "src/store/model/hooks.rs", symbol = "CommitGate" },
+    { file = "src/store/model/hooks.rs", symbol = "Hooks" },
+    { file = "src/store/write/access.rs", symbol = "Store::commit_gate" },
+]
+
+[proof.test]
+file = "src/store/model/hooks.rs"
+symbol = "tests::the_commit_gate_reports_unless_the_table_says_block"

@@ -1,0 +1,22 @@
+component = "tools"
+choice = "The text tool serves a file only where the walk's rule reaches its real path, and an anchor adds file kinds to what is served, never places"
+reason = "A local server must not show what the project does not have as code. served_bytes judges the real path after it follows the symlinks. That path must be under the code root, outside the graph directory and reached by the walk's predicate. The walk reads no .gitignore, so an ignored file in a walked place is served. The read uses one handle, so a symlink or a FIFO put at the name after the judgement is refused. Each refusal is invalid_argument naming file."
+alternatives = [
+    "Any regular file under the code root: the page would show hidden files and skipped directories, secrets among them",
+    "An anchor that adds places too: an anchor on .env or .git/config would put its bytes on the page",
+    "Judge the path, then open it by its path again: a symlink swapped in between is read from outside the tree",
+]
+status = "accepted"
+accepted_via = "elicitation"
+origin = "decision cleanup"
+created = "2026-11-30T23:48:56.030839609Z"
+anchors = [
+    { file = "src/sources/read/text.rs", symbol = "served_bytes" },
+    { file = "src/sources/read/walk.rs", symbol = "is_walked_place" },
+    { file = "src/store/format/regular.rs", symbol = "read_regular_nofollow" },
+    { file = "src/tools/text.rs", symbol = "window" },
+]
+
+[proof.test]
+file = "tests/integration/ui.rs"
+symbol = "a_file_s_text_is_given_by_window_and_a_file_the_walk_skips_or_outside_the_root_is_refused"

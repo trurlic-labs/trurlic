@@ -1,19 +1,25 @@
 component = "store"
-choice = "Every graph file has one canonical form: keys in a fixed order, sets sorted one per line with a trailing comma, a key at its default left out, multi-line text as triple-quoted strings"
-reason = """
-Two writers that lay one value out differently make diffs churn and merges conflict, so every write emits one form. A set (edges, anchors) is sorted, one element per line with a trailing comma, so two branches that add elements at different places of one list touch different lines and git merges them with its own driver; a key at its default is left out, an empty set or list and an absent value among them, so one value has one spelling and a file holds only what it says; [ownership] ask_first, whose default names project, is the one empty list written; a text with a line break is a triple-quoted string, so a reason reads as its lines in a diff. Hand edits are legal and need not be canonical: a load notes each file whose bytes differ, check warns about it and trurlic fmt rewrites it. tests/integration/git_merge.rs merges two branches of a tracked graph in a real repository and requires check to pass.
-"""
+choice = "store::format::canonical is the only writer of graph files, and it writes one form with keys in a fixed order, sorted sets and no default values"
+reason = "Two writers that lay out one value differently make diffs churn and merges conflict. The printer of the TOML library chooses layout, quoting and key order, and a release of it can change them, so no node type derives Serialize. A sorted set with one element per line and a trailing comma lets git merge two branches that add different elements. A text with a line break is triple-quoted. prepare_write parses each text back and refuses it unless it reads as the value written. Hand edits need not be canonical: check warns about each such file, and trurlic fmt rewrites it."
 alternatives = [
-    "Accept any layout: rejected because each writer and each hand edit would leave its own, and a one-line list conflicts on every addition",
-    "A git merge driver for node files: rejected because sorted one-per-line sets already merge with git's own, and a driver must be installed in every clone",
+    "Accept any layout: each writer leaves its own, and a one-line list conflicts on every addition",
+    "Derive Serialize and print with the TOML library: a dependency update could change the layout of every file",
+    "A git merge driver for node files: sorted sets already merge with git's own driver, and a driver must be installed in every clone",
 ]
 status = "accepted"
+accepted_via = "elicitation"
+origin = "decision cleanup"
 created = "2026-11-24T01:00:00Z"
 anchors = [
+    { file = "src/store/format/canonical.rs", symbol = "Canonical" },
     { file = "src/store/format/canonical.rs", symbol = "Emitter" },
-    { file = "tests/integration/canonical_form.rs" },
-    { file = "tests/integration/git_merge.rs" },
+    { file = "src/store/format/canonical.rs", symbol = "is_canonical" },
+    { file = "src/store/write/commit.rs", symbol = "Store::prepare_write" },
 ]
 depends_on = [
-    "toml-is-the-one-format-of-the-graph-one-file-per-node",
+    "the-graph-is-one-toml-file-per-node",
 ]
+
+[proof.test]
+file = "tests/integration/git_merge.rs"
+symbol = "two_branches_that_each_add_a_decision_and_an_edge_merge_and_pass_check"

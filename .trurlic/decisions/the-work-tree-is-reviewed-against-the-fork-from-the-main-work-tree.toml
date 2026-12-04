@@ -1,0 +1,21 @@
+component = "git"
+choice = "A review compares the work tree with the merge base of HEAD and the main work tree's HEAD, and the index with HEAD, unless --base names a commit"
+reason = "An agent in a linked work tree commits on its own branch. A review against HEAD would miss each change that the agent already committed, and the owner reads the whole change of that branch. In the main work tree, with no commit, in a bare repository or with no common commit, the base is HEAD. The staged review compares with HEAD, because it shows what the next commit adds."
+alternatives = [
+    "HEAD in every work tree: rejected because the committed work of an agent in a linked work tree would not be reviewed",
+    "The upstream of the branch: rejected because a local branch has none, and a fetch would change the result between two calls",
+]
+status = "accepted"
+accepted_via = "elicitation"
+origin = "decision cleanup"
+created = "2026-12-03T11:45:37.846343127Z"
+anchors = [
+    { file = "src/git/diff.rs", symbol = "Base" },
+    { file = "src/git/diff.rs", symbol = "based" },
+    { file = "src/git/diff.rs", symbol = "fork_of_main" },
+    { file = "src/sources/diff/change.rs", symbol = "change" },
+]
+
+[proof.test]
+file = "tests/integration/review.rs"
+symbol = "a_linked_worktree_is_reviewed_from_where_its_branch_forked"

@@ -1,0 +1,24 @@
+component = "discovery"
+choice = "Discovery walks up from the calling directory, takes the first .trurlic, stops at the first .git, and runs git only where that .git is a file"
+reason = "Under tracked, each worktree checks out its own graph, so a linked worktree nested in the main one must find none when its branch has no graph. A .git directory is the top of a main worktree or of a nested clone, so the walk ends there with no graph. At a .git file, the top of a linked worktree or a submodule, git worktree list names the main worktree, whose graph applies if it is shared. The walk passes through a graph directory, whose own .git is the graph's history."
+alternatives = [
+    "Walk to the root and run git last: rejected because a nested linked worktree would read and write the main checkout's graph",
+    "Stop only at a .git file: rejected because a repository cloned inside a project would read that project's graph as its own",
+    "Run git on every call: rejected because serve would start a process per tool call, and a symlinked clone outside a repository gets no answer from git",
+]
+status = "accepted"
+accepted_via = "elicitation"
+origin = "decision cleanup"
+created = "2026-11-24T03:00:00Z"
+anchors = [
+    { file = "src/discovery.rs", symbol = "discover" },
+    { file = "src/discovery.rs", symbol = "shared_graph_of" },
+    { file = "src/git/layout.rs", symbol = "dot_git_in" },
+]
+depends_on = [
+    "init-requires-a-placement-and-refuses-one-check-would-refuse",
+]
+
+[proof.test]
+file = "tests/integration/placement.rs"
+symbol = "a_nested_worktree_of_a_tracked_graph_never_reaches_the_main_one"

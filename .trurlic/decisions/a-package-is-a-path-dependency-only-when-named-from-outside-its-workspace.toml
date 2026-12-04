@@ -1,0 +1,20 @@
+component = "code"
+choice = "A package whose workspace root is another crate is a member; any other package is a path_dependency only when a walked crate outside it and its workspace names it"
+reason = "The owner sees which crates are the project's own and which it only depends on, such as a vendored runtime. The members of one workspace name each other by path, so a path alone does not make a crate vendored. A crate at or below a package is the project's own code around it, so its edge says nothing of vendoring. The members list is not read, and the doc of crate_graph.rs lists where this differs from cargo."
+alternatives = [
+    "Read the members globs: globs need a matcher of their own, and a crate that members leaves out does not build",
+    "A path_dependency whenever another crate names it: each member of a workspace would read as vendored",
+]
+status = "accepted"
+accepted_via = "elicitation"
+origin = "decision cleanup"
+created = "2026-12-01T12:24:03.038450987Z"
+anchors = [
+    { file = "src/code/facts/crate_graph.rs", symbol = "Standing" },
+    { file = "src/code/facts/crate_graph.rs", symbol = "Stated::into_crate" },
+    { file = "src/code/facts/crate_graph.rs", symbol = "named_from_outside" },
+]
+
+[proof.test]
+file = "src/code/facts/crate_graph.rs"
+symbol = "tests::a_crate_s_standing_is_read_from_its_workspace_root_and_whether_a_crate_names_it"

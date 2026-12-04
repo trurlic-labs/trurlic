@@ -1,0 +1,24 @@
+component = "store"
+choice = "A merge keeps the survivor's text, status and origin, adds the absorbed decision's anchors and depends_on, points every edge at the survivor, and drops no proof"
+reason = "A change of the survivor's text outside a revise would skip the revise rules, so a caller keeps absorbed text with a revise of the survivor in the same batch. Both decisions governed where their anchors and edges point, so the survivor gains both sets. An edge between the two is dropped. A merge that closes a depends_on cycle is refused. A merge is refused as drops_proof when the proof that governs the absorbed decision does not govern the survivor. It is also refused when the absorbed decision proposes a proof that the survivor lacks."
+alternatives = [
+    "Union the alternatives too: the survivor's text changes outside a revise",
+    "Keep the newer decision's text: the caller names the survivor and must get the text it named",
+    "Move the absorbed proof to the survivor: a decision has one proof, so two rules cannot both stay",
+]
+status = "accepted"
+accepted_via = "elicitation"
+origin = "decision cleanup"
+created = "2026-11-24T03:12:39.892717421Z"
+anchors = [
+    { file = "src/store/apply/removal.rs", symbol = "fold" },
+    { file = "src/store/apply/removal.rs", symbol = "keeps_proofs" },
+    { file = "src/store/apply/removal.rs", symbol = "merge" },
+]
+depends_on = [
+    "apply-commits-a-batch-whole-or-writes-nothing",
+]
+
+[proof.test]
+file = "src/store/apply/decision.rs"
+symbol = "tests::a_merge_repoints_edges_and_unions_anchors"

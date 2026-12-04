@@ -1,15 +1,16 @@
 component = "tools"
-choice = "apply describes origin as the change a batch belongs to, named as the owner would name it and the same for each batch of that change"
-reason = "The owner's queue groups the proposals by origin and answers a change whole, so origin is text the owner reads on a page, not a key only an agent understands. The argument's description is what tells an agent what to pass: it asks for the change in the owner's words, such as export to csv, and the same text for every batch of that change, so the proposals of one change fall into one group. A planning id or a task number groups nothing the owner recognizes, and two spellings of one change split it in two."
+choice = "apply's origin argument names the change a batch belongs to, named as the owner names it, and the same text for every batch of that change"
+reason = "The owner's queue groups the proposals by origin, and the owner answers a change as a whole. So origin is text that the owner reads on a page. A planning id or a task number names nothing the owner knows. Two spellings of one change split its proposals into two groups. No test reads the wording of a description, so a review of ApplyArgs keeps it."
 alternatives = [
-    "Describe origin as the task or plan row behind the batch: rejected because a plan's row id is no name the owner reads on the queue, and the queue groups by it",
+    "Describe origin as the task or plan row behind the batch: the owner cannot read a row id on the queue",
 ]
 status = "accepted"
-origin = "the queue of proposed decisions"
+accepted_via = "elicitation"
+origin = "decision cleanup"
 created = "2026-11-30T22:06:19.383811788Z"
 anchors = [
     { file = "src/tools/apply/tool.rs", symbol = "ApplyArgs" },
 ]
 depends_on = [
-    "the-queue-lists-the-proposed-decisions-in-the-order-the-owner-answers-them",
+    "the-queue-orders-what-waits-by-what-blocks-agents-first",
 ]

@@ -1,0 +1,24 @@
+component = "code"
+choice = "A Python span hash marks each statement as a group, spells strings and numbers by meaning, and leaves out docstrings and the semicolons, commas and parentheses of no meaning"
+reason = "NEWLINE, INDENT and DEDENT are in no node, so the query marks each statement as a group. A statement moved into or out of a block moves the hash, and a re-indented block does not. A string delimiter, an escape and a number are spelled by what they mean, so a formatter's choice of quotes or case moves nothing. A trailing comma or a pair of parentheses is left out only where Python reads the code alike without it."
+alternatives = [
+    "Hash only the leaves: a statement moved out of its block leaves the hash as it was",
+    "Leave out every comma before a closing bracket and every parenthesis: (a,) and (a) then hash alike",
+]
+status = "accepted"
+accepted_via = "elicitation"
+origin = "decision cleanup"
+created = "2026-11-25T16:53:23.387185487Z"
+anchors = [
+    { file = "src/code/parse/language/python.scm" },
+    { file = "src/code/parse/units/leaves.rs", symbol = "Leaves::of_marked" },
+    { file = "src/code/parse/units/leaves.rs", symbol = "Leaves::push_delimiter" },
+    { file = "src/code/parse/units/spelling.rs" },
+]
+depends_on = [
+    "a-span-hash-is-t1-over-the-tokens-without-comments",
+]
+
+[proof.test]
+file = "src/code/parse/general/tests.rs"
+symbol = "a_statement_moved_out_of_its_block_or_split_moves_the_hash"

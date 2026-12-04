@@ -1,0 +1,21 @@
+component = "commands"
+choice = "A route's query pairs are its arguments by name, each typed as the route's input schema declares, then parsed by the route's spec"
+reason = "The spec that parses a tool's arguments is their only parser, so a route adds no second parser. A query cannot type its values. So the server makes a value an integer, a boolean or an array of a repeated key where the input schema declares that type, and else a string. The spec refuses an unknown key or a wrong value as invalid_argument. A key given twice outside an array, or a query that does not decode, gets 400. A path outside the closed table gets 404."
+alternatives = [
+    "A parser per route written by hand: a second parser of arguments that a spec already reads, and the two drift",
+    "The arguments as one JSON value in the query: the page's addresses become unreadable, with a second decode before the spec",
+]
+status = "accepted"
+accepted_via = "elicitation"
+origin = "decision cleanup"
+created = "2026-11-30T23:48:56.030839609Z"
+anchors = [
+    { file = "src/commands/ui/request.rs", symbol = "decoded_query" },
+    { file = "src/commands/ui/route.rs", symbol = "Route::input_schema" },
+    { file = "src/commands/ui/route.rs", symbol = "arguments" },
+    { file = "src/tools/spec/tool.rs", symbol = "parsed" },
+]
+
+[proof.test]
+file = "src/commands/ui/route.rs"
+symbol = "tests::a_query_is_typed_as_the_route_s_schema_declares_each_argument"

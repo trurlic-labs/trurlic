@@ -1,0 +1,24 @@
+component = "commands"
+choice = "install writes protocol.md as the skill trurlic-protocol and as the instruction file's block, and design.md as the skill trurlic-design, each text as the binary contains it"
+reason = "One protocol text serves every client, so the skill and the block cannot drift. The design steps are a second skill, so a task that designs nothing does not load them. Neither text restates a schema, a limit or an argument list. Each points to the tool description, the --help or [quality] instead. Tests check each backticked tool name against the registry, each backticked trurlic command against the CLI parser, and every text for ASCII."
+alternatives = [
+    "A template filled from the tool specs: it repeats what tools/list gives every client, and a template engine is code for one text",
+    "A text per client: the texts drift, and an agent of one client follows rules that another never reads",
+    "The design steps inside the protocol: every task reads them at its start, also a task that designs nothing",
+]
+status = "accepted"
+accepted_via = "elicitation"
+origin = "decision cleanup"
+created = "2026-12-02T10:12:01.160946546Z"
+anchors = [
+    { file = "src/cli/entry.rs", symbol = "tests::every_command_the_protocol_names_parses" },
+    { file = "src/commands/install/design.md" },
+    { file = "src/commands/install/protocol.md" },
+    { file = "src/commands/install/protocol.rs", symbol = "SKILLS" },
+    { file = "src/commands/install/protocol.rs", symbol = "Skill::file" },
+    { file = "src/commands/install/protocol.rs", symbol = "block_lines" },
+]
+
+[proof.test]
+file = "tests/integration/install.rs"
+symbol = "install_claude_code_registers_the_entry_and_writes_the_skill"

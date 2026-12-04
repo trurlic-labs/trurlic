@@ -1,0 +1,17 @@
+component = "code"
+choice = "A Rust type's impls in other files are matched only by its name, none where two holders share the name or a trait impl's self type has a path"
+reason = "The index keeps only the last segment of an impl's self type, so the name is all there is to match. A shared name lists no impl, because a view would show another type's impls as this one's. A trait impl for a path such as std::io::Error can be for another crate's type, so no type lists it. Each inherent impl is listed, because Rust allows one only for a type of its own crate. A generic parameter or a type that a use renames can match by mistake."
+alternatives = [
+    "Resolve an impl's type through the imports of its file: the index has no such resolution, and a second path resolver would drift from the first",
+    "The self type's spelling as a segment of the impl's path: one impl written two ways would split into two things",
+]
+status = "accepted"
+accepted_via = "elicitation"
+origin = "decision cleanup"
+created = "2026-11-28T06:03:22.755348004Z"
+anchors = [
+    { file = "src/code/facts/frame.rs", symbol = "Impls" },
+    { file = "src/code/facts/frame.rs", symbol = "holder_name" },
+    { file = "src/code/facts/frame.rs", symbol = "impl_name" },
+    { file = "src/code/index/kinds.rs", symbol = "SelfType" },
+]

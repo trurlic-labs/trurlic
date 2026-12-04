@@ -1,0 +1,26 @@
+component = "store"
+choice = "A graph file over MAX_NODE_FILE_BYTES (1 MiB) is refused unparsed at read, and a write whose canonical text passes the cap is refused before staging"
+reason = "Every call loads every node, so one oversized file costs every call memory and parse time. The read stops at the cap plus one byte and fails with Error::NodeTooLarge, so a growing or endless file costs at most the cap. Store::prepare_write refuses a canonical text over the cap, because the next load would refuse the file and no op could repair it. apply names the op that last changed the file as file_too_large, and fmt and migrate fail with Error::CanonicalTooLarge."
+alternatives = [
+    "Read the length from the metadata, then read the file whole: the length can change between the two, and a special file has none",
+    "Parse first, then measure: the parse cost is what the cap prevents",
+    "Check the size only in apply: fmt and migrate write through the same function and can stage an oversized file too",
+]
+status = "accepted"
+accepted_via = "elicitation"
+origin = "decision cleanup"
+created = "2026-11-24T01:00:00Z"
+anchors = [
+    { file = "src/error.rs", symbol = "Error::NodeTooLarge" },
+    { file = "src/store/apply/files.rs", symbol = "Files::too_large" },
+    { file = "src/store/format/load.rs", symbol = "read_node_bytes" },
+    { file = "src/store/model/limits.rs", symbol = "MAX_NODE_FILE_BYTES" },
+    { file = "src/store/write/commit.rs", symbol = "Store::prepare_write" },
+]
+depends_on = [
+    "node-file-limits-and-text-shapes-live-in-store-model",
+]
+
+[proof.test]
+file = "tests/integration/malformed_node.rs"
+symbol = "a_node_file_over_one_mib"

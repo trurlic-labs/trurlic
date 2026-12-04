@@ -1,0 +1,22 @@
+component = "project"
+choice = "Every list in a tool result has a fixed order, and no code uses HashMap or HashSet of std"
+reason = "Each process seeds its hash collections again, so a walk of a HashMap or HashSet has a different order in each process. Two servers on one graph then return different bytes for one call. A sort at each output site is a convention, and a missed sort fails silently. So clippy.toml refuses HashMap and HashSet everywhere. A list that is ranked on another key sorts stably from the name order."
+alternatives = [
+    "Sort each result at the MCP boundary: some lists are ranked by relevance or priority, and a generic sort removes that order",
+    "Fix the hasher seed: the order then follows hash values, which change with the hasher or the keys, and no reader can predict it",
+]
+status = "accepted"
+accepted_via = "elicitation"
+origin = "decision cleanup"
+created = "2026-10-02T13:33:21.627819553Z"
+anchors = [
+    { file = "clippy.toml", symbol = "disallowed-types" },
+    { file = "src/store/graph/query.rs", symbol = "ProjectState::decisions_on" },
+    { file = "src/store/graph/state.rs", symbol = "ProjectState" },
+    { file = "tests/integration/determinism.rs", symbol = "read_tools_answer_the_same_bytes_in_two_servers" },
+    { file = "tests/lints.rs", symbol = "each_lint_refuses_its_seeded_violation" },
+]
+
+[proof.test]
+file = "tests/integration/determinism.rs"
+symbol = "read_tools_answer_the_same_bytes_in_two_servers"

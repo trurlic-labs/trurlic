@@ -1,0 +1,20 @@
+component = "review"
+choice = "A review counts by file the changed definitions that no symbol anchor covers, and counts test definitions, lines outside definitions and unread code apart"
+reason = "The owner asks what the change did that no decision covers. Each changed line that is not blank goes to the innermost definition that contains it, never to a field or a variant. A definition is covered when one of its changed lines is in a span that a symbol anchor resolves to. A file or directory anchor is no cover, because any edit reaches it. Generated code of a code kind is counted as written."
+alternatives = [
+    "A share of changed lines under a symbol anchor: measured over real ranges it stays at the baseline of the tree whatever the change",
+    "Leave out generated code by git attributes or a header: no project marks it, and a heuristic would hide written code",
+]
+status = "accepted"
+accepted_via = "elicitation"
+origin = "decision cleanup"
+created = "2026-12-03T11:45:37.846343127Z"
+anchors = [
+    { file = "src/review/coverage.rs", symbol = "Coverage" },
+    { file = "src/review/coverage.rs", symbol = "coverage" },
+    { file = "src/review/coverage.rs", symbol = "hunks" },
+]
+
+[proof.test]
+file = "src/review/coverage.rs"
+symbol = "tests::a_line_outside_every_anchored_span_is_uncovered_and_a_test_counts_apart"

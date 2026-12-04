@@ -1,0 +1,24 @@
+component = "commands"
+choice = "install replaces or removes a skill file or a git hook only if one of its first ten lines is install's marker, and refuses any other file at that path"
+reason = "install writes where the owner also writes: Claude Code's skills directory and the git hooks. The marker in the file is the only record of what install wrote, so no manifest can go stale. install refuses a file without the marker as SkillOwned or HookOwned. It refuses a symlink, a directory, a FIFO, a device or a socket at a path it writes, and never follows a link. install reads every file of a scope before it writes or removes any, so a refusal changes nothing."
+alternatives = [
+    "A manifest of the files install wrote: it goes stale when the owner edits, moves or deletes a file",
+    "Overwrite any file at the path: the owner's skill or hook is lost without a message",
+    "Follow a symlink at the path: the write lands in the file the link names, possibly outside the profile or the project",
+]
+status = "accepted"
+accepted_via = "elicitation"
+origin = "decision cleanup"
+created = "2026-12-02T10:12:01.160946546Z"
+anchors = [
+    { file = "src/commands/install/hook.rs", symbol = "read_hooks" },
+    { file = "src/commands/install/mod.rs", symbol = "read" },
+    { file = "src/commands/install/protocol.rs", symbol = "has_marker" },
+    { file = "src/commands/install/user.rs", symbol = "Profile::find" },
+    { file = "src/commands/install/user.rs", symbol = "read_skill" },
+    { file = "src/commands/install/user.rs", symbol = "read_skills" },
+]
+
+[proof.test]
+file = "tests/integration/install.rs"
+symbol = "a_skill_file_of_the_owner_s_is_refused_and_nothing_is_written"

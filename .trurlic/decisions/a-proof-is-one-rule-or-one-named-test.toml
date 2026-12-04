@@ -1,0 +1,26 @@
+component = "store"
+choice = "A decision's optional proof has exactly one form: a rule over code tree paths, or a test named by its file and symbol"
+reason = "A proof states what enforces a decision beyond its text. ProofInput reads exactly one form key, and one TryFrom builds the Proof for a load and for apply, so every Proof value is valid. A rule's nodes is never empty, no list has more than MAX_RULE_ENTRIES entries, and each entry passes path_fault. Without ordered, both lists are sorted sets, so two spellings of one rule compare equal. With ordered = true, nodes keeps its order and refuses a repeated entry. A test needs a symbol."
+alternatives = [
+    "Typed entries with crate:, module: and file: prefixes: a second spelling of one node needs its own resolution and its own faults",
+    "Keep nodes in the written order without ordered: one rule written in two orders compares unequal, so a merge finds a change that is none",
+    "A test as an anchor with a flag: every decision anchored in a test file would count as held by a test",
+]
+status = "accepted"
+accepted_via = "elicitation"
+origin = "decision cleanup"
+created = "2026-12-02T15:56:21.739113761Z"
+anchors = [
+    { file = "src/store/model/proof.rs", symbol = "EdgeRule" },
+    { file = "src/store/model/proof.rs", symbol = "Proof" },
+    { file = "src/store/model/proof.rs", symbol = "ProofFault" },
+    { file = "src/store/model/proof.rs", symbol = "ProofInput" },
+    { file = "src/store/model/proof.rs", symbol = "TestInput" },
+]
+depends_on = [
+    "an-anchor-path-has-one-spelling",
+]
+
+[proof.test]
+file = "src/store/model/proof.rs"
+symbol = "tests::each_form_reads_from_its_table_and_a_key_or_a_form_it_does_not_know_is_refused"

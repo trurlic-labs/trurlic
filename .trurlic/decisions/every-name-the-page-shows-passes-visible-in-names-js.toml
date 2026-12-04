@@ -1,0 +1,14 @@
+component = "commands"
+choice = "Every name the page shows passes visible in ui/logic/names.js, which shows each control, separator, bidi control and default-ignorable character as <U+XXXX>"
+reason = "A name comes from the project's files or a hand edit. A right-to-left override or an invisible character makes it read as another name, such as an anchor that seems to name another file. visible uses Unicode's own properties, so no hand list is kept. Variation selectors are default ignorable, so an emoji's selector also shows as a code point. The page accepts this cost, because a selector after a plain letter can hide data. The prose of a decision is no name and shows as written."
+alternatives = [
+    "A hand list of controls and bidi characters: it missed U+061C, the word joiner and the tag characters",
+    "Show variation selectors as they are: a selector after a plain letter can hide data, and only a table of intended bases tells them apart",
+]
+status = "accepted"
+accepted_via = "elicitation"
+origin = "decision cleanup"
+created = "2026-12-01T07:57:52.961399483Z"
+anchors = [
+    { file = "ui/logic/names.js", symbol = "visible" },
+]

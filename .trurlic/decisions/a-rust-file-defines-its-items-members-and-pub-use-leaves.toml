@@ -1,0 +1,22 @@
+component = "code"
+choice = "A Rust file defines its named items, fields, variants, trait and impl members and pub use leaves, each under a segment of the container that contains it"
+reason = "A function is a container too, so an item in a body is outer::inner and does not collide with a module-level item of that name. An inherent impl gives its items the type's segment and is no definition. A trait impl is the definition Type::<Trait>. A pub use leaf is a definition once per name, unless the file defines that path itself. A use without a visibility, a glob and a tuple field define nothing. An item's span includes its attributes and outer doc comments."
+alternatives = [
+    "An inherent impl as a definition of the type: the type's anchor then spans its impl blocks, and its hash moves with every method",
+    "Functions left out of the container path: a nested item and a module-level item of one name collide",
+]
+status = "accepted"
+accepted_via = "elicitation"
+origin = "decision cleanup"
+created = "2026-11-24T09:45:08.417022803Z"
+anchors = [
+    { file = "src/code/parse/rust/items.rs", symbol = "Item::of_node" },
+    { file = "src/code/parse/rust/reexports.rs", symbol = "define" },
+    { file = "src/code/parse/rust/walk.rs", symbol = "Walk::enter_impl" },
+    { file = "src/code/parse/rust/walk.rs", symbol = "Walk::visit" },
+    { file = "src/code/parse/rust/walk.rs", symbol = "type_segment" },
+]
+
+[proof.test]
+file = "src/code/parse/rust/tests.rs"
+symbol = "a_trait_impl_is_a_definition_and_an_inherent_one_is_not"

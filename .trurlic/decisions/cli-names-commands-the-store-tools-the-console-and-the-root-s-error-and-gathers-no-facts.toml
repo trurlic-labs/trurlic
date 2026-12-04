@@ -1,12 +1,12 @@
 component = "commands"
-choice = "cli names commands, the store, tools, the console and the root's Error and Result, and gathers no facts itself"
-reason = "cli holds the clap definitions and their dispatch. It parses arguments into what a command or a tool's CLI twin takes, Placement for init among them, calls it and prints a refusal. Nothing is gathered here, so git, sources and mcp are out of reach: a new path from the command line goes through a command. Through src/lib.rs it may also reach main and FORMAT_VERSION."
+choice = "cli names only commands, the store, tools, the console and the root's Error and Result, and gathers no facts itself"
+reason = "cli contains the clap definitions and their dispatch. It parses the arguments into what a command or a tool's CLI twin takes, calls it and prints a refusal. A command gathers every fact, so cli names no git, sources or mcp, and a new path from the command line goes through a command. Through src/lib.rs, cli also reaches main and FORMAT_VERSION."
 alternatives = [
-    "Let cli read git or the tree for a flag's default: rejected because the command line would then gather facts beside the commands, and a command a test runs would differ from one the shell runs",
+    "Let cli read git or the tree for the default of a flag: a command that a test runs then differs from the one that the shell runs",
 ]
 status = "accepted"
-accepted_via = "cli"
-origin = "the command line's definitions and dispatch, a file a family of commands in the directory of its module"
+accepted_via = "elicitation"
+origin = "decision cleanup"
 created = "2026-12-03T18:36:59.516982001Z"
 anchors = [
     { file = "src/cli" },

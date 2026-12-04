@@ -1,0 +1,24 @@
+component = "commands"
+choice = "fmt rewrites only the graph files that are not in canonical form, in one commit, and check warns about such a file but does not fail on it"
+reason = "A hand edit is a legal write, and its layout does not change the graph. Writer::format writes the canonical text of every listed file in one commit, so a crash lands all or none. fmt does not touch a canonical file, so its mtime stays and a second run writes nothing. fmt runs on a graph with issues too, because the canonical text reads back as the loaded value."
+alternatives = [
+    "Fail check on a file not in canonical form: every hand edit fails check until fmt runs",
+    "Rewrite every file on fmt: canonical files get new mtimes and reload in open editors for no change",
+    "Format on every load or write: a read writes, and a write touches files outside its batch",
+]
+status = "accepted"
+accepted_via = "elicitation"
+origin = "decision cleanup"
+created = "2026-11-24T01:00:00Z"
+anchors = [
+    { file = "src/commands/check.rs", symbol = "check" },
+    { file = "src/commands/fmt.rs", symbol = "fmt" },
+    { file = "src/store/write/access.rs", symbol = "Writer::format" },
+]
+depends_on = [
+    "one-canonical-form-for-every-graph-file",
+]
+
+[proof.test]
+file = "tests/integration/canonical_form.rs"
+symbol = "a_hand_edited_non_canonical_file_loads_check_flags_it_and_fmt_fixes_it"

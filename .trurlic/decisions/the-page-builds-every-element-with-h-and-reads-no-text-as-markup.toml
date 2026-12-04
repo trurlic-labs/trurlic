@@ -1,0 +1,18 @@
+component = "commands"
+choice = "The page builds every element with h from ui/dom.js, which inserts each string as a text node, and no module reads text as markup or runs it as code"
+reason = "Every text that a route returns can contain markup from a hand edit, such as a line of a file or the choice of a decision. h sets each attribute by name and appends each string as a text node, so no byte of an answer becomes markup. No module uses innerHTML, outerHTML, insertAdjacentHTML, document.write, eval, Function or a dynamic import."
+alternatives = [
+    "innerHTML with escaping: one missed escape runs the text of a decision as markup",
+]
+status = "accepted"
+accepted_via = "elicitation"
+origin = "decision cleanup"
+created = "2026-12-01T03:50:32.923230660Z"
+anchors = [
+    { file = "src/commands/ui/route.rs", symbol = "REFUSED" },
+    { file = "ui/dom.js", symbol = "h" },
+]
+
+[proof.test]
+file = "src/commands/ui/route.rs"
+symbol = "tests::no_file_of_the_page_holds_a_refused_form_and_every_import_is_a_row_of_the_table"

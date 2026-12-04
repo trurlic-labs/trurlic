@@ -1,0 +1,22 @@
+component = "sources"
+choice = "The index benches time the anchor findings over seeded corpus trees and a repository the bench builds, never over the tree they are built in"
+reason = "The anchor findings of check run git on the worktrees and the history. Over the tree the bench is built in, they measure that repository's own history, so two builds of one commit disagree. code_index times the findings as status gathers them, with no git, over each seeded corpus tree. check_git builds two commits and a linked worktree, and its setup panics unless a repair and a pending anchor both occur. The bench runs git in an empty environment but PATH, with a fixed identity and date."
+alternatives = [
+    "Time this repository's own src/: git then reads the developer's repository, and src/ changes between the commits compared",
+    "Index the code fixtures under tests/: they change when a test needs a new case, so the input drifts between commits",
+    "One group of check over a built repository: the index cost and the git cost then share one number, and a regression of one hides in the other",
+]
+status = "accepted"
+accepted_via = "elicitation"
+origin = "decision cleanup"
+created = "2026-11-27T21:02:17.514279648Z"
+anchors = [
+    { file = "benches/corpus.rs", symbol = "bench_check_git" },
+    { file = "benches/corpus.rs", symbol = "bench_code_index" },
+    { file = "benches/corpus.rs", symbol = "checked_repository" },
+    { file = "benches/corpus.rs", symbol = "git" },
+    { file = "src/bench.rs", symbol = "checked_findings" },
+]
+depends_on = [
+    "benches-and-property-tests-draw-from-a-seeded-corpus",
+]

@@ -1,0 +1,20 @@
+component = "commands"
+choice = "The page writes only the owner's marked answers, by one POST at the send, and shows every other action as a command or a prompt that the owner copies"
+reason = "Every change other than the owner's answers belongs to an agent through apply. So the page shows each other action as a command, or as a prompt that a command composed, such as the repair prompt of check. The owner copies it to an agent or a shell. The page writes nothing until the send, and the marks of one send go as one batch, which is one commit."
+alternatives = [
+    "Buttons that run other commands through the server: every change other than the owner's answers belongs to an agent through apply",
+    "Send each mark when the owner chooses it: the answers to one change are not one commit",
+]
+status = "accepted"
+accepted_via = "elicitation"
+origin = "decision cleanup"
+created = "2026-12-01T00:07:10.452627803Z"
+anchors = [
+    { file = "ui/answers.js", symbol = "submit" },
+    { file = "ui/api.js", symbol = "ask" },
+    { file = "ui/api.js", symbol = "send" },
+    { file = "ui/dom.js", symbol = "promptBlock" },
+]
+depends_on = [
+    "the-page-sends-the-owner-s-answers-as-data-to-accept-s-write",
+]

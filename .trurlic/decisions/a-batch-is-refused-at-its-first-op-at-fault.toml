@@ -1,21 +1,26 @@
 component = "store"
-choice = "Each op is checked against the graph the earlier ops left, and a refused batch names its first op at fault: its index, kind and target, the argument and the rule"
-reason = "Later ops may build on earlier ones: a component added and then a decision recorded in it, a rename and then a revise of the new name. A fault in op 3 leaves the graph op 4 was written for unreached, so a fault reported for op 4 would describe a graph the batch never makes; the first fault is the one the caller fixes. Each op names the argument at fault within it (add_depends_on[1], component). A rule of the quality bar on one element names the argument that brought it (add_alternatives[0]), and one on what no argument holds alone names the decision's field (alternatives). Each refusal carries a typed Rule with a stable name (name_taken, not_found, depends_on_cycle, has_dependents, no_change, both_forms, not_held, reason_words_max and the rest, store/apply/refusal.rs); Refusal::path joins them as the MCP field ops[3].add_depends_on[1]. A fault of the batch itself names its argument alone: ops, origin. An issue the final validation finds is attributed to the op that last changed a node it concerns. Each op is held to the bar, its [quality] patterns included, as it runs, so a pattern's refusal, pattern_work and pattern_gave_up name the op they stop, before the fault of any later op."
+choice = "apply checks each op on the graph that the earlier ops left, and a refusal names the first op at fault, its argument and a typed rule"
+reason = "A later op can depend on an earlier op of the same batch, such as a decision recorded in a component that the batch adds. After a fault, every later op runs on a graph that the batch never makes, so only the first fault is reported. An element at fault is named by the argument that brought it and its index in the caller's list, as ops[3].add_anchors[0]. A fault on a whole list, on a merge's union or on an element that the decision had before names only the field. A caller branches on the rule name, not on the message."
 alternatives = [
-    "Report every failing op: rejected because an op after the first fault is judged against a graph that op never meant",
-    "Check every op against the loaded graph, ignoring earlier ops: rejected because a batch could not add a component and then decide in it",
-    "Refuse with a message only: rejected because a caller branches on the rule and the op, not on prose",
+    "Report every failing op: an op after the first fault is checked against a graph that the batch never makes",
+    "Check each op against the loaded graph only: a batch cannot add a component and then record a decision in it",
+    "Name an element by its index in the stored decision: a sorted set renumbers what the caller wrote",
 ]
 status = "accepted"
-origin = "apply and status"
+accepted_via = "elicitation"
+origin = "decision cleanup"
 created = "2026-11-24T03:12:39.892717421Z"
 anchors = [
     { file = "src/store/apply/check.rs", symbol = "Fault" },
+    { file = "src/store/apply/check.rs", symbol = "Sources" },
     { file = "src/store/apply/refusal.rs", symbol = "Refusal" },
     { file = "src/store/apply/refusal.rs", symbol = "Rule" },
     { file = "src/store/apply/run.rs", symbol = "run" },
-    { file = "tests/integration/apply.rs", symbol = "a_fifty_op_batch_with_one_invalid_op_writes_nothing_and_names_it" },
 ]
 depends_on = [
-    "apply-is-the-one-write-a-batch-applied-in-order-all-or-none-in-one-commit",
+    "apply-commits-a-batch-whole-or-writes-nothing",
 ]
+
+[proof.test]
+file = "tests/integration/apply.rs"
+symbol = "a_fifty_op_batch_with_one_invalid_op_writes_nothing_and_names_it"

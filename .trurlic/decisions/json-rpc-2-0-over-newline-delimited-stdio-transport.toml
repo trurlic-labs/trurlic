@@ -1,14 +1,20 @@
 component = "mcp"
-choice = "JSON-RPC 2.0 over newline-delimited stdio; every line gets at most one answer, and a line over 10 MiB is discarded whole"
-reason = "MCP requires JSON-RPC 2.0, and stdio is its transport for a local server: one JSON object per line, blank lines skipped, every line written whole from a buffer. protocol::read_message sorts a line into a request, a notification or a response, or answers it: invalid JSON -32700; valid JSON that is no message (no jsonrpc 2.0, a method that is not a string, params that are not an object, a null or non-integer id, which MCP forbids, a batch array) -32600, with the line's id when it is a string or an integer and the line has a method. A line without a method would be a response, whose id is from the server's own id space, so its error carries null whatever else is wrong with it. A notification and a response are never answered. read_line holds at most budget::MAX_REQUEST_BYTES (10 MiB) of a line; past it the line is read to its newline and dropped, and answered once."
+choice = "The server reads and writes JSON-RPC 2.0 as one JSON object per line on stdio, sends at most one reply per line, and drops a line over 10 MiB whole"
+reason = "MCP requires JSON-RPC 2.0, and stdio is its transport for a local server. Invalid JSON gets -32700, and valid JSON that is no message gets -32600, with the line's id if the line has a method. A notification or a response gets no reply. read_line keeps at most budget::MAX_REQUEST_BYTES of a line, then reads the rest to the newline and drops it. Each line is written whole from a buffer."
 alternatives = [
-    "HTTP transport: rejected because MCP stdio is the standard for local tool servers, and HTTP adds port management",
-    "Length-prefixed framing (a Content-Length header, as LSP has it): rejected because newline-delimited JSON is sufficient for single-line messages and is MCP's convention",
+    "HTTP transport: rejected because MCP stdio is the standard for a local tool server, and HTTP adds a port to manage",
+    "Length-prefixed framing, as LSP has it: rejected because the MCP convention is one JSON message per line",
 ]
 status = "accepted"
+accepted_via = "elicitation"
+origin = "decision cleanup"
 created = "2026-06-15T09:44:33.385781549Z"
 anchors = [
     { file = "src/mcp/protocol.rs", symbol = "classify" },
     { file = "src/mcp/protocol.rs", symbol = "read_line" },
     { file = "src/mcp/protocol.rs", symbol = "read_message" },
 ]
+
+[proof.test]
+file = "tests/integration/stdio.rs"
+symbol = "a_malformed_line_is_answered_once_and_the_session_goes_on"

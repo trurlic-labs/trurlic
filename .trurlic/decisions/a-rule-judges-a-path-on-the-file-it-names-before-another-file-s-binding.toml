@@ -1,0 +1,22 @@
+component = "code"
+choice = "A rule judges a path on its named node: a binding of its own file is followed, and a binding of another file names that file"
+reason = "A facade re-exports what lies under it so that its users name the facade. If a rule judged a path where a re-export leads, a user of an allowed facade would break the rule for a node it never named. A binding of the importing file is the writer's own alias, so after use crate as c; the path c::store names store. The edges still follow re-exports to the defining file. The doc of reading.rs lists where the reading is approximate."
+alternatives = [
+    "Judge a path on the file that its edge reaches: a facade's users would break a rule for a node they never named",
+    "Stop at every binding, the importing file's too: a local alias of an allowed parent would reach any node under it",
+]
+status = "accepted"
+accepted_via = "elicitation"
+origin = "decision cleanup"
+created = "2026-12-02T16:14:01.293502299Z"
+anchors = [
+    { file = "src/code/facts/globs.rs", symbol = "Resolver::through_globs" },
+    { file = "src/code/facts/imports.rs", symbol = "Resolver::step_into" },
+    { file = "src/code/facts/reading.rs", symbol = "Resolver::first" },
+    { file = "src/code/facts/reading.rs", symbol = "Resolver::named" },
+    { file = "src/code/facts/reading.rs", symbol = "Resolver::through_use" },
+]
+
+[proof.test]
+file = "src/code/facts/rule.rs"
+symbol = "tests::a_name_is_judged_on_the_node_it_is_written_by_not_where_a_re_export_leads"

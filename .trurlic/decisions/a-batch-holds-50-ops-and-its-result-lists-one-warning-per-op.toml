@@ -1,0 +1,25 @@
+component = "store"
+choice = "A batch has at most MAX_BATCH_OPS (50) ops, and its result lists at most MAX_WARNINGS_PER_OP (1) warning for each op and counts the rest"
+reason = "apply writes the batch whether or not its result reaches the caller, so a cut result loses facts that no later call can read. An op entry names its nodes and what changed, and never repeats a text. Fifty entries with names of 128 bytes fit the 24 KiB result budget. Warn patterns can match thousands of times in fifty ops, so each op and the origin list one warning and count the rest. The result gives the message of each pattern once."
+alternatives = [
+    "100 ops a batch: the result can pass the budget and be cut",
+    "List every warning: a full batch's result is cut, and the cut warnings of a written batch are lost",
+    "Name the pattern without its message: the caller must read project.toml to learn what a warning says",
+]
+status = "accepted"
+accepted_via = "elicitation"
+origin = "decision cleanup"
+created = "2026-11-24T03:12:39.892717421Z"
+anchors = [
+    { file = "src/store/apply/warning.rs", symbol = "report" },
+    { file = "src/store/model/limits.rs", symbol = "MAX_BATCH_OPS" },
+    { file = "src/store/model/limits.rs", symbol = "MAX_WARNINGS_PER_OP" },
+    { file = "src/tools/apply/ops.rs", symbol = "OPS" },
+]
+depends_on = [
+    "every-tool-result-fits-the-result-budget-and-names-each-cut",
+]
+
+[proof.test]
+file = "src/tools/apply/result.rs"
+symbol = "tests::the_longest_result_of_a_full_batch_fits_the_budget"

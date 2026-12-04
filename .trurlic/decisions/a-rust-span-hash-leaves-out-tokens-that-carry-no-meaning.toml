@@ -1,0 +1,23 @@
+component = "code"
+choice = "A Rust span hash leaves out a trailing comma, the braces around a one-expression body, redundant nested parentheses and a match arm's leading pipe, and keeps every token inside a macro"
+reason = "rustfmt adds and removes these tokens, and a hash that moved with them would mark every reformatted definition as changed. The comma of a one-element tuple stays, because (u8,) and (u8) differ. A token inside a macro's token tree stays, because only the macro gives it a meaning. rustfmt's merge of two derive attributes and its sort of use declarations move the hash."
+alternatives = [
+    "Leave out a trailing comma inside a macro's tokens too: a macro can give it a meaning, as a repetition without $(,)? refuses one",
+    "Hash use declarations as a sorted set: rustfmt sorts them only when its settings change, and a partial reorder is a second order to keep right",
+]
+status = "accepted"
+accepted_via = "elicitation"
+origin = "decision cleanup"
+created = "2026-11-25T17:10:51.306704636Z"
+anchors = [
+    { file = "src/code/parse/rust/lexicon.rs", symbol = "LEXICON" },
+    { file = "src/code/parse/rust/silent.rs", symbol = "silent_tokens" },
+    { file = "src/code/parse/tokens.rs", symbol = "Lexicon" },
+]
+depends_on = [
+    "a-span-hash-is-t1-over-the-tokens-without-comments",
+]
+
+[proof.test]
+file = "src/code/parse/rust/silent.rs"
+symbol = "tests::a_trailing_comma_that_carries_no_meaning_moves_no_hash"

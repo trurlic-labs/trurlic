@@ -1,0 +1,15 @@
+component = "commands"
+choice = "Modules in ui/logic/ import only ui/logic/ and use no DOM, a place imports no other place, and only main.js imports a place"
+reason = "A unit test runs a pure module under Node with no document. ui/logic/tsconfig.json checks ui/logic/ with only the ES library, so a DOM name there fails the check. The server's scan of the page refuses an import that leaves the module's directory, so a logic module imports nothing outside ui/logic/. dom.js, shell.js, glyph.js and tree.js import no request module. No tool checks the directions outside ui/logic/, so a reviewer checks each import there."
+alternatives = [
+    "One flat directory with a second tsconfig that lists the pure files: a pure file left off the list goes unchecked",
+    "A test that reads every import against a table of layers: the table is a second list, and it cannot find a DOM global used with no import",
+]
+status = "accepted"
+accepted_via = "elicitation"
+origin = "decision cleanup"
+created = "2026-12-01T07:24:00.470701852Z"
+anchors = [
+    { file = "Makefile", symbol = "page" },
+    { file = "ui/logic/tsconfig.json" },
+]

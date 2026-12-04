@@ -1,0 +1,14 @@
+component = "project"
+choice = "The repository tracks CLAUDE.md and .trurlic/ without .trurlic/.state/, and never commits .claude/ or TASKS.md"
+reason = "Every coding agent reads CLAUDE.md first, and .trurlic/ is the decision graph of the project. Both change with the code, so git versions them and a review reads them with the code. .claude/ and TASKS.md are local working files of the owner. A commit that adds one of them is wrong, and the file is removed from the index."
+alternatives = [
+    "Track .claude/skills/ next to CLAUDE.md: the skills are local working files of the owner",
+    "Ignore .trurlic/: the graph that agents read is then unversioned, unreviewed and absent from a clone",
+]
+status = "accepted"
+accepted_via = "elicitation"
+origin = "decision cleanup"
+created = "2026-10-02T09:47:31.816905883Z"
+anchors = [
+    { file = ".gitignore" },
+]

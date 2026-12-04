@@ -1,0 +1,24 @@
+component = "store"
+choice = "Decision::proofs is the only code that says which proof governs: the accepted proof on a proposed revision, else the decision's own proof"
+reason = "A proposed revision keeps the accepted proof beside its own. If readers took different proofs, one decision would be judged, counted and labelled by two proofs. The accepted proof governs a proposed revision, so a revision cannot loosen the rule that judges it. On every other decision its own proof governs, also on a decision never accepted, because a proposed decision binds."
+alternatives = [
+    "Read the decision's own proof wherever needed: a revision is judged and counted by a rule that the owner has not accepted",
+    "Count a decision as held by a rule when any proof it keeps is a rule: a revision that adds a rule counts as held before the owner accepts it",
+]
+status = "accepted"
+accepted_via = "elicitation"
+origin = "decision cleanup"
+created = "2026-12-02T15:56:21.739113761Z"
+anchors = [
+    { file = "src/store/graph/query.rs", symbol = "Label::of" },
+    { file = "src/store/model/proof.rs", symbol = "Proofs" },
+    { file = "src/store/model/schema.rs", symbol = "Decision::proofs" },
+    { file = "src/tools/status/counts.rs", symbol = "counts" },
+]
+depends_on = [
+    "a-proof-is-one-rule-or-one-named-test",
+]
+
+[proof.test]
+file = "src/store/model/schema.rs"
+symbol = "tests::the_accepted_proof_governs_a_revision_and_a_different_own_proof_is_proposed"

@@ -1,0 +1,26 @@
+component = "code"
+choice = "A header's #defines reach every C or C++ file of the tree, a test place's header only test code, and a source file's #defines reach only that file"
+reason = "Which files include a header is a build fact that the index does not read, so a header's #defines belong to the whole tree. A source file's #define reaches no other file, so a flag that one source file defines does not blank a name elsewhere. What a test's fake defines never reaches the code under test. Each #define body is read up to MAX_MACRO_BODY_TOKENS tokens. A file of another worktree or of git's history is read against the calling tree's sets."
+alternatives = [
+    "Every file's #defines across the tree: a flag that one source file defines blanks that name in every other file",
+    "A header's #defines only in the files that include it: an include graph is read on every call, and a generated config.h reaches most files anyway",
+    "Another tree's own sets for its files: that needs a walk of the other tree for a few anchored files",
+]
+status = "accepted"
+accepted_via = "elicitation"
+origin = "decision cleanup"
+created = "2026-11-26T07:59:22.658737393Z"
+anchors = [
+    { file = "src/code/parse/language/c_family/define.rs", symbol = "MAX_MACRO_BODY_TOKENS" },
+    { file = "src/code/parse/language/c_family/define.rs", symbol = "is_header" },
+    { file = "src/code/parse/language/c_family/set.rs", symbol = "BlankMacros::of" },
+    { file = "src/code/parse/language/c_family/set.rs", symbol = "BlankMacros::of_file" },
+    { file = "src/sources/read/reads.rs", symbol = "Reads::of_tree" },
+]
+depends_on = [
+    "the-tree-s-attribute-macros-are-blanked-before-a-c-or-c-plus-plus-parse",
+]
+
+[proof.test]
+file = "src/sources/read/tests.rs"
+symbol = "a_headers_define_blanks_every_file_and_a_source_files_that_file_alone"

@@ -1,0 +1,21 @@
+component = "commands"
+choice = "The server answers 403 before the route when Host is not 127.0.0.1 or localhost with the bound port, or Sec-Fetch-Site is cross-site or same-site"
+reason = "The content security policy stops the script of another origin from reading an answer. It does not stop a page elsewhere from sending requests that load the graph and walk the code. The Host check refuses a page whose own name resolves to this machine. Sec-Fetch-Site states which site sent a request, and same-site is another port of this machine's name. A refusal before the route costs no work. A client that sends no Sec-Fetch-Site, such as curl, passes this check."
+alternatives = [
+    "Only Host: a page of another site that names 127.0.0.1 by its address sends the correct Host",
+    "No Host check: a page served under a name that resolves to 127.0.0.1 reads every route",
+]
+status = "accepted"
+accepted_via = "elicitation"
+origin = "decision cleanup"
+created = "2026-12-01T03:49:42.094418185Z"
+anchors = [
+    { file = "src/commands/ui/request.rs", symbol = "HOSTS" },
+    { file = "src/commands/ui/request.rs", symbol = "Headers" },
+    { file = "src/commands/ui/request.rs", symbol = "names_server" },
+    { file = "src/commands/ui/request.rs", symbol = "parse" },
+]
+
+[proof.test]
+file = "tests/integration/ui.rs"
+symbol = "a_request_the_browser_says_another_site_sent_is_refused_before_its_route"

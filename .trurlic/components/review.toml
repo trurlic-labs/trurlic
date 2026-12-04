@@ -1,1 +1,1 @@
-description = "Which decisions a change touched and how, pure over the decisions on its changed paths, how each path changed and the code index of both sides, which a shell hands it"
+description = "review is pure. It returns what a change did to the decisions, from the changed paths, the two sides of the graph and the code of both sides."

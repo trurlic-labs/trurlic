@@ -1,0 +1,26 @@
+component = "store"
+choice = "apply runs the ops of a batch in order on the locked graph, validates the result once and writes one commit, or writes nothing"
+reason = "A design or a rename with its cascade is one change of the graph, and a half-applied change leaves a graph that no caller chose. Writer::apply keeps the starting value of each node that an op touches. A refused batch, or a commit that fails before its commit point, puts those values back. Under shared, the batch is also one history commit. The MCP tool and trurlic apply parse the same Batch, so both surfaces refuse alike and write the same bytes."
+alternatives = [
+    "One tool per op: a design lands in several commits, and a failure halfway leaves a graph that no op meant",
+    "Apply the ops to a copy of the whole graph: the copy costs more than the batch, and the undo record keeps only the touched nodes",
+    "Validate the whole graph after every op: a batch of 50 ops validates 50 times, and each op's own checks already name its argument",
+]
+status = "accepted"
+accepted_via = "elicitation"
+origin = "decision cleanup"
+created = "2026-11-24T03:12:39.892717421Z"
+anchors = [
+    { file = "src/commands/apply.rs", symbol = "apply" },
+    { file = "src/store/apply/edit.rs", symbol = "Edit" },
+    { file = "src/store/apply/files.rs", symbol = "Writer::land" },
+    { file = "src/store/apply/run.rs", symbol = "Writer::apply" },
+    { file = "src/tools/apply/tool.rs", symbol = "APPLY" },
+]
+depends_on = [
+    "a-write-adds-no-issue-the-graph-it-loaded-lacked",
+]
+
+[proof.test]
+file = "src/store/apply/tests.rs"
+symbol = "a_refused_batch_leaves_the_writers_graph_as_it_was"

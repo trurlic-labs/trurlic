@@ -1,0 +1,32 @@
+component = "tools"
+choice = "After it releases the lock, apply lists the accepted decisions a batch changed, the anchors it gave that other decisions have, and the likely duplicates"
+reason = "An agent records a design before it reads every decision on its code, so the result names what the batch shares with the graph. The handler reads the graph after the lock, so a slow lookup blocks no other writer. An anchor is shared when another decision already has the same file and symbol. Likely duplicates are the three nearest decisions of each decision whose choice or reason the batch wrote. The lists fill the room the result leaves, in that order, and count what they leave out."
+alternatives = [
+    "Collide by reach, a directory or a file above another anchor: every new decision of an area would list every decision of it",
+    "Resolve each anchor to its symbol, so two spellings of one symbol collide: every write would read the code tree",
+    "Look for duplicates in Writer::apply: store would import lint, and the lookup would keep the lock past LOCK_TIMEOUT",
+]
+status = "accepted"
+accepted_via = "elicitation"
+origin = "decision cleanup"
+created = "2026-12-03T10:42:05.212719431Z"
+anchors = [
+    { file = "src/store/apply/edit.rs", symbol = "Edit::given_anchors" },
+    { file = "src/tools/apply/collisions.rs", symbol = "accepted_changed" },
+    { file = "src/tools/apply/collisions.rs", symbol = "found" },
+    { file = "src/tools/apply/collisions.rs", symbol = "likely_duplicates" },
+    { file = "src/tools/apply/collisions.rs", symbol = "shared_anchors" },
+    { file = "src/tools/apply/collisions.rs", symbol = "written" },
+    { file = "src/tools/apply/duplicates.rs", symbol = "nearest" },
+    { file = "src/tools/apply/result.rs", symbol = "fit" },
+    { file = "src/tools/apply/tool.rs", symbol = "apply" },
+]
+depends_on = [
+    "a-text-revision-takes-the-batch-origin-and-keeps-the-accepted-text",
+    "an-accepted-decision-s-removal-waits-in-its-file-for-the-owner",
+    "likely-duplicates-are-pairs-at-a-tf-idf-cosine-of-one-half",
+]
+
+[proof.test]
+file = "tests/integration/apply.rs"
+symbol = "the_collisions_of_a_batch_match_golden_over_both_surfaces"

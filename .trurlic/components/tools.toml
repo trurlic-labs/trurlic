@@ -1,1 +1,1 @@
-description = "The tool layer, known to no surface: argument and result specs, the brief, apply and status tools, the registry a surface calls a tool through, the result cap and the refusal shape"
+description = "tools has the arguments, handler and result of each tool, and names no surface. The MCP server, the CLI and the UI server call a tool through its registry."

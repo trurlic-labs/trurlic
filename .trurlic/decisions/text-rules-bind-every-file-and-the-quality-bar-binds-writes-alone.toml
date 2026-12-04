@@ -1,0 +1,25 @@
+component = "store"
+choice = "check reports every text of a node file that breaks store::model::text, and the quality bar refuses writes only and never fails check"
+reason = "A text rule guards what a reader sees, in every text field of a node file. A hand edit that breaks one is an issue that names the file, the key and the byte offset, and check fails. The bar measures quality: alternatives, anchors and the limits and patterns of [quality]. A migrated graph or a stricter [quality] can be below the bar, so status lists those breaches and check passes."
+alternatives = [
+    "Make the bar validation issues: every migrated graph and every stricter [quality] fails check at once",
+    "Move the text rules into the bar: a hand edit with a bidi control or a leaked tool call passes check",
+]
+status = "accepted"
+accepted_via = "elicitation"
+origin = "decision cleanup"
+created = "2026-10-03T14:48:16.270508355Z"
+anchors = [
+    { file = "src/store/graph/issue.rs", symbol = "IssueKind" },
+    { file = "src/store/graph/validate.rs", symbol = "check_text" },
+    { file = "src/store/model/text.rs", symbol = "fault" },
+    { file = "src/store/quality/bar.rs", symbol = "Bar::judge" },
+    { file = "src/store/quality/mod.rs" },
+]
+depends_on = [
+    "a-load-fails-only-when-a-file-is-not-its-type",
+]
+
+[proof.test]
+file = "tests/integration/decision_text.rs"
+symbol = "check_reports_each_class_naming_the_file_the_field_and_the_fault"

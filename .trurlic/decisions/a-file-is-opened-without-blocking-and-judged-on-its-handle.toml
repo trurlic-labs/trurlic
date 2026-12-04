@@ -1,0 +1,24 @@
+component = "store"
+choice = "A file read by a name that another process could replace is opened once with O_NONBLOCK, judged a regular file within its cap on that handle, and read from it"
+reason = "A check of the path before its open leaves a gap. A FIFO put at the name in that gap blocks the open, and with it a command or a UI server thread, until a writer comes. A reader of the graph has the shared lock, so one blocked read also blocks every write. read_regular follows symlinks, because the history stages a symlinked node file through the link. read_regular_nofollow and the open of the lock file refuse a symlink at the last name. The batch file of apply and git's info/attributes are not read this way."
+alternatives = [
+    "Check the metadata of the path, then open it: a FIFO put at the name between the two blocks the open, and a thread with it, until a writer comes",
+    "rustix or nix for the open: each is a larger crate for two flags, which std's OpenOptionsExt gets from libc with no unsafe code",
+    "O_NOFOLLOW on every read: a symlinked node file would fail the load, and an anchored symlinked file would lose its symbols",
+]
+status = "accepted"
+accepted_via = "elicitation"
+origin = "decision cleanup"
+created = "2026-12-01T07:27:13.747924990Z"
+anchors = [
+    { file = "Cargo.toml", symbol = "dependencies::libc" },
+    { file = "src/error.rs", symbol = "Error::NotAFile" },
+    { file = "src/store/format/regular.rs", symbol = "open_nofollow" },
+    { file = "src/store/format/regular.rs", symbol = "read_opened" },
+    { file = "src/store/format/regular.rs", symbol = "read_regular" },
+    { file = "src/store/format/regular.rs", symbol = "read_regular_nofollow" },
+]
+
+[proof.test]
+file = "src/store/format/regular.rs"
+symbol = "tests::a_fifo_is_refused_as_no_regular_file_without_waiting"

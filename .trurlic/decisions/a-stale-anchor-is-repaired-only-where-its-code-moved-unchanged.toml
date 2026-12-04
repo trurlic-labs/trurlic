@@ -1,0 +1,27 @@
+component = "lint"
+choice = "A stale anchor gets a repair only where git's history shows that its code moved unchanged: a file anchor by its blob, a symbol anchor by its span hash"
+reason = "repair_anchors writes every repair without a review, and a wrong repair hides the staleness it mends. A file anchor follows its gone file's blob only into a file that defines an item, because a header of comments has no identity. A symbol anchor follows the change that lost its code. The repair is the only file that this change gave definitions of the lost span hash and that kept items of those kinds since. No candidate, two candidates, or a search past MAX_LOSS_CHANGES, MAX_LOSS_CANDIDATES or MAX_SINCE_CHANGES gives no repair."
+alternatives = [
+    "Follow every rename that git reports: a shared license header or boilerplate pairs unrelated files, and every binary resolves main",
+    "Search the only namesake of the symbol in its crate target: a namesake is no evidence of a move, and the change that lost the code names its candidates in any crate",
+    "Require the moved code to keep the same span hash: every edit of the moved item since would then lose its repair",
+]
+status = "accepted"
+accepted_via = "elicitation"
+origin = "decision cleanup"
+created = "2026-11-26T07:48:25.688106240Z"
+anchors = [
+    { file = "src/code/facts/code_facts.rs", symbol = "CodeFacts::writers" },
+    { file = "src/lint/anchors/repair.rs", symbol = "followed" },
+    { file = "src/lint/anchors/repair.rs", symbol = "lost" },
+    { file = "src/lint/anchors/repair.rs", symbol = "missing" },
+    { file = "src/lint/anchors/repair.rs", symbol = "moved_to" },
+    { file = "src/sources/anchors/repair/moves.rs", symbol = "MAX_LOSS_CANDIDATES" },
+]
+depends_on = [
+    "a-gone-file-is-followed-by-its-blob-through-every-later-change",
+]
+
+[proof.test]
+file = "src/lint/anchors/repair.rs"
+symbol = "tests::a_move_is_the_lost_code_arriving_where_it_was_not_and_kept_there"

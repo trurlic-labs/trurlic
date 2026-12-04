@@ -1,0 +1,23 @@
+component = "mcp"
+choice = "An elicitation form has one required string property, answer, whose values are the form's choices, as oneOf under 2025-11-25 and as enum with enumNames under 2025-06-18"
+reason = "Each revision accepts only a flat object of primitive properties in a form, and each has its own single-select shape. 2025-06-18 has no default and no mode. One property contains every answer that the form offers, so a form of many proposals is one choice. An accept must name an offered value. A decline or a cancel is read as such, and any other reply ends the asking as Lost."
+alternatives = [
+    "A boolean field per decision: rejected because a batch form would have one field per proposal, and a preferred alternative is no boolean",
+    "A multi-select of the decisions to accept: rejected because 2025-06-18 has none, and the rest would be neither accepted nor rejected",
+]
+status = "accepted"
+accepted_via = "elicitation"
+origin = "decision cleanup"
+created = "2026-12-03T12:06:03.987023458Z"
+anchors = [
+    { file = "src/mcp/form.rs", symbol = "read" },
+    { file = "src/mcp/form.rs", symbol = "request" },
+    { file = "src/mcp/server.rs", symbol = "Revision" },
+]
+depends_on = [
+    "the-server-s-own-request-waits-in-peer-request-with-no-timeout",
+]
+
+[proof.test]
+file = "src/mcp/form.rs"
+symbol = "tests::a_form_is_one_single_select_in_the_shape_of_the_revision"

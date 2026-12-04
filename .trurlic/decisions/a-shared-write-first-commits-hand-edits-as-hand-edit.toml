@@ -1,0 +1,24 @@
+component = "store"
+choice = "Before a shared write's commit point, prepare_history commits each graph file that differs from the last commit as hand edit"
+reason = "A hand edit is a legal write, so the graph's work tree can have changes that no tool made. In the write's own commit they would get the write's Origin. prepare_history runs under the exclusive lock before the commit point, so a failure there leaves the graph as it was. A repository with no commit has no hand edit. fmt with nothing to rewrite runs only prepare_history, so trurlic fmt settles the history without git."
+alternatives = [
+    "Put hand edits in the write's commit: the commit would claim the write's Origin for edits that it did not make",
+    "Refuse a write while hand edits are uncommitted: the owner would commit by hand before every tool call",
+    "Commit hand edits only at a write that changes files: the owner would have no command but git to settle the history",
+]
+status = "accepted"
+accepted_via = "elicitation"
+origin = "decision cleanup"
+created = "2026-11-24T12:00:00Z"
+anchors = [
+    { file = "src/store/write/access.rs", symbol = "Writer::format" },
+    { file = "src/store/write/history.rs", symbol = "HAND_EDIT" },
+    { file = "src/store/write/history.rs", symbol = "Store::prepare_history" },
+]
+depends_on = [
+    "a-shared-graph-is-its-own-git-repository-with-one-commit-per-write",
+]
+
+[proof.test]
+file = "src/store/write/history.rs"
+symbol = "tests::hand_edits_are_one_commit_before_the_write_which_holds_only_its_own"

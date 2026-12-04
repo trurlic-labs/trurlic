@@ -1,0 +1,28 @@
+component = "sources"
+choice = "Indexer::map starts a rayon pool per call, indexes a file past 8 KiB on its own thread, and indexes at most 1 MiB of files at once"
+reason = "A parse allocates in proportion to its file, and glibc keeps the memory that a live thread freed. A large file on a thread of its own returns that memory when the thread ends. A file larger than the room of MAX_BYTES_INDEXED_AT_ONCE is indexed alone. Every thread has WORKER_STACK_BYTES, a margin over the stack that a file at the cap needs. A thread that has room does nothing but index, so every wait ends. Worker::index is the only call of code::index in the shell."
+alternatives = [
+    "One pool of long-lived workers for every file: each worker keeps the memory of its largest parse until the pool ends",
+    "A thread of its own for every file: starting a thread costs more than parsing most small files",
+    "Threads started by hand: rayon's pool keeps the order, the panic and the stack, and reads RAYON_NUM_THREADS as every other parallel pass does",
+]
+status = "accepted"
+accepted_via = "elicitation"
+origin = "decision cleanup"
+created = "2026-11-25T22:06:05.133337210Z"
+anchors = [
+    { file = "src/sources/read/indexer.rs", symbol = "Indexer::map" },
+    { file = "src/sources/read/indexer.rs", symbol = "MAX_BYTES_INDEXED_AT_ONCE" },
+    { file = "src/sources/read/indexer.rs", symbol = "MAX_BYTES_INDEXED_BY_A_WORKER" },
+    { file = "src/sources/read/indexer.rs", symbol = "Room" },
+    { file = "src/sources/read/indexer.rs", symbol = "WORKER_STACK_BYTES" },
+    { file = "src/sources/read/indexer.rs", symbol = "Worker::index" },
+]
+depends_on = [
+    "a-tree-sitter-file-is-capped-at-1-mib-and-a-lexical-one-at-4-mib",
+    "index-work-is-a-count-per-byte-of-the-file-never-a-clock",
+]
+
+[proof.test]
+file = "src/sources/read/tests.rs"
+symbol = "a_file_at_the_cap_whose_parse_stack_runs_deep_is_indexed_on_the_worker_stack"

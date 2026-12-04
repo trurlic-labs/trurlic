@@ -1,0 +1,15 @@
+component = "code"
+choice = "A frame and a search give a definition's path as the index's segments, outermost first, never as one string joined by ::"
+reason = "A Rust segment can contain :: inside a trait's arguments, so a joined path cannot be split back into its segments. A reader of map --json reads nesting from the segments. A search matches and ranks on the joined path, but its result gives the segments."
+alternatives = [
+    "The path as one string joined by ::: a trait's arguments contain ::, so the nesting cannot be read back",
+]
+status = "accepted"
+accepted_via = "elicitation"
+origin = "decision cleanup"
+created = "2026-11-28T04:23:14.932032285Z"
+anchors = [
+    { file = "src/code/facts/frame.rs", symbol = "FileDefinition" },
+    { file = "src/code/facts/frame.rs", symbol = "spelled" },
+    { file = "src/code/facts/search.rs", symbol = "FoundDefinition::segments" },
+]

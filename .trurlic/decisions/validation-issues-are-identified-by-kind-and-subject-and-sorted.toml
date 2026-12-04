@@ -1,0 +1,23 @@
+component = "store"
+choice = "A validation issue is identified by its IssueKind and its subject, and ProjectState::validate returns the issues sorted once, at its exit"
+reason = "The message is for people and can change while the issue stays the same, so no code matches on it. validate sorts by kind, subject and message, so the order of the checks never reaches check output or the comparison of a write. A cycle is one strongly connected component of two or more decisions. An iterative Tarjan search finds it, so a chain of any length runs at a fixed stack depth. A one-node loop is a SelfEdge issue."
+alternatives = [
+    "Identify issues by message: counts and file names in a message make one issue compare unequal across validations",
+    "Sort in each check: every check stays sorted by convention, and a new check can add an unstable order",
+    "One issue per decision on a cycle: a cycle of n decisions gives n errors, and no issue lists the members together",
+]
+status = "accepted"
+accepted_via = "elicitation"
+origin = "decision cleanup"
+created = "2026-10-02T12:57:55.359394005Z"
+anchors = [
+    { file = "src/store/graph/cycles.rs", symbol = "cycles" },
+    { file = "src/store/graph/issue.rs", symbol = "Issue" },
+    { file = "src/store/graph/issue.rs", symbol = "IssueKind" },
+    { file = "src/store/graph/validate.rs", symbol = "ProjectState::check_cycles" },
+    { file = "src/store/graph/validate.rs", symbol = "ProjectState::validate" },
+]
+
+[proof.test]
+file = "tests/integration/invalid_graph.rs"
+symbol = "check_reports_each_issue_once_and_identically_on_every_run"

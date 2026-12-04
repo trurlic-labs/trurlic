@@ -1,0 +1,17 @@
+component = "sources"
+choice = "A search query is 1 to 256 bytes of UTF-8 with no control character, and Query::parse, called from the QueryText argument kind, is the only check of it"
+reason = "QueryText parses the argument through Query::parse and maps a QueryFault to the invalid_argument refusal that names query. Its schema states the same bounds, but a schema length counts characters, so the parse is the boundary. sources owns Query because tools names sources and cannot name code. The search in code takes any text and does not check it again."
+alternatives = [
+    "Check the text again in the handler: two sites then refuse one fault with two messages",
+    "Put the query type in code: tools cannot name code, so the argument kind cannot build it",
+    "Bound the query in characters: a query of four-byte characters then has four times the bytes",
+]
+status = "accepted"
+accepted_via = "elicitation"
+origin = "decision cleanup"
+created = "2026-11-28T05:37:20.642346478Z"
+anchors = [
+    { file = "src/sources/map/search.rs", symbol = "MAX_QUERY_BYTES" },
+    { file = "src/sources/map/search.rs", symbol = "Query::parse" },
+    { file = "src/tools/spec/kinds.rs", symbol = "QueryText" },
+]

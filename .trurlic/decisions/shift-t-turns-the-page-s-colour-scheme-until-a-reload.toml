@@ -1,0 +1,16 @@
+component = "commands"
+choice = "The page starts in the system's colour scheme, Shift+T turns it to the other until a reload, and each colour token has both values in one light-dark()"
+reason = "The system's scheme is the owner's choice, so the page stores no setting, and a reload returns to the system's scheme. Each colour token on :root has its light and its dark value in one light-dark(), so no value is written twice. The code's font weights are no colours, so they are the only exception. page.css sets their dark values under the media query and under the attribute."
+alternatives = [
+    "Keep the scheme in local storage: the page then overrides the system's scheme after every reload",
+    "A dark token block under the media query and again under the attribute: each dark value is written twice",
+    "No key, the system's scheme only: the owner cannot read one session in the other scheme without a change to the system",
+]
+status = "accepted"
+accepted_via = "elicitation"
+origin = "decision cleanup"
+created = "2026-12-01T03:50:32.923230660Z"
+anchors = [
+    { file = "ui/main.js", symbol = "toggleScheme" },
+    { file = "ui/page.css" },
+]

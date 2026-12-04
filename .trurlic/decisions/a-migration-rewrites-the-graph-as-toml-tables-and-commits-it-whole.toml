@@ -1,41 +1,27 @@
 component = "store"
-choice = "A migration rewrites the graph as TOML tables, reads the result strictly as the current types, and commits the changed files and the removal of dropped ones at once"
-reason = """
-A step must see shapes the current types cannot parse (a supersedes edge, a 0.1.0 connects_to list, graph.toml, a pattern file), so the Tree holds every graph file as a toml::Table. After the walk each table is read as Project, Component or Decision, which refuse any key they do not know, so a value no step mapped or dropped fails the migration naming the file instead of vanishing; a file the chain read that the current format has no place for is Error::Unmigrated unless a step removed it. Store::read_tree reads graph.toml and patterns/ only for a chain from before 0.5, whose step to 0.5 removes both from the tree; a later store is read as its load reads it, so a graph.toml or pattern left in it stays as it is, parsed or not.
-Each kept file is prepared in canonical form and written only when its bytes change, and every file the tree no longer holds is removed, all in one commit_batch. A crash after the journal finishes the migration and never leaves a store between formats. project.toml sorts first among the writes and the removals come after every rename, so until the first rename the store is old-format with a journal, refused by every command but migrate, which recovers it under its lock; after it the store is current and any command finishes the commit, removals included. Store::commit_migration then removes the patterns/ directory it emptied, and leaves one that holds anything else.
-"""
+choice = "A migration reads every graph file as a TOML table, reads the result strictly as the current types, and commits every changed and removed file in one commit"
+reason = "A step must read shapes that the current types refuse, so the Tree keeps each graph file as a toml::Table. The current types refuse an unknown key, so a value that no step mapped or dropped fails the migration and names the file. A file that the current format has no place for is Error::Unmigrated unless a step removed it. One commit_batch renames project.toml first and removes the dropped files after every rename. Until that first rename, every command but migrate refuses the store as an older format. After it, any command finishes the commit."
 alternatives = [
-    "Typed structs for every historical format: rejected because a copy of each schema would be kept for one step",
-    "Read leniently and compare each table key by key with what the type keeps: rejected because deny_unknown_fields already refuses an unknown key, and a step must drop or report it explicitly",
-    "Write each file on its own with write_atomic: rejected because a crash leaves files of two formats",
-    "Leave graph.toml and patterns/ for the user to delete: rejected because they would hold edges and rules nobody reads, with no word that they are dead",
+    "Typed structs for every historical format: the crate would keep a copy of each old schema for one step",
+    "Write each file on its own with write_atomic: a crash leaves files of two formats",
+    "Leave graph.toml and patterns/ for the user to delete: they would keep edges and rules that nothing reads, with no word that they are dead",
 ]
-status = "proposed"
+status = "accepted"
+accepted_via = "elicitation"
+origin = "decision cleanup"
 created = "2026-11-23T22:52:37.831647832Z"
 anchors = [
     { file = "src/error.rs", symbol = "Error::Unmigrated" },
     { file = "src/store/format/migration/tree.rs", symbol = "Store::read_tree" },
     { file = "src/store/format/migration/tree.rs", symbol = "Tree" },
     { file = "src/store/write/migrate.rs", symbol = "Current::add" },
-    { file = "src/store/write/migrate.rs", symbol = "Current::node" },
     { file = "src/store/write/migrate.rs", symbol = "Store::commit_migration" },
-    { file = "src/store/write/migrate.rs", symbol = "Store::plan" },
-    { file = "tests/integration/migrate.rs", symbol = "a_migration_stopped_between_its_removals_lands_on_the_next_command" },
 ]
 depends_on = [
-    "every-commit-goes-through-a-flushed-journal-that-names-only-the-steps-left",
-    "one-serializer-writes-every-graph-file-and-no-node-type-derives-serialize",
+    "every-commit-goes-through-a-journal-of-the-steps-left",
+    "one-canonical-form-for-every-graph-file",
 ]
 
-[accepted_text]
-choice = "A migration rewrites the graph as TOML tables, reads the result strictly as the current types, and commits the changed files and the removal of dropped ones at once"
-reason = """
-A step must see shapes the current types cannot parse (a supersedes edge, a 0.1.0 connects_to list, graph.toml, a pattern file), so the Tree holds every graph file as a toml::Table. After the walk each table is read as Project, Component or Decision, which refuse any key they do not know, so a value no step mapped or dropped fails the migration naming the file instead of vanishing; a file the current format has no place for, such as graph.toml or a pattern, is Error::Unmigrated unless a step removed it. The step to 0.5 removes both from the tree.
-Each kept file is prepared in canonical form and written only when its bytes change, and every file the tree no longer holds is removed, all in one commit_batch: a crash after the journal finishes the migration and never leaves a store between formats. project.toml sorts first among the writes and the removals come after every rename, so until the first rename the store is old-format with a journal, refused by every command but migrate, which recovers it under its lock; after it the store is current and any command finishes the commit, removals included. Store::commit_migration then removes the patterns/ directory it emptied, and leaves one that holds anything else.
-"""
-alternatives = [
-    "Typed structs for every historical format: rejected because a copy of each schema would be kept for one step",
-    "Read leniently and compare each table key by key with what the type keeps: rejected because deny_unknown_fields already refuses an unknown key, and a step must drop or report it explicitly",
-    "Write each file on its own with write_atomic: rejected because a crash leaves files of two formats",
-    "Leave graph.toml and patterns/ for the user to delete: rejected because they would hold edges and rules nobody reads, with no word that they are dead",
-]
+[proof.test]
+file = "src/store/write/migrate.rs"
+symbol = "tests::the_commit_writes_changed_files_and_removes_the_ones_the_steps_drop"

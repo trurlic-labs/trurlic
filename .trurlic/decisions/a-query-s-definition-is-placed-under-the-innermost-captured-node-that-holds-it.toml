@@ -1,0 +1,24 @@
+component = "code"
+choice = "A definition of the general resolver is under the innermost open definition or unnamed scope whose captured node contains its own @definition node; two definitions of one node are siblings"
+reason = "A query pattern states a fixed nesting and cannot name the enclosing class at any depth. So the walk places each definition by the captured nodes, never by the grown span, and each declarator of one statement contains only what its own node contains. What an @scope.unnamed node defines takes the path of the definition around it, and at the file's top it defines nothing. An @scope.none node is no scope."
+alternatives = [
+    "Containment by the grown span: the declarators of one statement share one span, and what each contains lands under the last",
+    "An unnamed function's locals at the file's top: the locals of two callbacks read as module variables under one path",
+]
+status = "accepted"
+accepted_via = "elicitation"
+origin = "decision cleanup"
+created = "2026-11-25T16:53:23.387185487Z"
+anchors = [
+    { file = "src/code/parse/general/place.rs", symbol = "close_until_holding" },
+    { file = "src/code/parse/general/place.rs", symbol = "enter_unnamed" },
+    { file = "src/code/parse/general/place.rs", symbol = "place" },
+    { file = "src/code/parse/query/rules.rs", symbol = "Definer::admits" },
+]
+depends_on = [
+    "a-query-file-is-held-to-the-general-resolver-s-contract",
+]
+
+[proof.test]
+file = "src/code/parse/general/tests.rs"
+symbol = "each_declarator_of_a_statement_holds_what_its_own_node_holds"

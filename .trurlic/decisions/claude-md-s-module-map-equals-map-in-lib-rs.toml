@@ -1,0 +1,24 @@
+component = "project"
+choice = "The Modules block of CLAUDE.md lists each module of MAP in lib.rs once, with an arrow that names exactly the modules of its row"
+reason = "An agent reads the module map in CLAUDE.md before it changes a module, and purity and the rules of the graph read MAP. A map that a person keeps beside MAP drifts from it. The test compares the modules and their arrows, and it fails on any other shape of the block. It does not compare the order of the rows, a note in parentheses or the descriptions."
+alternatives = [
+    "Generate the block from MAP: the block has a description of each module that no table has",
+    "Read MAP from CLAUDE.md: MAP names items such as mcp::run_server that the prose does not, and a typo in the prose loosens every purity check",
+    "Keep the block equal to MAP only by review: the block drifts from MAP while every test passes",
+]
+status = "accepted"
+accepted_via = "elicitation"
+origin = "decision cleanup"
+created = "2026-12-04T17:21:01.685662775Z"
+anchors = [
+    { file = "CLAUDE.md", symbol = "Trurlic::Modules" },
+    { file = "src/lib.rs", symbol = "tests::MAP" },
+    { file = "src/lib.rs", symbol = "tests::module_block" },
+]
+depends_on = [
+    "every-module-names-only-what-its-arrow-reaches",
+]
+
+[proof.test]
+file = "src/lib.rs"
+symbol = "tests::claude_md_s_module_map_is_the_map"

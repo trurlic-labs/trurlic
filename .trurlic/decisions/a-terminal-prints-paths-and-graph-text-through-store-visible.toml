@@ -1,0 +1,22 @@
+component = "commands"
+choice = "Every text command and every command error prints each path and each text of the graph through store::visible, which shows a hidden character as <U+XXXX>"
+reason = "A contributor names the paths and writes the graph text, so review and accept print another person's bytes to the owner's terminal. An escape sequence moves the cursor or hides a line, and a bidirectional override reorders what the owner reads. visible shows as a code point each character that the store refuses in a text, so the terminal and validation use one set. console owns no store type, so each caller wraps its text."
+alternatives = [
+    "A separate table of terminal characters: the two sets drift, and a character that the store refuses reaches the terminal through a path",
+    "Strip the characters: a path shown without them names another file, and the owner does not learn that the text contains them",
+]
+status = "accepted"
+accepted_via = "elicitation"
+origin = "decision cleanup"
+created = "2026-12-03T14:56:32.662207905Z"
+anchors = [
+    { file = "src/cli/entry.rs", symbol = "report" },
+    { file = "src/commands/accept.rs", symbol = "lines" },
+    { file = "src/commands/review/mod.rs", symbol = "print" },
+    { file = "src/store/model/text.rs", symbol = "visible" },
+    { file = "src/store/model/text.rs", symbol = "visible_lines" },
+]
+
+[proof.test]
+file = "tests/integration/output.rs"
+symbol = "no_text_twin_prints_a_character_a_terminal_obeys"

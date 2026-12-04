@@ -1,0 +1,20 @@
+component = "tools"
+choice = "map --decisions lists the decisions at and under a node, paged by position, and a frame lists each decision it names once, before its other items"
+reason = "Each decision gives the addresses of the node's children it lies in, so a decision under three children is one item. A level pages by child address, and one page cannot have two cursors, so the decisions are a unit of their own. A file's address is refused, and the refusal names --frame. A frame lists each decision once with its choice, so its ranges name a decision only by its name."
+alternatives = [
+    "The list as part of a level's page: a level pages by child address, and two orders on one page need two cursors",
+    "The choice on every range that lists a decision: a decision over many ranges would repeat its choice on each",
+]
+status = "accepted"
+accepted_via = "elicitation"
+origin = "decision cleanup"
+created = "2026-12-01T00:07:10.452627803Z"
+anchors = [
+    { file = "src/cli/tool.rs", symbol = "MapCommand" },
+    { file = "src/tools/map/decisions.rs", symbol = "DECISIONS" },
+    { file = "src/tools/map/frame.rs", symbol = "page" },
+]
+
+[proof.test]
+file = "tests/integration/map.rs"
+symbol = "the_decisions_of_a_node_are_each_listed_once_with_the_children_it_lies_in"

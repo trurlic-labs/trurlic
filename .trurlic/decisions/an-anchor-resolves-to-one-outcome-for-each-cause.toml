@@ -1,0 +1,17 @@
+component = "code"
+choice = "An anchor resolves to one Resolution, a variant for each cause; a file-only anchor resolves when its path exists and has no span and no hash"
+reason = "Each cause needs a different fix, so no outcome is folded into another. A file that the index cannot read is Unindexable with its fault, not SymbolMissing, because the anchor can be right. An anchor resolves against the code root of the calling tree, so a linked worktree judges it by its own files. A file-only anchor has no hash, so an edit to its file does not touch its decision."
+alternatives = [
+    "Fold every failure into one stale outcome: a missing file, an unreadable file and a symbol that needs a qualifier need different fixes",
+    "Hash the whole file for a file-only anchor: each edit to the file touches the decision",
+]
+status = "accepted"
+accepted_via = "elicitation"
+origin = "decision cleanup"
+created = "2026-11-24T09:45:08.417022803Z"
+anchors = [
+    { file = "src/code/facts/code_facts.rs", symbol = "CodeFacts::resolve" },
+    { file = "src/code/facts/code_facts.rs", symbol = "Resolution" },
+    { file = "src/code/facts/code_facts.rs", symbol = "Target" },
+    { file = "src/code/facts/entry.rs", symbol = "FileFault" },
+]

@@ -1,0 +1,28 @@
+component = "git"
+choice = "A change of a range, the index or the work tree is one plumbing diff that writes no index and pins each setting that changes a fact"
+reason = "diff-tree and diff-index write no index and take no index.lock, so a review never makes the owner's git add or commit fail. PINNED, PATCHED and RAW fix each setting that plumbing reads and that changes a fact. The clean filter and core.fsmonitor of the repository stay, because they are the user's own configuration. The reader keeps no changed line. It refuses a patch past MAX_DIFF_FILES pairs or MAX_DIFF_HUNKS hunks, and output of another shape is an error."
+alternatives = [
+    "git diff against the work tree: rejected because it rewrites a stale index under index.lock and makes the owner's git add or commit fail",
+    "git status --porcelain=v2 for the paths beside a diff for the lines: rejected because status pairs no rename, and two reads disagree when the disk changes between them",
+    "Override the attributes or set core.fsmonitor=false: rejected because eol and LFS attributes would change the compared bytes, and git would stat every file",
+]
+status = "accepted"
+accepted_via = "elicitation"
+origin = "decision cleanup"
+created = "2026-12-02T10:13:36.271761279Z"
+anchors = [
+    { file = "src/git/diff.rs", symbol = "PATCHED" },
+    { file = "src/git/diff.rs", symbol = "PINNED" },
+    { file = "src/git/diff.rs", symbol = "RAW" },
+    { file = "src/git/diff.rs", symbol = "diff" },
+    { file = "src/git/diff.rs", symbol = "diffed_by" },
+    { file = "src/git/diff.rs", symbol = "work_tree" },
+    { file = "src/git/patch.rs", symbol = "pairs" },
+]
+depends_on = [
+    "every-git-invocation-clears-the-variables-that-redirect-git",
+]
+
+[proof.test]
+file = "src/git/diff.rs"
+symbol = "tests::the_user_s_configuration_changes_no_fact"

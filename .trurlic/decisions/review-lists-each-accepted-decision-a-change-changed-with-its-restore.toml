@@ -1,0 +1,25 @@
+component = "tools"
+choice = "review lists first each accepted decision that the change revised, removed, merged or deleted, with its accepted choice, its replacement and the command that restores it"
+reason = "A change of accepted text undoes what the owner agreed to, so the review lists it before everything else. The section lists each file where a proposal replaces accepted text, and each accepted decision whose file the change deleted with no [removal]. The owner undoes a proposal with trurlic accept, answered reject. git restore brings back a deleted file from the repository that the placement names. A removal the owner confirmed is not listed."
+alternatives = [
+    "Leave them to the revised and removed items of the interdiff: the loss of accepted text would be one mark among every change",
+    "Restore them from review: a review reports and writes nothing, and only the owner's answer changes accepted text",
+    "List every waiting change of accepted text: a review reports one change, and the queue lists what waits",
+]
+status = "accepted"
+accepted_via = "elicitation"
+origin = "decision cleanup"
+created = "2026-12-03T13:29:16.150608720Z"
+anchors = [
+    { file = "src/review/accepted.rs", symbol = "accepted_changes" },
+    { file = "src/tools/review/items.rs", symbol = "accepted_item" },
+    { file = "src/tools/review/items.rs", symbol = "restore" },
+]
+depends_on = [
+    "a-text-revision-takes-the-batch-origin-and-keeps-the-accepted-text",
+    "an-accepted-decision-s-removal-waits-in-its-file-for-the-owner",
+]
+
+[proof.test]
+file = "tests/integration/review_graph.rs"
+symbol = "a_tracked_graph_lists_each_accepted_change_with_its_restore"

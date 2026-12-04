@@ -1,0 +1,19 @@
+component = "commands"
+choice = "trurlic install writes one scope a call, claude-code the user profile, --project the instruction file, --git-hook the git hooks, and --remove deletes that scope"
+reason = "Claude Code is the only client whose user profile install writes: its MCP entry and its skills. Every other client takes the MCP entry trurlic serve from the README and the protocol block in AGENTS.md. With claude-code, --project writes CLAUDE.md. One scope a call keeps a project's setup out of the user profile, and a removal undoes one scope. install writes at the code root that discovery finds, and refuses where it finds no graph."
+alternatives = [
+    "A target for each MCP client that merges an entry into its config: each target guesses a config path and format with no test",
+    "claude-code --project writes both scopes: a project's setup rewrites the owner's user profile, and a removal cannot undo one scope",
+    "The calling directory as the project: a call from a subdirectory writes an instruction file that no agent reads",
+]
+status = "accepted"
+accepted_via = "elicitation"
+origin = "decision cleanup"
+created = "2026-11-23T19:44:19.727447441Z"
+anchors = [
+    { file = "src/cli/install.rs", symbol = "Client" },
+    { file = "src/cli/install.rs", symbol = "InstallCommand::scope" },
+    { file = "src/commands/install/mod.rs", symbol = "code_root" },
+    { file = "src/commands/install/mod.rs", symbol = "install" },
+    { file = "src/commands/install/mod.rs", symbol = "uninstall" },
+]

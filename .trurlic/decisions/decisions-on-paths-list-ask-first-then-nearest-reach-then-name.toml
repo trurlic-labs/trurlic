@@ -1,0 +1,24 @@
+component = "store"
+choice = "decisions_on puts the decisions that ask the owner first at the top, then orders them by nearest Reach, then by name"
+reason = "An agent reads the first decisions of a page, and a page can end early. A decision that asks the owner first is an architecture choice, so it comes first whatever its anchor. A symbol anchor binds the edited code more closely than a file anchor, and a near directory more closely than a far one. Name breaks the last tie, so two runs print the same bytes. Reached::rank is the only sort key, so a review lists decisions in the order of a brief. The decisions of a component sort by asks_first, then by name."
+alternatives = [
+    "Sort only by name: a rule of the whole tree sorts among the narrow ones, and the page can end before it",
+    "Accepted decisions before proposed ones: a proposed decision binds until revised, and a proposed one that asks first needs the owner most",
+    "Sort by component, then name: the order says nothing about how closely a decision binds the file",
+]
+status = "accepted"
+accepted_via = "elicitation"
+origin = "decision cleanup"
+created = "2026-12-02T09:42:04.227650034Z"
+anchors = [
+    { file = "src/store/graph/query.rs", symbol = "ProjectState::decisions_on" },
+    { file = "src/store/graph/query.rs", symbol = "Reached::rank" },
+    { file = "src/tools/brief/tool.rs", symbol = "of_component" },
+]
+depends_on = [
+    "an-anchor-reaches-its-own-path-and-the-paths-below-it",
+]
+
+[proof.test]
+file = "src/store/graph/query.rs"
+symbol = "tests::the_decisions_on_paths_rank_by_asking_first_then_reach_then_name"

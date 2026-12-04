@@ -1,1 +1,1 @@
-description = "MCP server, the transport over the tool layer: JSON-RPC over stdio, version negotiation, the client record and the server's own requests, the tool-result envelope and the tools/list entries"
+description = "mcp is the JSON-RPC server over stdio that gives the tools to an MCP client. It keeps no graph, and it builds the result envelope and the tool listing."

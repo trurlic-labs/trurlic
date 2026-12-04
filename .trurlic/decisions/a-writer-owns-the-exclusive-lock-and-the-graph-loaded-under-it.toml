@@ -1,0 +1,21 @@
+component = "store"
+choice = "A write validates against the graph that its Writer loaded under the exclusive lock, and a read keeps the shared lock for its load only"
+reason = "A write that validates against a graph loaded before it gets the lock loses a commit of another process. Store::begin_write returns a Writer that owns the lock and the graph loaded under it, and every graph write is a Writer method. So no caller can pair the lock with an older graph. Each commit leaves the graph of the writer equal to the files. init and migrate call Store::lock themselves, because they write before a current graph exists. A read uses the shared lock, so reads never wait on each other."
+alternatives = [
+    "Validate against a graph loaded earlier, then lock and commit: a commit of another process between the two is lost",
+    "Lock and reload in each tool handler or command: each one must remember the lock, and one that forgets writes without it",
+    "One open function that always acquires the exclusive lock: status and check would wait on each other and on every MCP read",
+]
+status = "accepted"
+accepted_via = "elicitation"
+origin = "decision cleanup"
+created = "2026-10-02T11:35:08.670219118Z"
+anchors = [
+    { file = "src/commands/migrate.rs", symbol = "migrate" },
+    { file = "src/store/write/access.rs", symbol = "Store::begin_write" },
+    { file = "src/store/write/access.rs", symbol = "Store::read" },
+    { file = "src/store/write/access.rs", symbol = "Writer" },
+]
+depends_on = [
+    "waiters-get-the-store-lock-in-ticket-order-within-5-seconds",
+]

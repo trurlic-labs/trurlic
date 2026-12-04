@@ -1,0 +1,21 @@
+component = "commands"
+choice = "init writes /.trurlic/ into the common dir's info/exclude for a shared graph in a work tree, and .trurlic/.state/ into the .gitignore beside a tracked graph"
+reason = "Git shows an untracked directory in every git status, and git add --all commits it. The common dir's info/exclude is no tracked file, and every worktree of the repository reads it. So the project's history never names a graph that the project does not version. The leading slash matches only the top of a work tree. A tracked graph keeps its lock and its journal in .state/, which git must not track. Outside a work tree init writes no entry."
+alternatives = [
+    "A /.trurlic/ line in the project's .gitignore: a tracked file names a graph that the project does not version, in every clone",
+    "No entry for a shared graph: git add --all commits the graph, and check then refuses it",
+]
+status = "accepted"
+accepted_via = "elicitation"
+origin = "decision cleanup"
+created = "2026-11-24T03:00:00Z"
+anchors = [
+    { file = "src/commands/init.rs", symbol = "SHARED_ENTRY" },
+    { file = "src/commands/init.rs", symbol = "STATE_ENTRY" },
+    { file = "src/commands/init.rs", symbol = "append_line" },
+    { file = "src/commands/init.rs", symbol = "init" },
+]
+
+[proof.test]
+file = "tests/integration/placement.rs"
+symbol = "init_shared_belongs_at_the_top_of_the_main_worktree"

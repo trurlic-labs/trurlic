@@ -1,0 +1,19 @@
+component = "code"
+choice = "A definition's kind and visibility are what its source states, never a guess, and a definition whose source states no visibility has None"
+reason = "A diff review names an uncovered definition by what it is, and a count of definitions separates kinds and private ones. So a union is no struct, a static is no constant, and a pub use leaf is a re-export. A variant, a field of a variant and a trait member have the visibility of their enum or trait. A trait impl and its members have None, because the trait is often defined in another file. A lexical definition has None."
+alternatives = [
+    "Fold union into struct and static into constant: a report would then name a thing that the source does not contain",
+    "Public for a trait impl and its members: the impl of a private trait is no public API",
+]
+status = "accepted"
+accepted_via = "elicitation"
+origin = "decision cleanup"
+created = "2026-11-24T10:33:26.877207089Z"
+anchors = [
+    { file = "src/code/index/kinds.rs", symbol = "DefinitionKind" },
+    { file = "src/code/index/kinds.rs", symbol = "Visibility" },
+    { file = "src/code/index/kinds.rs", symbol = "Visibility::of_modifier" },
+    { file = "src/code/parse/rust/items.rs", symbol = "Item::kind" },
+    { file = "src/code/parse/rust/items.rs", symbol = "Within" },
+    { file = "src/code/parse/rust/marks.rs", symbol = "visibility_of" },
+]

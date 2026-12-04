@@ -1,0 +1,24 @@
+component = "store"
+choice = "[quality] expect_proof = true makes apply and the status lint warn of a decision anchored at a symbol with no proof, and never refuses a write"
+reason = "A decision anchored at a symbol names code that a test or a rule can often check. Some choices neither can check, so a refusal would block a correct write. Bar::expects_proof is the only function that judges the condition, for apply and for the status lint. A proof that governs or that is proposed counts. apply warns once per op, before its pattern warnings. The key is false by default."
+alternatives = [
+    "Refuse a decision without a proof: a choice that no test or rule can check is refused although its text is correct",
+    "Warn of every decision with no proof: a decision anchored at a file or a directory names no code that a test can check",
+]
+status = "accepted"
+accepted_via = "elicitation"
+origin = "decision cleanup"
+created = "2026-12-03T10:35:13.471616989Z"
+anchors = [
+    { file = "src/lint/quality.rs", symbol = "unproved" },
+    { file = "src/store/apply/warning.rs", symbol = "WarningKind" },
+    { file = "src/store/quality/bar.rs", symbol = "Bar::expects_proof" },
+]
+depends_on = [
+    "a-batch-holds-50-ops-and-its-result-lists-one-warning-per-op",
+    "status-lint-shows-each-rule-of-the-bar-a-stored-decision-breaks",
+]
+
+[proof.test]
+file = "src/store/apply/check.rs"
+symbol = "tests::expect_proof_warns_once_of_an_op_that_leaves_a_symbol_anchor_unproved"

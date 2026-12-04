@@ -1,0 +1,27 @@
+component = "tools"
+choice = "apply reads every repair that check shows before it takes the write lock, and under the lock drops each repair whose code changed since that read"
+reason = "Reading the repairs walks the code tree and runs the project's git. Under the exclusive lock, every other writer would wait for git, and the index cache could not fill. The tree can change before the lock, so under it sources::still_holding reads each named file again. It drops a repair whose stale anchor resolves again or whose code changed, and every repair when HEAD names another commit. The result lists each stale anchor left, with its cause."
+alternatives = [
+    "Read the repairs under the lock: a slow git or a large tree would keep every other writer waiting past its lock timeout",
+    "Give the write the repairs as an explicit list: the list can name anchors that earlier ops of the batch renamed or removed",
+    "Leave the stale anchors that were not repaired out of the result: the reader cannot tell all repaired from some repaired",
+]
+status = "accepted"
+accepted_via = "elicitation"
+origin = "decision cleanup"
+created = "2026-11-24T11:34:48.414739583Z"
+anchors = [
+    { file = "src/sources/anchors/repair/recheck.rs", symbol = "Seen" },
+    { file = "src/sources/anchors/repair/recheck.rs", symbol = "still_holding" },
+    { file = "src/tools/apply/repairs.rs", symbol = "fill" },
+    { file = "src/tools/apply/repairs.rs", symbol = "left" },
+    { file = "src/tools/apply/tool.rs", symbol = "prepare" },
+    { file = "src/tools/spec/tool.rs", symbol = "Access" },
+]
+depends_on = [
+    "repair-anchors-takes-a-list-all-or-none-or-a-map-in-part",
+]
+
+[proof.test]
+file = "tests/integration/repair.rs"
+symbol = "a_repair_whose_code_changed_after_the_read_is_not_written"

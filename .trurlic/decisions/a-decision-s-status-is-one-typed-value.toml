@@ -1,13 +1,14 @@
 component = "store"
-choice = "A decision's status is proposed or accepted; accepted_via only on an accepted one, accepted_text only on a proposed one, and a file that breaks this is refused at load"
-reason = "status replaces attribution: proposed marks a choice an agent made alone, accepted one the owner accepted. accepted_via says how (elicitation, cli or ui, the owner's page), and a decision migrated as accepted has none; accepted_text holds the text the owner accepted, and its accepted_via, while a revision of it is proposed, so undoing or rejecting the revision returns the decision to accepted as it was accepted. DecisionFields reads the three flat keys, and TryFrom builds Status::Proposed { accepted_text } or Status::Accepted { via }, refusing accepted_via on a proposed decision and accepted_text on an accepted one with a StatusFault, so code past the load matches on one value and never meets a combination the format forbids. The canonical form writes the same flat keys back."
+choice = "A decision's status is proposed or accepted, with accepted_via only when accepted and accepted_text only when proposed, and a load refuses any other mix"
+reason = "proposed marks a choice that an agent made alone, and accepted marks a choice that the owner accepted. accepted_text keeps the accepted text and its accepted_via while a revision is proposed. TryFrom builds one Status value from the flat keys or refuses the file with a StatusFault, so code after the load never reads a forbidden mix. It also refuses a [removal] on a decision never accepted."
 alternatives = [
-    "Keep attribution user or agent: rejected because it records who wrote a decision, not whether the owner accepted it, and a revision would lose the accepted text",
-    "Three independent optional fields with a validation issue for contradictions: rejected because every consumer would have to handle states the format forbids",
-    "A nested status table in the file: rejected because the format is flat keys, which read and diff line by line",
+    "Keep attribution as user or agent: it records who wrote a decision, not whether the owner accepted it",
+    "Three independent optional fields and a validation issue for contradictions: every consumer handles states that the format forbids",
+    "A nested status table: the format is flat keys, which read and diff line by line",
 ]
-status = "proposed"
-origin = "the owner's answer as the one way a decision is accepted, a removal that waits for it"
+status = "accepted"
+accepted_via = "elicitation"
+origin = "decision cleanup"
 created = "2026-11-24T01:00:00Z"
 anchors = [
     { file = "src/store/model/schema.rs", symbol = "AcceptedText" },
@@ -16,13 +17,6 @@ anchors = [
     { file = "src/store/model/schema.rs", symbol = "StatusFault" },
 ]
 
-[accepted_text]
-choice = "A decision's status is proposed or accepted; accepted_via only on an accepted one, accepted_text only on a proposed one, and a file that breaks this is refused at load"
-reason = """
-status replaces attribution: proposed marks a choice an agent made alone, accepted one the owner accepted. accepted_via says how (elicitation or cli), and a decision migrated as accepted has none; accepted_text holds the text the owner accepted, and its accepted_via, while a revision of it is proposed, so undoing or rejecting the revision returns the decision to accepted as it was accepted. DecisionFields reads the three flat keys, and TryFrom builds Status::Proposed { accepted_text } or Status::Accepted { via }, refusing accepted_via on a proposed decision and accepted_text on an accepted one with a StatusFault, so code past the load matches on one value and never meets a combination the format forbids. The canonical form writes the same flat keys back.
-"""
-alternatives = [
-    "Keep attribution user or agent: rejected because it records who wrote a decision, not whether the owner accepted it, and a revision would lose the accepted text",
-    "Three independent optional fields with a validation issue for contradictions: rejected because every consumer would have to handle states the format forbids",
-    "A nested status table in the file: rejected because the format is flat keys, which read and diff more simply",
-]
+[proof.test]
+file = "src/store/model/schema.rs"
+symbol = "tests::a_status_its_fields_contradict_is_refused"

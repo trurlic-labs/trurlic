@@ -1,0 +1,23 @@
+component = "tools"
+choice = "A positional page lists items while they fit, names the first item it leaves out in next, and cuts the longest texts of an item too large for a page"
+reason = "A hand edit can write a choice or an origin far past the result budget, so an item can be larger than any page. An item that no cut makes fit is counted in too_large, and the next page starts after it. A position depends only on the items, never on the page size. A position past the last item is refused as invalid_argument, but 0 of an empty list is valid."
+alternatives = [
+    "Leave an item that is too large out and count it: the page would name the item as its own next, and a walk would never pass it",
+    "A line as the cursor of a frame: a minified file defines thousands of items on one line, which no page can split",
+]
+status = "accepted"
+accepted_via = "elicitation"
+origin = "decision cleanup"
+created = "2026-11-28T04:23:14.932032285Z"
+anchors = [
+    { file = "src/tools/paging.rs", symbol = "cut" },
+    { file = "src/tools/paging.rs", symbol = "cut_to_fit" },
+    { file = "src/tools/paging.rs", symbol = "decisions_page" },
+    { file = "src/tools/paging.rs", symbol = "fill" },
+    { file = "src/tools/paging.rs", symbol = "page_from" },
+    { file = "src/tools/paging.rs", symbol = "position" },
+]
+
+[proof.test]
+file = "src/tools/paging.rs"
+symbol = "tests::a_walk_of_any_decisions_moves_on_every_page_and_meets_each_once"

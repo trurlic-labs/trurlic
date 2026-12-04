@@ -1,0 +1,23 @@
+component = "sources"
+choice = "Each file's index is cached under a hash of its content and the index's rules, and a read writes its misses only when the exclusive lock is free"
+reason = "The key hashes the file's kind and bytes, the grammar of its kind, the span hash scheme, INDEX_FORMAT and every bound in BOUNDS. So no entry is read under other rules, and the trees of one shared graph share entries. A read charges an entry against its file's room before it allocates, so a forged entry costs no more than that room. A read tries the exclusive lock without waiting and skips the write when the lock is busy, because the cache is never authoritative. A torn or unreadable entry is a miss."
+alternatives = [
+    "Key by path and modification time: a checkout can keep a time, and the trees of a shared graph then share no entry",
+    "Wait for the lock to write: a read then stalls behind a writer for an optional speedup",
+    "Prune by age: it needs a clock, and a read reads no clock",
+]
+status = "accepted"
+accepted_via = "elicitation"
+origin = "decision cleanup"
+created = "2026-11-24T09:45:08.417022803Z"
+anchors = [
+    { file = "src/code/dispatch.rs", symbol = "BOUNDS" },
+    { file = "src/code/dispatch.rs", symbol = "INDEX_FORMAT" },
+    { file = "src/code/index/encoding/read.rs", symbol = "decode" },
+    { file = "src/sources/read/cache.rs", symbol = "key" },
+    { file = "src/sources/read/reads.rs", symbol = "Reads::write" },
+    { file = "src/store/cache.rs", symbol = "Store::write_symbols" },
+]
+depends_on = [
+    "every-part-of-an-index-is-charged-to-its-file-s-room",
+]

@@ -1,0 +1,23 @@
+component = "mcp"
+choice = "A refused tool call returns an isError result whose text is {error: {kind, field?, op?, rule?, message}}, never a JSON-RPC error"
+reason = "The MCP specification sends input and business errors as tool results with isError, so the model reads them and can correct the call. A caller branches on kind, and an agent reads the message. A batch that the store refuses also names the field, the op and the rule. A missing store or a store in another format is a refusal too, because the call itself is valid. A JSON-RPC error is only for a malformed request, an unknown method or tool, or a panic."
+alternatives = [
+    "The bare message as text: rejected because a caller cannot tell an argument fault from a missing store without parsing prose",
+    "JSON-RPC -32602 for an invalid argument: rejected because the specification sends input errors as a tool result, so that the model reads them",
+    "structuredContent on a refusal: rejected because the tool's outputSchema describes its result, and a refusal does not conform to it",
+]
+status = "accepted"
+accepted_via = "elicitation"
+origin = "decision cleanup"
+created = "2026-11-23T23:15:10.921780295Z"
+anchors = [
+    { file = "src/mcp/call.rs", symbol = "call_tool" },
+    { file = "src/mcp/envelope.rs", symbol = "ToolEnvelope" },
+    { file = "src/store/apply/refusal.rs", symbol = "Refusal" },
+    { file = "src/tools/result.rs", symbol = "ErrorKind" },
+    { file = "src/tools/result.rs", symbol = "ToolError" },
+]
+
+[proof.test]
+file = "src/mcp/envelope.rs"
+symbol = "tests::a_refusal_is_marked_is_error_and_carries_no_value"

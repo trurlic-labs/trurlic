@@ -1,14 +1,14 @@
 component = "tools"
-choice = "tools holds each tool's spec, handler, registry entry and fitted result, known to no surface; mcp holds only what MCP speaks, above tools and below the command that serves it"
-reason = "A tool's arguments, handler and result serve every surface: the MCP server, a CLI twin, and a command or a local server that gives the same JSON. Kept inside mcp, each such surface would import the module of a protocol it does not speak, and a tool that named one surface would tie every other surface to it. So tools holds the specs and the schemas they walk, the handlers, the registry a call is looked up in with what each Tool states of itself, the ToolResult fitted to the budget with the refusal shape, and the owner a tool asks: the Owner trait, a form in no surface's words and the reply, which Tool::call hands every tool and only accept uses. Each surface that can ask fills it: mcp over an elicitation request, commands over the terminal. mcp holds only what MCP speaks: JSON-RPC over stdio (protocol), the client and the server's own requests (peer), the owner as an elicitation form (form), the tool-result envelope with structuredContent and isError (envelope), and the tools/list entries with their annotations (listing), which name in MCP's words what each Tool states. So tools names no surface, mcp names tools and never a command, and serve calls the server: their arrows of the module map, which their rows of MAP in lib.rs hold. A rule over src/tools holds tools' arrow on the code tree: the store, lint, sources, review, budget, discovery, the console, the failpoints and src/lib.rs, which admits Result, main and FORMAT_VERSION beside the Error its row grants. review is there because the review tool assembles its report from review's pure judgement of the facts sources gathers."
+choice = "tools has each tool's spec, handler, registry entry and fitted result and names no surface, and mcp has only what MCP speaks and names tools, never a command"
+reason = "The MCP server, the CLI twins and the server of the page return the same tool JSON. With the tool layer in mcp, every other surface would import a protocol module that it does not speak. A tool asks the owner through the Owner trait, and each surface implements it. The rule's entry src/lib.rs lets tools name Result, main and FORMAT_VERSION. Its entry src/review is there because the review tool builds its report from review's judgement."
 alternatives = [
-    "Keep the tool layer in mcp and let other surfaces import it: rejected, a command or a local server would depend on a module named for a protocol it does not speak",
-    "A trait over the client's requests, which mcp's Peer implements: rejected, the tool would build MCP's elicitation schema, and the terminal, which has no client, could not fill it",
-    "A handler of accept in each surface: rejected, the questions, the order of the forms and the write would be written once per surface and drift",
-    "Build each tool's tools/list entry in tools: rejected, readOnlyHint and its siblings are MCP's words, which another surface would carry or strip",
+    "Keep the tool layer in mcp and let other surfaces import it: a command would depend on a module named for a protocol it does not speak",
+    "A trait over the client's requests that the Peer of mcp implements: the tool would build the elicitation schema of MCP, and the terminal could not fill it",
+    "Build the tools/list entry of each tool in tools: readOnlyHint and its siblings are MCP terms that another surface would keep or strip",
 ]
 status = "accepted"
-origin = "the report of a change as decisions, a tool and its twin, beside the owner's seam"
+accepted_via = "elicitation"
+origin = "decision cleanup"
 created = "2026-11-26T14:07:53.995149408Z"
 anchors = [
     { file = "src/lib.rs", symbol = "tests::each_module_of_the_map_names_only_what_its_arrow_reaches" },

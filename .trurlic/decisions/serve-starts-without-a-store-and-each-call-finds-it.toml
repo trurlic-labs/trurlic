@@ -1,0 +1,23 @@
+component = "mcp"
+choice = "serve starts without a store, and each tool call finds the store from the server's directory or is refused naming trurlic init or trurlic migrate"
+reason = "A server that refuses to start shows the client a failed server with no reason. An install registers serve for every project, so serve must also run in a directory with no graph. No store is the no_project refusal, which names trurlic init. A store in another format is the unsupported_format refusal, which names trurlic migrate. initialize and tools/list work in both cases, and the call after an init or a migrate needs no restart."
+alternatives = [
+    "Refuse to start: rejected because the client shows a failed server with no reason, and the fix is not named",
+    "Find the store once at start: rejected because an init or a migrate while the server runs would need a restart",
+]
+status = "accepted"
+accepted_via = "elicitation"
+origin = "decision cleanup"
+created = "2026-11-23T23:15:11.209076078Z"
+anchors = [
+    { file = "src/commands/serve.rs", symbol = "serve" },
+    { file = "src/mcp/call.rs", symbol = "call_tool" },
+    { file = "src/tools/spec/tool.rs", symbol = "ToolSpec::run" },
+]
+depends_on = [
+    "every-call-loads-the-graph-from-disk-with-no-cache",
+]
+
+[proof.test]
+file = "tests/integration/stdio.rs"
+symbol = "a_server_without_a_store_lists_its_tools_and_names_init"

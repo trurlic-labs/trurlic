@@ -1,0 +1,17 @@
+component = "project"
+choice = "Each call finds the store and parses every node file from disk, and no process or cache keeps the parsed graph between calls"
+reason = "The result of a call is then a function of the files on disk. A server that keeps the graph answers from an old graph after a hand edit, a checkout or a commit of another process. A cache of the parsed graph is a second copy that must stay equal to the node files. The MCP server and the UI server keep only the directory they start in."
+alternatives = [
+    "Keep the graph in the server and reload it from a file watcher: a call in the reload window answers from the old graph",
+    "Cache the parsed graph keyed by the hashes of the node files: the cache needs invalidation against every node file and a fallback path",
+]
+status = "accepted"
+accepted_via = "elicitation"
+origin = "decision cleanup"
+created = "2026-11-23T22:27:34.236739142Z"
+anchors = [
+    { file = "benches/corpus.rs", symbol = "bench_load_state" },
+    { file = "src/mcp/call.rs", symbol = "call_tool" },
+    { file = "src/store/write/access.rs", symbol = "Store::load_state" },
+    { file = "src/store/write/access.rs", symbol = "Store::read" },
+]

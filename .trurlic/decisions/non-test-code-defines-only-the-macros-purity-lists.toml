@@ -1,0 +1,20 @@
+component = "project"
+choice = "Non-test code defines a macro_rules! macro only where DEFINED_MACROS in crate::purity lists it with its reason"
+reason = "A macro body is pasted where it is invoked, and a metavariable can make a path from any tokens that a caller passes. A reader of the definition's tokens cannot follow such a path, so a macro could name past the arrow of its module. Each boundary test refuses every other macro_rules! definition in non-test code. It also refuses a listed macro where a module is declared later in its textual scope, because that module can invoke it with no path."
+alternatives = [
+    "Refuse each form in which a metavariable makes a path: the forms are open-ended, and a new form passes until someone finds it",
+    "Expand macros before the check: this needs the expansion of rustc, and the check reads tokens through the code index",
+    "Refuse macro_rules! only in the pure modules: a module of any row can then name past its arrow through a macro",
+]
+status = "accepted"
+accepted_via = "elicitation"
+origin = "decision cleanup"
+created = "2026-11-28T03:24:37.986414367Z"
+anchors = [
+    { file = "src/purity/read.rs", symbol = "DEFINED_MACROS" },
+    { file = "src/purity/read.rs", symbol = "macro_definitions" },
+]
+
+[proof.test]
+file = "src/purity/tests.rs"
+symbol = "each_form_the_reading_cannot_follow_is_refused_by_every_check"

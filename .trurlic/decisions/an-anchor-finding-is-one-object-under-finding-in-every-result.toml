@@ -1,26 +1,22 @@
 component = "sources"
-choice = "An anchor finding is one AnchorFinding under the key finding in every result: a listed one is {decision, part, anchor, finding}, a decision's anchor gives resolved or finding"
-reason = "An agent and the owner's page read anchor findings from four results: check --json's anchors, status's anchors section, a decision's anchors in status and a frame's unspanned_anchors. Each gives the finding as one AnchorFinding under the key finding, so the generated types hold one shape and one function of the page draws a finding wherever it appears. A decision's anchor holds resolved or finding, never both, a union the schema states, so a finding is an object of its own, and a listed one, AnchorItem, nests it beside its decision, its anchor and its part, anchor or proof, the part of the decision that names it. kind is one enum, KindName, on every result, its description naming the kinds a result never gives: stale and pending only where git was asked, unresolved only where it was not. cause is the finding's one Display. not_resolving is KindName::is_not_resolving, a function of the kind, given everywhere since the page computes nothing. severity and repair are what check judges: the severity is AnchorFinding's type parameter, Severity under check and Unasked elsewhere, so check sorts and counts its items with no miss, and each key is present only where the result has the fact. A resolved anchor names a file, a directory or the definitions of one path, its first 16 listed and the rest counted, a frame of its file listing every one; a symbol that is one plain name gives how many walked files define it, and whether that makes it weak is check's verdict."
+choice = "Every result gives an anchor finding as one AnchorFinding under the key finding, and a listed finding is {decision, part, anchor, finding}"
+reason = "check --json, the anchors section of status, a decision's anchors in status and a frame's unspanned_anchors all give anchor findings. One shape lets the generated types and one function of the page draw a finding wherever it appears. A decision's anchor has resolved or finding, never both. kind is the enum KindName in every result. The severity is the type parameter of AnchorFinding, so check sorts its items with no Option. A resolved anchor lists at most MAX_LISTED_DEFINITIONS definitions and counts the rest."
 alternatives = [
-    "A finding flat beside its decision and anchor, as check and the anchors section gave it: rejected because a decision's anchor holds resolved or finding, and a flat finding would turn that union into optional keys side by side",
-    "One kind enum per result, the kinds that result gives: rejected because four enums are four types, and the page would draw each apart",
-    "A severity on every finding whose kind has one: rejected because unresolved has none, so check's items would hold an Option where they sort and count by it",
-    "Every definition of an anchor: rejected because one anchor on a long array's key would fill the result alone",
+    "A finding flat beside its decision and anchor: a decision's anchor then turns the union of resolved and finding into optional keys",
+    "One kind enum per result: four enums are four types, and the page draws each one apart",
+    "A severity on every finding whose kind has one: unresolved has none, so check's items then have an Option",
 ]
-status = "proposed"
-origin = "a named test as a decision's proof, judged as an anchor"
+status = "accepted"
+accepted_via = "elicitation"
+origin = "decision cleanup"
 created = "2026-11-30T22:18:01.895651155Z"
 anchors = [
-    { file = "src/code/facts/definitions.rs", symbol = "Member" },
     { file = "src/lint/anchors/finding.rs", symbol = "AnchorFinding" },
-    { file = "src/lint/anchors/judge.rs", symbol = "in_tree" },
+    { file = "src/lint/anchors/finding.rs", symbol = "KindName::is_not_resolving" },
     { file = "src/sources/map/anchored.rs", symbol = "AnchorReading" },
     { file = "src/sources/map/anchored.rs", symbol = "MAX_LISTED_DEFINITIONS" },
-    { file = "src/sources/map/anchored.rs", symbol = "anchor_readings" },
     { file = "src/tools/status/anchors.rs", symbol = "AnchorItem" },
-    { file = "src/tools/status/anchors.rs", symbol = "Judgement" },
 ]
 depends_on = [
     "a-symbol-names-every-definition-of-its-one-path",
-    "status-section-decision-shows-one-decision-whole",
 ]

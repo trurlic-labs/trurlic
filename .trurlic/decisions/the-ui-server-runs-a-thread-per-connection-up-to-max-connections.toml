@@ -1,0 +1,23 @@
+component = "commands"
+choice = "The UI's server serves each connection on its own thread, at most MAX_CONNECTIONS at once, and answers a connection past them 503 at once"
+reason = "A page requests several routes at once, and check can take seconds on a large project, so one thread would block every other route. Only the accept loop raises the count of live connections. The guard Held lowers it when the thread ends or does not start, also on a panic. A connection past the bound gets 503, so slow clients use at most MAX_CONNECTIONS threads and no queue grows. A failed accept waits ACCEPT_BACKOFF before the next."
+alternatives = [
+    "A fixed pool of threads fed over a channel: a burst is refused while workers are free, and the shared receiver needs a lock",
+    "One thread for all connections in turn: a check of seconds blocks every other route that the page requests",
+    "Queue the connections past the bound: the queue grows without bound while slow clients use every thread",
+]
+status = "accepted"
+accepted_via = "elicitation"
+origin = "decision cleanup"
+created = "2026-11-30T23:48:56.030839609Z"
+anchors = [
+    { file = "src/commands/ui/mod.rs", symbol = "ACCEPT_BACKOFF" },
+    { file = "src/commands/ui/mod.rs", symbol = "Held" },
+    { file = "src/commands/ui/mod.rs", symbol = "MAX_CONNECTIONS" },
+    { file = "src/commands/ui/mod.rs", symbol = "accept" },
+    { file = "src/commands/ui/mod.rs", symbol = "ui" },
+]
+
+[proof.test]
+file = "tests/integration/ui.rs"
+symbol = "a_connection_past_the_bound_is_answered_503_at_once"

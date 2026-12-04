@@ -1,0 +1,23 @@
+component = "store"
+choice = "A component rename rewrites every name of the component, in its decisions and in [ownership] ask_first, and a remove is refused while either names it"
+reason = "Only the component key of its decisions and [ownership] ask_first in project.toml name a component. The rename rewrites both in one commit, so it is the only op that writes project.toml. A remove with decisions left is refused as component_in_use, naming them. The caller moves them first with a revise of their component. A remove of a listed component is refused as component_asks_first, because only the owner edits ask_first."
+alternatives = [
+    "Remove the component's decisions with it: one remove deletes many decisions",
+    "Move its decisions to project on remove: the rules of the component become project-wide without notice",
+]
+status = "accepted"
+accepted_via = "elicitation"
+origin = "decision cleanup"
+created = "2026-11-24T03:12:39.892717421Z"
+anchors = [
+    { file = "src/store/apply/component.rs", symbol = "remove" },
+    { file = "src/store/apply/component.rs", symbol = "rename" },
+]
+depends_on = [
+    "a-decision-asks-first-by-its-listed-component-or-a-rule-proof",
+    "apply-commits-a-batch-whole-or-writes-nothing",
+]
+
+[proof.test]
+file = "src/store/apply/component.rs"
+symbol = "tests::a_rename_of_a_listed_component_rewrites_ask_first_in_the_same_commit"

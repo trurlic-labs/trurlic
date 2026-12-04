@@ -1,0 +1,29 @@
+component = "tools"
+choice = "status's lint section lists LintItem values tagged by kind and fits each kind on its own, so one long kind cannot push out the others"
+reason = "Duplicate pairs grow with the square of the decisions, and quality findings with the decisions times the rules. So each kind is a part of the level search: a short kind stays whole, and the long kinds share the rest. Pairs come best first, then by name, so a cut drops the weakest pairs. A score is a string of six decimals, so every machine prints the same text."
+alternatives = [
+    "An item of kind and message: a caller that merges a pair would parse names out of prose",
+    "The score as a JSON number: the printer sets a float's text, and six fixed decimals are the same bytes everywhere",
+    "One list cut by its prefix: thousands of pairs would hide every quality finding",
+]
+status = "accepted"
+accepted_via = "elicitation"
+origin = "decision cleanup"
+created = "2026-11-24T09:53:20.687376285Z"
+anchors = [
+    { file = "src/commands/status/mod.rs", symbol = "finding" },
+    { file = "src/tools/status/fit.rs", symbol = "fill" },
+    { file = "src/tools/status/lint/finding.rs", symbol = "LintItem" },
+    { file = "src/tools/status/lint/finding.rs", symbol = "lint_limit" },
+    { file = "src/tools/status/lint/gather.rs", symbol = "fitted" },
+    { file = "src/tools/status/lint/gather.rs", symbol = "gather" },
+    { file = "src/tools/status/lint/pairs.rs", symbol = "PAIRS_MORE" },
+    { file = "src/tools/status/section.rs", symbol = "LINT_MORE" },
+]
+depends_on = [
+    "likely-duplicates-are-pairs-at-a-tf-idf-cosine-of-one-half",
+]
+
+[proof.test]
+file = "src/tools/status/lint/finding.rs"
+symbol = "tests::each_kind_keeps_what_a_result_can_show_of_it_and_no_more"

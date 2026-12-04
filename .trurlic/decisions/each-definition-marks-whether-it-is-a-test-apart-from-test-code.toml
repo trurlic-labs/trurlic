@@ -1,0 +1,23 @@
+component = "code"
+choice = "Each definition has a TestMark apart from its test-code role: Test, NotTest, or untold (UnreadAttribute, UnreadForm) where a form the index does not read can make it a test"
+reason = "A proof names a test, and a helper in a test module is test code but no test. In Rust, a function under an attribute whose path ends in test, also through cfg_attr, is a test. Under an attribute that rustc does not define, such as rstest, it is UnreadAttribute, because the index expands no macro. In another language, a definition of kind Test is a test, and any other callable is UnreadForm, because runners find tests in forms that the query does not read. A definition that cannot be called is NotTest."
+alternatives = [
+    "Read a test from the test-code role: a helper in a test module passes as a test",
+    "NotTest for every function that a language's query does not mark: a Qt Test slot or a Deno.test call fails check though it is a test",
+]
+status = "accepted"
+accepted_via = "elicitation"
+origin = "decision cleanup"
+created = "2026-12-03T10:35:13.471616989Z"
+anchors = [
+    { file = "src/code/index/kinds.rs", symbol = "TestMark" },
+    { file = "src/code/parse/language/row.rs", symbol = "Language::test_mark" },
+    { file = "src/code/parse/rust/marks.rs" },
+]
+depends_on = [
+    "test-code-is-what-a-test-attribute-a-test-only-cfg-or-a-test-place-marks",
+]
+
+[proof.test]
+file = "src/code/parse/general/tests.rs"
+symbol = "a_test_is_a_form_its_query_reads_and_a_callable_it_does_not_read_as_one_is_untold"

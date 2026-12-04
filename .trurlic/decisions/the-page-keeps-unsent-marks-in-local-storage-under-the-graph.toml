@@ -1,0 +1,25 @@
+component = "commands"
+choice = "The page keeps the owner's unsent marks in local storage under the graph's name that the server gives, and drops a mark that is not in the queue"
+reason = "A mark is the owner's answer before the send, so it stays across a reload and a restart of the server. Every project's server uses the same port and so the same origin. So the marks are under a digest of the graph's canonical directory, and the page of another graph cannot read or send them. Each read of the queue drops a mark whose decision or key is gone. A send drops only the marks it sent. The page keeps no fact in local storage, because a fact can disagree with the files on disk."
+alternatives = [
+    "The marks in memory only: a restart of the server drops every answer that is not sent",
+    "One key for the marks of every graph: a mark made in one tree shows in another, and a send writes there",
+    "Keep a stale mark until a send refuses it: the count includes marks that the page draws nowhere",
+]
+status = "accepted"
+accepted_via = "elicitation"
+origin = "decision cleanup"
+created = "2026-12-01T03:50:32.923230660Z"
+anchors = [
+    { file = "src/commands/ui/response.rs", symbol = "GRAPH_SLOT" },
+    { file = "src/commands/ui/route.rs", symbol = "graph_of" },
+    { file = "ui/answers.js", symbol = "graphKey" },
+    { file = "ui/answers.js", symbol = "keepQueued" },
+    { file = "ui/logic/marks.js", symbol = "queued" },
+    { file = "ui/logic/marks.js", symbol = "restored" },
+    { file = "ui/logic/marks.js", symbol = "unsent" },
+]
+
+[proof.test]
+file = "src/commands/ui/route.rs"
+symbol = "tests::a_graph_is_named_alike_from_its_tree_and_apart_from_another"

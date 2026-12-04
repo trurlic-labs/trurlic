@@ -1,0 +1,24 @@
+component = "commands"
+choice = "install replaces the protocol block in place, or appends it when absent, keeps every byte outside it, and refuses markers in any other arrangement"
+reason = "An instruction file is the owner's text with install's block in it. A guess at malformed markers could delete the owner's lines. So install refuses one marker alone, an end before the begin, or a repeated marker as Markers, with their line numbers. install parses no Markdown, so a marker line inside a code fence is a marker too. The block takes the line ending of the file's first line, so a CRLF file stays CRLF. --remove keeps the file, because nothing records that install created it. A write past MAX_FILE_BYTES is refused as InstructionTooLarge."
+alternatives = [
+    "Delete the file when the block was all it contained: nothing tells a file install created from one the owner emptied",
+    "Always write the block with LF endings: a CRLF file mixes endings, and every run rewrites the block",
+    "Repair malformed markers from the first begin to the last end: the lines between can be the owner's",
+]
+status = "accepted"
+accepted_via = "elicitation"
+origin = "decision cleanup"
+created = "2026-12-02T10:12:01.160946546Z"
+anchors = [
+    { file = "src/commands/install/block.rs", symbol = "line_ending" },
+    { file = "src/commands/install/block.rs", symbol = "placement" },
+    { file = "src/commands/install/block.rs", symbol = "with_block" },
+    { file = "src/commands/install/block.rs", symbol = "without_block" },
+    { file = "src/commands/install/mod.rs", symbol = "remove_block" },
+    { file = "src/commands/install/mod.rs", symbol = "write_block" },
+]
+
+[proof.test]
+file = "src/commands/install/block.rs"
+symbol = "tests::markers_in_any_arrangement_but_one_pair_in_order_are_refused"

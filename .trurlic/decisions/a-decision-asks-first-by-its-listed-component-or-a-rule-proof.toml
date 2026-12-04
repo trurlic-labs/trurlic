@@ -1,0 +1,27 @@
+component = "store"
+choice = "A decision asks the owner first when [ownership] ask_first lists its component, project by default, or a rule is a proof it has, and only ProjectState::asks_first derives this"
+reason = "The owner gives two levels of attention, and no key of a decision states its level. A condition written in two surfaces drifts, and then a queue and a hook disagree on what waits for the owner. A rule as its own or its accepted proof asks first. A test asks nothing, because the owner reviews a test as code. The default keeps the meaning of an older graph with no migration step. A listed name that is neither project nor a component is the issue ask_first_missing, so the file still loads and check reports it."
+alternatives = [
+    "A key in each decision file that states its level: the agent that writes a decision would set its own level",
+    "Each surface tests the list itself: a ground added in one surface leaves the others with a different answer",
+    "Ask first of a decision that a test checks: the owner reviews a test as code, and a renamed test is an anchor repair",
+    "Refuse the load of project.toml on an unknown name: one misspelled name stops every read, and check cannot report it",
+]
+status = "accepted"
+accepted_via = "elicitation"
+origin = "decision cleanup"
+created = "2026-11-30T20:19:28.708040535Z"
+anchors = [
+    { file = "src/store/format/canonical.rs", symbol = "Ownership::<Canonical>::emit" },
+    { file = "src/store/graph/ownership.rs", symbol = "ASKS_FIRST" },
+    { file = "src/store/graph/ownership.rs", symbol = "ProjectState::asks_first" },
+    { file = "src/store/graph/validate.rs", symbol = "ProjectState::check_ownership" },
+    { file = "src/store/model/ownership.rs", symbol = "Ownership" },
+]
+depends_on = [
+    "the-accepted-proof-governs-a-proposed-revision",
+]
+
+[proof.test]
+file = "src/store/graph/ownership.rs"
+symbol = "tests::a_decision_asks_first_exactly_when_its_component_is_listed"

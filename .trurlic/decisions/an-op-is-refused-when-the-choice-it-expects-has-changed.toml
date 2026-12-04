@@ -1,0 +1,26 @@
+component = "store"
+choice = "A revise, merge or remove that gives expects is refused as changed_since_read when its decision had another choice at the start of the batch"
+reason = "Without the check, a session acts on a stale read and overwrites the change of another session unseen. The comparison uses the graph loaded under the exclusive lock, so no other write lands between the comparison and the commit. A rename earlier in the batch is followed, and no earlier op of the batch refuses a later one. A merge compares both choices. apply refuses expects on a decision that the batch recorded, as not_read. The refusal names the origin that last wrote the text."
+alternatives = [
+    "Compare in the tool before the lock: another write can land between the comparison and the lock",
+    "Compare with the graph that the earlier ops left: a batch that revises and then removes a decision refuses itself",
+    "Compare a hash or the whole text: node files contain no hash, and the caller must send back up to 50,000 bytes of reason",
+]
+status = "accepted"
+accepted_via = "elicitation"
+origin = "decision cleanup"
+created = "2026-12-03T09:59:33.897375789Z"
+anchors = [
+    { file = "src/store/apply/decision.rs", symbol = "changeable" },
+    { file = "src/store/apply/decision.rs", symbol = "check_read" },
+    { file = "src/store/apply/edit.rs", symbol = "Edit::at_start" },
+    { file = "src/store/apply/ops.rs", symbol = "MergeExpects" },
+    { file = "src/store/apply/removal.rs", symbol = "merged" },
+]
+depends_on = [
+    "apply-commits-a-batch-whole-or-writes-nothing",
+]
+
+[proof.test]
+file = "src/store/apply/decision.rs"
+symbol = "tests::an_op_expecting_a_choice_another_write_changed_is_refused_naming_its_origin"

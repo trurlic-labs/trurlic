@@ -1,0 +1,24 @@
+component = "store"
+choice = "remove_proof is the only op that takes the proof of a decision away, and a revise that gives a proof replaces the whole proof"
+reason = "A revise sets each field it gives and keeps the others, so an absent proof means no change. A separate op states the removal without a null value that every other revise field would refuse. remove_proof changes the text as a text revise does, so it sets the origin, proposes an accepted decision and binds require_origin. On a decision with no proof it is refused as no_change. The owner accepts a rule as one statement, so no op edits its lists in part."
+alternatives = [
+    "proof = null in a revise: no other revise field takes null, and the spec and the parser need a third state for one field",
+    "add_ and remove_ lists for the entries of a rule: the owner accepts a rule whole, and four more arguments edit lists of at most 50 entries",
+]
+status = "accepted"
+accepted_via = "elicitation"
+origin = "decision cleanup"
+created = "2026-12-02T15:56:21.739113761Z"
+anchors = [
+    { file = "src/store/apply/decision.rs", symbol = "remove_proof" },
+    { file = "src/store/apply/ops.rs", symbol = "Op::gives_text" },
+    { file = "src/store/apply/ops.rs", symbol = "RemoveProof" },
+]
+depends_on = [
+    "a-proof-is-one-rule-or-one-named-test",
+    "a-text-revision-takes-the-batch-origin-and-keeps-the-accepted-text",
+]
+
+[proof.test]
+file = "src/store/apply/decision.rs"
+symbol = "tests::a_removal_of_a_proof_is_a_revision_and_of_none_is_refused"

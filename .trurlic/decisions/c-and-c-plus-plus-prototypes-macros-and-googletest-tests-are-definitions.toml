@@ -1,0 +1,24 @@
+component = "code"
+choice = "A C or C++ definition has the path and kind its source writes, a #define is a macro where it stands, and googletest's five TEST macros define tests"
+reason = "An anchor names a definition where a reader of the file finds it, so the nesting is kept as written. An enumerator is under its enum, a member under its type, and a #define under the namespace that contains it. Template arguments are no part of a name. X::f outside its class is a function, because no syntax says whether X is a class. A prototype has its function's kind, so a prototype and its body resolve as one set. No other macro call is a test, because nothing in the call says so."
+alternatives = [
+    "Enumerators, nested types and macros at the file's top, as the language scopes them: a reader finds each one where it is written",
+    "A method kind for X::f when the file defines a class X: it is a guess",
+    "Catch2's and doctest's TEST_CASE too: their call and their block are two nodes, and a pattern spans one node",
+]
+status = "accepted"
+accepted_via = "elicitation"
+origin = "decision cleanup"
+created = "2026-11-25T23:03:16.297379871Z"
+anchors = [
+    { file = "src/code/parse/language/c.scm" },
+    { file = "src/code/parse/language/cpp.scm" },
+    { file = "src/sources/read/tests.rs", symbol = "C_FAMILY_CASES" },
+]
+depends_on = [
+    "a-symbol-names-every-definition-of-its-one-path",
+]
+
+[proof.test]
+file = "src/code/parse/general/tests.rs"
+symbol = "a_name_captured_on_several_nodes_is_their_segments_in_order"

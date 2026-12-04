@@ -1,0 +1,24 @@
+component = "store"
+choice = "[quality] require_origin refuses, before any op runs, a batch with no origin that records a decision, gives a revise text or a proof, or removes a proof"
+reason = "A text that a batch writes takes the origin of the batch, and the owner's queue groups proposals by origin. So the rule binds every batch that can write a text. It is a fault of the batch itself, named origin and judged once before any op. It reads what the ops give, not what they change, so a revise that gives the text it has is refused too."
+alternatives = [
+    "Bind only records: a revision with no origin leaves a proposal in the queue under no change",
+    "Judge after the ops on the text each changed: the fault of the batch waits for every op's checks and names an op",
+]
+status = "accepted"
+accepted_via = "elicitation"
+origin = "decision cleanup"
+created = "2026-12-01T07:40:04.882899808Z"
+anchors = [
+    { file = "src/store/apply/ops.rs", symbol = "Op::gives_text" },
+    { file = "src/store/apply/run.rs", symbol = "origin_hits" },
+    { file = "src/store/quality/bar.rs", symbol = "Bar::origin_required" },
+]
+depends_on = [
+    "a-text-revision-takes-the-batch-origin-and-keeps-the-accepted-text",
+    "apply-refuses-a-changed-field-below-the-quality-bar-naming-its-measure",
+]
+
+[proof.test]
+file = "src/store/apply/check.rs"
+symbol = "tests::require_origin_refuses_a_batch_that_gives_text_without_an_origin"

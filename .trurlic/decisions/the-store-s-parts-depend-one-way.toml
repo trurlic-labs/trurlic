@@ -1,15 +1,14 @@
 component = "store"
-choice = "The store's parts depend one way, model, graph, format, quality, write, then apply, cache and corpus, and each names only the parts before it"
-reason = "src/store holds eight parts, each a sub-module whose mod.rs re-exports what the others use. model holds the values of the graph's files and the rules and limits they meet; graph holds the loaded state, ProjectState, and judges it; format holds the files themselves: Store, the canonical text, the read of each as its type, the format version check and the migration registry; quality compiles the bar of a [quality] table; write holds every way into the graph under its lock and the journaled commit. apply, cache and corpus build on those. A part names another only by its sub-module path, never through the store root's re-exports, which serve code outside the store and hide the part an item comes from; outside the store it names only the error, the console, git and the failpoints. The rule over the parts in this order holds it on the code tree, where the store's root is no part, and src/lib.rs admits every name the crate root binds. The test in store/mod.rs, read through crate::purity, holds every path a part spells to the same order. FormatVersion and the [quality] table are values of project.toml, so model holds them and the check stays in format. The migration registry is format's, since every read checks a store's version against it, and carrying a migration out is write's, since it commits through the journal, as init does. A bar compiles from a Quality value, so quality sits below write, and prepare_bar, which reads project.toml under the shared lock first, is write's."
+choice = "The store's parts depend one way, in the order model, graph, format, quality, write, apply, cache, corpus, and each part names only the parts before it"
+reason = "Without an order, any file of the store can call any other, and a cycle between parts goes unseen. A part names another by its sub-module path, never through the re-exports of the store root, which serve code outside the store. A test in store/mod.rs checks every path that a part spells against the same order. model has FormatVersion and Quality, because they are values of project.toml. A migration commits through the journal, so write runs it and format has only the registry."
 alternatives = [
-    "Keep the store flat: its files have no order, so any file may call any other and a cycle between them goes unseen",
-    "Keep the migration registry and its run together in format: the run commits through write, and every read in write checks the version against the registry, a cycle",
-    "Keep FormatVersion and Quality beside the code that checks them: model would then name format and quality, a value depending on its reader",
-    "Let the parts name each other through the store root's re-exports: shorter paths, but no reader or test can tell which part an item comes from",
-    "Hold the order with a text scan for crate::store:: paths: it misses a use list, a chain of supers, a root re-export reached through super and an alias, which the one reader of Rust paths reads",
+    "Keep the store flat: its files have no order, so a cycle between them goes unseen",
+    "Keep the migration registry and its run together in format: the run commits through write, and every read in write checks the registry, which is a cycle",
+    "Let the parts name each other through the re-exports of the store root: no reader or test can tell which part an item comes from",
 ]
 status = "accepted"
-origin = "this repository's module map held by rules"
+accepted_via = "elicitation"
+origin = "decision cleanup"
 created = "2026-11-26T14:24:18.276267316Z"
 anchors = [
     { file = "src/purity/layer.rs", symbol = "Crate::places_beyond" },

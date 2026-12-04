@@ -1,0 +1,25 @@
+component = "tools"
+choice = "accept asks each decision that asks first, each revision and each removal in a form of its own, first; under origin the other proposals share forms"
+reason = "An architecture choice, a change of an accepted text and a removal each need the owner's full attention. The local proposals of one change are many and similar, so one form lists them one line each. A decision named by name is always asked alone. The forms follow the queue's order. Each form fits MAX_FORM_BYTES: a form alone shows at most MAX_FORM_ALTERNATIVES alternatives and 600 bytes of the reason."
+alternatives = [
+    "One form per decision always: thirty local proposals of one change would need thirty answers",
+    "Every decision of an origin in one form: one answer would accept an architecture choice with the rest, unseen",
+    "Bound a form by its JSON request: each surface adds its own frame, and the form in tools uses no surface's words",
+]
+status = "accepted"
+accepted_via = "elicitation"
+origin = "decision cleanup"
+created = "2026-12-03T12:06:03.987023458Z"
+anchors = [
+    { file = "src/budget.rs", symbol = "MAX_FORM_BYTES" },
+    { file = "src/tools/accept/form.rs", symbol = "MAX_FORM_ALTERNATIVES" },
+    { file = "src/tools/accept/form.rs", symbol = "forms" },
+    { file = "src/tools/accept/question.rs", symbol = "questions" },
+]
+depends_on = [
+    "accept-asks-the-owner-only-through-the-owner-trait",
+]
+
+[proof.test]
+file = "src/tools/accept/form.rs"
+symbol = "tests::worst_case_proposals_past_one_form_are_cut_into_forms_each_within_the_bound"

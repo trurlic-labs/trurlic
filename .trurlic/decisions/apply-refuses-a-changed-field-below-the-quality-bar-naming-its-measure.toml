@@ -1,0 +1,27 @@
+component = "store"
+choice = "apply checks each decision field that an op changes against the quality bar and refuses a breach, naming the field, the rule, the measured value and the limit"
+reason = "A bar kept only in a skill does not bind an agent at the write. Writer::apply judges the built-in text rules and the [quality] limits and patterns, so the MCP tool and the CLI refuse alike. A field that the op leaves as it is keeps its value, below the bar or not, so a migrated decision stays revisable. A field that the op writes must pass the bar whole. When a merge adds anchors to the survivor, apply judges the survivor's anchors. The refusal states the measure, so the caller reads how much to cut."
+alternatives = [
+    "Keep the bar in a skill and fix the graph by script: nothing enforces a skill at the write",
+    "Judge the whole decision on every write: a migrated graph needs anchors and alternatives before any other change",
+    "Refuse with a message only: a caller branches on the rule name and cuts by the measured value",
+]
+status = "accepted"
+accepted_via = "elicitation"
+origin = "decision cleanup"
+created = "2026-11-24T04:09:05.642017587Z"
+anchors = [
+    { file = "src/store/apply/check.rs", symbol = "bar" },
+    { file = "src/store/apply/check.rs", symbol = "judged" },
+    { file = "src/store/apply/refusal.rs", symbol = "Rule" },
+    { file = "src/store/quality/verdict.rs", symbol = "Limit" },
+    { file = "src/store/quality/verdict.rs", symbol = "QualityFault" },
+]
+depends_on = [
+    "apply-commits-a-batch-whole-or-writes-nothing",
+    "text-rules-bind-every-file-and-the-quality-bar-binds-writes-alone",
+]
+
+[proof.test]
+file = "src/store/apply/check.rs"
+symbol = "tests::each_built_in_rule_refuses_naming_the_field_the_rule_and_the_measure"

@@ -1,11 +1,12 @@
 component = "project"
-choice = "failpoint names only the console"
-reason = "failpoint holds the named sites crash and failure tests stop at, in the store, apply's read and the MCP server. Each of those imports it, so it imports none of them, and diag! alone, to report a hit. An injected failure is an io::Error, so a site's caller converts it on the path a real failure takes."
+choice = "The failpoint module names only the console"
+reason = "failpoint has the named sites where crash and failure tests stop, in the store, in the read of apply and in the MCP server. Each of those modules names failpoint, so failpoint names none of them. It uses diag! to report a hit. An injected failure is an io::Error, so the caller converts it on the same path as a real failure."
 alternatives = [
-    "Return the crate's Error from an injected failure: rejected because the store's sites fail where an io::Error is converted, and an Error made in failpoint would skip that conversion",
+    "An injected failure returns the Error of the crate: the sites in the store convert an io::Error, and an Error made in failpoint skips that conversion",
 ]
 status = "accepted"
-origin = "this repository's module map held by rules"
+accepted_via = "elicitation"
+origin = "decision cleanup"
 created = "2026-12-02T19:17:39.313320890Z"
 anchors = [
     { file = "src/failpoint.rs" },

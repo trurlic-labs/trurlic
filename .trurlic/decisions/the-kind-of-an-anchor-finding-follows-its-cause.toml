@@ -1,0 +1,28 @@
+component = "lint"
+choice = "A missing anchor is stale, pending, planned or unresolved, a malformed anchor is an error, and an unreadable anchor is a warning"
+reason = "Each cause needs a different fix. A missing anchor on a decision never accepted is planned. On a decision ever accepted it is pending when another worktree resolves it, else stale, and check fails. Only git tells pending from stale, so status, which runs no git, reports unresolved. A symbol out of the grammar or on a directory can never resolve, so it is malformed. A file that no resolver reads or that cannot be indexed is unverified. A symbol on several paths is ambiguous, an error."
+alternatives = [
+    "One stale kind for every cause: a file that no resolver reads would fail check although its code exists",
+    "Report stale in status too: status runs no git, so it cannot tell that no other worktree has the code",
+    "Warn of a symbol whose path has definitions of several kinds: no spelling removes the warning for a field, so a decision about the data warns for ever",
+]
+status = "accepted"
+accepted_via = "elicitation"
+origin = "decision cleanup"
+created = "2026-11-24T10:39:08.594384541Z"
+anchors = [
+    { file = "src/lint/anchors/finding.rs", symbol = "Class::of" },
+    { file = "src/lint/anchors/finding.rs", symbol = "Kind" },
+    { file = "src/lint/anchors/finding.rs", symbol = "KindName" },
+    { file = "src/lint/anchors/judge.rs", symbol = "findings" },
+    { file = "src/lint/anchors/judge.rs", symbol = "judged" },
+    { file = "src/lint/anchors/trees.rs", symbol = "Asked" },
+]
+depends_on = [
+    "a-symbol-names-every-definition-of-its-one-path",
+    "an-anchor-resolves-to-one-outcome-for-each-cause",
+]
+
+[proof.test]
+file = "src/lint/anchors/tests.rs"
+symbol = "the_verdict_on_an_anchor_that_names_nothing_follows_its_cause"

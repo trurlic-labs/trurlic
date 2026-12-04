@@ -1,0 +1,23 @@
+component = "store"
+choice = "repair_anchors applies each listed repair or refuses the batch, and from a map it leaves each repair that the bar refuses or cannot judge and writes the rest"
+reason = "The store reads no code and runs no project git, so the caller computes which anchor repairs which. A listed repair is the caller's word, so its fault refuses the batch, naming repairs[j]. The caller wrote none of the repairs of the map, so apply undoes a refused one, puts its stale anchor back and lists it in Applied::left. The map moves only decisions that the owner ever accepted, because a proposed decision plans its anchors. A repair never grows a list, so only the patterns judge the anchors that it brings."
+alternatives = [
+    "Let the store compute the repairs: the store then reads code and the project's git, which its module boundary forbids",
+    "Refuse the batch on a repair of the map that the bar refuses: the caller wrote none of them, and one bad repair blocks every other",
+    "Judge a repaired decision on its whole list: one decision past anchors_max blocks every repair of the tree",
+]
+status = "accepted"
+accepted_via = "elicitation"
+origin = "decision cleanup"
+created = "2026-11-24T11:34:48.414739583Z"
+anchors = [
+    { file = "src/store/apply/ops.rs", symbol = "RepairAnchors" },
+    { file = "src/store/apply/repair.rs", symbol = "admitted" },
+    { file = "src/store/apply/repair.rs", symbol = "holders" },
+    { file = "src/store/apply/repair.rs", symbol = "listed" },
+    { file = "src/store/apply/repair.rs", symbol = "repair_anchors" },
+]
+
+[proof.test]
+file = "src/store/apply/repair.rs"
+symbol = "tests::a_repair_of_the_map_a_pattern_refuses_is_left_with_its_rule"

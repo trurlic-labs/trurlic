@@ -1,0 +1,28 @@
+component = "store"
+choice = "Every commit lands when its flushed journal .state/txn.toml is in place, and the journal names only the steps still to do"
+reason = "The commit point is the journal in place with .state/ flushed, after every staged file is flushed. After the commit point a failure is WritePending, and the next opener finishes the write. A history commit that fails after the renames narrows the journal to the history step, so no later replay removes a file that the owner made again. A replay skips a write whose staged file is gone, and refuses a staged file with other bytes as BadJournal. The writer flushes the deletion of the journal before it releases the lock."
+alternatives = [
+    "Rename in order with the last file as the commit point and no journal: a failed rename leaves a graph that matches neither commit",
+    "An undo log that recovery rolls back: whoever opens next would undo a commit that failed after its journal",
+    "Keep the whole journal when the history commit fails: each later read runs the removals again and deletes a file made again since",
+]
+status = "accepted"
+accepted_via = "elicitation"
+origin = "decision cleanup"
+created = "2026-10-02T12:18:34.628311449Z"
+anchors = [
+    { file = "src/store/write/commit.rs", symbol = "Store::commit_batch" },
+    { file = "src/store/write/journal.rs", symbol = "Journal" },
+    { file = "src/store/write/journal.rs", symbol = "Store::apply_journal" },
+    { file = "src/store/write/journal.rs", symbol = "Store::narrow" },
+    { file = "src/store/write/journal.rs", symbol = "Store::replay_journal" },
+    { file = "src/store/write/journal.rs", symbol = "Store::unapplied" },
+]
+depends_on = [
+    "a-file-is-staged-flushed-and-renamed-over-its-target",
+    "waiters-get-the-store-lock-in-ticket-order-within-5-seconds",
+]
+
+[proof.test]
+file = "tests/integration/failpoints.rs"
+symbol = "every_stop_in_a_batch_with_removals_recovers_the_old_or_the_new_graph"

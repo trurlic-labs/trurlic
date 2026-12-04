@@ -1,15 +1,23 @@
 component = "code"
-choice = "Crates and their edges come from package.name and the path and workspace dependencies of the walked Rust manifests; no other language's manifest is read"
-reason = "A crate is the directory of a walked Cargo.toml, the same directories that decide a file's crate for its test role, so the tree and the roles agree on what a crate is. Only a path, written in the manifest or in its workspace root's, names a crate of the same tree, so the crate's edges are its path and workspace dependencies and nothing a registry holds. The manifests of other ecosystems, package.json and pyproject.toml among them, are not read: the tree of those languages is their directory tree, and each would need a resolver of its own."
+choice = "Crates and their edges come only from the walked Cargo.toml files, read by the TOML resolver into each index and resolved over the tree on each call"
+reason = "An index is a function of its file's kind and bytes, so the TOML resolver reads every TOML document as a possible manifest. The workspace root and the crate that an edge names depend on other manifests, so the facts resolve them on each call. Only a path names a crate of the tree, so a registry or git dependency is no edge. A dependency that does not resolve stays as an Endpoint, so the view shows it. Normal, dev and build edges stay apart, because a dev-dependency cycle is no cycle of the code."
 alternatives = [
-    "Run cargo metadata: rejected because the index runs no process and reads no registry, and a tree mid-edit may not build",
-    "Read package.json and pyproject.toml too: rejected by the owner, since the tree of those languages is their directory tree",
+    "Run cargo metadata: the index runs no process and reads no registry, and a tree in mid-edit may not build",
+    "Read the manifests in sources: the shell would parse TOML a second time, outside the cached index",
+    "One kind of edge: a dev-dependency cycle between a crate and its test helpers would read as a cycle of the code",
 ]
 status = "accepted"
-origin = "a file's place and the crates in the code index"
+accepted_via = "elicitation"
+origin = "decision cleanup"
 created = "2026-11-27T21:24:16.080164756Z"
 anchors = [
-    { file = "src/code/facts/crate_graph.rs", symbol = "Crate" },
+    { file = "src/code/facts/crate_graph.rs", symbol = "Edge" },
+    { file = "src/code/facts/crate_graph.rs", symbol = "Endpoint" },
     { file = "src/code/facts/crate_graph.rs", symbol = "crates" },
+    { file = "src/code/index/manifest.rs", symbol = "Manifest" },
     { file = "src/code/lexical/manifest.rs", symbol = "manifest" },
 ]
+
+[proof.test]
+file = "src/code/facts/crate_graph.rs"
+symbol = "tests::a_crates_edges_are_its_path_and_workspace_dependencies_once_a_kind"

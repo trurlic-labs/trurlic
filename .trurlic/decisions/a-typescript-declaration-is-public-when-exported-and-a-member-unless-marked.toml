@@ -1,0 +1,20 @@
+component = "code"
+choice = "A TypeScript declaration is public when exported or in an ambient context without an export form; a class member is public unless private, # or protected"
+reason = "In a module, export is the visibility, so any other declaration at a module's or namespace's top is private. An ambient context exports everything it contains, unless its body has an export form; then only what an export marks is public. declare module, declare namespace, declare global and the top of a .d.ts file are ambient contexts. A class member states its own visibility, and protected is a visibility of its own. Members of an interface, a type literal, an object literal and an enum are public."
+alternatives = [
+    "protected as private: a subclass in another file can name it",
+    "Every declaration of an ambient module public: once the body has an export form, TypeScript exports only the marked ones",
+]
+status = "accepted"
+accepted_via = "elicitation"
+origin = "decision cleanup"
+created = "2026-11-25T18:18:55.579282906Z"
+anchors = [
+    { file = "src/code/parse/general/place.rs", symbol = "place" },
+    { file = "src/code/parse/language/declarations.scm" },
+    { file = "src/code/parse/language/typescript.scm" },
+]
+
+[proof.test]
+file = "src/code/parse/general/tests.rs"
+symbol = "an_export_states_what_its_module_makes_public"

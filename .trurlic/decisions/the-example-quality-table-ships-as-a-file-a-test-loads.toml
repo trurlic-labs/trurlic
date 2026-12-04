@@ -1,17 +1,21 @@
 component = "store"
-choice = "The example [quality] ships as examples/quality.toml, a generic bar for decisions agents follow, which a test loads through the real reader and holds to its own bar"
-reason = "A config kept in the README alone rots: a renamed key or a pattern that no longer compiles goes unseen. A file a test loads is read as every project.toml is, compiled, shown to let a decision at its bar through and to refuse one below it, and written back canonical. Its rules translate a length and style bar for decisions into keys and patterns; a rule that needs judgment, such as no measurement in a reason, is a warn. It names no project. The apply bench runs under it."
+choice = "The example [quality] table ships as examples/quality.toml, a general bar that a test loads through the real reader and checks against its own bar"
+reason = "A table kept only in the README goes stale without notice when a key is renamed or a pattern stops compiling. The test reads the file as every project.toml is read, compiles it, and shows that it passes a decision at the bar and refuses one below it. A rule that needs judgment is a warn pattern. The file names no project, and the apply bench runs under it."
 alternatives = [
-    "A block in the README: rejected because no test reads it",
-    "This repository's own table as the example: rejected because it holds this repository's rules, such as ASCII prose, not a general bar",
+    "A block in the README: no test reads it",
+    "This repository's own table as the example: it has rules of this repository, such as ASCII prose, not a general bar",
 ]
 status = "accepted"
-origin = "quality rules"
+accepted_via = "elicitation"
+origin = "decision cleanup"
 created = "2026-11-24T04:09:05.642017587Z"
 anchors = [
     { file = "examples/quality.toml" },
-    { file = "src/store/quality/bar.rs", symbol = "the_shipped_example_loads_compiles_and_holds_its_bar" },
 ]
 depends_on = [
     "quality-in-project-toml-is-typed-optional-and-written-canonical",
 ]
+
+[proof.test]
+file = "src/store/quality/bar.rs"
+symbol = "tests::the_shipped_example_loads_compiles_and_holds_its_bar"

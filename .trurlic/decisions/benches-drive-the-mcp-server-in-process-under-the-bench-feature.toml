@@ -1,14 +1,14 @@
 component = "mcp"
-choice = "Benches drive the MCP server in process through Server::serve_one, reachable only with the bench feature"
-reason = "Server holds the directory it finds the store from and its record of the client, and serve_one runs one read-dispatch-write turn over any BufRead and Write: run_server loops it over stdin and stdout, and benches/corpus.rs over a byte slice, so a bench times the exact request path minus the transport, the load every call makes included, with no second process or pipe in any sample. The benches run locally with plain criterion through `make bench`, and no CI job runs them: the project has one user and no public performance dashboard to maintain, so a hosted bench job would spend CI minutes and a third-party service on numbers nobody reads. Criterion compares each run with the previous one on the same machine, which is how a change is judged. trurlic::bench re-exports Server, the seeded Corpus and the store types the bench setup names only under the bench feature, the bench target requires it, and release builds never enable it. cargo-deny's wildcard ban rules out the alternative of a self dev-dependency that enables the feature for plain `cargo bench`, so `make bench` passes it. A rule over src/bench.rs holds what the surface may name: mcp, the store, sources, the code index and lint, the parts a benchmark times."
+choice = "Benches drive the MCP server in process through Server::serve_one, which only the bench feature exports"
+reason = "serve_one runs one turn of read, dispatch and write over any BufRead and Write. benches/corpus.rs runs it over a byte slice, so a bench times the full request path, the load included, without a second process. trurlic::bench exports Server, the seeded Corpus and the store types only under the bench feature, and release builds never enable it. make bench passes the feature. No CI job runs the benches."
 alternatives = [
-    "Spawn `trurlic serve` per bench: every sample would add pipe round trips and a second process's scheduling to the request path it means to time",
-    "Run the benches in a CI job on a hosted benchmarking service: CI minutes and a third-party account for numbers one user does not read",
-    "Make mcp a public module: widens the library surface the owner fixed at main, FORMAT_VERSION and bench",
-    "Self dev-dependency enabling the feature: refused by cargo-deny's wildcard ban",
+    "Spawn trurlic serve per bench: rejected because each sample would add pipe round trips and a second process to the path it times",
+    "Make mcp a public module: rejected because it widens the library surface, which the owner fixed at main, FORMAT_VERSION and bench",
+    "A self dev-dependency that enables the feature: rejected because cargo-deny's wildcard ban refuses it",
 ]
 status = "accepted"
-origin = "this repository's module map held by rules"
+accepted_via = "elicitation"
+origin = "decision cleanup"
 created = "2026-11-23T20:24:02.826381615Z"
 anchors = [
     { file = "benches/corpus.rs" },

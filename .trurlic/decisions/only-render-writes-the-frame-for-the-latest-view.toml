@@ -1,0 +1,14 @@
+component = "commands"
+choice = "A place returns where it stands in its view, and only render writes the frame, for the view of the route requested last"
+reason = "A place reads before it shows, so a slow place can finish after a newer one. A place that wrote the frame after its reads overwrote the crumbs of the newer place. So render checks that the view answers the route requested last, then writes the stage, the frame and the keys together. No place writes the frame itself."
+alternatives = [
+    "Each place writes the frame after its reads: a slow place overwrites the crumbs of a newer place",
+]
+status = "accepted"
+accepted_via = "elicitation"
+origin = "decision cleanup"
+created = "2026-12-01T03:50:32.923230660Z"
+anchors = [
+    { file = "ui/main.js", symbol = "render" },
+    { file = "ui/shell.js", symbol = "showFrame" },
+]

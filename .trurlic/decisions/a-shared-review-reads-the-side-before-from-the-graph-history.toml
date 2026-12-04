@@ -1,0 +1,26 @@
+component = "store"
+choice = "Under shared, review takes the side before from the graph's own history, after the since commit, before the first commit of the origin, or after the last accept"
+reason = "Under shared the project's git ignores the graph directory, so the project's diff cannot show what a change did to the decisions. Each graph write is one commit whose trailer names the origin. For an origin the side after is its last commit, so the writes of other origins stay out. Before any accept, the side before has no decision. A read runs a fixed number of git processes, and the log walks at most MAX_HISTORY_COMMITS commits. review refuses since under tracked."
+alternatives = [
+    "Read the shared graph from the project's diff, as under tracked: the project's git ignores the graph directory",
+    "Replay every commit of the stretch: one diff from the start commit gives the same two sides with fewer git processes",
+    "Start the stretch at the base of the project: no graph commit names a project commit, so the two histories do not align",
+]
+status = "accepted"
+accepted_via = "elicitation"
+origin = "decision cleanup"
+created = "2026-12-03T13:29:16.150608720Z"
+anchors = [
+    { file = "src/git/graph/log.rs", symbol = "Repository::differ_from" },
+    { file = "src/git/graph/log.rs", symbol = "Repository::last_with_subject" },
+    { file = "src/store/write/past.rs", symbol = "GraphRange" },
+    { file = "src/store/write/past.rs", symbol = "MAX_HISTORY_COMMITS" },
+    { file = "src/store/write/past.rs", symbol = "Store::graph_history" },
+]
+depends_on = [
+    "a-history-commit-names-the-tool-and-the-batch-s-origin",
+]
+
+[proof.test]
+file = "tests/integration/review_graph.rs"
+symbol = "under_shared_an_origin_selects_the_decisions_its_writes_touched"

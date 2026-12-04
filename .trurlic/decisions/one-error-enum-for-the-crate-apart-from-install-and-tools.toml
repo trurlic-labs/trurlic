@@ -1,0 +1,19 @@
+component = "project"
+choice = "Every module returns the Error enum of the crate, except install, which returns InstallError, and the commands that run a tool, which return ToolError"
+reason = "A failure from a file names the file. Error::Io and Error::Toml contain the path, and no From impl converts an io::Error or a toml error, so ? cannot drop the path. A case that a caller branches on is a variant with typed fields. Error has no variant for install or a tool, so error names neither commands nor tools. main reports each error type alike, on stderr with exit status 1."
+alternatives = [
+    "An error type for each module, with conversions: the crate is one binary, and the conversions add indirection with no benefit",
+    "anyhow for ad-hoc errors: a caller matches on a typed error and cannot match on a message",
+    "The failures of install as variants of Error: error then depends on commands, and every match on Error needs arms that only install uses",
+]
+status = "accepted"
+accepted_via = "elicitation"
+origin = "decision cleanup"
+created = "2026-06-15T09:47:24.656812573Z"
+anchors = [
+    { file = "src/cli/entry.rs", symbol = "report" },
+    { file = "src/commands/apply.rs", symbol = "apply" },
+    { file = "src/commands/install/mod.rs", symbol = "InstallError" },
+    { file = "src/error.rs", symbol = "Error" },
+    { file = "src/tools/result.rs", symbol = "ToolError" },
+]

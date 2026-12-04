@@ -1,0 +1,28 @@
+component = "store"
+choice = "The step to 0.5 reports every value that 0.5 has no place for, and refuses only a constrains edge that closes a depends_on cycle"
+reason = "The step reports each dropped key, pattern, component tag and history entry with its file and field. An agent's decision becomes proposed, and a user's decision, or one with no attribution, becomes accepted. A code ref gets the 0.5 spelling only where its syntax gives one name path, and any other symbol is kept as written and reported. A constrains B becomes B depends_on A, which can close a cycle that no 0.4.1 write made, so the step refuses such an edge before it writes anything."
+alternatives = [
+    "Refuse a key that the step does not map: one key that 0.4.1 ignored would stop the migration of the whole store",
+    "Resolve each code ref symbol in the code: the migration would need the code index, and its result would depend on the tree it ran in",
+    "Migrate a new cycle and leave it to check: the migration would write a graph with an error that its own step made",
+]
+status = "accepted"
+accepted_via = "elicitation"
+origin = "decision cleanup"
+created = "2026-11-24T01:30:00Z"
+anchors = [
+    { file = "src/error.rs", symbol = "Error::ConstrainsCycle" },
+    { file = "src/store/format/migration/format_0_5/anchors.rs", symbol = "spelling" },
+    { file = "src/store/format/migration/format_0_5/graph.rs", symbol = "Graph::refuse_new_cycles" },
+    { file = "src/store/format/migration/format_0_5/mod.rs", symbol = "Notes" },
+    { file = "src/store/format/migration/format_0_5/mod.rs", symbol = "reshape" },
+    { file = "src/store/format/migration/format_0_5/mod.rs", symbol = "status" },
+]
+depends_on = [
+    "a-migration-rewrites-the-graph-as-toml-tables-and-commits-it-whole",
+    "the-graph-is-one-toml-file-per-node",
+]
+
+[proof.test]
+file = "src/store/format/migration/format_0_5/mod.rs"
+symbol = "tests::a_key_of_any_0_4_1_file_the_step_does_not_map_is_reported"

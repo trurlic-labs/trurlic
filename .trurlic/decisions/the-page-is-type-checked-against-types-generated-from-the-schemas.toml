@@ -1,0 +1,18 @@
+component = "commands"
+choice = "The page is JavaScript with JSDoc types that tsc checks strictly against types generated from each route's schemas, checked in and kept equal by make page"
+reason = "The page computes no fact, so each field that it reads must be a field that a command gives. ui/tools/types.js generates the types from the schemas that ui_routes.json pins, and fails on a schema keyword that it does not read. make page fails when the types differ from the schemas or when tsc fails. tsc also uses noUncheckedIndexedAccess and exactOptionalPropertyTypes, and each cast states why it is safe. typescript is the only package, so ui/types/node.d.ts declares the few Node functions by hand."
+alternatives = [
+    "Hand-written types: they drift from the schemas that the commands declare",
+    "TypeScript sources compiled to JavaScript: a build step comes between the repository and the served bytes",
+    "Only strict: an index past the end of an array types as present, and an empty result fails at run time",
+]
+status = "accepted"
+accepted_via = "elicitation"
+origin = "decision cleanup"
+created = "2026-12-01T00:07:10.452627803Z"
+anchors = [
+    { file = "Makefile", symbol = "page" },
+    { file = "ui/tools/types.js", symbol = "generate" },
+    { file = "ui/tsconfig.json" },
+    { file = "ui/types/node.d.ts" },
+]

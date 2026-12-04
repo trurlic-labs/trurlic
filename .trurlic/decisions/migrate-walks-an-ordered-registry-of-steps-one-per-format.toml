@@ -1,24 +1,23 @@
 component = "store"
-choice = "migrate walks an ordered registry of steps, one per released format change from 0.1.0 on, that must chain to the current format, and reports what each step drops and decides"
-reason = "Round-tripping every file through the current types drops a field the current format lacks without a word, as it would a 0.1.0 component's connects_to list. So each Step names its from and to versions and the change, and records what it drops as a Loss with the file, the dotted field and the TOML text of the value, or as a Fact that counts them where the values are many and the backup migrate keeps holds each one, and as a Fact what else the owner must be able to read after the fact, a placement and how it was told or an anchor respelled among them. Facts are sorted per step, so each kind is one section of the report. A format is fixed at its release: each change of a released format takes its own version and its own step, so a store states exactly the shape it holds, while a change to a format no release holds extends that format and its step, since no store outside development holds it. The numbers only order formats, and the registry says which exist. A store migrates only along a chain: the steps from its version, each starting where the last ended, up to FORMAT_VERSION. A version no step names, or one from which no unbroken chain reaches the current format, is Error::NoMigration naming both versions, refused before anything in the store is touched, so a binary whose registry stops short never half-migrates a store. The walk stamps each step's to version after it, and the report lists the steps in order, so the output is deterministic. A new format appends one step and raises FORMAT_VERSION; one test holds the chain unbroken from 0.1.0 and another requires its last step to reach the current format."
+choice = "migrate runs the chain of registry steps from the store's format to FORMAT_VERSION, and refuses a store that has no unbroken chain before it touches it"
+reason = "A round trip through the current types drops a value that the current format lacks without a word. So each Step records each value it drops as a Loss, and each other change that the owner must read as a Fact. A released format is fixed: each change to it gets a new version and a new step. A change to a format that no release wrote extends that format and its step. A binary whose registry stops short refuses the store with Error::NoMigration and never half-migrates it."
 alternatives = [
-    "Round-trip through the current types: rejected because it drops unknown fields and old edges silently",
-    "One hand-written function per pair of formats: rejected because it needs n squared paths where a chain of steps covers every start",
-    "Run the steps there are and stamp the last version reached: rejected because the store would state a format this binary does not read, and every command would then refuse it",
-    "A version and a step for every format change, released or not: rejected because a format no release holds has no store to migrate, and each change during development would add a step no user runs",
+    "One function for each pair of formats: n squared paths, where a chain of steps covers every start",
+    "Run the steps that exist and stamp the last version reached: the store would state a format that this binary cannot read",
 ]
 status = "accepted"
-origin = "a rule over the edges of the code tree as a decision's proof"
+accepted_via = "elicitation"
+origin = "decision cleanup"
 created = "2026-11-23T22:52:37.775489213Z"
 anchors = [
-    { file = "src/commands/migrate.rs", symbol = "migrate" },
     { file = "src/error.rs", symbol = "Error::NoMigration" },
-    { file = "src/store/format/migration/report.rs", symbol = "Fact" },
     { file = "src/store/format/migration/report.rs", symbol = "Loss" },
-    { file = "src/store/format/migration/report.rs", symbol = "MigrationReport" },
     { file = "src/store/format/migration/steps.rs", symbol = "STEPS" },
     { file = "src/store/format/migration/steps.rs", symbol = "Step" },
     { file = "src/store/format/migration/steps.rs", symbol = "chain" },
-    { file = "src/store/model/schema.rs", symbol = "FORMAT_VERSION" },
     { file = "src/store/write/migrate.rs", symbol = "Store::migration_chain" },
 ]
+
+[proof.test]
+file = "src/store/format/migration/steps.rs"
+symbol = "tests::the_steps_chain_from_the_first_format_on"

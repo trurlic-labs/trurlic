@@ -1,0 +1,25 @@
+component = "store"
+choice = "A history commit's subject names the tool, and its Origin: trailer contains the batch's origin when the batch has one"
+reason = "A review reads the history of a shared graph by Origin, and finds the owner's accepts by the subject accept. CommitMessage::new refuses an origin that breaks the one-line rule of TextField::Origin, because a line break would end the trailer and forge another. The journal keeps the message and checks it again when it reads it, so an opener that finishes a stopped write commits with the caller's trailer. The commit of hand edits is hand edit, with no trailer."
+alternatives = [
+    "Build the message again at recovery: the origin exists only in the call that made the write",
+    "Put the origin in the subject: git interpret-trailers and %(trailers) read the last paragraph, and the subject names the tool",
+]
+status = "accepted"
+accepted_via = "elicitation"
+origin = "decision cleanup"
+created = "2026-11-24T12:00:00Z"
+anchors = [
+    { file = "src/store/model/text.rs", symbol = "TextField" },
+    { file = "src/store/write/message.rs", symbol = "CommitMessage" },
+    { file = "src/store/write/message.rs", symbol = "CommitMessage::new" },
+    { file = "src/store/write/message.rs", symbol = "CommitMessage::render" },
+    { file = "src/store/write/message.rs", symbol = "Tool" },
+]
+depends_on = [
+    "a-shared-graph-is-its-own-git-repository-with-one-commit-per-write",
+]
+
+[proof.test]
+file = "src/store/write/message.rs"
+symbol = "tests::a_message_reads_back_from_the_journal_and_is_checked_again"

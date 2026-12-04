@@ -1,0 +1,21 @@
+component = "store"
+choice = "store::model::limits and TextField define each bound and text shape of a node file once, and the largest decision that they admit fits the read cap"
+reason = "A limit kept per surface drifts, and then one surface accepts what another refuses. A choice, an alternative and an origin are one line each, because a line break hides an alternative from a reader and forges a trailer in a history commit. A description can be blank, because a migrated component has none. MAX_ALTERNATIVE_BYTES keeps the largest decision with its accepted text under MAX_NODE_FILE_BYTES, so no write makes a file that the next load refuses."
+alternatives = [
+    "Limit constants per surface: they drift, and one surface accepts what another refuses",
+    "Bound an alternative at the 50,000 bytes of a reason: a hundred alternatives make one record larger than a load reads",
+]
+status = "accepted"
+accepted_via = "elicitation"
+origin = "decision cleanup"
+created = "2026-06-15T09:45:30.508496747Z"
+anchors = [
+    { file = "src/store/model/limits.rs" },
+    { file = "src/store/model/text.rs", symbol = "TextField" },
+    { file = "src/store/model/text.rs", symbol = "fault" },
+    { file = "src/tools/apply/ops.rs", symbol = "ALTERNATIVES" },
+]
+
+[proof.test]
+file = "src/store/model/limits.rs"
+symbol = "tests::the_largest_decision_one_record_and_one_revision_write_fits_a_node_file"

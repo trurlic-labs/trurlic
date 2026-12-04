@@ -1,0 +1,23 @@
+component = "commands"
+choice = "The server closes a request past MAX_REQUEST_LINE_BYTES, past MAX_HEADER_BYTES or past one READ_TIME_BOUND deadline on the whole request, with no answer"
+reason = "A deadline per read lets a client that sends one byte before each timeout keep a connection open without end. One deadline on the whole request closes a slow client as it closes a silent one. The body of the owner's answers has the same deadline. An answer such as 414 or 431, written while the client still sends, leaves unread bytes in the socket. The kernel then resets the connection, and the client loses the answer. So the server closes the connection at once."
+alternatives = [
+    "A time bound on each read: a client that sends a byte before each bound keeps a connection open without end",
+    "Answer 414 or 431 past a byte bound: the unread bytes make the kernel reset the connection, and the answer is lost",
+]
+status = "accepted"
+accepted_via = "elicitation"
+origin = "decision cleanup"
+created = "2026-12-01T03:49:42.094418185Z"
+anchors = [
+    { file = "src/commands/ui/request.rs", symbol = "MAX_HEADER_BYTES" },
+    { file = "src/commands/ui/request.rs", symbol = "MAX_REQUEST_LINE_BYTES" },
+    { file = "src/commands/ui/request.rs", symbol = "READ_TIME_BOUND" },
+    { file = "src/commands/ui/request.rs", symbol = "Scan::next" },
+    { file = "src/commands/ui/request.rs", symbol = "read_body" },
+    { file = "src/commands/ui/request.rs", symbol = "read_head" },
+]
+
+[proof.test]
+file = "tests/integration/ui.rs"
+symbol = "a_silent_client_and_a_slow_one_are_closed_at_the_time_bound_of_the_whole_head"

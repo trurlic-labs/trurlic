@@ -1,14 +1,13 @@
 component = "code"
-choice = "code takes a file's kind and bytes, or the gathered facts of a tree, and returns values; sources walks, reads and caches, and is the one way a command reaches the index"
-reason = "The index is pure so its rules are tested on bytes alone, and one function serves a file on disk and a blob at a git revision. A file's index is a function of its kind and bytes, so a cache keys it by content; what depends on other files, the files that are test code whole and what a rule over the code tree finds, is a second pure step over the indexes of the tree. The shell gathers those facts once per call: it walks the code root, reads each file within a bound, reads and fills the cache through the Store, and hands code a map of entries. Its entry points are sources::checked_findings, sources::checked_tree, sources::tree_findings, sources::tree_rules, sources::level, sources::frame, sources::search and sources::sides, which code never imports. A test holds code to an allow list closed by construction (crate::purity): every token of its non-test code is read, a raw identifier as its name, and a path may reach only the pure modules of std, core and alloc and a few items of them, the crate's code and the store's Anchor, and the crates tree_sitter, its grammars, blake3 and toml. A query file that include_str! reads from inside src/code is the one read at build time it admits. What the check still cannot see is listed where the check is written. A rule over src/code holds its arrow on the code tree: src/store, whole where the allow list takes Anchor alone, and vendor/tree-sitter, the path dependency its parser runs on."
+choice = "code takes a file's kind and bytes, or the facts that sources gathered for a tree, and returns values; only sources walks, reads and caches files"
+reason = "A pure index is tested only on bytes, and one function indexes a file on disk and a blob at a git revision. The test the_index_names_nothing_but_what_its_allow_list_holds refuses each path in code's non-test code that is outside its allow list. The only build-time read it admits is an include_str! of a query file inside src/code. Of the store, the allow list admits only Anchor, but the rule on src/code admits all of src/store, because a rule entry cannot name one item."
 alternatives = [
-    "Let code read files as it resolves: rejected because the rules could then be tested only on a tree on disk, and a git blob would need a second path",
-    "Put the shell in commands: rejected because the status tool in tools needs it too, and tools does not import commands",
-    "A clippy configuration that denies std's I/O items: rejected because a deny list of std is never complete, and thirteen items and a #[path] module passed it",
-    "Compile code as a no_std crate in a test: rejected because every file would need alloc paths and code uses tree-sitter's std API",
+    "Let code read files as it resolves: its rules could then be tested only on a tree on disk, and a git blob would need a second path",
+    "Put the shell in commands: the tools also need it, and tools does not import commands",
 ]
 status = "accepted"
-origin = "this repository's module map held by rules"
+accepted_via = "elicitation"
+origin = "decision cleanup"
 created = "2026-11-24T09:45:08.417022803Z"
 anchors = [
     { file = "src/code" },

@@ -1,0 +1,21 @@
+component = "tools"
+choice = "Of the tools, only apply and accept write the graph, each through a store Writer, and no tool or surface writes a file under .trurlic/ itself"
+reason = "A surface that wrote a node file itself would bypass the lock, the journal and validation. apply writes every change of a decision's text through Writer::apply, on the Writer that ToolSpec::run begins for the call. accept writes only the owner's answers through Writer::answer, and it writes no decision text. brief, status, review and map only read. A hand edit stays legal, because every load validates it."
+alternatives = [
+    "A write tool or a CLI command per op: each needs the cascades and checks of the batch, and one change makes several commits",
+    "A tool writes TOML files directly: it would bypass the atomic write, the lock and validation in the store",
+]
+status = "accepted"
+accepted_via = "elicitation"
+origin = "decision cleanup"
+created = "2026-06-15T09:44:59.411657570Z"
+anchors = [
+    { file = "src/store/apply/answer.rs", symbol = "Writer::answer" },
+    { file = "src/store/apply/run.rs", symbol = "Writer::apply" },
+    { file = "src/tools/apply/tool.rs", symbol = "apply" },
+    { file = "src/tools/registry.rs", symbol = "TOOLS" },
+    { file = "src/tools/spec/tool.rs", symbol = "Access" },
+]
+depends_on = [
+    "apply-commits-a-batch-whole-or-writes-nothing",
+]

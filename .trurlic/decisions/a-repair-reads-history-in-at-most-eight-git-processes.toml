@@ -1,0 +1,23 @@
+component = "sources"
+choice = "A repair reads git's history only back to the oldest commit it queries, in at most eight git processes, and runs no git when it has no query"
+reason = "check computes the repairs on every call, so their cost must not grow with the history or the anchors. One log, limited to the stale anchors' paths, names the commits to read. The walk reads at most MAX_WALKED_COMMITS commits and stops after the oldest commit that a gone path or a loss names. No git runs when no stale file is gone and no other file writes a stale symbol. A failed process leaves only the anchors it concerned without a repair."
+alternatives = [
+    "Read the whole bounded walk on every call: a deletion near HEAD then pays for every older commit",
+    "Run git once per gone path: the processes then grow with the paths, and history simplification misses side-branch deletions",
+    "Read every version of every anchor's file in blob order: old large versions then push the blobs of a recent loss past the batch's bound",
+]
+status = "accepted"
+accepted_via = "elicitation"
+origin = "decision cleanup"
+created = "2026-11-26T11:10:13.206285053Z"
+anchors = [
+    { file = "src/git/renames.rs", symbol = "MAX_WALKED_COMMITS" },
+    { file = "src/git/renames.rs", symbol = "newest_changes" },
+    { file = "src/sources/anchors/repair/moves.rs", symbol = "around_versions" },
+    { file = "src/sources/anchors/repair/moves.rs", symbol = "with_history" },
+    { file = "src/sources/anchors/repair/renames.rs", symbol = "History::read" },
+]
+
+[proof.test]
+file = "tests/integration/repair.rs"
+symbol = "the_history_is_read_by_at_most_eight_git_processes"

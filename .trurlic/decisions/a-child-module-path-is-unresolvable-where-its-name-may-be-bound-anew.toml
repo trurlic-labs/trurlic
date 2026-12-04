@@ -1,0 +1,25 @@
+component = "code"
+choice = "A path led by a child module's name is an unresolvable import where a macro's tokens, an enclosing block's use or macro, or an enclosing item may bind that name anew"
+reason = "rustc resolves a first name in the innermost scope that binds it. A block, a generic parameter or an expanded macro can bind a child module's name to something else. The index expands no macro, so the check is conservative: a block with any use, extern crate or macro invocation makes the path unresolvable, whatever name they bind. The check reads no namespace, so a value of that name counts too."
+alternatives = [
+    "Resolve the child module wherever its name leads a path: a block's use, a generic parameter or a macro can bind the name to something else",
+    "Leave a rule undecided wherever a path can be bound anew: every function with a macro statement leaves a rule over its module undecided",
+]
+status = "accepted"
+accepted_via = "elicitation"
+origin = "decision cleanup"
+created = "2026-11-28T02:35:32.115780424Z"
+anchors = [
+    { file = "src/code/parse/rust/leads.rs", symbol = "Setting::kept" },
+    { file = "src/code/parse/rust/reading.rs", symbol = "Reading::enter" },
+    { file = "src/code/parse/rust/rebinding.rs", symbol = "Rebinding" },
+    { file = "src/code/parse/rust/walk.rs", symbol = "Walk::note_block_items" },
+    { file = "src/code/parse/rust/walk.rs", symbol = "Walk::note_generics" },
+]
+depends_on = [
+    "a-rust-index-holds-paths-as-spelled-and-never-their-targets",
+]
+
+[proof.test]
+file = "src/code/parse/rust/imports.rs"
+symbol = "tests::a_path_led_by_a_child_modules_name_where_it_may_be_bound_anew_is_unresolvable"

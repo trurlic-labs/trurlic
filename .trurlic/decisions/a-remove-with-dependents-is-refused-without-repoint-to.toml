@@ -1,0 +1,23 @@
+component = "store"
+choice = "A remove of a decision that others depend on is refused as has_dependents, naming them, unless repoint_to names the decision that takes their edges"
+reason = "A removed decision with dependents leaves dangling edges, which validation reports as issues. The refusal names ten dependents and counts the rest. With repoint_to, the op moves the edge of each dependent to the heir. The heir's own edge to the removed decision is dropped, so the heir does not depend on itself. A repoint that closes a depends_on cycle is refused, naming its members."
+alternatives = [
+    "Drop the dependents' edges with the decision: the dependents lose a constraint without notice",
+    "Remove the dependents too: one remove deletes a chain of decisions",
+]
+status = "accepted"
+accepted_via = "elicitation"
+origin = "decision cleanup"
+created = "2026-11-24T03:12:39.892717421Z"
+anchors = [
+    { file = "src/store/apply/removal.rs", symbol = "check_heir" },
+    { file = "src/store/apply/removal.rs", symbol = "remove" },
+    { file = "src/store/apply/removal.rs", symbol = "repoint_away" },
+]
+depends_on = [
+    "apply-commits-a-batch-whole-or-writes-nothing",
+]
+
+[proof.test]
+file = "src/store/apply/decision.rs"
+symbol = "tests::a_remove_with_dependents_is_refused_unless_it_repoints_them"

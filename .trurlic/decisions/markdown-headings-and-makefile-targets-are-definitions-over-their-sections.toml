@@ -1,0 +1,22 @@
+component = "code"
+choice = "Markdown defines each ATX heading outside fenced code, named by its path through the headings above and spanning its section; a Makefile defines each rule target over its recipe"
+reason = "A heading names a section, so Install::From source is the From source section under Install. The section runs to the next heading of its level or a higher one, without trailing blank lines. A fence or a four-space indent hides a heading. A Makefile rule defines each target before its first colon, unless an assignment comes first, and all targets of one rule share its span. Setext headings and the recipe prefix variable are not read."
+alternatives = [
+    "A symbol that matches a word in any heading: a word names no section to hash, and many headings contain it",
+    "A Makefile variable as a definition: an anchor on configuration names a rule or a key, and a variable is neither",
+]
+status = "accepted"
+accepted_via = "elicitation"
+origin = "decision cleanup"
+created = "2026-11-24T09:45:08.417022803Z"
+anchors = [
+    { file = "src/code/lexical/make.rs", symbol = "index" },
+    { file = "src/code/lexical/make.rs", symbol = "targets" },
+    { file = "src/code/lexical/markdown.rs", symbol = "Fence" },
+    { file = "src/code/lexical/markdown.rs", symbol = "heading" },
+    { file = "src/code/lexical/markdown.rs", symbol = "index" },
+]
+
+[proof.test]
+file = "src/code/lexical/markdown.rs"
+symbol = "tests::a_section_runs_to_the_next_heading_of_its_level_or_higher"

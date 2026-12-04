@@ -1,0 +1,19 @@
+component = "code"
+choice = "A node's address is its path from the code root, . for the root, and CodeTree::node reads back only that spelling"
+reason = "An address names one node in every unit of map, on the page and in a decision's text. A change of its form needs a migration of the graph. Any other spelling, such as ./x, x/ or x//y, names no node, and map refuses it. The address spells no kind: the shape and the roles of a node are fields beside it."
+alternatives = [
+    "A prefix by kind, such as crate: or file:: the spelling of a node changed with its kind",
+    "The node's position in its level: a file added elsewhere changes the position",
+]
+status = "accepted"
+accepted_via = "elicitation"
+origin = "decision cleanup"
+created = "2026-11-28T00:39:42.663158794Z"
+anchors = [
+    { file = "src/code/facts/tree.rs", symbol = "CodeTree::node" },
+    { file = "src/code/facts/tree.rs", symbol = "address_of" },
+]
+
+[proof.test]
+file = "src/code/facts/tree.rs"
+symbol = "tests::every_node_reads_back_from_its_address_and_no_other_spelling_names_one"

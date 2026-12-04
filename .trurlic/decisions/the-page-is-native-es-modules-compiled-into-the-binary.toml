@@ -1,0 +1,22 @@
+component = "commands"
+choice = "The page is one HTML document, one stylesheet and native ES modules, compiled into the binary as they are, with no bundler, framework, build step or inline script"
+reason = "cargo build reads only checked-in files and needs no Node. The server serves the page from PAGE, a closed table of paths, and reads nothing from disk for it. Every served byte is a byte of the repository, except two meta elements for the token and the graph name. No file contains a style element or attribute, or a URL of another origin. So the server's content security policy can admit only its own origin."
+alternatives = [
+    "A single file bundled by a JavaScript toolchain: cargo build needs Node, or a checked-in artifact drifts from its source",
+    "A framework such as React or Preact: a run-time dependency that the few places of the page do not need",
+    "Read the files from disk at run time: the binary and the directory beside it can drift apart",
+]
+status = "accepted"
+accepted_via = "elicitation"
+origin = "decision cleanup"
+created = "2026-12-01T00:07:10.452627803Z"
+anchors = [
+    { file = "src/commands/ui/response.rs", symbol = "Response::document" },
+    { file = "src/commands/ui/route.rs", symbol = "PAGE" },
+    { file = "src/commands/ui/route.rs", symbol = "REFUSED" },
+    { file = "ui/index.html" },
+]
+
+[proof.test]
+file = "src/commands/ui/route.rs"
+symbol = "tests::no_file_of_the_page_holds_a_refused_form_and_every_import_is_a_row_of_the_table"

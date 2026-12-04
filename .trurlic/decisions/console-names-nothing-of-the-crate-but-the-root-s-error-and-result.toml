@@ -1,11 +1,12 @@
 component = "project"
-choice = "console names nothing of the crate but the root's Error and Result"
-reason = "console is the only code that touches stdout and stderr, and a print returns the crate's Result. Whatever prints imports it, failpoint among them, so it imports none of those. src/lib.rs, through which it names Result, binds main and FORMAT_VERSION as well."
+choice = "The console module names only Error and Result of the crate root"
+reason = "failpoint and every other module that prints names console, so console names none of them. out! returns the Result of the crate, so console names the crate root. The rule admits src/lib.rs, so it also admits main and FORMAT_VERSION, which console does not use."
 alternatives = [
-    "Let console name the failpoints to test a failed write: rejected because failpoint names console to report a hit, a cycle",
+    "console names failpoint to test a failed write: failpoint names console to report a hit, so the two modules form a cycle",
 ]
 status = "accepted"
-origin = "this repository's module map held by rules"
+accepted_via = "elicitation"
+origin = "decision cleanup"
 created = "2026-12-02T19:17:39.313320890Z"
 anchors = [
     { file = "src/console.rs" },

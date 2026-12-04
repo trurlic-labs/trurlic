@@ -1,0 +1,23 @@
+component = "code"
+choice = "A C or C++ definition is public unless static, an anonymous namespace, a blanked static macro or the access label in force makes it private or protected"
+reason = "Whether a header exports a function is a build fact, so a plain function is public. A class's members are private until a label, and a struct's or union's are public. A label in a #if arm applies past the arm, and the last label in source order applies. A member function's body starts public again. A blanked macro that the tree defines as static, such as zlib's local, makes what follows it private. C types, fields and enumerators are public, so a struct reads alike in a .h and a .c file."
+alternatives = [
+    "C linkage alone, for functions and variables only: a struct in a .h and the same struct in a .c file then differ",
+    "A label that ends at #endif: what follows then takes the class default, which no arm states",
+    "A static macro blanked as any other specifier: what curl and zlib keep private then reads as public",
+]
+status = "accepted"
+accepted_via = "elicitation"
+origin = "decision cleanup"
+created = "2026-11-25T23:03:16.297379871Z"
+anchors = [
+    { file = "src/code/parse/general/frame.rs", symbol = "set_label" },
+    { file = "src/code/parse/general/place.rs", symbol = "stated" },
+    { file = "src/code/parse/language/c.scm" },
+    { file = "src/code/parse/language/c_family/blank.rs", symbol = "Blanked" },
+    { file = "src/code/parse/language/cpp.scm" },
+]
+
+[proof.test]
+file = "src/code/parse/general/tests.rs"
+symbol = "a_label_in_a_preprocessor_arm_holds_past_it_and_none_holds_in_a_body"

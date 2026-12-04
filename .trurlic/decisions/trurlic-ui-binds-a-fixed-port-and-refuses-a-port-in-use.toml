@@ -1,0 +1,21 @@
+component = "commands"
+choice = "trurlic ui binds 127.0.0.1 at DEFAULT_PORT unless --port names another, 0 for one the system picks, and refuses a port in use as Error::PortInUse"
+reason = "The page's origin is its port, and the browser keeps the owner's unsent marks and the page's cookie under that origin. A fixed default port keeps the origin across restarts, so the marks are still there. A second server on the machine uses --port. Port 0 serves a test or a script that reads the printed address. Error::PortInUse names the port and the flag."
+alternatives = [
+    "Port 0 by default: the origin changes on every start, and the unsent marks stay under the last one",
+    "The next free port when the default is taken: the page opens under another origin, and its unsent marks are out of reach",
+    "A port in project.toml: a setting of one owner's machine goes into a file that the project shares",
+]
+status = "accepted"
+accepted_via = "elicitation"
+origin = "decision cleanup"
+created = "2026-11-30T23:48:56.030839609Z"
+anchors = [
+    { file = "src/commands/ui/mod.rs", symbol = "DEFAULT_PORT" },
+    { file = "src/commands/ui/mod.rs", symbol = "ui" },
+    { file = "src/error.rs", symbol = "Error::PortInUse" },
+]
+
+[proof.test]
+file = "tests/integration/ui.rs"
+symbol = "a_port_in_use_is_refused_naming_it"

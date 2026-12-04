@@ -1,0 +1,15 @@
+component = "commands"
+choice = "Past 12 children, a level draws as tiles only the children that the command marks forbidden, broken, not resolving, asking first or revised, and the rest as pills"
+reason = "A level of forty files buries the few children that need the owner among tiles that need nothing. The command's forbidden field says which children are at an end of a forbidden edge. So both ends of a forbidden edge are always tiles, and the edge is drawn. The page computes no such fact from the edges. No edge is drawn to a pill, but the focused tile's readout names it."
+alternatives = [
+    "Every child a tile at any count: a level of forty files buries the few that need the owner",
+    "The page tiles the ends of the forbidden edges that it reads: the page then computes a fact that is the command's",
+]
+status = "accepted"
+accepted_via = "elicitation"
+origin = "decision cleanup"
+created = "2026-12-01T03:50:32.923230660Z"
+anchors = [
+    { file = "ui/system.js", symbol = "MAX_TILES" },
+    { file = "ui/system.js", symbol = "map" },
+]

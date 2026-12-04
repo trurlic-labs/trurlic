@@ -1,1 +1,1 @@
-description = "The shell around the code index: the walk of the code root, bounded reads of source files, the index's cache in .state/symbols/ through the store, the other live worktrees, the history anchor repairs are judged by, and the anchor findings of a graph gathered for status and check"
+description = "sources is the shell around code, lint and review. It reads the code root, git's history and the index cache, and gives the facts to them as data."

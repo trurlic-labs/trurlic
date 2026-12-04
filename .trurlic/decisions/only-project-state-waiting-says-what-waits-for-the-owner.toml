@@ -1,0 +1,25 @@
+component = "store"
+choice = "ProjectState::waiting is the only code that says what of a decision waits for the owner: its proposal, its revision or its removal"
+reason = "The queue, accept, the commit gate and the accepted changes of a review all act on what waits. A judgement written in each would drift, and a removal over a revision could be counted as one and gated as the other. A [removal] waits under its own origin, whatever the status. Else a proposed decision with an accepted text waits as a revision, and one without waits as a proposal. An accepted decision without a [removal] waits for nothing."
+alternatives = [
+    "Each surface judges from the status and the [removal]: a removal over a revision is counted, gated and asked in different ways",
+    "The ranking of the queue as the only judge: review cannot name tools, and the gate would rank the whole graph for a few decisions",
+    "A Label that shows only what waits: a brief would hide which text binds while a removal waits",
+]
+status = "accepted"
+accepted_via = "elicitation"
+origin = "decision cleanup"
+created = "2026-12-03T18:15:33.586688242Z"
+anchors = [
+    { file = "src/store/graph/query.rs", symbol = "Label::of" },
+    { file = "src/store/graph/waiting.rs", symbol = "ProjectState::waiting" },
+    { file = "src/store/graph/waiting.rs", symbol = "Waits" },
+    { file = "src/store/graph/waiting.rs", symbol = "waits" },
+]
+depends_on = [
+    "a-decision-asks-first-by-its-listed-component-or-a-rule-proof",
+]
+
+[proof.test]
+file = "src/store/graph/waiting.rs"
+symbol = "tests::what_waits_is_the_removal_else_the_proposed_text_and_nothing_once_accepted"

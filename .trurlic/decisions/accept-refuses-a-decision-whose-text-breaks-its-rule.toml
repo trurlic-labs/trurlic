@@ -1,0 +1,22 @@
+component = "tools"
+choice = "accept shows no decision whose name, text, origin or removal target breaks the text rules, and refuses it by name as text_fault"
+reason = "A hand edit can write any text into a decision file, and validation only reports it as an issue. Such a text can contain a terminal escape, or a bidirectional or zero-width character that hides or reorders what a form shows. The owner could then answer a text other than the one shown. store::text_faulty judges each text as validation does, and the questions leave out a faulty decision before any surface reads them."
+alternatives = [
+    "Escape the text in each surface: the MCP client renders the form, and the server cannot escape text for it",
+    "Show the hidden characters as visible marks: a form in an MCP client has no markup for them",
+]
+status = "accepted"
+accepted_via = "elicitation"
+origin = "decision cleanup"
+created = "2026-12-03T13:53:23.059507029Z"
+anchors = [
+    { file = "src/store/graph/validate.rs", symbol = "text_faulty" },
+    { file = "src/tools/accept/question.rs", symbol = "questions" },
+]
+depends_on = [
+    "accept-asks-the-owner-only-through-the-owner-trait",
+]
+
+[proof.test]
+file = "src/tools/accept/tool.rs"
+symbol = "tests::a_decision_with_a_text_fault_is_not_shown_and_is_refused_by_name"

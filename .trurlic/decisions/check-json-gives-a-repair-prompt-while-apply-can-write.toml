@@ -1,0 +1,23 @@
+component = "tools"
+choice = "While a stale anchor has a repair and no item refuses every write, check --json gives a repair_prompt that tells an agent to run repair_anchors through apply"
+reason = "Only an agent writes a repair, through apply, because the page and check write nothing. For the whole verdict, the op lists no repairs and reads them again from the tree when it runs. For --decision, the op lists the repairs of that decision. repair_prompt is the only template of this text, so the page and the command line give the same words. While an item refuses every write, apply would fail, so the prompt is absent."
+alternatives = [
+    "The page composes the prompt: the page computes no text, and a second composer drifts from the first",
+    "The prompt of the whole verdict lists each repair: a long list pushes the findings out of the result budget",
+]
+status = "accepted"
+accepted_via = "elicitation"
+origin = "decision cleanup"
+created = "2026-11-30T19:54:17.126471050Z"
+anchors = [
+    { file = "src/tools/check/decision.rs", symbol = "prompt" },
+    { file = "src/tools/check/verdict.rs", symbol = "Verdict::repair_prompt" },
+    { file = "src/tools/check/verdict.rs", symbol = "repair_prompt" },
+]
+depends_on = [
+    "check-json-prints-the-whole-verdict-and-every-reason-it-fails",
+]
+
+[proof.test]
+file = "tests/integration/check.rs"
+symbol = "the_repair_prompt_followed_as_it_reads_repairs_every_stale_anchor"

@@ -1,0 +1,22 @@
+component = "commands"
+choice = "The page requests the change stamp every 2 seconds while its tab is shown, keeps each result until the stamp moves, and has at most 4 requests in flight"
+reason = "The stamp poll is the page's only timer. A result requested before the stamp moved is not kept. check's results are never kept, because other worktrees are no part of the stamp. Only no server or a 503 is requested again at the next poll, and any other failure shows until the stamp moves. readAll fails at a page that it requested already. 4 requests stay under the server's 8 connections."
+alternatives = [
+    "A refresh key: a reload already refreshes, and two ways to one effect is one too many",
+    "Read the place again after any failure: a read that always fails, such as a 400, is requested again on every poll",
+    "readAll fails only at a cursor that names itself: a write between two pages can turn the cursors into a cycle of two",
+]
+status = "accepted"
+accepted_via = "elicitation"
+origin = "decision cleanup"
+created = "2026-12-01T00:07:10.452627803Z"
+anchors = [
+    { file = "ui/api.js", symbol = "ask" },
+    { file = "ui/api.js", symbol = "forget" },
+    { file = "ui/api.js", symbol = "stampAfter" },
+    { file = "ui/main.js", symbol = "poll" },
+    { file = "ui/pages.js", symbol = "readAll" },
+]
+depends_on = [
+    "the-change-stamp-hashes-file-metadata-head-and-the-index",
+]

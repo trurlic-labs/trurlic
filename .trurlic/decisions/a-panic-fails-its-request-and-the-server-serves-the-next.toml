@@ -1,0 +1,22 @@
+component = "mcp"
+choice = "Each server catches a panic once per request, the MCP server as error -32603 and the UI server as status 500, and then serves the next request"
+reason = "A bug in a handler then gives the client an error, and the server stays up. The release profile unwinds, so the catch works. No request leaves state half-done: neither server keeps a graph between requests, and unwinding drops a Writer and releases its lock. Each MCP line is serialized into a buffer before it is written, so the stream never contains part of a line."
+alternatives = [
+    "panic = \"abort\": rejected because one bug would end the server and every request after it",
+    "catch_unwind around tools/call or one route only: rejected because initialize, tools/list and the parse of a request also build values",
+]
+status = "accepted"
+accepted_via = "elicitation"
+origin = "decision cleanup"
+created = "2026-11-23T23:15:10.990884289Z"
+anchors = [
+    { file = "src/commands/ui/mod.rs", symbol = "serve" },
+    { file = "src/mcp/server.rs", symbol = "Server::answer" },
+]
+depends_on = [
+    "the-release-profile-unwinds-a-panic-and-checks-overflow",
+]
+
+[proof.test]
+file = "tests/integration/server_failpoints.rs"
+symbol = "a_panic_in_a_tool_call_is_answered_internal_error_and_the_server_serves_on"

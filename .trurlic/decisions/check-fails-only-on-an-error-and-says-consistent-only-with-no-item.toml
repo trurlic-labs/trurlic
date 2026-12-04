@@ -1,0 +1,24 @@
+component = "commands"
+choice = "check exits 1 only when its verdict has an error, and prints that the graph is consistent only when the verdict has no item"
+reason = "check is the gate before a commit. lint gives each finding its severity, and Error::CheckFailed counts the errors. A warning or a note never fails check, because a hand edit or a decision on code not yet written must not block a commit. A note needs no action, but the consistent line never hides it."
+alternatives = [
+    "Fail on a planned or pending anchor too: a proposed decision can anchor code that is not written yet",
+    "Print consistent when only notes remain: a pending anchor hides behind that line",
+]
+status = "accepted"
+accepted_via = "elicitation"
+origin = "decision cleanup"
+created = "2026-11-24T10:39:08.594384541Z"
+anchors = [
+    { file = "src/commands/check.rs", symbol = "check" },
+    { file = "src/commands/check.rs", symbol = "print" },
+    { file = "src/error.rs", symbol = "Error::CheckFailed" },
+    { file = "src/lint/severity.rs", symbol = "Severity" },
+]
+depends_on = [
+    "only-the-governing-rule-of-a-decision-ever-accepted-fails-check",
+]
+
+[proof.test]
+file = "tests/integration/rules.rs"
+symbol = "check_reports_every_finding_of_the_rules_by_severity"

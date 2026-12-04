@@ -1,14 +1,19 @@
 component = "code"
-choice = "A level lists its directories, then its files, then its missing nodes, each by name, read as a range of the tree's nodes by path"
-reason = "A printed level must read the same whatever else the tree holds, so its order is a function of what it lists: an editor's order, directories first, then files, each by name, which is the order of their paths, as siblings share their holder's prefix. A missing node, an anchored path where nothing is, comes last, apart from what exists. The nodes are one map by path, so the nodes below a holder are one range of it, from the holder's path and a slash to its path and a zero, and a level is read in time linear in the nodes below its holder however deep the tree runs."
+choice = "A level lists its directories, then its files, then its missing nodes, each group by name"
+reason = "A printed level must read the same whatever else the tree contains, so its order depends only on what it lists. Directories before files is the order of an editor. A missing node comes last, apart from what exists. The nodes below a holder are one range of the node map by path, so a level reads in time linear in the nodes below its holder."
 alternatives = [
-    "Every child by name alone: rejected because files and directories interleave, which no editor shows",
-    "An index of levels by holder built with the tree: rejected because a range of the map by path gives a level with no second structure to keep in step",
+    "Every child only by name: files and directories interleave, which no editor shows",
+    "An index of levels by holder, built with the tree: a second structure that must stay in step with the node map",
 ]
 status = "accepted"
-origin = "the code tree is the directory tree"
+accepted_via = "elicitation"
+origin = "decision cleanup"
 created = "2026-11-27T22:38:39.927037958Z"
 anchors = [
     { file = "src/code/facts/tree.rs", symbol = "CodeTree::children" },
     { file = "src/code/facts/tree.rs", symbol = "CodeTree::subtree" },
 ]
+
+[proof.test]
+file = "src/code/facts/tree.rs"
+symbol = "tests::a_level_lists_directories_then_files_then_missing_nodes_each_by_name"

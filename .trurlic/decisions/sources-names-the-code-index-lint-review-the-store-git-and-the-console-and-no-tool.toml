@@ -1,12 +1,13 @@
 component = "sources"
-choice = "sources names the code index, lint, review, the store, git, the console and the root's Error and Result, and no tool or command"
-reason = "sources is the shell around the pure index, lint and review. It walks the code root, fills the index's cache in the store's state directory, asks git for other worktrees, a stale anchor's history and a change's two sides, and passes the facts to code, lint and review as data. It names review because a change's code tree is its own: it builds review's changes from git's facts and asks review for the decisions on them and for the coverage over the tree it read, which tools, kept from naming code, cannot ask. tools and commands stand on it; an import back would loop, and a gathered fact would vary with the surface that asked. Its route to Error, src/lib.rs, binds main and FORMAT_VERSION too."
+choice = "sources names only code, lint, review, the store, git, the console and src/lib.rs, and never names tools or commands"
+reason = "sources is the shell around the pure code index, lint and review. It walks the code root, fills the index cache in the store, runs git, and gives the facts to code, lint and review as data. It names review because the coverage of a change is judged over the code tree that sources reads. tools and commands depend on sources, so an import back makes a cycle. The rule admits src/lib.rs for Error and Result, so it also admits main and FORMAT_VERSION."
 alternatives = [
-    "Let code and lint read the tree themselves and drop the shell: rejected because neither would then be pure, and a finding would depend on the file system of the call",
-    "Let tools ask review for the coverage over the tree: rejected because tools would then name the code index, whose tree the coverage is judged on",
+    "Let code and lint read the tree themselves: neither is then pure, and a finding depends on the file system of the call",
+    "Let tools call review for the coverage over the tree: tools then names the code index, whose tree the coverage is judged on",
 ]
 status = "accepted"
-origin = "the report of a change as decisions, a tool and its twin"
+accepted_via = "elicitation"
+origin = "decision cleanup"
 created = "2026-12-02T19:17:39.313320890Z"
 anchors = [
     { file = "src/sources" },

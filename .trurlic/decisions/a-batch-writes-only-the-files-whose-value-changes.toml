@@ -1,17 +1,21 @@
 component = "store"
-choice = "A batch writes only the files whose value differs from the one the batch began with and removes those it took away; a node renamed away and back is neither"
-reason = "Writing an untouched file would rewrite a hand edit out of form and add a file to the history commit that no op changed. The undo record names every node an op touched with its starting value; a file is written when its value differs from that value, removed when it is gone, and left alone when the ops returned it to where it began. The files written or removed leave the writer's list of non-canonical files."
+choice = "A batch writes only the files whose value changed from the start of the batch, and removes the files of the nodes it removed"
+reason = "A write of an untouched file rewrites a hand edit into canonical form, and the history commit then has a file that no op changed. A node that the ops return to its starting value, such as a rename and its undo, is not written. A file that the batch writes or removes leaves the list of non-canonical files."
 alternatives = [
-    "Write every file an op touched: rejected because a rename and its undo in one batch would rewrite both files and every dependent for nothing",
+    "Write every file that an op touched: a rename and its undo in one batch rewrite both files and every dependent for nothing",
 ]
 status = "accepted"
-origin = "apply and status"
+accepted_via = "elicitation"
+origin = "decision cleanup"
 created = "2026-11-24T03:12:39.892717421Z"
 anchors = [
     { file = "src/store/apply/edit.rs", symbol = "Before" },
     { file = "src/store/apply/files.rs", symbol = "Writer::files" },
-    { file = "src/store/apply/tests.rs", symbol = "only_the_files_whose_value_changes_are_written" },
 ]
 depends_on = [
-    "apply-is-the-one-write-a-batch-applied-in-order-all-or-none-in-one-commit",
+    "apply-commits-a-batch-whole-or-writes-nothing",
 ]
+
+[proof.test]
+file = "src/store/apply/tests.rs"
+symbol = "only_the_files_whose_value_changes_are_written"

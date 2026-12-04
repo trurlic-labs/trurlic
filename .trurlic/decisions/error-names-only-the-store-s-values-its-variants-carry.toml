@@ -1,11 +1,12 @@
 component = "project"
-choice = "error names only the store, whose values its variants carry"
-reason = "Error is what every module returns, so it sits under all of them and depends only on what its variants hold: store values such as a path's fault, a placement and the format version a read refuses. Any other import would make each module that returns an Error depend on it."
+choice = "The error module names only the store, whose values the variants of Error contain"
+reason = "Every module returns Error, so error must not depend on a module that returns it. The variants of Error contain store values, such as a path fault, a placement and the format version that a read refuses. A name from error into another module makes every module that returns Error depend on that module."
 alternatives = [
-    "Make a tool's or install's error a variant of Error: rejected because error would then name tools and commands, which return it; ToolError is built from an Error, and InstallError::Io holds one",
+    "A variant of Error wraps the error of a tool or of install: error then names tools and commands, which return Error, so the modules form a cycle",
 ]
 status = "accepted"
-origin = "this repository's module map held by rules"
+accepted_via = "elicitation"
+origin = "decision cleanup"
 created = "2026-12-02T19:17:39.313320890Z"
 anchors = [
     { file = "src/error.rs" },

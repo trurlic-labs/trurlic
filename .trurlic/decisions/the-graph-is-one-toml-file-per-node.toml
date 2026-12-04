@@ -1,0 +1,25 @@
+component = "store"
+choice = "The graph is project.toml and one TOML file per component and per decision, each edge is in the file of its source, and nothing derived is stored"
+reason = "TOML reads well and diffs line by line. One file per node, with each edge in the file of its source, lets two branches that add different nodes and edges change different lines. The file stem is the name, so a node file has no wrapper table and no name key. No index, no hash per node and no history list is stored, because git records each change and a second copy conflicts across branches. The only pending states that a file keeps are accepted_text and [removal], which wait for the owner. A rule that a pattern would state is a decision, so the graph has no third node kind."
+alternatives = [
+    "One JSON file for the whole graph: every change conflicts with every other change",
+    "SQLite: a binary file is opaque in git diffs and adds a C library dependency",
+    "An index file such as graph.toml with the edges and a hash per node: every write changes it, and branches conflict on it",
+    "A history list in each decision: it grows every file and conflicts on merge, for a record that git keeps",
+    "A pattern node kind beside decisions: its edges need deletion rules of their own, for little that a brief uses",
+]
+status = "accepted"
+accepted_via = "elicitation"
+origin = "decision cleanup"
+created = "2026-06-15T09:45:46.975613404Z"
+anchors = [
+    { file = "src/store/format/load.rs", symbol = "Store::read_graph" },
+    { file = "src/store/graph/validate.rs", symbol = "ProjectState::check_edge" },
+    { file = "src/store/model/schema.rs", symbol = "Component" },
+    { file = "src/store/model/schema.rs", symbol = "Decision" },
+    { file = "src/store/model/schema.rs", symbol = "Project" },
+]
+
+[proof.test]
+file = "tests/integration/git_merge.rs"
+symbol = "two_branches_that_each_add_a_decision_and_an_edge_merge_and_pass_check"

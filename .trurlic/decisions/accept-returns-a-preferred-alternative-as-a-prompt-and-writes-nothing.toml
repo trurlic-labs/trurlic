@@ -1,0 +1,22 @@
+component = "tools"
+choice = "When the owner picks an alternative, accept writes nothing for that decision and returns it in preferred, with the option's text and a prompt to revise it"
+reason = "When an alternative becomes the choice, the old choice needs a reason why it lost. Only an agent that reads the code can write that reason, so the decision stays as it was and waits. preferred names the decision, the option's place from 1 and its text, because a revision can reorder the alternatives. The prompt tells the agent to revise the decision through apply and to put it to the owner again."
+alternatives = [
+    "Swap the choice and the alternative in the file: the old choice becomes an alternative with no reason why it lost",
+    "Return only the option's number: a revision between the read and the prompt can reorder the alternatives",
+]
+status = "accepted"
+accepted_via = "elicitation"
+origin = "decision cleanup"
+created = "2026-12-03T12:06:03.987023458Z"
+anchors = [
+    { file = "src/tools/accept/result.rs", symbol = "Preferred" },
+    { file = "src/tools/accept/result.rs", symbol = "Preferred::of" },
+]
+depends_on = [
+    "accept-asks-the-owner-only-through-the-owner-trait",
+]
+
+[proof.test]
+file = "src/tools/accept/given.rs"
+symbol = "tests::answers_given_by_key_are_one_write_and_a_preference_is_returned_as_a_prompt"

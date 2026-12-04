@@ -1,0 +1,25 @@
+component = "store"
+choice = "The step to 0.6 drops connects_to, decision tags and the project description, removes tags from the fields of each [quality] pattern, and reports a count of each"
+reason = "No rule reads these keys, and a load refuses a key that its type does not have, so a 0.5.0 store needs the step. A pattern with no field left is dropped, because [quality] refuses a pattern with empty fields. The report counts each kind of value dropped and does not list the values. A graph can have hundreds of tags, and the backup that migrate keeps contains every value. An empty value is not counted."
+alternatives = [
+    "Report each dropped value: hundreds of tags bury the lines that the owner must read",
+    "Keep the keys and ignore them at load: readers see a key that no rule reads as if it applied",
+    "Keep a pattern left with no field: [quality] refuses it, so the migrated store does not load",
+]
+status = "accepted"
+accepted_via = "elicitation"
+origin = "decision cleanup"
+created = "2026-11-30T19:57:06.655783545Z"
+anchors = [
+    { file = "src/commands/migrate.rs", symbol = "heading" },
+    { file = "src/store/format/migration/format_0_6.rs", symbol = "cut" },
+    { file = "src/store/format/migration/format_0_6.rs", symbol = "cut_pattern_fields" },
+    { file = "src/store/format/migration/report.rs", symbol = "Fact" },
+]
+depends_on = [
+    "migrate-walks-an-ordered-registry-of-steps-one-per-format",
+]
+
+[proof.test]
+file = "src/store/format/migration/format_0_6.rs"
+symbol = "tests::the_dropped_keys_leave_every_file_and_each_is_counted"

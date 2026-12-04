@@ -1,14 +1,13 @@
 component = "review"
-choice = "review judges a change with no file read, no git and no clock: sources gathers the change and the code of both sides, tools builds the report, review returns what the change did"
-reason = "One change judged twice must be judged alike, whether its sides come from the disk, the index or a commit, and a rule of touching must be testable on code facts alone. So the judgement is pure, like code and lint: review names only itself, code and the store items its allow list holds, read through crate::purity. sources asks git for the change and reads the graph's two sides as bytes, the store parsing them, or under shared has the store read them from the graph's own history, and reads the code: the side after is the tree's walk, the one read the touches, the rules, the anchor findings and the coverage share, and the side before only the changed files a symbol anchor names, a blob by its id. The walk writes its misses to the index cache as check's does, since it is the live tree the cache is pruned by, the index's or the commit's blob it reads in place of a disk file included, by content, so the commit gate's staged read at every commit finds them warm; the side before writes nothing, its few files being no live set. The cache is never authoritative, so a review writes nothing else. Both sides' blobs are read in one cat-file batch each, and a file on disk without following a link at its name; the blank lines of a changed file are read from those bytes, the disk's file once more, as git's diff read it apart from the walk. tools turns what review returns into the report's sections. A rule over src/review holds its arrow on the code tree, src/code and src/store; it admits every item of the store where the allow list takes ten."
+choice = "review judges a change with no file read, no git and no clock: sources gathers the change and the code of both sides, and tools builds the report"
+reason = "One change judged twice must give the same result, whether its sides come from the disk, the index or a commit. A pure judge makes the rules of a touch testable only on code facts. A test of src/review/mod.rs limits review to an allow list of code and some value types of the store. The rule proof states the arrow to src/code and src/store and admits every item of the store. sources reads the side before only for the changed files that a symbol anchor names."
 alternatives = [
-    "Judge inside commands: rejected because the rules could be tested only through a repository on disk and the twin would differ from the tool",
-    "Index the whole tree on both sides: rejected because a one-file review would cost a full index of two trees",
-    "Read the side after once for the touches and again for the rules: rejected because two reads of one disk disagree when it moves between them",
-    "Read the held side's blobs through reads that write nothing: rejected because a staged read repeated at every commit then indexes each held file again",
+    "Judge inside commands: the rules could be tested only through a repository on disk, and the CLI twin would differ from the tool",
+    "Index the whole tree on both sides: a review of one file would cost a full index of two trees",
 ]
-status = "proposed"
-origin = "one judgement of what of a decision waits for the owner, read by the queue, accept, the review and the commit gate"
+status = "accepted"
+accepted_via = "elicitation"
+origin = "decision cleanup"
 created = "2026-12-02T10:13:36.271761279Z"
 anchors = [
     { file = "src/review" },
@@ -26,23 +25,6 @@ depends_on = [
 ]
 
 [proof.rule]
-nodes = [
-    "src/review",
-]
-names_only = [
-    "src/code",
-    "src/store",
-]
-
-[accepted_text]
-choice = "review judges a change with no file read, no git and no clock: commands asks git, sources reads both sides through the index cache without writing it, review returns the decisions touched"
-reason = "One change judged twice must be judged alike, whether its sides come from the disk, the index or a commit, and a rule of touching must be testable on code facts alone. So the judgement is pure, like code and lint: review names only itself, code and the store's Anchor, Reach and Reached, held by an allow list test read through crate::purity. commands gathers the facts, the diff through git and the decisions on its changed paths through ProjectState::decisions_on, and sources reads the code of both sides, only the changed files a symbol anchor names, a blob by its id and a disk file as an anchor's path is read, each indexed through the cache by content. The tree is walked only for a C or C++ file, whose index its headers change. A review reads the cache and writes nothing to it: its few files are no live set to prune by, entries added without pruning would grow without bound, and the disk's side changes on every edit. A file on disk is read without following a link at its name, a blob by its id, and both sides' blobs in one cat-file batch. A rule over src/review holds its arrow on the code tree, src/code and src/store; it admits every item of the store where the allow list takes three."
-alternatives = [
-    "Judge inside commands: rejected because the rules could be tested only through a repository on disk",
-    "Index the whole tree on both sides: rejected because a one-file review would cost a full index of two trees",
-]
-
-[accepted_text.proof.rule]
 nodes = [
     "src/review",
 ]

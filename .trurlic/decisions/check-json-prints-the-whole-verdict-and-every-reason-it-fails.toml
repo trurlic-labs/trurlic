@@ -1,20 +1,24 @@
 component = "commands"
-choice = "check --json prints the whole verdict, an Output of tools that commands builds and fits as a tool result, and no tool; every reason check fails is an item of it"
-reason = "The owner's view serves check --json as it is and generates its types from the outputSchema the result declares, pinned under /api/check in tests/integration/golden/ui_routes.json, so the JSON holds everything the text form prints: the validation issues, the placement issues, a [quality] pattern that does not compile, a shared graph's history findings, the files not in canonical form, the anchor findings of every kind with their severity and repair, what each decision's rules find with its severity, the worktrees that went unread, the exit code and the counts by severity. A JSON that names nothing while check exits 1 is a defect: a failure to gather the verdict is a refusal's JSON, as a tool call's is, and an error is an item a page lists or counts. The anchor and rule findings come from sources::checked_tree, and the placement facts are gathered in commands from the project's git, which the store never asks, so the result is a type of tools that commands builds and prints through commands::json, with the fitting of commands::fitted, which the UI server answers for the same arguments too. It is no ToolSpec and the registry lists nothing of it, since no tool runs the project's git for placement. The exit codes and the text form are those of check without the flag."
+choice = "check --json prints the verdict as CheckPage pages that commands builds, and check has no ToolSpec, because commands gathers its placement facts from git"
+reason = "The page serves check --json as it is, and its types come from the outputSchema of CheckPage. So every reason that check fails is an item, and a JSON that names nothing while check exits 1 is a defect. commands/placement.rs gathers the placement facts, and no tool can name it, so the registry lists no check tool. A failure to gather the verdict prints a refusal's JSON."
 alternatives = [
-    "A ToolSpec no MCP client lists, as map is: rejected because a handler receives no facts from commands, and the placement facts come from the project's git, which commands alone asks",
-    "JSON built by hand in commands: rejected because the outputSchema the view's types come from would drift from the JSON a run prints",
-    "The anchor findings alone as JSON: rejected because check also fails on issues, patterns, history findings and rules, and a page that shows exit 1 must say why",
+    "A ToolSpec that no MCP client lists, as map has: a tool handler cannot reach the placement facts that commands gathers from git",
+    "JSON built by hand in commands: the JSON drifts from the outputSchema that the page's types come from",
 ]
 status = "accepted"
-origin = "a rule over the edges of the code tree as a decision's proof"
+accepted_via = "elicitation"
+origin = "decision cleanup"
 created = "2026-11-30T19:54:17.126471050Z"
 anchors = [
     { file = "src/cli/tool.rs", symbol = "ToolCommand::Check" },
     { file = "src/commands/check.rs", symbol = "check" },
+    { file = "src/commands/check.rs", symbol = "json_page" },
     { file = "src/tools/check/page.rs", symbol = "CheckPage" },
-    { file = "tests/integration/check.rs", symbol = "check_json_exits_as_its_json_states_and_names_why_it_fails" },
 ]
 depends_on = [
-    "check-prints-errors-then-warnings-then-notes-and-fails-on-errors",
+    "check-fails-only-on-an-error-and-says-consistent-only-with-no-item",
 ]
+
+[proof.test]
+file = "tests/integration/check.rs"
+symbol = "check_json_exits_as_its_json_states_and_names_why_it_fails"

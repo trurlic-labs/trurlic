@@ -1,0 +1,22 @@
+component = "sources"
+choice = "Under tracked, a review reads the side before from the base's blobs of the changed decision files, and the side after from the disk with the index's or range end's blobs"
+reason = "Under tracked, the decision files are paths of the project's diff, so a change of code and of decisions is one change. review --staged then judges the graph of the next commit. sources reads the blobs in the cat-file batch it runs for code and gives them to the store as bytes, so the store runs no git on the project's repository. A side file that does not read as its type leaves that side's graph unread. The report then gives interdiff_read false with a cause, and judges the code against the disk's graph."
+alternatives = [
+    "Load the disk's graph for every form: review --staged then judges decisions that the commit does not contain",
+    "Let the store read the blobs itself: the store then runs git on the project's repository",
+    "Fail the review when a side's graph does not parse: a range that ends before a format migration then cannot be reviewed",
+]
+status = "accepted"
+accepted_via = "elicitation"
+origin = "decision cleanup"
+created = "2026-12-03T11:45:37.846343127Z"
+anchors = [
+    { file = "src/sources/diff/graph_files.rs", symbol = "GraphFiles" },
+    { file = "src/store/format/load.rs", symbol = "parse_decision" },
+    { file = "src/store/write/access.rs", symbol = "Store::load_state_overlaid" },
+    { file = "src/tools/spec/tool.rs", symbol = "Access" },
+]
+
+[proof.test]
+file = "tests/integration/review.rs"
+symbol = "a_staged_graph_file_that_does_not_parse_leaves_the_graph_unread"

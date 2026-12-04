@@ -1,0 +1,28 @@
+component = "lint"
+choice = "The lint section runs the [quality] patterns by decision name within the byte, cache and result bounds, and next names the first decision left"
+reason = "On the lazy DFA the cost of a pattern is the bytes it reads and the states its caches build, so a page bounds both. The first decision of a page is read whatever its bytes, so a walk advances. One thread runs the patterns of a page and reads the cache total after every search. A cache that fills, or a cache total that is passed, ends the page before that decision. On the first decision of a page, that stop is a finding at level refuse."
+alternatives = [
+    "A wall-clock deadline: the result would depend on the machine and its load, and lint reads no clock",
+    "Two cursors, one for the bytes and one for the listing: a walk that follows one cursor skips the findings that the other left out",
+    "One task per pattern on the thread pool: every cache grows before the total is read, so a page passes the total by all the caches",
+]
+status = "accepted"
+accepted_via = "elicitation"
+origin = "decision cleanup"
+created = "2026-11-25T15:38:56.432762268Z"
+anchors = [
+    { file = "src/lint/quality.rs", symbol = "pattern_runs" },
+    { file = "src/lint/quality.rs", symbol = "reach" },
+    { file = "src/lint/quality.rs", symbol = "shortfalls" },
+    { file = "src/store/model/limits.rs", symbol = "MAX_REPORT_PATTERN_BYTES" },
+    { file = "src/store/quality/audit.rs", symbol = "Bar::pattern_bytes" },
+    { file = "src/store/quality/bar.rs", symbol = "Bar::page_scan" },
+]
+depends_on = [
+    "quality-patterns-compile-within-bounds-and-run-on-the-lazy-dfa-alone",
+    "status-lint-shows-each-rule-of-the-bar-a-stored-decision-breaks",
+]
+
+[proof.test]
+file = "src/lint/quality.rs"
+symbol = "tests::a_walk_from_next_to_next_lists_every_finding_once"

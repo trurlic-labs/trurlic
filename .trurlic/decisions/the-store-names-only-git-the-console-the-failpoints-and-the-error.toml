@@ -1,12 +1,13 @@
 component = "store"
-choice = "The store names only git, the console, the failpoints and the crate root's Error and Result: it is the bottom of the module map"
-reason = "Every other module reaches the graph through the store, and the one write runs in it, so a name of tools, sources or commands would close a cycle through every write. Its history commits for a shared graph go through git::graph; recovery and migrate report on stderr; its lock-holding paths stop at failpoints in crash tests. The root file it reaches Error through also binds main and FORMAT_VERSION."
+choice = "The store names only git, the console, the failpoints and the Error and Result of the crate root, and no other module of the crate"
+reason = "Every other module reaches the graph through the store, so a name of tools, sources or commands in the store closes a cycle through every write. The store uses git::graph for the history of a shared graph, the console for recovery and migrate reports on stderr, and the failpoints for crash tests. The rule admits all of src/lib.rs, because the store reaches Error and Result through the crate root, which also binds main and FORMAT_VERSION."
 alternatives = [
-    "Let the store read anchored code through sources: rejected because sources fills the index's cache through the store, a cycle, and a load would then read the project's tree",
-    "Report through a callback its callers pass in: rejected because recovery runs inside the lock before any caller's code, so stderr is where it says what it rolled forward",
+    "Let the store read anchored code through sources: sources fills its cache through the store, which is a cycle",
+    "Report through a callback from the caller: recovery runs inside the lock before any caller code, so it reports on stderr",
 ]
 status = "accepted"
-origin = "this repository's module map held by rules"
+accepted_via = "elicitation"
+origin = "decision cleanup"
 created = "2026-12-02T19:17:39.313320890Z"
 anchors = [
     { file = "src/store" },

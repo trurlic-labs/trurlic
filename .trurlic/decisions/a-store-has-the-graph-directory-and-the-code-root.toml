@@ -1,0 +1,24 @@
+component = "store"
+choice = "A Store has the graph directory by its real path and the calling tree as its code root, and anchors resolve against the code root"
+reason = "A linked worktree and a symlinked clone read a graph that is not theirs, and their code differs from the code of the main worktree. So anchors, the code index and the git history of a repair come from the tree that the call comes from. .state/, with the lock and the journal, is in the real graph directory. So writers in every tree of one graph exclude each other, and a command in one tree finishes a commit that another tree left."
+alternatives = [
+    "Resolve anchors against the parent of the graph: a linked worktree or a clone would judge its anchors by the files of another branch",
+    "Keep .state/ for each tree: two trees that write one graph would not exclude each other, and a journal left in one tree would never be finished from another",
+    "Keep the graph by the path through the symlink: the backup of migrate and its git listing would land in the clone, which is another repository",
+]
+status = "accepted"
+accepted_via = "elicitation"
+origin = "decision cleanup"
+created = "2026-11-24T03:00:00Z"
+anchors = [
+    { file = "src/store/format/layout.rs", symbol = "Store" },
+    { file = "src/store/format/layout.rs", symbol = "Store::code_root()" },
+    { file = "src/store/format/layout.rs", symbol = "Store::reached_from" },
+]
+depends_on = [
+    "discovery-stops-at-the-first-git-entry-above-the-calling-directory",
+]
+
+[proof.test]
+file = "tests/integration/placement.rs"
+symbol = "writers_in_every_tree_of_one_graph_take_one_lock"

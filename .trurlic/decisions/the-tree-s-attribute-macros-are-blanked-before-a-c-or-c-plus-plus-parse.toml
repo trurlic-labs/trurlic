@@ -1,0 +1,24 @@
+component = "code"
+choice = "Before a C or C++ parse, the index writes spaces over each macro that the tree defines only as attributes, specifiers or namespace openings, and over the comments inside a #define"
+reason = "The index runs no preprocessor, and a macro that tree-sitter cannot read breaks what follows it: class LEVELDB_EXPORT DB { reads as a function. A comment inside a #define ends the directive for tree-sitter-c. The blank is spaces, so every byte offset stays true, and lines are counted in the text as written. A #define of a word that either grammar reads, such as const, names no macro. What a function-like macro generates stays unseen, and the README states it."
+alternatives = [
+    "A list of macros in project.toml: it recovers almost nothing beyond the tree's own #defines",
+    "No blank, with tree-sitter's error recovery and a pattern per damage shape: a C++ project loses many definitions to such macros",
+]
+status = "accepted"
+accepted_via = "elicitation"
+origin = "decision cleanup"
+created = "2026-11-25T23:03:16.297379871Z"
+anchors = [
+    { file = "README.md" },
+    { file = "src/code/parse/language/c_family/blank.rs", symbol = "blank" },
+    { file = "src/code/parse/language/c_family/define.rs", symbol = "Defines" },
+    { file = "src/code/parse/language/c_family/set.rs", symbol = "BlankMacros" },
+]
+depends_on = [
+    "a-language-beyond-rust-is-a-grammar-and-a-query-file",
+]
+
+[proof.test]
+file = "src/code/parse/general/tests.rs"
+symbol = "a_tree_defined_attribute_macro_is_blanked_before_the_parse"

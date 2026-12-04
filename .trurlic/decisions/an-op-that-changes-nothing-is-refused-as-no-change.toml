@@ -1,0 +1,24 @@
+component = "store"
+choice = "An op that leaves every node's value as it was, such as a rename to the same name, is refused as no_change"
+reason = "An op that changes nothing is a wrong call: a stale read, a revise of the wrong decision, or a field set to its current value. The check compares values, not bytes on disk. A canonical text reads back as its value, so an equal value means equal canonical bytes. A hand-edited file out of canonical form is not rewritten by such an op, because trurlic fmt makes that write."
+alternatives = [
+    "Accept a no-op as a success that writes nothing: the caller does not learn of the stale read behind it",
+    "Compare the bytes on disk: a hand edit out of canonical form makes every revise of the file a change",
+]
+status = "accepted"
+accepted_via = "elicitation"
+origin = "decision cleanup"
+created = "2026-11-24T03:12:39.892717421Z"
+anchors = [
+    { file = "src/store/apply/component.rs", symbol = "revise" },
+    { file = "src/store/apply/decision.rs", symbol = "remove_proof" },
+    { file = "src/store/apply/decision.rs", symbol = "rename" },
+    { file = "src/store/apply/decision.rs", symbol = "revise" },
+]
+depends_on = [
+    "apply-commits-a-batch-whole-or-writes-nothing",
+]
+
+[proof.test]
+file = "src/store/apply/decision.rs"
+symbol = "tests::a_revise_that_changes_nothing_is_refused"

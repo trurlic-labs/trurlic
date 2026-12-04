@@ -1,0 +1,27 @@
+component = "commands"
+choice = "install reads, adds and removes Claude Code's MCP entry only through the claude CLI, run in the home directory, and changes only an entry of this binary"
+reason = "Claude Code's config format is no public contract, so trurlic parses no file of it. A user-scope entry that runs this binary with serve is install's. install refuses any other user-scope entry as EntryOwned. It refuses an entry of another scope, or a report of claude mcp get that it does not recognise, as EntryHidden, because that entry hides the user-scope entry. install runs claude mcp add last, only when no entry exists. Each child runs with stdin closed, so a prompt cannot block it."
+alternatives = [
+    "Read or merge Claude Code's config file directly: its format and location can change with any Claude Code update",
+    "Remove and add the entry on every install: it replaces an entry that the owner wrote under the name trurlic",
+    "Take an add refused for an existing name as success: an entry of another binary stays while install reports it registered",
+]
+status = "accepted"
+accepted_via = "elicitation"
+origin = "decision cleanup"
+created = "2026-11-23T19:44:01.521886914Z"
+anchors = [
+    { file = "src/commands/install/claude.rs", symbol = "Claude::entry" },
+    { file = "src/commands/install/claude.rs", symbol = "Claude::register" },
+    { file = "src/commands/install/claude.rs", symbol = "Claude::run" },
+    { file = "src/commands/install/claude.rs", symbol = "Claude::unregister" },
+    { file = "src/commands/install/claude.rs", symbol = "shown_entry" },
+    { file = "src/commands/install/user.rs", symbol = "install" },
+]
+depends_on = [
+    "install-writes-one-scope-a-call",
+]
+
+[proof.test]
+file = "tests/integration/install.rs"
+symbol = "an_mcp_entry_of_the_owner_s_is_refused_and_kept"

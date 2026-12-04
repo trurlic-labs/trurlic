@@ -1,0 +1,24 @@
+component = "store"
+choice = "A shared write that finds no graph repository makes a new one with a warning, and the first commit of a repository contains every graph file"
+reason = "A deleted .trurlic/.git takes its history with it, and a refusal cannot bring it back. A refusal would stop every agent's write until a person made the repository, which the write can do itself. The warning says that the history starts with this write. A repository with no commit stages every graph file with the write's files, so its first commit has the whole graph. A repository that git cannot read fails the write before the commit point, with git's error."
+alternatives = [
+    "Refuse the write and name a repair: the history is lost already, and every write would fail until a person acts",
+    "Make the repository again without a word: the owner must learn that the history started again",
+    "A first commit of hand edits, then the write: no edit came before a history that did not exist",
+]
+status = "accepted"
+accepted_via = "elicitation"
+origin = "decision cleanup"
+created = "2026-11-24T12:00:00Z"
+anchors = [
+    { file = "src/store/write/history.rs", symbol = "Head" },
+    { file = "src/store/write/history.rs", symbol = "Store::commit_history" },
+    { file = "src/store/write/history.rs", symbol = "Store::make_again" },
+]
+depends_on = [
+    "a-shared-graph-is-its-own-git-repository-with-one-commit-per-write",
+]
+
+[proof.test]
+file = "src/store/write/history.rs"
+symbol = "tests::a_missing_repository_is_made_again_by_the_write_whose_commit_holds_every_file"

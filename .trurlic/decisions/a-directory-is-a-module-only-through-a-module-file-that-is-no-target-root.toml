@@ -1,0 +1,17 @@
+component = "code"
+choice = "A directory is a module only through one module file that is no target's root, and a file is a target's root only in a read package's directory"
+reason = "A target's root is its root module whole, and one directory can contain the roots of several targets, such as src for a library and a binary. So a target's root claims no directory. A file that only a #[path] reaches claims no directory either, because a path can name a file anywhere. Cargo builds the targets of a package only, so a manifest without a [package] gives no target root."
+alternatives = [
+    "A directory that contains a target's root as that target's module: src and tests contain several roots, and one root's doc would speak for all",
+    "A file that only a #[path] reaches as the module of its directory: #[path = \"mod.rs\"] in src/lib.rs would make src the module of one file",
+]
+status = "accepted"
+accepted_via = "elicitation"
+origin = "decision cleanup"
+created = "2026-12-01T13:12:29.849743678Z"
+anchors = [
+    { file = "src/code/facts/node.rs", symbol = "CodeTree::module" },
+    { file = "src/code/facts/node.rs", symbol = "CodeTree::target_root" },
+    { file = "src/code/facts/node.rs", symbol = "directory_modules" },
+    { file = "src/code/facts/walk.rs", symbol = "children_directory" },
+]

@@ -1,0 +1,25 @@
+component = "store"
+choice = "A process waits for the store's lock with a ticket in .state/waiters/ and tries std's non-blocking lock every 2 ms, for at most 5 seconds"
+reason = "A waiter that only polls loses the lock to a holder that requests it again at once, so a write times out while the lock is free. A waiter tries the lock only when no lower ticket is left, and readers and writers get tickets alike, so no side starves. The tickets only order the waiters, and only the lock excludes them, so a failure to list or create a ticket never refuses a call. A waiter removes the tickets ahead of it when the lock was free at every poll for STALLED_AFTER. The blocking File::lock is never called, because a hung holder would hang every waiter."
+alternatives = [
+    "Only poll the lock: a holder that requests it again at once gets the lock back before any waiter's poll, and writes time out while the graph is free",
+    "The blocking File::lock on a thread with a timeout: the kernel's wakeup is no queue, and each thread stays blocked while a hung holder lives",
+    "A mutex in the process: it does not work across the separate CLI and MCP processes",
+]
+status = "accepted"
+accepted_via = "elicitation"
+origin = "decision cleanup"
+created = "2026-06-15T09:44:30.756424330Z"
+anchors = [
+    { file = "src/store/write/lock.rs", symbol = "Store::lock" },
+    { file = "src/store/write/lock.rs", symbol = "Store::lock_shared" },
+    { file = "src/store/write/lock.rs", symbol = "Store::try_lock" },
+    { file = "src/store/write/lock.rs", symbol = "Store::wait_for" },
+    { file = "src/store/write/lock.rs", symbol = "StoreLock" },
+    { file = "src/store/write/waiters.rs", symbol = "STALLED_AFTER" },
+    { file = "src/store/write/waiters.rs", symbol = "Waiters" },
+]
+
+[proof.test]
+file = "src/store/write/lock.rs"
+symbol = "tests::a_holder_that_asks_again_at_once_waits_behind_the_process_that_waited_first"

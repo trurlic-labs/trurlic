@@ -1,0 +1,19 @@
+component = "project"
+choice = "Each CI job sets up its tools and runs one make target, and the prerequisites of make ci are exactly those targets"
+reason = "make ci is the gate that a contributor runs before a push, and CI is the gate that a merge waits for. Two lists of commands drift apart, and nothing fails. So the commands are in the Makefile only. tests/ci.rs fails when a run step of a job is not one make target, or when the targets of the jobs differ from the prerequisites of ci. No test reads an action step, an if: or a continue-on-error:, so review checks them. A new gate is a new target and a new job."
+alternatives = [
+    "Write the commands in each job and again in the Makefile: the two lists drift, and nothing fails",
+    "One CI job that runs make ci: one runner needs every toolchain and Node, the gates run in series, and a failure names no gate",
+]
+status = "accepted"
+accepted_via = "elicitation"
+origin = "decision cleanup"
+created = "2026-12-04T17:11:57.174902750Z"
+anchors = [
+    { file = ".github/workflows/ci.yml" },
+    { file = "Makefile", symbol = "ci" },
+]
+
+[proof.test]
+file = "tests/ci.rs"
+symbol = "make_ci_runs_the_one_make_target_of_each_ci_job"

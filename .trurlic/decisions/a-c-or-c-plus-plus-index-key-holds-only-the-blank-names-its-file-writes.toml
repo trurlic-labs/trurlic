@@ -1,0 +1,26 @@
+component = "code"
+choice = "The cache key of a C or C++ index contains the file's content and only the part of the tree's blank set that the file writes"
+reason = "A key with the tree's whole set makes every C and C++ file one unit, so one #define added anywhere indexes all of them again. A file's blank depends only on the blankable names it writes outside directives, comments and literals, and on whether its place is a test place. A lexical pass finds those names and the file's #defines, in a cache entry of its own keyed by content. That key contains the identities of both grammars and no query file."
+alternatives = [
+    "The tree's whole set in every C and C++ key: one #define added anywhere indexes the whole tree again",
+    "The lexical pass inside the index's entry: two trees with one content and different sets would overwrite each other's entry",
+]
+status = "accepted"
+accepted_via = "elicitation"
+origin = "decision cleanup"
+created = "2026-11-26T07:59:22.658737393Z"
+anchors = [
+    { file = "src/code/parse/language/c_family/define.rs", symbol = "lexed_grammars" },
+    { file = "src/code/parse/language/c_family/encoding.rs", symbol = "decode_lexed" },
+    { file = "src/code/parse/language/c_family/set.rs", symbol = "FileMacros" },
+    { file = "src/sources/read/cache.rs", symbol = "key" },
+    { file = "src/sources/read/cache.rs", symbol = "lexed_key" },
+    { file = "src/sources/read/lexical.rs", symbol = "Cached" },
+]
+depends_on = [
+    "a-header-s-defines-reach-every-file-and-a-source-file-s-only-itself",
+]
+
+[proof.test]
+file = "src/sources/read/tests.rs"
+symbol = "a_define_added_to_a_header_indexes_anew_only_the_files_that_write_its_name"

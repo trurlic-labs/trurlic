@@ -1,0 +1,23 @@
+component = "project"
+choice = "The non-test code of a module names only what its arrow of the module map reaches, and re-exports no item of another module"
+reason = "Each arrow of the module map is a row of MAP in the tests of lib.rs and a decision whose rule check judges. A test of lib.rs keeps these rules equal to MAP and to the orders of the parts of store, sources and code. purity checks what a rule over edges cannot check: one item of a module, a dependency, a re-export and an unused arrow. Only bench re-exports items, for benches/."
+alternatives = [
+    "Keep the map only in CLAUDE.md: a re-export or a path through super passes review, and nothing finds it",
+    "Check the map only with the rules of the graph and remove purity: a rule judges whole nodes, so it cannot check one item, a dependency, a re-export or an unused arrow",
+    "Keep the rules and MAP apart with no test between them: a change to one arrow leaves the other table stale",
+]
+status = "accepted"
+accepted_via = "elicitation"
+origin = "decision cleanup"
+created = "2026-11-26T19:11:33.054361381Z"
+anchors = [
+    { file = "src/lib.rs", symbol = "tests::MAP" },
+    { file = "src/lib.rs", symbol = "tests::the_graph_s_rules_are_the_module_map_and_the_orders_of_its_parts" },
+    { file = "src/lib.rs", symbol = "tests::the_imports_between_the_modules_of_src_are_the_arrows_of_the_map" },
+    { file = "src/purity/layer.rs", symbol = "Crate::places_beyond" },
+    { file = "src/purity/layer.rs", symbol = "Crate::re_exports_beyond" },
+]
+
+[proof.test]
+file = "src/lib.rs"
+symbol = "tests::each_module_of_the_map_names_only_what_its_arrow_reaches"

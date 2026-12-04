@@ -1,0 +1,22 @@
+component = "tools"
+choice = "map gives one child per path, with a crate, module or target key only for a role it has, and leaves out a sum it cannot count"
+reason = "The page's types are generated from map's outputSchema, so each key has one meaning on every child. A directory can be a crate root and a module at once, so a role is a key of the node. lines, definitions and unresolved_imports sum the walked files at or below the child. Where no walked file is, the three keys are absent, because zero would read as a known count."
+alternatives = [
+    "One node per kind, a crate, a module and a directory: a directory that is all three would show as three nodes",
+    "A name and a chain beside the address: both repeat the address, and a second spelling can differ from it",
+    "Count the lines of an unknown file as zero: the sum would read as known and smaller than it is",
+]
+status = "accepted"
+accepted_via = "elicitation"
+origin = "decision cleanup"
+created = "2026-11-28T00:39:42.663158794Z"
+anchors = [
+    { file = "src/sources/map/level.rs", symbol = "Child" },
+    { file = "src/sources/map/roles.rs", symbol = "Roles" },
+    { file = "src/sources/map/roles.rs", symbol = "roles" },
+    { file = "src/tools/map/child.rs", symbol = "declare_roles" },
+]
+
+[proof.test]
+file = "src/sources/map/level.rs"
+symbol = "tests::a_child_holds_what_it_is_beside_its_path"

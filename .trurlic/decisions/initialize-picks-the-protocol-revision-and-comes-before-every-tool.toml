@@ -1,0 +1,22 @@
+component = "mcp"
+choice = "initialize records the client's capabilities and returns its revision if PROTOCOL_VERSIONS has it, else the latest, and no tool is listed or called before it"
+reason = "The MCP lifecycle requires a server to return the requested revision if it supports it, and otherwise another that it supports. PROTOCOL_VERSIONS lists 2025-11-25 and 2025-06-18, the revisions with elicitation and structured tool output. The form and the server's own requests read the recorded revision and capabilities, so tools/list and tools/call get -32600 until an initialize succeeds. An initialize without a string protocolVersion gets -32602 and records nothing. ping works before initialize."
+alternatives = [
+    "Return one fixed revision: rejected because the specification requires the server to echo a supported requested revision",
+    "Also list 2025-03-26 and 2024-11-05: rejected because neither has elicitation or structured tool output, which the server uses",
+    "Serve tools before initialize: rejected because the server's own requests need the capabilities that only initialize declares",
+]
+status = "accepted"
+accepted_via = "elicitation"
+origin = "decision cleanup"
+created = "2026-11-23T23:15:11.132342073Z"
+anchors = [
+    { file = "src/mcp/peer.rs", symbol = "Client" },
+    { file = "src/mcp/server.rs", symbol = "PROTOCOL_VERSIONS" },
+    { file = "src/mcp/server.rs", symbol = "Server::reply" },
+    { file = "src/mcp/server.rs", symbol = "negotiate" },
+]
+
+[proof.test]
+file = "tests/integration/stdio.rs"
+symbol = "initialize_negotiates_the_protocol_version"

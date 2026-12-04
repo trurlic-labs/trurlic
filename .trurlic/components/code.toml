@@ -1,1 +1,1 @@
-description = "The code index, pure: the values an index holds and its cache encoding (index/), the resolvers that build one, tree-sitter's per language (parse/) and trurlic's own for data and prose files (lexical/), the facts over a whole tree's indexes, among them what an anchor names (facts/), and the dispatch by file kind that alone names them all (dispatch.rs)"
+description = "The code index is pure. It returns what each source file defines and what an anchor names in a tree, and it reads no file and no clock."

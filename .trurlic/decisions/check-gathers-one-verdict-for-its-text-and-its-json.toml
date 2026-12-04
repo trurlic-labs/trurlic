@@ -1,0 +1,26 @@
+component = "tools"
+choice = "check gathers its verdict once, errors first, and its text and every --json page list the same items in one order with the same counts"
+reason = "Two forms that read one value cannot report different things. The items are sorted stably by severity, so the first page shows what fails check. The text composes each line from the item with the finding's own composer. Every JSON page gives the exit code, the counts by severity and the errors by kind, so the page computes no number. Without graph_errors, a graph that fails only on a validation issue would look clean on the page."
+alternatives = [
+    "Fit one result and send the rest to the text form: the page serves the JSON as it is and would show a large graph cut short",
+    "Only items of fields, with each line composed again for the text: two composers of one sentence become different",
+    "Counts per finding kind: the page would add kinds together to get the number it shows",
+]
+status = "accepted"
+accepted_via = "elicitation"
+origin = "decision cleanup"
+created = "2026-11-30T19:54:17.126471050Z"
+anchors = [
+    { file = "src/commands/check.rs", symbol = "print" },
+    { file = "src/tools/check/page.rs", symbol = "page" },
+    { file = "src/tools/check/verdict.rs", symbol = "Verdict::counts" },
+    { file = "src/tools/check/verdict.rs", symbol = "verdict" },
+    { file = "ui/review.js", symbol = "band" },
+]
+depends_on = [
+    "check-json-prints-the-whole-verdict-and-every-reason-it-fails",
+]
+
+[proof.test]
+file = "tests/integration/check.rs"
+symbol = "the_text_prints_a_line_for_each_item_of_the_json"

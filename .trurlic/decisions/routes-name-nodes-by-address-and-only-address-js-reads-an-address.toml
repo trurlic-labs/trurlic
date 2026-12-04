@@ -1,0 +1,21 @@
+component = "commands"
+choice = "A route names a node or a file by its address, or a decision by its name, and only address.js reads where a node stands from its address"
+reason = "The nodes above a node are the prefixes of its address. So the tree, the breadcrumbs and the target of esc come from the address, however the owner reached the node. chainOf and nameOf are the only readers of the address grammar on the page, so two readers cannot drift. No command repeats the chain or the name beside an address. href in route.js builds every hash."
+alternatives = [
+    "A chain of addresses in every command's result: each level, frame and hit repeats a list that the path already spells",
+    "Each module that needs it cuts the address apart: a second reader of the grammar can drift from the first",
+]
+status = "accepted"
+accepted_via = "elicitation"
+origin = "decision cleanup"
+created = "2026-12-01T00:07:10.452627803Z"
+anchors = [
+    { file = "ui/logic/address.js", symbol = "chainOf" },
+    { file = "ui/logic/address.js", symbol = "nameOf" },
+    { file = "ui/logic/route.js", symbol = "href" },
+    { file = "ui/logic/route.js", symbol = "parse" },
+    { file = "ui/tree.js", symbol = "standing" },
+]
+depends_on = [
+    "a-node-s-address-is-its-path-from-the-code-root-in-one-spelling",
+]

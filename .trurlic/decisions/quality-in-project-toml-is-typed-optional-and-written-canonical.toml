@@ -1,21 +1,22 @@
 component = "store"
-choice = "[quality] in project.toml is typed with every key optional, absent meaning the built-in rules alone, refused at load when no write could meet it, and written canonical"
-reason = "The table is part of the format the store reads, so it is read as a type that refuses an unknown key, a maximum of 0 and a reason_words min past its max, with the file named: a misspelled key that set no limit would pass unseen. An absent table and an absent key mean no limit beyond the built-in rules, so a 0.5.0 store reads as it is and fmt leaves it alone, with no migration. Words are counted one way: runs of text between Unicode whitespace. A pattern names its fields from a closed set (choice, reason, alternatives, anchors as file::symbol, origin, the batch's, read once per batch) and a level, refuse or warn. The canonical form writes the limits, then each pattern as a [[quality.patterns]] table whose pattern is a literal string, so its backslashes read as written."
+choice = "[quality] in project.toml is a typed table with every key optional, and a load refuses a table that no write could pass"
+reason = "A misspelled key in a free table would set no limit and pass unseen, so the type refuses an unknown key. It also refuses a maximum of 0, a reason_words min above its max and a pattern out of its bounds, and names the key. An absent table or key adds no limit to the built-in rules, so an older store reads without a migration. Words are counted one way, as runs between Unicode whitespace. The canonical form writes a pattern as a literal string, so a backslash reads as written."
 alternatives = [
-    "A free table of rules read by name: rejected because a misspelled key would silently set no limit",
-    "A format bump with a migration: rejected because an absent table means the built-in rules, so every 0.5.0 store reads as it is",
+    "A free table of rules read by name: a misspelled key sets no limit and nothing reports it",
+    "A format bump with a migration: an absent table already means the built-in rules, so no store needs a change",
 ]
 status = "accepted"
-origin = "quality rules"
+accepted_via = "elicitation"
+origin = "decision cleanup"
 created = "2026-11-24T04:09:05.642017587Z"
 anchors = [
     { file = "src/store/format/canonical.rs", symbol = "Emitter::pattern" },
     { file = "src/store/model/quality.rs", symbol = "ConfigFault" },
     { file = "src/store/model/quality.rs", symbol = "DecisionField" },
     { file = "src/store/model/quality.rs", symbol = "Quality" },
-    { file = "src/store/model/schema.rs", symbol = "Project" },
     { file = "src/store/quality/bar.rs", symbol = "words" },
 ]
-depends_on = [
-    "one-canonical-form-for-every-graph-file",
-]
+
+[proof.test]
+file = "src/store/model/quality.rs"
+symbol = "tests::a_table_no_write_could_meet_or_out_of_bounds_is_refused_naming_its_key"

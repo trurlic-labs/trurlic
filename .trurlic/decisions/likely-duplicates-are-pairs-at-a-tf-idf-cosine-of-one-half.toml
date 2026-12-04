@@ -1,18 +1,23 @@
 component = "lint"
-choice = "Two decisions are likely duplicates when the TF-IDF cosine of their choice and reason is at least 1/2: lowercased [a-z][a-z_]+ terms less 35 stop words, smoothed idf"
-reason = "The rule is a plain TF-IDF cosine that a few lines of any scripting language recompute, so a reader can check every pair listed: the text is the choice, a space and the reason, lowercased; a term is each run of the regular expression [a-z][a-z_]+, ASCII letters only, that is not one of 35 stop words; a weight is the term's count times ln((1 + n) / (1 + df)) + 1 over the graph's n decisions; the cosine of two weight vectors at 1/2 or more, compared with >=, marks a pair. A test pins the scores of a fixture to the same rule in double precision. The threshold is a named constant, not a [quality] key, since no project needs another. A high score selects a pair to read and does not prove one rule twice, so it warns and never refuses."
+choice = "Two decisions are likely duplicates when the TF-IDF cosine of their choice and reason is at least 1/2, computed in exact integer arithmetic"
+reason = "A reader can compute each listed pair again with a short script from the terms and weights that src/lint/duplicates states. The score uses no float, because the ln of the platform can round differently on two machines. fixed::ln computes ln in fixed point, and the threshold test is exact integer arithmetic. A pair at the threshold is a pair to read, so it warns and never refuses."
 alternatives = [
-    "A threshold in [quality]: rejected because no project sets another, and a key nobody uses is surface to keep",
-    "Jaccard similarity of word sets: rejected because it weighs a word every decision holds like a rare one, so shared filler makes pairs",
-    "Refuse a write that duplicates a decision: rejected because a score above the threshold selects a pair to read; it can be two rules on one subject",
+    "f64 with the ln of the platform: two machines can differ in the last bits, so a pair at the threshold or a printed digit can change",
+    "Jaccard similarity of word sets: it weighs a word that every decision contains like a rare word, so shared filler makes pairs",
+    "A threshold in [quality]: no project sets another value, and an unused setting is more surface to keep",
 ]
 status = "accepted"
-origin = "likely duplicates"
+accepted_via = "elicitation"
+origin = "decision cleanup"
 created = "2026-11-24T09:53:20.687376285Z"
 anchors = [
+    { file = "src/lint/duplicates/fixed.rs", symbol = "ln" },
     { file = "src/lint/duplicates/score.rs", symbol = "Score::THRESHOLD" },
+    { file = "src/lint/duplicates/score.rs", symbol = "likely" },
     { file = "src/lint/duplicates/terms.rs", symbol = "each_term" },
-    { file = "src/lint/duplicates/terms.rs", symbol = "is_stop_word" },
-    { file = "src/lint/duplicates/tests.rs", symbol = "the_pairs_at_the_threshold_are_the_reference_cosines_best_first" },
     { file = "src/lint/duplicates/vectors.rs", symbol = "inverse_frequency" },
 ]
+
+[proof.test]
+file = "src/lint/duplicates/tests.rs"
+symbol = "the_pairs_at_the_threshold_are_the_reference_cosines_best_first"

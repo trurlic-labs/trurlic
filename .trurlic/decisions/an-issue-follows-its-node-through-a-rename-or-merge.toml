@@ -1,0 +1,25 @@
+component = "store"
+choice = "No new errors compares the starting issues under the names that the renames and merges of the batch gave their nodes, so an old issue moves with its node"
+reason = "The subject of an issue has node names. Without the map, a rename or merge of a decision with a dangling edge makes its old issue look new, and apply refuses the batch. The map follows the node, not the name: a removal ends the node, and a new node under an old name has no issue. A new issue under a rename, such as a self-edge, is still refused."
+alternatives = [
+    "Compare issues only by kind for renamed nodes: a rename can hide a new issue of an old kind",
+    "Exempt renames and merges from the comparison: the rule then does not apply to every write",
+]
+status = "accepted"
+accepted_via = "elicitation"
+origin = "decision cleanup"
+created = "2026-11-24T05:11:14.670604818Z"
+anchors = [
+    { file = "src/store/apply/edit.rs", symbol = "Edit::carry" },
+    { file = "src/store/apply/edit.rs", symbol = "Edit::end" },
+    { file = "src/store/graph/issue.rs", symbol = "carry_members" },
+    { file = "src/store/graph/issue.rs", symbol = "introduced" },
+]
+depends_on = [
+    "a-write-adds-no-issue-the-graph-it-loaded-lacked",
+    "validation-issues-are-identified-by-kind-and-subject-and-sorted",
+]
+
+[proof.test]
+file = "src/store/apply/edit.rs"
+symbol = "tests::a_rename_or_a_merge_carries_the_issues_a_node_had"

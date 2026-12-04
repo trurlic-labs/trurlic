@@ -3,7 +3,7 @@ name = "trurlic"
 placement = "tracked"
 
 [quality]
-reason_words = { min = 20, max = 300 }
+reason_words = { min = 20, max = 150 }
 alternatives_max = 5
 alternative_words_max = 50
 anchors_max = 10

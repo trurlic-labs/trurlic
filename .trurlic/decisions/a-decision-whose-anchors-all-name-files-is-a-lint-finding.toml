@@ -1,27 +1,22 @@
 component = "lint"
-choice = "A decision no proof holds whose anchors all name a file and no symbol is a lint finding of its own kind, file_anchors_only: none of its anchors says what part of its file it constrains"
-reason = "An anchor that names a file or a directory alone does not say which part of it the decision constrains. A reader cannot find the code the decision governs, and a change anywhere in the file may or may not touch it. Such a decision loads and meets the bar, since one anchor of any kind satisfies anchor_required, so only a report shows it; status lists it under lint as its own kind, by name, counted in counts.lint. One symbol anchor among file anchors takes the decision off the list, which the integration fixture holds with a file anchor beside a symbol one. A decision with no anchor at all breaks the bar instead and shows as the quality finding anchor_required, so the two kinds never name one decision for one cause. A decision that holds a proof, its own or the accepted one, is none: its rule names the code it constrains by its nodes, or its test exercises that code, and check judges either."
+choice = "A decision that has no proof, with at least one anchor and no symbol in any anchor, is the lint finding file_anchors_only"
+reason = "An anchor on a file or a directory does not say which part of it the decision constrains. One such anchor satisfies anchor_required, so the bar accepts the decision and only status lint shows it. A decision with no anchor is the quality finding anchor_required instead, so one cause gives one finding. A proof, its own or the accepted one, removes the finding, because a rule names the nodes it constrains and a test exercises the code."
 alternatives = [
-    "A quality rule refusing file-only anchors: rejected because a directory or a file is the right anchor for some decisions, and the bar would refuse them",
-    "Leave it to the review: rejected because a review sees only the decisions a diff touches",
+    "A quality rule that refuses file-only anchors: a file or a directory is the right anchor for some decisions, and the bar would refuse them",
+    "Leave it to the review: a review shows only the decisions that a diff touches",
 ]
-status = "proposed"
-origin = "a named test as a decision's proof, judged as an anchor"
+status = "accepted"
+accepted_via = "elicitation"
+origin = "decision cleanup"
 created = "2026-11-24T11:30:37.585834133Z"
 anchors = [
     { file = "src/lint/quality.rs", symbol = "file_anchors_only" },
     { file = "src/tools/status/lint/finding.rs", symbol = "LintItem" },
-    { file = "tests/integration/lint.rs", symbol = "graph" },
 ]
 depends_on = [
-    "decision-proofs-says-which-proof-governs-a-decision-and-every-reader-asks-it",
-    "lint-is-a-pure-module-of-findings-no-rule-refuses",
+    "the-accepted-proof-governs-a-proposed-revision",
 ]
 
-[accepted_text]
-choice = "A decision no proof holds whose anchors all name a file and no symbol is a lint finding of its own kind, file_anchors_only: none of its anchors says what part of its file it constrains"
-reason = "An anchor that names a file or a directory alone does not say which part of it the decision constrains. A reader cannot find the code the decision governs, and a change anywhere in the file may or may not touch it. Such a decision loads and meets the bar, since one anchor of any kind satisfies anchor_required, so only a report shows it; status lists it under lint as its own kind, by name, counted in counts.lint. One symbol anchor among file anchors takes the decision off the list, which the integration fixture holds with a file anchor beside a symbol one. A decision with no anchor at all breaks the bar instead and shows as the quality finding anchor_required, so the two kinds never name one decision for one cause. A decision that holds a proof, its own or the accepted one, is none: its rule names the code it constrains by its nodes, and check judges them."
-alternatives = [
-    "A quality rule refusing file-only anchors: rejected because a directory or a file is the right anchor for some decisions, and the bar would refuse them",
-    "Leave it to the review: rejected because a review sees only the decisions a diff touches",
-]
+[proof.test]
+file = "src/lint/quality.rs"
+symbol = "tests::a_decision_a_proof_holds_is_no_file_anchors_only_finding"

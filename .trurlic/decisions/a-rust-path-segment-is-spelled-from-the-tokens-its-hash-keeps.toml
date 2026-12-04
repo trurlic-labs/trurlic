@@ -1,0 +1,22 @@
+component = "code"
+choice = "rust_spelling spells every Rust path segment, the index's from the tokens that its hash keeps and a symbol's from its text, so both spell one name alike"
+reason = "A trait impl's segment contains the trait's arguments. An impl of a tuple type is named by the whole type, so a segment can contain any token of a type. Spelled from the source text, a segment would keep comments and rustfmt's trailing comma, and a reformat would move paths and break anchors. rust_spelling drops whitespace and reads r#match as match. It drops a comma before a closing bracket, except the only comma of a parenthesized group, so (u8,) stays a tuple."
+alternatives = [
+    "Keep the source text without whitespace: a comment and rustfmt's trailing comma stay in the path, so a reformat moves anchors",
+    "Keep r# in the path: r#Raw and Raw are one name in Rust and would fall under two paths",
+]
+status = "accepted"
+accepted_via = "elicitation"
+origin = "decision cleanup"
+created = "2026-11-26T10:16:30.726089612Z"
+anchors = [
+    { file = "src/code/index/symbol.rs", symbol = "Segment::of_rust" },
+    { file = "src/code/index/symbol.rs", symbol = "rust_spelling" },
+    { file = "src/code/index/symbol.rs", symbol = "split_outside_brackets" },
+    { file = "src/code/parse/rust/walk.rs", symbol = "type_segment" },
+    { file = "src/code/parse/tree_index.rs", symbol = "TreeIndex::spelled" },
+]
+
+[proof.test]
+file = "src/code/parse/rust/tests.rs"
+symbol = "an_impls_path_is_spelled_from_its_tokens_so_rustfmt_and_a_comment_move_none"

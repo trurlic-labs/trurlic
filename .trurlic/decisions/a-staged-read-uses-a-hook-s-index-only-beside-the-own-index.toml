@@ -1,0 +1,24 @@
+component = "git"
+choice = "A staged read uses the index that GIT_INDEX_FILE names when that file exists beside the work tree's own index, ignores a missing file, and refuses a file elsewhere"
+reason = "Inside a pre-commit hook, git commit -a and git commit <path> write the commit's index apart from the work tree's own index and name it in GIT_INDEX_FILE. The commit gate must judge that index, or it misses an edit that the commit includes. An index elsewhere is Error::IndexFileElsewhere, because git commits its tree and the gate would judge another tree. A name with no file is ignored, because git reads it as an empty index, which breaks no rule."
+alternatives = [
+    "Use whatever GIT_INDEX_FILE names: rejected because a variable that a caller left set would point the read at another repository's index",
+    "Ignore GIT_INDEX_FILE inside a hook: rejected because git commit -a stages the unstaged edits only into the commit's index, so the gate would judge another commit",
+    "Read a missing index as git does, as empty: rejected because an empty tree breaks no rule, so every commit would pass",
+]
+status = "accepted"
+accepted_via = "elicitation"
+origin = "decision cleanup"
+created = "2026-12-03T10:39:49.881593166Z"
+anchors = [
+    { file = "src/error.rs", symbol = "Error::IndexFileElsewhere" },
+    { file = "src/git/held.rs", symbol = "hook_index" },
+    { file = "src/git/held.rs", symbol = "named_index" },
+]
+depends_on = [
+    "every-git-invocation-clears-the-variables-that-redirect-git",
+]
+
+[proof.test]
+file = "src/git/held.rs"
+symbol = "tests::a_hook_s_index_is_read_where_it_lies_beside_the_work_tree_s_own"

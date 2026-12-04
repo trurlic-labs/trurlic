@@ -1,27 +1,21 @@
 component = "mcp"
-choice = "A tool call reaches the client through Peer::request: the wait answers ping, queues other requests (16 at most), ends on cancellation or EOF, and has no timeout"
-reason = "accept asks the owner through an elicitation form during its tool call (mcp/form.rs), so the server must send a request of its own and read the answer from the same stdin it reads every request from; the ServerRequest failpoint sends one too, which the tests of the wait use. Peer::request refuses before sending when the client's initialize did not declare the capability the method needs (form elicitation: elicitation with form, or empty), takes the next id of the server's own, writes the request and reads lines until the response with that id: a ping is answered at once, as the specification requires; any other request is queued and served after the call is answered, since a client may send parallel tool calls while one waits on a form; past 16 queued a request is answered -32000; a stray response is ignored; notifications/cancelled for the call ends the wait and the call gets no response, and for a queued request drops it. The wait has no timeout, because the answer can be a person reading a form; the client's cancellation and the end of stdin end it, the latter with a clean exit."
+choice = "While a tool call waits in Peer::request, the server replies to ping, queues other requests up to 16, ends the wait on cancellation or end of input, and has no timeout"
+reason = "accept asks the owner through an elicitation form during its tool call, so the server sends its own request and reads the reply from the same stdin. Peer::request refuses before it sends when the client declared no form elicitation. A client can send parallel tool calls, so the others wait in the queue and run after the waiting call. A cancellation of a queued request drops it. A person fills in the form, so the wait has no timeout."
 alternatives = [
-    "Refuse client requests during the wait: rejected, it fails valid parallel tool calls while one waits on a form",
-    "A timeout on the wait: rejected, a person answers the form; cancellation and EOF already end the wait",
-    "A reader thread with channels: rejected, reading the one line stream in place keeps its order and needs no synchronisation",
+    "Refuse client requests during the wait: rejected because valid parallel tool calls would fail while one call waits on a form",
+    "A reader thread with channels: rejected because reading the line stream in place keeps its order with no synchronization",
 ]
-status = "proposed"
-origin = "accept, the tool that puts what waits to the owner in a session and on a terminal"
+status = "accepted"
+accepted_via = "elicitation"
+origin = "decision cleanup"
 created = "2026-11-23T23:15:11.066734150Z"
 anchors = [
-    { file = "src/mcp/form.rs", symbol = "Elicitation" },
     { file = "src/mcp/peer.rs", symbol = "ClientCapabilities" },
+    { file = "src/mcp/peer.rs", symbol = "MAX_QUEUED_REQUESTS" },
     { file = "src/mcp/peer.rs", symbol = "Peer::hold" },
     { file = "src/mcp/peer.rs", symbol = "Peer::request" },
-    { file = "tests/integration/server_failpoints.rs" },
 ]
 
-[accepted_text]
-choice = "A tool call reaches the client through Peer::request: the wait answers ping, queues other requests (16 at most), ends on cancellation or EOF, and has no timeout"
-reason = "accept asks the owner through an elicitation form during its tool call, so the server must send a request of its own and read the answer from the same stdin it reads every request from. Peer::request refuses before sending when the client's initialize did not declare the capability the method needs (form elicitation: elicitation with form, or empty), takes the next id of the server's own, writes the request and reads lines until the response with that id: a ping is answered at once, as the specification requires; any other request is queued and served after the call is answered, since a client may send parallel tool calls while one waits on a form; past 16 queued a request is answered -32000; a stray response is ignored; notifications/cancelled for the call ends the wait and the call gets no response, and for a queued request drops it. The wait has no timeout, because the answer can be a person reading a form; the client's cancellation and the end of stdin end it, the latter with a clean exit."
-alternatives = [
-    "Refuse client requests during the wait: rejected, it fails valid parallel tool calls while one waits on a form",
-    "A timeout on the wait: rejected, a person answers the form; cancellation and EOF already end the wait",
-    "A reader thread with channels: rejected, reading the one line stream in place keeps its order and needs no synchronisation",
-]
+[proof.test]
+file = "tests/integration/server_failpoints.rs"
+symbol = "a_tool_call_waits_for_the_answer_to_its_request_while_serving_the_line"

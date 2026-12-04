@@ -1,0 +1,29 @@
+component = "store"
+choice = "A remove or merge of a decision that the owner ever accepted writes [removal] into its file and waits for the owner, and a decision never accepted goes at once"
+reason = "The owner accepted the decision, so only the owner retires it. A decision that asks first governs until the owner confirms, and apply refuses the op unless the confirmation would pass on the graph that the op leaves. Any other decision stops governing at once, its effects run, and [removal] records stopped = true. ProjectState::governs reads only that key, so a later edit of ask_first changes nothing. apply refuses every op that names a decision whose removal waits, as pending_removal. A keep of a removal that stopped its decision leaves its effects on other decisions in place."
+alternatives = [
+    "Keep the waiting removal outside the decision's file: the owner learns of a retired rule after agents stopped following it, or two files must stay in step",
+    "One mode for every removal: governing until the answer binds agents to retired text, and no effect until then leaves code under no decision",
+    "Place a waiting removal by whether it asks first at each load: a hand edit of ask_first makes the confirmation skip the effects or run them twice",
+]
+status = "accepted"
+accepted_via = "elicitation"
+origin = "decision cleanup"
+created = "2026-12-03T11:06:16.694983210Z"
+anchors = [
+    { file = "src/store/apply/removal.rs", symbol = "confirm" },
+    { file = "src/store/apply/removal.rs", symbol = "confirmable" },
+    { file = "src/store/apply/removal.rs", symbol = "pend" },
+    { file = "src/store/apply/removal.rs", symbol = "pending" },
+    { file = "src/store/graph/state.rs", symbol = "ProjectState::governs" },
+    { file = "src/store/model/schema.rs", symbol = "Removal" },
+]
+depends_on = [
+    "a-decision-asks-first-by-its-listed-component-or-a-rule-proof",
+    "a-merge-keeps-the-survivor-s-text-and-unions-anchors-and-edges",
+    "a-remove-with-dependents-is-refused-without-repoint-to",
+]
+
+[proof.test]
+file = "src/store/apply/removal.rs"
+symbol = "tests::a_remove_of_an_accepted_decision_that_asks_first_waits_and_it_governs"

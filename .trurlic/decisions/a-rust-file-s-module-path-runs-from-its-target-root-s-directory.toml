@@ -1,0 +1,22 @@
+component = "code"
+choice = "A Rust file's module path runs from the root module of its target root's directory, which the targets there share; a file at no one path is Unresolved"
+reason = "src/lib.rs and src/main.rs both root src, so a file that both declare is at one module, and the test targets share tests/common in the same way. A file reached at two paths, declared inside an item, or present as both name.rs and name/mod.rs is Unresolved, never given a chosen path. A file that a #[path] names declares its modules beside it, as rustc reads a mod.rs."
+alternatives = [
+    "A root module for each target file: tests/common/mod.rs, which each test declares, would be at several modules",
+    "Pick the first path in path order: it states one module where two are true",
+]
+status = "accepted"
+accepted_via = "elicitation"
+origin = "decision cleanup"
+created = "2026-11-27T21:24:16.080164756Z"
+anchors = [
+    { file = "src/code/facts/places.rs", symbol = "Module" },
+    { file = "src/code/facts/places.rs", symbol = "ModulePaths" },
+    { file = "src/code/facts/places.rs", symbol = "Unresolved" },
+    { file = "src/code/facts/walk.rs", symbol = "Reach" },
+    { file = "src/code/facts/walk.rs", symbol = "walk" },
+]
+
+[proof.test]
+file = "src/code/facts/tree.rs"
+symbol = "tests::a_rust_file_is_at_its_module_path_from_its_targets_root_directory"

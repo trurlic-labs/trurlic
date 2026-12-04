@@ -1,1 +1,1 @@
-description = "The git command line run as a child process: one typed function per question, -z output, the variables that redirect git cleared; and the graph's own repository (git::graph)"
+description = "git runs the git command line as a child process, and no other module runs git. git::graph reads and writes the repository of a shared graph."

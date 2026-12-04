@@ -1,0 +1,27 @@
+component = "commands"
+choice = "The git hook runs the gate once for each graph installed into it, in that graph's code root, named by its path from the work tree's top"
+reason = "git runs a hook at the top of the work tree, where discovery finds no graph that sits below it, so the gate would pass every commit. Every worktree of the repository shares the hooks, so the hook names each code root by its relative path. install adds its own line, and --remove takes it away and deletes the file with the last line. install refuses as HookDirUnquotable a path with a character other than letters, digits and . _ - + @ /, and writes the rest between single quotes."
+alternatives = [
+    "The code root's absolute path in the hook: each worktree that shares the hooks has its own path",
+    "Escape any path for the shell: a quoting fault in a script that runs on every commit runs what the path contains",
+    "Refuse the install of a second graph: a repository with two graphs gates only one of them",
+]
+status = "accepted"
+accepted_via = "elicitation"
+origin = "decision cleanup"
+created = "2026-12-03T15:32:54.303146834Z"
+anchors = [
+    { file = "src/commands/install/hook.rs", symbol = "gate_dir" },
+    { file = "src/commands/install/hook.rs", symbol = "gated" },
+    { file = "src/commands/install/hook.rs", symbol = "hook_text" },
+    { file = "src/commands/install/hook.rs", symbol = "install" },
+    { file = "src/commands/install/hook.rs", symbol = "quotable" },
+    { file = "src/commands/install/hook.rs", symbol = "uninstall" },
+]
+depends_on = [
+    "the-git-hooks-run-trurlic-from-path-and-refuse-only-on-status-1",
+]
+
+[proof.test]
+file = "tests/integration/hook.rs"
+symbol = "a_graph_below_the_top_of_the_work_tree_gates_the_commits_made_there"
