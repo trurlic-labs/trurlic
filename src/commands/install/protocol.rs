@@ -98,17 +98,23 @@ pub(super) fn block_lines() -> impl Iterator<Item = &'static str> {
         .chain(["", BLOCK_END])
 }
 
-/// The spans the skills' texts and descriptions and the markers, a hook's
-/// among them, write between backticks, and the command a hook runs.
+/// The texts `install` writes an agent's or a reader's words from: the
+/// skills' texts and descriptions and the markers, a hook's among them.
 #[cfg(test)]
-pub(crate) fn code_spans() -> Vec<&'static str> {
-    use super::hook::{HOOK_COMMAND, HOOK_MARKER};
+pub(crate) fn written_texts() -> impl Iterator<Item = &'static str> {
+    use super::hook::HOOK_MARKER;
     let skills = SKILLS
         .iter()
         .flat_map(|skill| [skill.text, skill.description]);
-    let texts = skills.chain([SKILL_MARKER, BLOCK_BEGIN, BLOCK_END, HOOK_MARKER]);
-    let spans = texts.flat_map(|text| text.split('`').skip(1).step_by(2));
-    spans.chain([HOOK_COMMAND]).collect()
+    skills.chain([SKILL_MARKER, BLOCK_BEGIN, BLOCK_END, HOOK_MARKER])
+}
+
+/// The spans [`written_texts`] write between backticks, and the command a hook
+/// runs.
+#[cfg(test)]
+pub(crate) fn code_spans() -> Vec<&'static str> {
+    let spans = written_texts().flat_map(|text| text.split('`').skip(1).step_by(2));
+    spans.chain([super::hook::HOOK_COMMAND]).collect()
 }
 
 #[cfg(test)]

@@ -13,7 +13,7 @@ body:
     attributes:
       label: Trurlic version
       description: Output of `trurlic --version`.
-      placeholder: "0.1.0"
+      placeholder: "trurlic 0.4.0"
     validations:
       required: true
 
@@ -41,10 +41,12 @@ body:
     attributes:
       label: Component
       options:
-        - CLI (init, apply, status, query, check, fmt, migrate)
-        - MCP server (trurlic serve, the apply and status tools)
+        - CLI (init, apply, accept, brief, status, review, check, map, fmt, migrate)
+        - MCP server (trurlic serve and its tools brief, apply, accept, status, review)
         - Decision store (.trurlic/ format)
-        - Claude Code registration (trurlic install)
+        - The owner's page (trurlic ui)
+        - The commit gate (trurlic install --git-hook)
+        - Agent setup (trurlic install)
         - Install script
         - Documentation
         - Other

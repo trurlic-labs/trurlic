@@ -24,7 +24,7 @@ use crate::discovery::discover;
 use crate::store::{ReadFailure, read_regular_nofollow, replace_file};
 
 #[cfg(test)]
-pub(crate) use protocol::code_spans;
+pub(crate) use protocol::{code_spans, written_texts};
 
 /// The largest file `install` reads or writes, a skill or an instruction
 /// file: either holds prose a person reads whole.

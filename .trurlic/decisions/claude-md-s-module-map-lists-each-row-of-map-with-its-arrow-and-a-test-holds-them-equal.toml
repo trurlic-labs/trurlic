@@ -1,0 +1,23 @@
+component = "project"
+choice = "CLAUDE.md's Modules block lists each module of lib.rs's MAP once with an arrow naming exactly its row's modules, and a test of lib.rs fails otherwise"
+reason = "CLAUDE.md is the map an agent reads before it touches a module, and MAP is the table purity and the graph's rules are held to. A map kept by hand beside the table drifted: it left error, console and failpoint to a sentence and stated no module that names the failpoints. claude_md_s_module_map_is_the_map parses the block strictly: a module at the margin with its arrow, its targets ending at the first run of two spaces and, after a trailing comma, continued by the next line's first field. Each target is a module the block lists, named once, and any other shape panics. The block's modules are MAP's and the modules lib.rs declares under cfg(test) alone, each once; each arrow of a MAP module names the modules of its row's items, Error and Result as error's. The order of the block, an annotation in parentheses after a target and the descriptions are the reader's and are not compared, and a test-only module's arrow is held by no table."
+alternatives = [
+    "Generate the block from MAP: rejected because the block carries a description per module that no table holds, and a generator is code for one text",
+    "Read MAP from CLAUDE.md: rejected because MAP names items such as mcp::run_server that the prose does not, and a typo in the prose would loosen every purity check",
+    "Keep the block by review alone: rejected because it had already drifted from MAP while every test passed",
+]
+status = "proposed"
+origin = "the docs state what 0.4.0 does, CLAUDE.md's module map held to lib.rs"
+created = "2026-12-04T17:21:01.685662775Z"
+anchors = [
+    { file = "CLAUDE.md", symbol = "Trurlic::Modules" },
+    { file = "src/lib.rs", symbol = "tests::MAP" },
+    { file = "src/lib.rs", symbol = "tests::module_block" },
+]
+depends_on = [
+    "every-module-names-only-what-its-arrow-of-the-module-map-reaches",
+]
+
+[proof.test]
+file = "src/lib.rs"
+symbol = "tests::claude_md_s_module_map_is_the_map"

@@ -176,8 +176,8 @@ impl Bar {
     }
 
     /// The batch's `origin` against `require_origin`, when the batch
-    /// `gives_text`: records a decision or gives a revise a choice, reason
-    /// or alternatives.
+    /// `gives_text`: records a decision, gives a revise a choice, reason,
+    /// alternatives or proof, or removes a proof.
     pub(in crate::store) fn origin_required(
         &self,
         origin: Option<&str>,

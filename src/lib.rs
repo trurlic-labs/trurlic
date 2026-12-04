@@ -597,6 +597,153 @@ mod tests {
         assert_eq!(found, expected);
     }
 
+    /// Whether `name` is spelled as a module of the crate root is.
+    fn is_module_name(name: &str) -> bool {
+        !name.is_empty() && name.chars().all(|c| c.is_ascii_lowercase() || c == '_')
+    }
+
+    /// The modules `arrow`, the targets of `module`'s line joined by
+    /// spaces, names: each target a module's name, once, separated by
+    /// commas, an annotation in parentheses after it left unread; an em
+    /// dash (U+2014) alone names none. Any other shape panics.
+    fn arrow_targets(module: &str, arrow: &str) -> BTreeSet<String> {
+        if arrow == "\u{2014}" {
+            return BTreeSet::new();
+        }
+        let mut targets = BTreeSet::new();
+        for target in arrow.split(", ") {
+            let name = match target.split_once(" (") {
+                Some((name, note)) if note.ends_with(')') => name,
+                Some(_) | None => target,
+            };
+            assert!(is_module_name(name), "{module}: `{target}`");
+            assert!(targets.insert(name.to_owned()), "{module}: {name} twice");
+        }
+        targets
+    }
+
+    /// The modules of the code block under "### Modules" in `text`, each
+    /// with the modules its arrow names ([`arrow_targets`]), every one a
+    /// module of the block. A line at the margin is a module: its name, the
+    /// arrow (U+2192) and its targets, which end at the first run of two
+    /// spaces. Targets that end in `,` continue with the first field of the
+    /// next line, which is indented; any other indented line is a
+    /// description's and is not read. Any other shape panics, naming its
+    /// line or module.
+    fn module_block(text: &str) -> BTreeMap<&str, BTreeSet<String>> {
+        let (_, section) = text.split_once("\n### Modules\n").unwrap();
+        let block = section.split("```\n").nth(1).unwrap();
+        let first_field = |line: &str| line.trim_start().split("  ").next().unwrap().to_owned();
+        let mut lines = block.lines();
+        let mut modules = BTreeMap::new();
+        while let Some(line) = lines.next() {
+            if line.starts_with(' ') {
+                continue;
+            }
+            let (name, rest) = line.split_once(" \u{2192} ").expect(line);
+            let name = name.trim_end();
+            let mut arrow = first_field(rest);
+            while arrow.ends_with(',') {
+                let next = lines.next().filter(|next| next.starts_with(' '));
+                arrow = format!("{arrow} {}", first_field(next.expect(name)));
+            }
+            assert!(is_module_name(name), "`{name}`");
+            let targets = arrow_targets(name, &arrow);
+            assert!(modules.insert(name, targets).is_none(), "{name} twice");
+        }
+        for (name, targets) in &modules {
+            for target in targets {
+                assert!(modules.contains_key(target.as_str()), "{name}: {target}");
+            }
+        }
+        modules
+    }
+
+    /// `CLAUDE.md`'s module map lists each module of [`MAP`] once, its
+    /// arrow naming the modules of its row's items ([`module_of`]) and no
+    /// other, and beside them the modules `lib.rs` declares for tests
+    /// alone, whose arrows no table holds. The block's order is its
+    /// reader's, and so are the annotations after targets: neither is
+    /// compared.
+    #[test]
+    fn claude_md_s_module_map_is_the_map() {
+        let root = Path::new(env!("CARGO_MANIFEST_DIR"));
+        let claude_md = std::fs::read_to_string(root.join("CLAUDE.md")).unwrap();
+        let lib = std::fs::read_to_string(root.join("src/lib.rs")).unwrap();
+        let lines: Vec<&str> = lib.lines().collect();
+        let for_tests: BTreeSet<&str> = lines
+            .windows(2)
+            .filter(|pair| pair[0] == "#[cfg(test)]")
+            .filter_map(|pair| pair[1].strip_prefix("mod ")?.strip_suffix(';'))
+            .collect();
+        let map: BTreeMap<&str, BTreeSet<String>> = MAP
+            .iter()
+            .map(|(module, items)| {
+                let targets = items.iter().map(|item| module_of(item).to_owned());
+                (*module, targets.collect())
+            })
+            .collect();
+
+        let (listed_for_tests, listed): (BTreeMap<_, _>, BTreeMap<_, _>) = module_block(&claude_md)
+            .into_iter()
+            .partition(|(module, _)| for_tests.contains(module));
+
+        assert_eq!(
+            listed_for_tests.into_keys().collect::<BTreeSet<_>>(),
+            for_tests
+        );
+        let modules: BTreeSet<&str> = listed.keys().chain(map.keys()).copied().collect();
+        let differences: Vec<String> = modules
+            .into_iter()
+            .filter(|module| listed.get(module) != map.get(module))
+            .map(|module| {
+                let (block, row) = (listed.get(module), map.get(module));
+                format!("{module}: CLAUDE.md {block:?}, MAP {row:?}")
+            })
+            .collect();
+        assert_eq!(differences, Vec::<String>::new());
+    }
+
+    /// Five of the tools 0.3 listed that 0.4 removed: two reads `brief`
+    /// replaced, two writes and the workflow engine's `get_step_prompt`.
+    const REMOVED_TOOLS: [&str; 5] = [
+        "get_context",
+        "get_decisions_for_file",
+        "get_step_prompt",
+        "record_decision",
+        "update_decision",
+    ];
+
+    /// The README, `CLAUDE.md`, the texts `install` writes and each tool's
+    /// title, description and schemas name none of [`REMOVED_TOOLS`]. The
+    /// graph, the format fixtures and the changelog name them as history.
+    #[test]
+    fn the_readme_claude_md_install_s_texts_and_the_tools_name_no_removed_tool() {
+        let root = Path::new(env!("CARGO_MANIFEST_DIR"));
+        let files = ["README.md", "CLAUDE.md"].map(|file| {
+            (
+                file.to_owned(),
+                std::fs::read_to_string(root.join(file)).unwrap(),
+            )
+        });
+        let written = crate::commands::written_texts()
+            .map(|text| ("a text install writes".to_owned(), text.to_owned()));
+        let tools = crate::tools::TOOLS.iter().map(|tool| {
+            let [input, output] =
+                [tool.input_schema(), tool.output_schema()].map(serde_json::Value::Object);
+            let text = format!("{} {} {input} {output}", tool.title(), tool.description());
+            (format!("the tool {}", tool.name()), text)
+        });
+        let mut found = Vec::new();
+
+        for (source, text) in files.into_iter().chain(written).chain(tools) {
+            let named = REMOVED_TOOLS.iter().filter(|name| text.contains(*name));
+            found.extend(named.map(|name| format!("{source} names {name}")));
+        }
+
+        assert_eq!(found, Vec::<String>::new());
+    }
+
     /// No module re-exports an item of another, so a caller names each
     /// item through its own module, which the caller's row must reach.
     /// `bench` alone may: it is the crate's surface for `benches/`, and

@@ -32,7 +32,7 @@ body:
         - CLI
         - MCP server / tools
         - Decision store / graph format
-        - Claude Code registration (trurlic install)
+        - Agent setup (trurlic install)
         - Install script
         - Documentation
         - Other

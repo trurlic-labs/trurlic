@@ -1,4 +1,4 @@
-.PHONY: install test bench check fmt msrv audit page ci setup clean
+.PHONY: install test bench check fmt msrv audit links page ci setup clean
 
 # ── Install ───────────────────────────────────────────────────────────────────
 # Installs to ~/.local/bin/ — same location as install.sh for end users.
@@ -57,6 +57,15 @@ msrv:
 audit:
 	cargo deny check
 
+# ── Links ─────────────────────────────────────────────────────────────────────
+# Requires lychee (https://github.com/lycheeverse/lychee) and the network.
+# Every link of the README and of the two guides it links resolves: a
+# relative one to a file, a `#fragment` to a heading, an external one to a
+# page that answers.
+
+links:
+	lychee --no-progress --include-fragments README.md CONTRIBUTING.md SECURITY.md
+
 # ── The page ──────────────────────────────────────────────────────────────────
 # Requires Node 24, the version the CI job pins; `cargo build` needs none. The types of the
 # routes' JSON equal the schemas the goldens pin, every module passes the
@@ -73,7 +82,7 @@ page:
 # Exactly the targets the jobs of .github/workflows/ci.yml run, one a job;
 # tests/ci.rs holds the two equal.
 
-ci: check test page msrv audit
+ci: check test page msrv audit links
 	@echo "  ✓ All checks passed"
 
 # ── Clean ─────────────────────────────────────────────────────────────────────

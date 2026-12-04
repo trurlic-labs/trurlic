@@ -27,11 +27,11 @@ alternative_words_max = 30
 # The anchors a reader opens first: the type or function that enforces the
 # decision.
 anchors_max = 8
-# Every batch that records a decision or gives a revise a choice, reason or
-# alternatives names the change it belongs to.
+# Every batch that records a decision, gives a revise a choice, reason,
+# alternatives or proof, or removes a proof names the change it belongs to.
 require_origin = true
-# A decision anchored at a symbol names the test that holds it, or its
-# reason says why none can: a warning, never a refusal.
+# Warn of a decision anchored at a symbol that no proof, a rule or a test,
+# holds; its reason then says why none can. Never a refusal.
 expect_proof = true
 
 [[quality.patterns]]

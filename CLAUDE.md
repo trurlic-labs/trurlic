@@ -9,23 +9,24 @@ The detail of every rule is in the decision graph (`.trurlic/decisions/`, one co
 Single crate (`src/lib.rs`). `pub` only on `main` (the CLI entry), `FORMAT_VERSION` and, with the `bench` feature, `bench`; everything else `pub(crate)`.
 
 ```
-store      → git                         graph files: schema, canonical form, validation, text and
-                                         quality rules, apply, commit/journal/recovery, lock,
+store      → git, error, console,        graph files: schema, canonical form, validation, text and
+             failpoint                   quality rules, apply, commit/journal/recovery, lock,
                                          migrations, a shared graph's history, the read of a file
                                          by a name another process could replace, a file outside
                                          the graph replaced by stage and rename
 tools      → store, lint, sources,       the tools, known to no surface: specs (schema = parser),
-             review, budget, discovery   `brief`, `apply`, `accept`, `status`, `review`, `map`
-                                         (listed by no MCP client), registry, result cap; the
+             review, budget, discovery,  `brief`, `apply`, `accept`, `status`, `review`, `map`
+             error, console, failpoint   (listed by no MCP client), registry, result cap; the
                                          owner a tool asks, a seam each surface fills; `check`'s
                                          verdict, a result no tool returns; the commit gate
-mcp        → tools, budget               JSON-RPC stdio server: protocol, client, envelope,
-                                         `tools/list`, the owner's forms (elicitation)
+mcp        → tools, budget, error,       JSON-RPC stdio server: protocol, client, envelope,
+             console, failpoint          `tools/list`, the owner's forms (elicitation)
 commands   → store, tools, mcp (serve),  init, apply, accept, status, map, brief, check, fmt,
              git, discovery, budget,     migrate, install, serve, ui, review, the hook
-             sources                     `pre-commit` runs
-cli        → commands, store, tools      clap definitions and dispatch
-discovery  → store, git                  graph and code root from the calling directory
+             sources, error, console     `pre-commit` runs
+cli        → commands, store, tools,     clap definitions and dispatch
+             error, console
+discovery  → store, git, error           graph and code root from the calling directory
 lint       → store, code                 pure findings over the graph that refuse nothing: likely
                                          duplicate decisions, the bar a stored decision breaks,
                                          decisions with file anchors only, anchor findings and
@@ -36,7 +37,7 @@ review     → store, code                 pure: what a change did to the decisi
                                          the decisions touched and how, those nearby and depending,
                                          the interdiff, the changed definitions no anchor covers
 sources    → code, lint, review, store,  the shell, in parts one way: code-root walk, bounded reads,
-             git                         index cache, git's blobs (`read/`); the anchor findings of
+             git, error, console         index cache, git's blobs (`read/`); the anchor findings of
                                          `check` and `status`, in other worktrees and history too,
                                          their repairs, the rules judged for `check` and `status`
                                          from the anchors' read (`anchors/`); a level of the code
@@ -50,11 +51,11 @@ code       → store (types)               pure code index: its values (`index/`
                                          whole tree (`facts/`): places, crates, imports, a level
                                          and a node's address, a file's frame, a search,
                                          what a path names and a rule over the edges judged
-git        → —                           `git` as a child process; `git::graph` = the graph's own repo
+git        → error                       `git` as a child process; `git::graph` = the graph's own repo
 budget     → —                           a tool call's and a form's byte limits, fitting output
                                          into a byte budget
 error      → store (types)               `Error`, `Result`
-console    → —                           `out!` (stdout), `diag!` (stderr)
+console    → error                       `out!` (stdout), `diag!` (stderr)
 failpoint  → console                     the named sites a test aborts, pauses, fails or panics at
                                          (`failpoints` feature): store, `apply`, the MCP server
 bench      → mcp, store, sources,        what `benches/` drive (`bench` feature, `bench.rs`)
@@ -66,7 +67,7 @@ purity     → code (tests only)           what a module's non-test code may nam
                                          non-test code may define
 ```
 
-`error` is used by every module but `code`, `lint`, `review`, `budget`, `failpoint` and `bench`; `console` by `store`, `tools`, `mcp`, `commands`, `cli`, `sources` and `failpoint`.
+An arrow names the modules the module's non-test code may name, as `MAP` in `lib.rs` holds them, and a test of `lib.rs` holds this block equal to `MAP`. Words in parentheses narrow an arrow and are not compared; `purity`, test code alone, has no row of `MAP`.
 
 ### Where things are
 
@@ -127,7 +128,7 @@ purity     → code (tests only)           what a module's non-test code may nam
 | A Rust doc's first paragraph / a file's line count, and where a read takes it | `code/parse/rust/docs.rs` / `code/index/span.rs` (`line_count`), `sources/read/source.rs` |
 | Query contract / general resolver | `code/parse/query/` / `code/parse/general/` |
 | Failpoint sites | `failpoint.rs` |
-| The module map as the graph's rules, a decision an arrow or an order / the test that holds the rules over `src/` equal to the tables `MAP`, `PARTS` and `LAYERS`, which `purity` reads / the test that seeds an import each rule refuses | `.trurlic/decisions/` / `lib.rs` (`the_graph_s_rules_are_the_module_map_and_the_orders_of_its_parts`) / `lib.rs` (`an_import_a_rule_forbids_seeded_into_this_tree_breaks_that_rule_alone_at_its_line`) |
+| The module map as the graph's rules, a decision an arrow or an order / the test that holds the rules over `src/` equal to the tables `MAP`, `PARTS` and `LAYERS`, which `purity` reads / the test that seeds an import each rule refuses / the test that holds this file's module block equal to `MAP` | `.trurlic/decisions/` / `lib.rs` (`the_graph_s_rules_are_the_module_map_and_the_orders_of_its_parts`) / `lib.rs` (`an_import_a_rule_forbids_seeded_into_this_tree_breaks_that_rule_alone_at_its_line`) / `lib.rs` (`claude_md_s_module_map_is_the_map`) |
 
 ### Invariants
 
@@ -161,9 +162,10 @@ purity     → code (tests only)           what a module's non-test code may nam
 |---|---|
 | `make check` | fmt, clippy (default and all features), `-D warnings`; the pre-commit hook |
 | `make test` | unit + integration, with `failpoints` |
-| `make ci` | check, test, page, msrv (`cargo check` on `rust-version`'s toolchain), audit (`cargo deny`): exactly the targets CI's jobs run, one a job (`tests/ci.rs`) |
+| `make ci` | check, test, page, msrv (`cargo check` on `rust-version`'s toolchain), audit (`cargo deny`), links: exactly the targets the jobs of `ci.yml` run, one a job (`tests/ci.rs`) |
 | `make bench` | criterion over the seeded corpus; local only |
 | `make page` | the page's types equal to the schemas, `tsc` strict, `node --test`; needs Node, which `cargo build` does not |
+| `make links` | lychee over the README, `CONTRIBUTING.md` and `SECURITY.md`, `#fragments` included; needs lychee and the network |
 
 - Unit tests sit in the file they test; integration tests (`tests/integration/`) drive the built binary through `harness`.
 - Goldens: `tests/integration/golden/`, rewritten with `TRURLIC_UPDATE_GOLDEN=1`.

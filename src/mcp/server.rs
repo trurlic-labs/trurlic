@@ -315,11 +315,7 @@ mod tests {
                 request(1, "bogus/method", json!({})),
                 json!({ "jsonrpc": "2.0", "id": 2, "method": "tools/call" }),
                 request(3, "tools/call", json!({ "arguments": {} })),
-                request(
-                    4,
-                    "tools/call",
-                    json!({ "name": "get_context", "arguments": [] }),
-                ),
+                request(4, "tools/call", json!({ "name": "brief", "arguments": [] })),
                 tool_call(5, "nonexistent", json!({})),
             ],
         );

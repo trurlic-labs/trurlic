@@ -1,13 +1,13 @@
 component = "project"
 choice = "Each CI job sets up its tools and runs one make target, and make ci has exactly those targets as its prerequisites"
-reason = "make ci is the gate a contributor runs before a push, and CI is the gate a merge waits on; two lists of commands drift apart and nothing fails, so a check one gate runs goes missing from the other. A job of .github/workflows/ci.yml installs a toolchain, Node or cargo-deny and runs one make target; the commands live in the Makefile alone, and the ci rule names every such target and no other. tests/ci.rs reads both files by line and fails when a job runs anything but one make target, when the two sets differ, or on a shape it does not read. A new gate is a target and a job, and the test fails until make ci names it."
+reason = "make ci is the gate a contributor runs before a push, and CI is the gate a merge waits on; two lists of commands drift apart and nothing fails, so a check one gate runs goes missing from the other. A job of .github/workflows/ci.yml installs the tools its target needs, a toolchain, Node or a checker, and runs one make target; the commands live in the Makefile alone, and the ci rule names every such target and no other. tests/ci.rs reads both files by line and fails when a job's run: steps are anything but one make <target>, when those targets differ from the ci rule's prerequisites, or on a job line that is no id or a target that is no plain name. What an action step does, a step's if: or continue-on-error: and the ci rule's own commands are read by no test, so review holds them. A new gate is a target and a job, and the test fails until make ci names it."
 alternatives = [
     "The commands written in each job and again in the Makefile: rejected because the two lists drift, as the MSRV and page checks did, and nothing fails when they do",
     "One CI job that runs make ci: rejected because one runner then needs every toolchain, Node and 1.90 included, the gates run in series, and a failure names no gate",
     "A sentence in the contributor guide that the two agree: rejected because nothing fails when they stop agreeing",
 ]
 status = "proposed"
-origin = "make ci runs what CI runs, and releases are built for Linux alone"
+origin = "the docs state what 0.4.0 does, CLAUDE.md's module map held to lib.rs"
 created = "2026-12-04T17:11:57.174902750Z"
 anchors = [
     { file = ".github/workflows/ci.yml" },

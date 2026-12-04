@@ -21,9 +21,9 @@ pub(crate) use check::{check, check_decision};
 pub(crate) use fmt::fmt;
 pub(crate) use hook::pre_commit;
 pub(crate) use init::init;
-#[cfg(test)]
-pub(crate) use install::code_spans;
 pub(crate) use install::{InstallError, InstructionFile, Scope, install, uninstall};
+#[cfg(test)]
+pub(crate) use install::{code_spans, written_texts};
 pub(crate) use map::{MapUnit, map};
 pub(crate) use migrate::migrate;
 pub(crate) use review::{ReviewFlags, ReviewFormat, review};

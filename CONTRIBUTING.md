@@ -1,119 +1,52 @@
 # Contributing to Trurlic
 
-Trurlic stores architectural decisions and serves them to AI coding agents. Contributions should maintain the same engineering standards the tool itself promotes: intentional decisions, clean code, consistency.
+## Issues
 
-## Reporting bugs and security issues
+Report a security vulnerability privately, as [SECURITY.md](SECURITY.md) says, never in a public issue.
 
-**Security vulnerabilities** — do not open a public issue. See [SECURITY.md](SECURITY.md).
+Report a bug as a GitHub issue with the output of `trurlic --version`, your platform and the steps that reproduce it. Open an issue before you write code for a feature: a change to the `.trurlic/` format, an MCP tool or a command changes a contract others rely on.
 
-**Bugs** — open a GitHub issue with your Trurlic version (`trurlic --version`), Rust version (`rustc --version`), platform, and minimal reproduction steps.
+## Setup
 
-**Feature requests** — open an issue describing the use case before writing code. Changes to the `.trurlic/` format, the MCP tool surface, or the decision schema have compatibility implications — wait for maintainer feedback.
-
-## Development setup
-
-**Prerequisites:** Rust 1.90+ (`rustup update stable`), `make`, and `cargo-deny`:
-
-```bash
-cargo install cargo-deny
-```
-
-**First-time setup:**
+You need [rustup](https://rustup.rs), `git` and `make`. `rust-toolchain.toml` pins the toolchain the repository is built and linted with, Rust 1.100 with rustfmt and clippy; the crate itself builds on Rust 1.90 or newer. `make msrv` needs that toolchain (`rustup toolchain install 1.90`), `make audit` needs `cargo install cargo-deny`, `make page` needs Node 24, and `make links` needs [lychee](https://github.com/lycheeverse/lychee) and the network.
 
 ```bash
 git clone https://github.com/trurlic-labs/trurlic.git
 cd trurlic
-make setup    # installs the git hooks
-cargo build
-cargo test
+make setup    # git uses .githooks/, whose pre-commit runs make check
 ```
 
-**Faster linker (optional, Linux):**
+## Checks
 
-```bash
-sudo apt install clang mold
-```
+| Command | Runs |
+|---|---|
+| `make check` | rustfmt's check and clippy, with default and with all features, warnings denied |
+| `make test` | the unit and integration tests, with the `failpoints` feature |
+| `make page` | the owner's page: its route types against the schemas, the strict type check, its unit tests |
+| `make msrv` | `cargo check` of every target and feature on Rust 1.90, the `rust-version` |
+| `make audit` | `cargo deny check`: advisories, licenses, bans and sources |
+| `make links` | lychee over the links of the README, this file and `SECURITY.md`, fragments included |
+| `make ci` | `check`, `test`, `page`, `msrv`, `audit` and `links`, the targets the jobs of `ci.yml` run, one a job: run it before you push |
+| `make bench` | the criterion benches over a seeded corpus, locally only |
+| `make fmt` | rustfmt, then clippy's automatic fixes |
 
-Add to `~/.cargo/config.toml`:
+One test by name: `cargo test --locked --features failpoints <name>`.
 
-```toml
-[target.x86_64-unknown-linux-gnu]
-linker = "clang"
-rustflags = ["-C", "link-arg=-fuse-ld=mold", "-C", "split-debuginfo=unpacked"]
-```
+## Changes
 
-## Running checks
+1. Branch from `master`, the branch named for its type: `feat/<subject>`, `fix/<subject>`.
+2. Read `CLAUDE.md`: the module map, the invariants and where each rule lives.
+3. This repository records its own architecture decisions in `.trurlic/`. Read those on the files you change, with `cargo run -q -- brief --json <file>...`, and follow them; a decision your change makes stale is revised through `trurlic apply` in the same pull request.
+4. A change to the on-disk format raises `FORMAT_VERSION` in `src/store/model/schema.rs` and appends the step that reaches it to `src/store/format/migration/steps.rs`, with a fixture under `tests/fixtures/formats/`.
+5. Before you open the pull request against `master`: `make ci`, then `cargo run -q -- review` and `cargo run -q -- check`.
 
-```bash
-make test       # unit + integration tests
-make check      # cargo fmt --check + clippy -D warnings
-make audit      # cargo deny check (advisories, licenses, bans, sources)
-make ci         # all of the above — run before pushing
-make bench      # criterion benches over the seeded corpus (local only, not part of ci)
-```
-
-**Benches:** criterion compares each run with the previous one on the same machine, so run `make bench` before and after a change. `cargo bench --features bench -- --test` runs every bench once as a smoke check; `cargo bench --features bench -- load_state` runs one group.
-
-**Single test:**
-
-```bash
-cargo test -- a_hand_edited_non_canonical_file_loads_check_flags_it_and_fmt_fixes_it
-```
-
-## Making changes
-
-1. Branch from `master`: `git checkout -b feat/my-feature`.
-2. Make changes. Add tests for non-trivial behavior.
-3. `make fmt` to auto-format.
-4. `make ci` to verify.
-5. Commit using [conventional commits](#commit-conventions).
-6. Open a PR against `master`.
-
-## Working on the store
-
-The `.trurlic/` format is the foundation. Changes to schemas or file operations require extra care:
-
-- Every write is a method of the `Writer` that `Store::begin_write` returns and commits through the journal; a write may add no validation issue the graph did not have.
-- Atomic protocol: canonical text (`src/store/format/canonical.rs`, the one serializer of node files) → read back in memory → tmp file → journal → rename.
-- A change to the on-disk shape raises `FORMAT_VERSION` (`src/store/model/schema.rs`) and appends the step that reaches it to the migration registry (`src/store/format/migration/steps.rs`), with a fixture test.
-- Validation (`src/store/graph/validate.rs`) and the queries (`src/store/graph/query.rs`) are pure: no I/O, testable with in-memory states.
-
-## Working on the MCP server
-
-The MCP server assembles specs from stored decisions.
-
-- The `brief` field uses authoritative language (MUST / DO NOT) — constraints, not suggestions.
-- The server keeps no graph between calls: a read tool runs on `Store::load_state`, a write tool on the `Writer` of `Store::begin_write`, so every call pays one load. Keep tool execution fast, and bench a change to the load path with `make bench`.
-- Test with a real MCP client to verify response format.
-
-## Commit conventions
-
-[Conventional Commits](https://www.conventionalcommits.org/en/v1.0.0/):
+Commits follow [Conventional Commits](https://www.conventionalcommits.org/en/v1.0.0/), `<type>(<scope>): <subject>`, the scope naming the module or the area changed:
 
 ```
-<type>(<scope>): <description>
+fix(store): waiters take the lock in the order they came, under any number of sessions
+feat(hook): a pre-commit gate that judges the staged side by the decisions, installed by install --git-hook
 ```
-
-Types: `feat`, `fix`, `refactor`, `test`, `docs`, `chore`, `perf`, `security`.
-
-Scopes: `store`, `mcp`, `budget`, `commands`, `cli`.
-
-```
-feat(mcp): add related decisions from connected components to get_context
-fix(store): validate component references before writing decision
-fix(mcp): keep a cut tool result valid JSON
-perf(store): single-pass file I/O in load_state
-```
-
-Breaking changes: `BREAKING CHANGE:` in the commit footer.
-
-## Pull request checklist
-
-- [ ] `make ci` passes locally
-- [ ] New behavior has tests
-- [ ] PR description explains *why*, not just *what*
-- [ ] On-disk changes raise `FORMAT_VERSION` and append a migration step
 
 ## Code style
 
-`make fmt` handles formatting and auto-fixable lints. Clippy denies warnings. `thiserror` for error types. Every public function documented. The `[lints]` table in `Cargo.toml` and `clippy.toml` refuse `unsafe`, `unwrap()`, `expect()`, `panic!`, `todo!`, `unimplemented!` and `dbg!` outside tests, `HashMap`/`HashSet` (use the BTree collections), and printing anywhere but `console` (`out!`, `diag!`). An exception is `#[expect(lint, reason = "...")]` at its site; `#[allow]` is refused. `tests/lints.rs` checks that each lint fires.
+The lints are the rules: `[lints]` in `Cargo.toml` and `clippy.toml`, each held by a seeded violation in `tests/lints.rs`. Outside tests, no `unsafe`, `unwrap`, `expect`, `panic!`, `todo!`, `unimplemented!` or `dbg!`; no `HashMap` or `HashSet`; output only through `console`'s `out!` and `diag!`; the clock only through `Timestamp::now`. An exception is `#[expect(lint, reason = "...")]` at its site; `#[allow]` is refused. Errors are `thiserror` types.

@@ -78,3 +78,19 @@ jobs:
         with:
           tool: cargo-deny
       - run: make audit
+
+  links:
+    name: Links
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+      # The action holds no manifest of lychee, so cargo-binstall, installed
+      # from its own manifest and checked, fetches lychee 0.24.2 from lychee's
+      # release without a checksum; BINSTALL_STRATEGIES keeps it from falling
+      # back to QuickInstall or a build.
+      - uses: taiki-e/install-action@b581dad4aab2de49d9f6c9a8dfadeeef765c8960 # v2.90.13
+        env:
+          BINSTALL_STRATEGIES: crate-meta-data
+        with:
+          tool: lychee@0.24.2
+      - run: make links

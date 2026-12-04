@@ -443,7 +443,7 @@ mod tests {
         let cases: [(String, String); 14] = [
             ("</parameter>".into(), "</parameter".into()),
             ("<parameter name=\"choice\">".into(), "<parameter".into()),
-            ("<invoke name=\"get_context\">".into(), "<invoke".into()),
+            ("<invoke name=\"brief\">".into(), "<invoke".into()),
             ("</function_calls>".into(), "</function_calls".into()),
             ("</choice>".into(), "</choice>".into()),
             ("</reason>".into(), "</reason>".into()),
@@ -454,7 +454,7 @@ mod tests {
             ("</alternatives>".into(), "</alternatives>".into()),
             (format!("</{ns}parameter>"), format!("</{ns}parameter")),
             (
-                format!("<{ns}invoke name=\"get_context\">"),
+                format!("<{ns}invoke name=\"brief\">"),
                 format!("<{ns}invoke"),
             ),
             (
