@@ -9,6 +9,8 @@ This project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.htm
 
 ## [Unreleased]
 
+## [0.4.0] — 2026-12-04
+
 0.4.0 replaces the 0.3 surface: a new file format, five MCP tools, a code index, and checks that need no model. `trurlic migrate` carries an existing graph over. Each command's `--help` and each tool's schema hold the detail.
 
 ### Added
@@ -370,7 +372,8 @@ any MCP-compatible coding agent.
 - TypeScript frontend tests (force layout, camera, culling, edges, geometry, level-of-detail, graph state, drag, hover, selection, search).
 - CodSpeed benchmarks for store operations (via `criterion` / `codspeed-criterion-compat`).
 
-[Unreleased]: https://github.com/trurlic-labs/trurlic/compare/v0.3.2...HEAD
+[Unreleased]: https://github.com/trurlic-labs/trurlic/compare/v0.4.0...HEAD
+[0.4.0]: https://github.com/trurlic-labs/trurlic/compare/v0.3.2...v0.4.0
 [0.3.2]: https://github.com/trurlic-labs/trurlic/compare/v0.3.1...v0.3.2
 [0.3.1]: https://github.com/trurlic-labs/trurlic/compare/v0.3.0...v0.3.1
 [0.3.0]: https://github.com/trurlic-labs/trurlic/releases/tag/v0.3.0
