@@ -83,7 +83,7 @@ An arrow names the modules the module's non-test code may name, as `MAP` in `lib
 | Shared-graph history / its past as a review reads it: since a commit, of an origin, after the last accept | `store/write/history.rs`, `git/graph/` / `store/write/past.rs` (`GraphRange`), `git/graph/log.rs` |
 | Format version check / migration registry / carrying one out | `store/format/standing.rs` / `store/format/migration/` / `store/write/migrate.rs` |
 | Size and count limits | `store/model/limits.rs` |
-| A file's read by a name another process could replace, judged on its handle (all but `git`'s `info/attributes` and `apply`'s batch file): no FIFO waited on, and for the page's text and the lock file no symlink followed at its name (`libc`'s flags on Unix) | `store/format/regular.rs` |
+| A file's read by a name another process could replace, judged on its handle (all but `git`'s `info/attributes` and `apply`'s batch file): no FIFO waited on, and for the page's text, a file of a review's side on disk, a file `install` reads and the lock file no symlink followed at its name (`libc`'s flags on Unix) | `store/format/regular.rs` |
 | A decision's proof: its forms and their read / which proof governs / the path grammar an anchor and a rule entry share | `store/model/proof.rs` / `Decision::proofs` in `store/model/schema.rs` / `store/model/path.rs` |
 | `[ownership] ask_first` / whether a decision asks the owner first / what of a decision waits for the owner | `store/model/ownership.rs` / `store/graph/ownership.rs` / `store/graph/waiting.rs` |
 | Tool specs (schema = parser) | `tools/spec/` |

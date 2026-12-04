@@ -7,8 +7,8 @@
 //! (`a` of `[a.b]`) is defined by its first key. An array of tables, or
 //! of inline tables, is one definition of its key over every element, and
 //! each element defines its keys under the array's path with no index:
-//! a key two elements hold is two definitions, which a symbol names as
-//! ambiguous.
+//! a key two elements hold is one path with two definitions, which a
+//! symbol names together.
 //!
 //! The crate's parser refuses a nesting past its own recursion limit, which
 //! is below [`MAX_NESTING`]; the walk refuses one past that bound whatever

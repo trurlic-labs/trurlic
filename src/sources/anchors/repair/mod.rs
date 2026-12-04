@@ -7,13 +7,13 @@
 //! the code root.
 //!
 //! A call runs at most eight git processes for them, whatever the history:
-//! the diff of what is not committed; one log limited to the stale
-//! anchors' paths, ended once each has shown the changes it needs; two for
-//! the read of the stale symbols' files around those changes, which finds
-//! the losses; the walk, ended after the oldest commit a gone path or a
-//! loss names, and not run when none does; two for the read of the files
-//! each loss changed, around it and since; and the eighth, `HEAD` read
-//! alone when a repair stands and no walk was read or the walk failed.
+//! two for the read of what is not committed, which names the commit of
+//! `HEAD` too; one log limited to the stale anchors' paths, ended once each
+//! has shown the changes it needs; two for the read of the stale symbols'
+//! files around those changes, which finds the losses; the walk, ended
+//! after the oldest commit a gone path or a loss names, and not run when
+//! none does; and two for the read of the files each loss changed, around
+//! it and since.
 //! What trurlic reads and parses ends at the oldest commit asked; without
 //! a commit-graph, which trurlic never writes, the limited log and the
 //! walk cost git a visit of every reachable commit. The blobs are indexed
