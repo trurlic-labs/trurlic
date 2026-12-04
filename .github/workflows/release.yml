@@ -3,7 +3,8 @@
 # Triggered by pushing a tag matching `v*` (e.g. `v0.1.0`).
 #
 # Flow:
-#   1. Build per-target binaries (5 targets).
+#   1. Build per-target binaries (2 targets, x86_64 and aarch64 Linux), each
+#      natively on a runner of its architecture.
 #   2. Assemble reproducible archives with SHA-256 checksums.
 #   3. Attest build provenance (SLSA) + generate SBOM.
 #   4. Sign everything with minisign.
@@ -31,34 +32,22 @@ jobs:
 
   build:
     name: Build (${{ matrix.target }})
-    runs-on: ${{ matrix.os }}
+    runs-on: ${{ matrix.runner }}
     permissions:
       id-token: write
       attestations: write
     strategy:
       fail-fast: false
       matrix:
+        # A binary's glibc floor is its build host's: 22.04's is 2.35, where
+        # ubuntu-latest's moves with its image. 22.04 is the oldest image
+        # GitHub hosts; when it is retired the next oldest takes its place,
+        # and the floor the README and install.sh state moves with it.
         include:
           - target: x86_64-unknown-linux-gnu
-            os: ubuntu-latest
-            cross: false
-            archive: tar.gz
+            runner: ubuntu-22.04
           - target: aarch64-unknown-linux-gnu
-            os: ubuntu-latest
-            cross: true
-            archive: tar.gz
-          - target: x86_64-apple-darwin
-            os: macos-latest
-            cross: false
-            archive: tar.gz
-          - target: aarch64-apple-darwin
-            os: macos-latest
-            cross: false
-            archive: tar.gz
-          - target: x86_64-pc-windows-msvc
-            os: windows-latest
-            cross: false
-            archive: zip
+            runner: ubuntu-22.04-arm
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
 
@@ -78,22 +67,8 @@ jobs:
           toolchain: ${{ env.RUST_TOOLCHAIN }}
           targets: ${{ matrix.target }}
 
-      - name: Install cross
-        if: matrix.cross
-        run: cargo install cross --locked
-
-      - name: Install GNU tar (macOS)
-        if: runner.os == 'macOS'
-        run: brew install gnu-tar
-
       - name: Build
-        shell: bash
-        run: |
-          if [ "${{ matrix.cross }}" = "true" ]; then
-            cross build --locked --release --target ${{ matrix.target }}
-          else
-            cargo build --locked --release --target ${{ matrix.target }}
-          fi
+        run: cargo build --locked --release --target ${{ matrix.target }}
 
       - name: Assemble release archive
         shell: bash
@@ -107,45 +82,28 @@ jobs:
           SOURCE_DATE_EPOCH="$(git log -1 --pretty=%ct)"
           export SOURCE_DATE_EPOCH
 
-          # Locate binary.
-          BIN="trurlic"
-          if [ "${{ matrix.archive }}" = "zip" ]; then
-            BIN="trurlic.exe"
-          fi
-
-          if [ ! -f "${BIN_DIR}/${BIN}" ]; then
-            echo "::error::Binary ${BIN_DIR}/${BIN} not found — build may have failed"
+          if [ ! -f "${BIN_DIR}/trurlic" ]; then
+            echo "::error::Binary ${BIN_DIR}/trurlic not found — build may have failed"
             exit 1
           fi
 
           mkdir -p "${STAGING}"
-          cp "${BIN_DIR}/${BIN}" "${STAGING}/"
+          cp "${BIN_DIR}/trurlic" "${STAGING}/"
 
-          if [ "${{ matrix.archive }}" = "zip" ]; then
-            ARCHIVE="${STAGING}.zip"
-            7z a -tzip -mtc=off "${ARCHIVE}" "${STAGING}"
-          else
-            TAR=tar
-            command -v gtar >/dev/null 2>&1 && TAR=gtar
-            ARCHIVE="${STAGING}.tar.gz"
-            "$TAR" --sort=name \
-                   --mtime="@${SOURCE_DATE_EPOCH}" \
-                   --owner=0 --group=0 --numeric-owner \
-                   --format=gnu \
-                   -cf - "${STAGING}" \
-              | gzip -n -9 > "${ARCHIVE}"
-          fi
+          ARCHIVE="${STAGING}.tar.gz"
+          tar --sort=name \
+              --mtime="@${SOURCE_DATE_EPOCH}" \
+              --owner=0 --group=0 --numeric-owner \
+              --format=gnu \
+              -cf - "${STAGING}" \
+            | gzip -n -9 > "${ARCHIVE}"
 
           echo "ARCHIVE=${ARCHIVE}" >> "$GITHUB_ENV"
 
       - name: Generate SHA-256 checksum
         shell: bash
         run: |
-          if command -v sha256sum >/dev/null 2>&1; then
-            sha256sum "${{ env.ARCHIVE }}" > "${{ env.ARCHIVE }}.sha256"
-          else
-            shasum -a 256 "${{ env.ARCHIVE }}" > "${{ env.ARCHIVE }}.sha256"
-          fi
+          sha256sum "${{ env.ARCHIVE }}" > "${{ env.ARCHIVE }}.sha256"
           echo "::group::Checksum"
           cat "${{ env.ARCHIVE }}.sha256"
           echo "::endgroup::"
@@ -196,15 +154,15 @@ jobs:
           ls -lhR artifacts/
           echo "::endgroup::"
 
-          ARCHIVE_COUNT=$(find artifacts -name '*.tar.gz' -o -name '*.zip' | grep -v '\.sha256' | wc -l)
+          ARCHIVE_COUNT=$(find artifacts -name '*.tar.gz' | wc -l)
           CHECKSUM_COUNT=$(find artifacts -name '*.sha256' | wc -l)
 
-          echo "Archives:  ${ARCHIVE_COUNT} (expected 5)"
-          echo "Checksums: ${CHECKSUM_COUNT} (expected 5)"
+          echo "Archives:  ${ARCHIVE_COUNT} (expected 2)"
+          echo "Checksums: ${CHECKSUM_COUNT} (expected 2)"
 
           FAIL=0
-          [ "$ARCHIVE_COUNT"  -eq 5 ] || { echo "::error::Expected 5 archives, found ${ARCHIVE_COUNT}"; FAIL=1; }
-          [ "$CHECKSUM_COUNT" -eq 5 ] || { echo "::error::Expected 5 checksum files, found ${CHECKSUM_COUNT}"; FAIL=1; }
+          [ "$ARCHIVE_COUNT"  -eq 2 ] || { echo "::error::Expected 2 archives, found ${ARCHIVE_COUNT}"; FAIL=1; }
+          [ "$CHECKSUM_COUNT" -eq 2 ] || { echo "::error::Expected 2 checksum files, found ${CHECKSUM_COUNT}"; FAIL=1; }
           [ -f artifacts/sbom.json ]   || { echo "::error::SBOM not found"; FAIL=1; }
           [ "$FAIL" -eq 0 ] || exit 1
 
@@ -220,7 +178,7 @@ jobs:
         working-directory: artifacts
         run: |
           VERSION="${GITHUB_REF_NAME#v}"
-          sha256sum *.tar.gz *.zip 2>/dev/null \
+          sha256sum *.tar.gz \
             | sort -k2 \
             > "trurlic-v${VERSION}-checksums.sha256"
 
@@ -244,7 +202,7 @@ jobs:
           trap 'rm -f /tmp/minisign.key' EXIT
 
           # Sign every archive and the aggregate checksum file.
-          for f in artifacts/*.tar.gz artifacts/*.zip artifacts/*-checksums.sha256; do
+          for f in artifacts/*.tar.gz artifacts/*-checksums.sha256; do
             [ -f "$f" ] || continue
             printenv MINISIGN_PASSWORD \
               | minisign -S -s /tmp/minisign.key -m "$f" \
@@ -263,9 +221,7 @@ jobs:
           generate_release_notes: true
           files: |
             artifacts/*.tar.gz
-            artifacts/*.zip
             artifacts/*.tar.gz.minisig
-            artifacts/*.zip.minisig
             artifacts/*-checksums.sha256
             artifacts/*-checksums.sha256.minisig
             artifacts/install.sh

@@ -80,6 +80,7 @@ This project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.htm
 - **`trurlic install --ide`, `--binary-path` and `--dry-run`**, and every target but Claude Code, with them `serde_yaml_ng`: the client is a positional value, `trurlic install claude-code`, and the binary that runs it is the one registered.
 - **The MCP server's file watcher** and `notify`.
 - **`chrono`** (RUSTSEC-2026-0543), replaced by a std-only timestamp type writing the same bytes; timestamps outside RFC 3339 are refused.
+- **Release binaries for macOS and Windows.** A release builds `x86_64-unknown-linux-gnu` and `aarch64-unknown-linux-gnu` alone, and `install.sh` refuses any other system or `TRURLIC_TARGET`; elsewhere, `cargo install --locked --git https://github.com/trurlic-labs/trurlic` builds from source. Each is built on an Ubuntu 22.04 runner of its architecture and runs on glibc 2.35 or newer.
 
 ### Fixed
 

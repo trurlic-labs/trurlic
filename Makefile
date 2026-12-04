@@ -1,4 +1,4 @@
-.PHONY: install test bench check fmt audit page ci setup clean
+.PHONY: install test bench check fmt msrv audit page ci setup clean
 
 # ── Install ───────────────────────────────────────────────────────────────────
 # Installs to ~/.local/bin/ — same location as install.sh for end users.
@@ -42,6 +42,15 @@ test:
 bench:
 	GIT_CONFIG_NOSYSTEM=1 GIT_CONFIG_GLOBAL=/dev/null cargo bench --locked --features bench
 
+# ── MSRV ──────────────────────────────────────────────────────────────────────
+# Every target and feature builds with the oldest compiler `rust-version` in
+# Cargo.toml admits; keep the two in step, and the CI job's toolchain. The
+# explicit `+1.90` overrides rust-toolchain.toml, which pins the newer
+# development toolchain.
+
+msrv:
+	cargo +1.90 check --locked --workspace --all-targets --all-features
+
 # ── Audit ─────────────────────────────────────────────────────────────────────
 # Requires `cargo install cargo-deny`.
 
@@ -61,8 +70,10 @@ page:
 	cd ui && node --test test/*.test.js
 
 # ── CI gate (run before pushing) ──────────────────────────────────────────────
+# Exactly the targets the jobs of .github/workflows/ci.yml run, one a job;
+# tests/ci.rs holds the two equal.
 
-ci: check test audit
+ci: check test page msrv audit
 	@echo "  ✓ All checks passed"
 
 # ── Clean ─────────────────────────────────────────────────────────────────────

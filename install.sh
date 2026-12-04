@@ -1,10 +1,13 @@
 #!/usr/bin/env bash
 # Trurlic installer — downloads and installs the trurlic binary.
 #
-# Usage (recommended — verify before running):
+# Usage (recommended — verify before running): the release's copy and its
+# minisign signature, checked against the release key, the repository's
+# keys/release.minisign.pub.
 #
-#   curl -fsSL https://raw.githubusercontent.com/trurlic-labs/trurlic/master/install.sh -o install.sh
-#   sha256sum install.sh            # compare against install.sh.sha256 from the GitHub Release
+#   curl -fsSLO https://github.com/trurlic-labs/trurlic/releases/latest/download/install.sh
+#   curl -fsSLO https://github.com/trurlic-labs/trurlic/releases/latest/download/install.sh.minisig
+#   minisign -V -m install.sh -P RWRIH8Kh8EblJnNzGzseyluNI3vqSrLnDhkS0rR7+PWvKLAOSpwI9J1R
 #   bash install.sh
 #
 # Usage (convenience one-liner — not recommended for production):
@@ -26,7 +29,11 @@
 #   6. Extracts the binary to the install directory.
 #   7. Verifies the installed binary runs.
 #
-# Requirements: curl (or wget), sha256sum (or shasum), tar, uname, jq
+# Releases are built for x86_64 and aarch64 Linux alone; any other target is
+# refused.
+#
+# Requirements: curl, sha256sum, tar and minisign; jq unless TRURLIC_VERSION
+# names the version, and then wget does where curl is missing.
 set -euo pipefail
 
 # ---------------------------------------------------------------------------
@@ -49,39 +56,29 @@ fail()  { printf "  ${RED}✗ %s${RESET}\n" "$*" >&2; exit 1; }
 # ---------------------------------------------------------------------------
 
 detect_target() {
-    # Allow explicit override via environment.
-    if [ -n "${TRURLIC_TARGET:-}" ]; then
-        case "$TRURLIC_TARGET" in
-            x86_64-unknown-linux-gnu|aarch64-unknown-linux-gnu \
-            |x86_64-apple-darwin|aarch64-apple-darwin)
-                echo "$TRURLIC_TARGET"
-                return ;;
-            *) fail "Unknown TRURLIC_TARGET: $TRURLIC_TARGET" ;;
+    local target="${TRURLIC_TARGET:-}"
+
+    if [ -z "$target" ]; then
+        local os arch
+        os="$(uname -s)"
+        arch="$(uname -m)"
+        case "$arch" in
+            amd64) arch="x86_64"  ;;
+            arm64) arch="aarch64" ;;
+        esac
+        case "$os" in
+            Linux) target="${arch}-unknown-linux-gnu" ;;
+            *)     target="${arch}-${os}" ;;
         esac
     fi
 
-    local os arch
-
-    os="$(uname -s)"
-    arch="$(uname -m)"
-
-    case "$os" in
-        Linux)  os="unknown-linux-gnu"  ;;
-        Darwin) os="apple-darwin"       ;;
-        MINGW*|MSYS*|CYGWIN*)
-            fail "This installer does not support Windows natively.
-  Download the .zip from https://github.com/trurlic-labs/trurlic/releases
-  Or run this script inside WSL." ;;
-        *)      fail "Unsupported operating system: $os" ;;
+    case "$target" in
+        x86_64-unknown-linux-gnu|aarch64-unknown-linux-gnu)
+            echo "$target" ;;
+        *)
+            fail "No release for ${target}: releases are built for x86_64-unknown-linux-gnu and aarch64-unknown-linux-gnu alone.
+  Build from source instead: cargo install --locked --git https://github.com/trurlic-labs/trurlic" ;;
     esac
-
-    case "$arch" in
-        x86_64|amd64)   arch="x86_64"  ;;
-        aarch64|arm64)  arch="aarch64" ;;
-        *)              fail "Unsupported architecture: $arch" ;;
-    esac
-
-    echo "${arch}-${os}"
 }
 
 # ---------------------------------------------------------------------------
@@ -132,14 +129,11 @@ download() {
 verify_checksum() {
     local file="$1" expected="$2"
 
+    command -v sha256sum >/dev/null 2>&1 \
+        || fail "sha256sum not found. Cannot verify download integrity."
+
     local actual
-    if command -v sha256sum >/dev/null 2>&1; then
-        actual="$(sha256sum "$file" | awk '{print $1}')"
-    elif command -v shasum >/dev/null 2>&1; then
-        actual="$(shasum -a 256 "$file" | awk '{print $1}')"
-    else
-        fail "Neither sha256sum nor shasum found. Cannot verify download integrity."
-    fi
+    actual="$(sha256sum "$file" | awk '{print $1}')"
 
     if [ "$actual" != "$expected" ]; then
         fail "Checksum mismatch!\n  Expected: $expected\n  Got:      $actual\n  The download may be corrupted or tampered with."
@@ -188,7 +182,6 @@ verify_signature() {
         fail "minisign is not installed. Signature verification is required.
 
   Install minisign:
-    macOS:  brew install minisign
     Ubuntu: apt install minisign
     Arch:   pacman -S minisign
     Other:  https://jedisct1.github.io/minisign/
@@ -302,6 +295,12 @@ main() {
 
     # --- Post-install verification ---
 
+    local installed_version
+    installed_version="$("${install_dir}/trurlic" --version)" \
+        || fail "${install_dir}/trurlic --version failed: a release binary needs glibc 2.35 or newer.
+  Build from source instead: cargo install --locked --git https://github.com/trurlic-labs/trurlic"
+    ok "${installed_version}"
+
     if ! command -v trurlic >/dev/null 2>&1; then
         echo ""
         printf "  ${DIM}Add to your PATH:${RESET}\n"
@@ -309,20 +308,16 @@ main() {
         echo ""
     fi
 
-    if command -v trurlic >/dev/null 2>&1; then
-        local installed_version
-        installed_version="$(trurlic --version 2>/dev/null || echo 'unknown')"
-        ok "${installed_version}"
-    fi
-
     # --- Done ---
 
     echo ""
-    info "  Next steps:"
+    info "  Next steps, in your project's root:"
     echo ""
-    echo "    cd your-project"
-    echo "    trurlic init --placement tracked"
-    echo "    trurlic serve        # start the MCP server"
+    echo "    trurlic init --placement tracked          # or shared"
+    echo "    trurlic install claude-code               # Claude Code: the MCP server and the skills"
+    echo "    trurlic install claude-code --project     # the protocol in the project's CLAUDE.md"
+    echo ""
+    echo "    For another MCP client, register \`trurlic serve\` and run \`trurlic install --project\`."
     echo ""
 }
 

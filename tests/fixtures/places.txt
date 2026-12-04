@@ -384,6 +384,7 @@ src/tools/status/whole.rs: . src > tools::status::whole
 src/tools/testing.rs: . src > tools::testing
 src/tools/text.rs: . src > tools::text
 src/tools/truncate.rs: . src > tools::truncate
+tests/ci.rs: . tests > 
 tests/integration/accept.rs: . tests/integration > accept
 tests/integration/anchors.rs: . tests/integration > anchors
 tests/integration/apply.rs: . tests/integration > apply

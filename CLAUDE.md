@@ -161,7 +161,7 @@ purity     → code (tests only)           what a module's non-test code may nam
 |---|---|
 | `make check` | fmt, clippy (default and all features), `-D warnings`; the pre-commit hook |
 | `make test` | unit + integration, with `failpoints` |
-| `make ci` | check, test, `cargo deny` |
+| `make ci` | check, test, page, msrv (`cargo check` on `rust-version`'s toolchain), audit (`cargo deny`): exactly the targets CI's jobs run, one a job (`tests/ci.rs`) |
 | `make bench` | criterion over the seeded corpus; local only |
 | `make page` | the page's types equal to the schemas, `tsc` strict, `node --test`; needs Node, which `cargo build` does not |
 

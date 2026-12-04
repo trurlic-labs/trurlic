@@ -1,0 +1,17 @@
+component = "project"
+choice = "A release builds the x86_64 and aarch64 linux-gnu targets alone, each natively on an Ubuntu 22.04 runner of its architecture, install.sh refuses any other, and non-Unix code stays"
+reason = "Every CI job runs on Linux, so a binary for macOS or Windows would ship without a test of the project having run on its system. .github/workflows/release.yml builds each Linux target with cargo on a GitHub-hosted runner of its architecture, ubuntu-22.04 and ubuntu-22.04-arm. A binary linked against glibc 2.35 needs no newer symbol version, so each runs on glibc 2.35 or newer. It attests and signs them, and its release job expects one archive and one checksum of each. install.sh takes the target from uname or TRURLIC_TARGET and refuses any other before it downloads anything, naming cargo install --locked --git as the way to build elsewhere. The source stays portable: its cfg(windows) and cfg(not(unix)) code is kept, so this choice refuses no build from source. No test or rule reads a workflow's matrix or a shell script, so review alone holds it."
+alternatives = [
+    "Keep the macOS and Windows targets: rejected because no CI job runs the tests there, so each of those binaries ships untested",
+    "Drop the cfg(windows) and non-Unix code with the targets: rejected because a build from source on another system would then fail, where the release alone was to shrink",
+    "Build on ubuntu-latest: rejected because the binary's glibc floor then moves with the runner image, 2.39 or newer since Ubuntu 24.04, and it does not start on Ubuntu 22.04, Debian 12 or RHEL 9",
+    "Build in cross's main images: rejected because their glibc floor moves the same way, 2.39 today, and they add a container toolchain beside the runner's",
+    "Build in cross 0.2.5's Ubuntu 16.04 images: rejected because their toolchain, gcc 5.4, is unmaintained and the crate was never built in it",
+]
+status = "proposed"
+origin = "make ci runs what CI runs, and releases are built for Linux alone"
+created = "2026-12-04T17:11:57.174902750Z"
+anchors = [
+    { file = ".github/workflows/release.yml" },
+    { file = "install.sh" },
+]

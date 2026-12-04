@@ -1,7 +1,8 @@
 [advisories]
 # cargo-deny 0.22 narrowed the default to direct dependencies; an
-# unmaintained crate anywhere in the graph still fails the check.
+# unmaintained or unsound crate anywhere in the graph still fails the check.
 unmaintained = "all"
+unsound = "all"
 
 [licenses]
 allow = [
@@ -17,7 +18,16 @@ allow = [
 ]
 
 [bans]
-multiple-versions = "warn"
+# Two versions of one crate are refused in every build, the tests' and the
+# benches' included; each one admitted is skipped with who pulls it.
+multiple-versions = "deny"
+multiple-versions-include-dev = true
+skip = [
+    # clap_derive, serde_derive and thiserror-impl take syn 3. criterion, a
+    # dev-dependency, takes syn 2 through ciborium, half and zerocopy-derive,
+    # whose newest 0.8 release still depends on syn 2.
+    { crate = "syn@2", reason = "zerocopy-derive 0.8, under criterion" },
+]
 wildcards = "deny"
 # The vendored tree-sitter runtime is a path dependency with no version, so
 # that no build takes the unpatched one from crates.io; trurlic is not

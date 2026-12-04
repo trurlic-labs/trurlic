@@ -56,8 +56,10 @@ toml  = "1"
 # Error handling
 thiserror = "2"
 
-# The journal's check that a replay renames the bytes its commit staged
-# (pure Rust, no C/OpenSSL dependency)
+# BLAKE3 is the crate's one hash. Its build script assembles the x86_64
+# SIMD code and compiles the aarch64 NEON code through `cc`, with the C
+# compiler the tree-sitter grammars need already; its portable code is
+# Rust.
 blake3 = "1"
 
 # The token `trurlic ui` makes at its start (src/commands/ui/mod.rs): 16

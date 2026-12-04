@@ -12,7 +12,7 @@
 
 ## Testing
 
-- [ ] `make ci` passes locally (fmt + clippy + test + audit)
+- [ ] `make ci` passes locally
 - [ ] New behavior has tests
 
 ## Checklist
