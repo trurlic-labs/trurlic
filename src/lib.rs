@@ -32,7 +32,7 @@ mod tests {
     use std::collections::{BTreeMap, BTreeSet};
     use std::path::Path;
 
-    use crate::code::tests::{CODE, LAYERS};
+    use crate::code::tests::{CODE, LAYERS, facts};
     use crate::code::{CodeTree, Judge};
     use crate::lint::rules::{RuleFinding, RuleJudgment, judged};
     use crate::purity::Crate;
@@ -41,13 +41,17 @@ mod tests {
 
     /// Each test in a module's root that holds the module to a stricter
     /// rule of its own, by the module's name: `code` and `lint` to their
-    /// allow lists, the parts of `code`, `sources` and `store` to one
-    /// order. A test is named by its path, so one deleted fails to compile
-    /// here.
-    const HELD: [(&str, fn()); 6] = [
+    /// allow lists, the parts of `code`, of its facts, of `sources` and of
+    /// `store` to one order. A test is named by its path, so one deleted
+    /// fails to compile here.
+    const HELD: [(&str, fn()); 7] = [
         (
             "code",
             crate::code::tests::the_index_names_nothing_but_what_its_allow_list_holds,
+        ),
+        (
+            "code",
+            crate::code::tests::facts::each_part_of_the_code_facts_names_only_the_parts_before_it,
         ),
         (
             "code",
@@ -245,21 +249,24 @@ mod tests {
     }
 
     /// The entry of a rule that `name` of [`MAP`] stands for, as the code
-    /// writes the name: a module's node; an item's the file of the module
-    /// that binds it, `src/<m>.rs` or else `src/<m>/mod.rs`, and the root
-    /// file for the root's `Error` and `Result`, written `crate::Error`.
+    /// writes the name: a module's node, `code::index`'s too; an item's the
+    /// file of the module that binds it, `src/<m>.rs` or else
+    /// `src/<m>/mod.rs`, and the root file for the root's `Error` and
+    /// `Result`, written `crate::Error`.
     fn entry_of(name: &str) -> String {
+        let root = Path::new(env!("CARGO_MANIFEST_DIR"));
+        let node = node_of(name);
         match name.rsplit_once("::") {
             None if matches!(name, "Error" | "Result") => "src/lib.rs".to_owned(),
-            None => node_of(name),
-            Some((module, _)) => {
+            Some((module, _)) if !root.join(&node).exists() => {
                 let path = format!("src/{}", module.replace("::", "/"));
                 let file = format!("{path}.rs");
-                match Path::new(env!("CARGO_MANIFEST_DIR")).join(&file).is_file() {
+                match root.join(&file).is_file() {
                     true => file,
                     false => format!("{path}/mod.rs"),
                 }
             }
+            None | Some(_) => node,
         }
     }
 
@@ -279,8 +286,9 @@ mod tests {
     }
 
     /// The rules the module map in the code states, by the nodes each
-    /// judges: one a row of [`MAP`]; the order of the parts of the store
-    /// and of `sources`, each with what its parts may name outside it
+    /// judges: one a row of [`MAP`]; the order of the parts of the store,
+    /// of `sources` and of the code facts, each with what its parts may
+    /// name outside it
     /// ([`parts`]); and the order of the code index's layers, with the
     /// store items and the path dependencies of their rows. A row grants no
     /// dependency: of the allow lists, only `code`'s grants a path
@@ -305,6 +313,7 @@ mod tests {
         });
         let store = parts("store", &store::tests::PARTS, &store::tests::OUTSIDE);
         let sources = parts("sources", &sources::tests::PARTS, &sources::tests::OUTSIDE);
+        let facts = parts("code::facts", &facts::PARTS, &facts::OUTSIDE);
         let layers = LAYERS.iter().map(|(layer, _, _)| node_of(layer)).collect();
         let crates: Vec<&str> = LAYERS.iter().flat_map(|row| row.2).copied().collect();
         let items = CODE
@@ -319,7 +328,7 @@ mod tests {
                 ordered: true,
             },
         );
-        rows.chain([store, sources, layers]).collect()
+        rows.chain([store, sources, facts, layers]).collect()
     }
 
     /// The rule the order of `module`'s `parts` states, by the nodes it
@@ -341,9 +350,10 @@ mod tests {
 
     /// The rules of this repository's graph that judge a node under `src/`
     /// state the module map in the code and no more, both ways: each row of
-    /// [`MAP`] and each order of the parts of the store and of `sources`
-    /// and of the code index's layers is a rule of one decision, allowing
-    /// exactly the nodes its names stand for ([`entry_of`]). A revision's proposed rule is held
+    /// [`MAP`] and each order of the parts of the store, of `sources`, of
+    /// the code facts and of the code index's layers is a rule of one
+    /// decision, allowing exactly the nodes its names stand for
+    /// ([`entry_of`]). A revision's proposed rule is held
     /// to the map as its governing rule is, so neither may differ from it.
     /// A rule over other nodes is left alone.
     #[test]
@@ -408,7 +418,7 @@ mod tests {
     /// import its rule forbids and no other rule judges: the file it is
     /// written at the end of, the path it names and the node that path
     /// names.
-    const SEEDS: [(&str, &str, &str, &str); 19] = [
+    const SEEDS: [(&str, &str, &str, &str); 20] = [
         (
             "the-store-names-only-git-the-console-the-failpoints-and-the-error",
             "src/store/mod.rs",
@@ -480,6 +490,12 @@ mod tests {
             "src/sources/read/mod.rs",
             "crate::sources::anchors::checked_tree",
             "src/sources/anchors/mod.rs",
+        ),
+        (
+            "the-parts-of-the-code-facts-depend-one-way",
+            "src/code/facts/crates/mod.rs",
+            "crate::code::facts::tree::CodeTree",
+            "src/code/facts/tree/mod.rs",
         ),
         (
             "sources-names-the-code-index-lint-review-the-store-git-and-the-console-and-no-tool",

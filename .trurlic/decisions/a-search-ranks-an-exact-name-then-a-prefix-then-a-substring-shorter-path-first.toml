@@ -11,12 +11,12 @@ accepted_via = "elicitation"
 origin = "decision cleanup"
 created = "2026-11-28T02:57:55.156109733Z"
 anchors = [
-    { file = "src/code/facts/search.rs", symbol = "CodeTree::search" },
-    { file = "src/code/facts/search.rs", symbol = "matched" },
-    { file = "src/code/facts/search.rs", symbol = "name_match" },
-    { file = "src/code/facts/search.rs", symbol = "rank" },
+    { file = "src/code/facts/tree/search.rs", symbol = "CodeTree::search" },
+    { file = "src/code/facts/tree/search.rs", symbol = "matched" },
+    { file = "src/code/facts/tree/search.rs", symbol = "name_match" },
+    { file = "src/code/facts/tree/search.rs", symbol = "rank" },
 ]
 
 [proof.test]
-file = "src/code/facts/search.rs"
+file = "src/code/facts/tree/search.rs"
 symbol = "tests::hits_of_one_match_are_ranked_by_the_shorter_path_then_its_bytes"

@@ -10,11 +10,11 @@ status = "proposed"
 origin = "an anchor's verdict agrees across checkouts"
 created = "2026-11-24T09:45:08.417022803Z"
 anchors = [
-    { file = "src/code/facts/code_facts.rs", symbol = "CodeFacts::resolve" },
-    { file = "src/code/facts/code_facts.rs", symbol = "Resolution" },
-    { file = "src/code/facts/code_facts.rs", symbol = "Resolution::Unreached" },
-    { file = "src/code/facts/code_facts.rs", symbol = "Target" },
-    { file = "src/code/facts/entry.rs", symbol = "FileFault" },
+    { file = "src/code/facts/anchors/entry.rs", symbol = "FileFault" },
+    { file = "src/code/facts/anchors/resolution.rs", symbol = "CodeFacts::resolve" },
+    { file = "src/code/facts/anchors/resolution.rs", symbol = "Resolution" },
+    { file = "src/code/facts/anchors/resolution.rs", symbol = "Resolution::Unreached" },
+    { file = "src/code/facts/anchors/resolution.rs", symbol = "Target" },
     { file = "src/git/held.rs", symbol = "Held::holds_file" },
     { file = "src/sources/read/reads.rs", symbol = "Probed::judge" },
     { file = "src/sources/read/reads.rs", symbol = "probe" },

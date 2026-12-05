@@ -10,10 +10,10 @@ accepted_via = "elicitation"
 origin = "decision cleanup"
 created = "2026-11-28T00:39:42.663158794Z"
 anchors = [
-    { file = "src/code/facts/tree.rs", symbol = "CodeTree::node" },
-    { file = "src/code/facts/tree.rs", symbol = "address_of" },
+    { file = "src/code/facts/tree/code_tree.rs", symbol = "CodeTree::node" },
+    { file = "src/code/facts/tree/code_tree.rs", symbol = "address_of" },
 ]
 
 [proof.test]
-file = "src/code/facts/tree.rs"
+file = "src/code/facts/tree/code_tree.rs"
 symbol = "tests::every_node_reads_back_from_its_address_and_no_other_spelling_names_one"

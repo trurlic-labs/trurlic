@@ -11,7 +11,7 @@ status = "proposed"
 origin = "an unresolved anchor names only the change that removed the file at its path"
 created = "2026-11-28T00:39:42.663158794Z"
 anchors = [
-    { file = "src/code/facts/level.rs", symbol = "Level::lies_in" },
+    { file = "src/code/facts/tree/level.rs", symbol = "Level::lies_in" },
     { file = "src/sources/map/level.rs", symbol = "DecisionCounts" },
     { file = "src/sources/map/level.rs", symbol = "Tallied::of" },
     { file = "src/sources/map/listed.rs", symbol = "Marks::of" },

@@ -9,16 +9,16 @@ status = "proposed"
 origin = "a 2015-edition crate's paths are read as edition 2015 reads them"
 created = "2026-12-02T16:14:01.293502299Z"
 anchors = [
-    { file = "src/code/facts/modules.rs", symbol = "Modules::of" },
-    { file = "src/code/facts/packages.rs", symbol = "Packages::goes_by" },
-    { file = "src/code/facts/packages.rs", symbol = "Packages::nodes" },
-    { file = "src/code/facts/packages.rs", symbol = "libraries" },
-    { file = "src/code/facts/reading.rs", symbol = "Resolver::crates" },
-    { file = "src/code/facts/reading.rs", symbol = "Resolver::prelude" },
+    { file = "src/code/facts/crates/packages.rs", symbol = "Packages::goes_by" },
+    { file = "src/code/facts/crates/packages.rs", symbol = "Packages::nodes" },
+    { file = "src/code/facts/crates/packages.rs", symbol = "libraries" },
+    { file = "src/code/facts/imports/extern_prelude.rs", symbol = "Resolver::crates" },
+    { file = "src/code/facts/imports/extern_prelude.rs", symbol = "Resolver::prelude" },
+    { file = "src/code/facts/imports/modules.rs", symbol = "Modules::of" },
 ]
 
 [proof.test]
-file = "src/code/facts/reading.rs"
+file = "src/code/facts/rules/names.rs"
 symbol = "tests::a_name_no_scope_binds_names_the_dependency_its_package_spells_so"
 
 [accepted_text]
@@ -31,5 +31,5 @@ alternatives = [
 accepted_via = "elicitation"
 
 [accepted_text.proof.test]
-file = "src/code/facts/reading.rs"
+file = "src/code/facts/rules/names.rs"
 symbol = "tests::a_name_no_scope_binds_names_the_dependency_its_package_spells_so"

@@ -1,12 +1,11 @@
 //! What a Rust file's index holds of the paths it names, as its segments
 //! are spelled: each import, with the line of its last segment, where it
-//! stands and what its first segment is, what binds a first name in a
-//! block or an item, and the macros it invokes by name alone. The Rust
-//! resolver writes them
-//! (`parse/rust/imports.rs`); the facts over a tree read them
-//! (`facts/imports.rs`, `facts/reading.rs`). What a path resolves to
-//! depends on the other files of the tree, so no index holds it, and an
-//! index stays a function of its file's kind and bytes.
+//! stands and what its first segment is, what binds a first name in a block
+//! or an item, and the macros it invokes by name alone. The Rust resolver
+//! writes them (`parse/rust/imports.rs`); the facts over a tree read them
+//! (`facts/imports/resolver.rs`, `facts/imports/reading.rs`). What a path
+//! resolves to depends on the other files of the tree, so no index holds
+//! it, and an index stays a function of its file's kind and bytes.
 //!
 //! A path is a chain of steps, one a segment, each after the one before
 //! it. The entries of a `use` list share the steps of its prefix, so what

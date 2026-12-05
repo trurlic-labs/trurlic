@@ -67,6 +67,8 @@ pub(crate) mod tests {
 
     use crate::purity::{AllowList, Crate};
 
+    pub(crate) use super::facts::tests as facts;
+
     /// What the code index may name: the store's value type an anchor is,
     /// a few items of `std` that hold no path, its parser, its grammars, its
     /// hash and the TOML reader.

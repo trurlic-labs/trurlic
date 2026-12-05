@@ -10,8 +10,8 @@ accepted_via = "elicitation"
 origin = "decision cleanup"
 created = "2026-11-28T06:03:22.755348004Z"
 anchors = [
-    { file = "src/code/facts/frame.rs", symbol = "Impls" },
-    { file = "src/code/facts/frame.rs", symbol = "holder_name" },
-    { file = "src/code/facts/frame.rs", symbol = "impl_name" },
+    { file = "src/code/facts/tree/frame.rs", symbol = "Impls" },
+    { file = "src/code/facts/tree/frame.rs", symbol = "holder_name" },
+    { file = "src/code/facts/tree/frame.rs", symbol = "impl_name" },
     { file = "src/code/index/kinds.rs", symbol = "SelfType" },
 ]

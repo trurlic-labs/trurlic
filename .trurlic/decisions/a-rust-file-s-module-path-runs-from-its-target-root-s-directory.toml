@@ -11,17 +11,17 @@ status = "proposed"
 origin = "a use's first name leads as its crate's edition reads it, and a cfg_attr path is read in every string form and as test code where only a test builds it"
 created = "2026-11-27T21:24:16.080164756Z"
 anchors = [
-    { file = "src/code/facts/modules.rs", symbol = "Modules::by_target" },
-    { file = "src/code/facts/places.rs", symbol = "Module" },
-    { file = "src/code/facts/places.rs", symbol = "ModulePaths" },
-    { file = "src/code/facts/places.rs", symbol = "Unresolved" },
-    { file = "src/code/facts/walk.rs", symbol = "Reach" },
-    { file = "src/code/facts/walk.rs", symbol = "walk" },
+    { file = "src/code/facts/imports/modules.rs", symbol = "Modules::by_target" },
+    { file = "src/code/facts/modules/places.rs", symbol = "Module" },
+    { file = "src/code/facts/modules/places.rs", symbol = "ModulePaths" },
+    { file = "src/code/facts/modules/places.rs", symbol = "Unresolved" },
+    { file = "src/code/facts/modules/walk.rs", symbol = "Reach" },
+    { file = "src/code/facts/modules/walk.rs", symbol = "walk" },
     { file = "src/code/parse/rust/marks.rs", symbol = "module_paths" },
 ]
 
 [proof.test]
-file = "src/code/facts/tree.rs"
+file = "src/code/facts/tree/code_tree.rs"
 symbol = "tests::a_rust_file_is_at_its_module_path_from_its_targets_root_directory"
 
 [accepted_text]
@@ -34,5 +34,5 @@ alternatives = [
 accepted_via = "elicitation"
 
 [accepted_text.proof.test]
-file = "src/code/facts/tree.rs"
+file = "src/code/facts/tree/code_tree.rs"
 symbol = "tests::a_rust_file_is_at_its_module_path_from_its_targets_root_directory"

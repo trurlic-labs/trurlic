@@ -9,15 +9,15 @@ status = "proposed"
 origin = "an anchor's verdict agrees across checkouts"
 created = "2026-11-27T21:24:16.080164756Z"
 anchors = [
-    { file = "src/code/facts/tree.rs", symbol = "CodeTree::of" },
-    { file = "src/code/facts/tree.rs", symbol = "Shape" },
-    { file = "src/code/facts/tree.rs", symbol = "insert" },
-    { file = "src/code/facts/tree.rs", symbol = "nodes" },
+    { file = "src/code/facts/tree/code_tree.rs", symbol = "CodeTree::of" },
+    { file = "src/code/facts/tree/code_tree.rs", symbol = "Shape" },
+    { file = "src/code/facts/tree/code_tree.rs", symbol = "insert" },
+    { file = "src/code/facts/tree/code_tree.rs", symbol = "nodes" },
     { file = "src/sources/read/reads.rs", symbol = "probe_anchored" },
 ]
 
 [proof.test]
-file = "src/code/facts/tree.rs"
+file = "src/code/facts/tree/code_tree.rs"
 symbol = "tests::a_node_is_a_walked_file_an_anchored_path_or_a_directory_above_one"
 
 [accepted_text]
@@ -30,5 +30,5 @@ alternatives = [
 accepted_via = "elicitation"
 
 [accepted_text.proof.test]
-file = "src/code/facts/tree.rs"
+file = "src/code/facts/tree/code_tree.rs"
 symbol = "tests::a_node_is_a_walked_file_an_anchored_path_or_a_directory_above_one"

@@ -11,17 +11,17 @@ status = "proposed"
 origin = "a use's first name leads as its crate's edition reads it, and a cfg_attr path is read in every string form and as test code where only a test builds it"
 created = "2026-12-05T20:26:01.109454910Z"
 anchors = [
-    { file = "src/code/facts/crate_graph.rs", symbol = "Graph::editions" },
-    { file = "src/code/facts/editions.rs", symbol = "FirstRead" },
-    { file = "src/code/facts/editions.rs", symbol = "Resolver::by_edition" },
-    { file = "src/code/facts/editions.rs", symbol = "Resolver::lead_of" },
-    { file = "src/code/facts/editions.rs", symbol = "RootNames" },
-    { file = "src/code/facts/editions.rs", symbol = "first_reads" },
-    { file = "src/code/facts/editions.rs", symbol = "leads" },
-    { file = "src/code/facts/held.rs", symbol = "HeldNames::lead" },
+    { file = "src/code/facts/crates/crate_graph.rs", symbol = "Graph::editions" },
+    { file = "src/code/facts/imports/editions.rs", symbol = "FirstRead" },
+    { file = "src/code/facts/imports/editions.rs", symbol = "Resolver::by_edition" },
+    { file = "src/code/facts/imports/editions.rs", symbol = "Resolver::lead_of" },
+    { file = "src/code/facts/imports/editions.rs", symbol = "RootNames" },
+    { file = "src/code/facts/imports/editions.rs", symbol = "first_reads" },
+    { file = "src/code/facts/imports/editions.rs", symbol = "leads" },
+    { file = "src/code/facts/imports/held.rs", symbol = "HeldNames::lead" },
     { file = "src/code/lexical/manifest.rs", symbol = "package_edition" },
 ]
 
 [proof.test]
-file = "src/code/facts/editions.rs"
+file = "src/code/facts/imports/editions.rs"
 symbol = "tests::a_use_path_of_a_2015_crate_starts_at_the_crate_root"

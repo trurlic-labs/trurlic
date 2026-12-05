@@ -9,10 +9,10 @@ status = "proposed"
 origin = "a crate's targets are the ones its manifest states"
 created = "2026-12-01T13:12:29.849743678Z"
 anchors = [
-    { file = "src/code/facts/node.rs", symbol = "CodeTree::module" },
-    { file = "src/code/facts/node.rs", symbol = "CodeTree::target_root" },
-    { file = "src/code/facts/node.rs", symbol = "directory_modules" },
-    { file = "src/code/facts/walk.rs", symbol = "children_directory" },
+    { file = "src/code/facts/modules/walk.rs", symbol = "children_directory" },
+    { file = "src/code/facts/tree/node.rs", symbol = "CodeTree::module" },
+    { file = "src/code/facts/tree/node.rs", symbol = "CodeTree::target_root" },
+    { file = "src/code/facts/tree/node.rs", symbol = "directory_modules" },
 ]
 
 [accepted_text]

@@ -10,13 +10,13 @@ status = "proposed"
 origin = "a 2015-edition crate's paths are read as edition 2015 reads them"
 created = "2026-12-05T19:48:29.563151222Z"
 anchors = [
-    { file = "src/code/facts/targets.rs", symbol = "Discovery::found" },
-    { file = "src/code/facts/targets.rs", symbol = "Discovery::roots" },
-    { file = "src/code/facts/targets.rs", symbol = "Roots::of" },
+    { file = "src/code/facts/crates/targets.rs", symbol = "Discovery::found" },
+    { file = "src/code/facts/crates/targets.rs", symbol = "Discovery::roots" },
+    { file = "src/code/facts/crates/targets.rs", symbol = "Roots::of" },
     { file = "src/code/index/manifest.rs", symbol = "Package::discovery_of" },
     { file = "src/code/lexical/manifest.rs", symbol = "targets" },
 ]
 
 [proof.test]
-file = "src/code/facts/tree.rs"
+file = "src/code/facts/tree/code_tree.rs"
 symbol = "tests::a_target_is_rooted_at_the_path_its_manifest_states_and_nowhere_discovery_is_off"

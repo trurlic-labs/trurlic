@@ -11,7 +11,7 @@ origin = "decision cleanup"
 created = "2026-11-24T09:45:08.417022803Z"
 anchors = [
     { file = "src/code" },
-    { file = "src/code/facts/code_facts.rs", symbol = "CodeFacts::new" },
+    { file = "src/code/facts/anchors/code_facts.rs", symbol = "CodeFacts::new" },
     { file = "src/code/mod.rs", symbol = "tests::the_index_names_nothing_but_what_its_allow_list_holds" },
     { file = "src/purity/pure.rs", symbol = "Crate::faults" },
     { file = "src/purity/pure.rs", symbol = "STD_MODULES" },

@@ -11,13 +11,13 @@ accepted_via = "elicitation"
 origin = "decision cleanup"
 created = "2026-11-27T21:24:16.080164756Z"
 anchors = [
-    { file = "src/code/facts/crate_graph.rs", symbol = "Edge" },
-    { file = "src/code/facts/crate_graph.rs", symbol = "Endpoint" },
-    { file = "src/code/facts/crate_graph.rs", symbol = "crates" },
+    { file = "src/code/facts/crates/crate_graph.rs", symbol = "Edge" },
+    { file = "src/code/facts/crates/crate_graph.rs", symbol = "Endpoint" },
+    { file = "src/code/facts/crates/crate_graph.rs", symbol = "crates" },
     { file = "src/code/index/manifest.rs", symbol = "Manifest" },
     { file = "src/code/lexical/manifest.rs", symbol = "manifest" },
 ]
 
 [proof.test]
-file = "src/code/facts/crate_graph.rs"
+file = "src/code/facts/crates/crate_graph.rs"
 symbol = "tests::a_crates_edges_are_its_path_and_workspace_dependencies_once_a_kind"

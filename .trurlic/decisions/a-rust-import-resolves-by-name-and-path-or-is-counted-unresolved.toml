@@ -10,11 +10,11 @@ status = "proposed"
 origin = "a path through a use of another workspace crate's name is an edge to that use's file, and a frame lists its file's unresolved imports"
 created = "2026-11-27T23:27:09.715654771Z"
 anchors = [
-    { file = "src/code/facts/held.rs", symbol = "HeldNames" },
-    { file = "src/code/facts/imports.rs", symbol = "Resolver" },
-    { file = "src/code/facts/imports.rs", symbol = "Resolver::only_file" },
-    { file = "src/code/facts/imports.rs", symbol = "Resolver::step_into" },
-    { file = "src/code/facts/imports.rs", symbol = "file_edges" },
+    { file = "src/code/facts/imports/held.rs", symbol = "HeldNames" },
+    { file = "src/code/facts/imports/resolver.rs", symbol = "Resolver" },
+    { file = "src/code/facts/imports/resolver.rs", symbol = "Resolver::only_file" },
+    { file = "src/code/facts/imports/resolver.rs", symbol = "Resolver::step_into" },
+    { file = "src/code/facts/imports/resolver.rs", symbol = "file_edges" },
 ]
 
 [accepted_text]

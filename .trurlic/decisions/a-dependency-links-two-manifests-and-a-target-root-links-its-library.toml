@@ -9,13 +9,13 @@ status = "proposed"
 origin = "a crate's targets are the ones its manifest states"
 created = "2026-12-01T12:24:03.038450987Z"
 anchors = [
-    { file = "src/code/facts/links.rs", symbol = "dependencies" },
-    { file = "src/code/facts/links.rs", symbol = "libraries" },
+    { file = "src/code/facts/tree/links.rs", symbol = "dependencies" },
+    { file = "src/code/facts/tree/links.rs", symbol = "libraries" },
     { file = "src/code/index/manifest.rs", symbol = "TargetKind::uses_library" },
 ]
 
 [proof.test]
-file = "src/code/facts/links.rs"
+file = "src/code/facts/tree/links.rs"
 symbol = "tests::a_link_runs_from_a_file_to_a_file_for_imports_dependencies_and_a_target_s_library"
 
 [accepted_text]
@@ -28,5 +28,5 @@ alternatives = [
 accepted_via = "elicitation"
 
 [accepted_text.proof.test]
-file = "src/code/facts/links.rs"
+file = "src/code/facts/tree/links.rs"
 symbol = "tests::a_link_runs_from_a_file_to_a_file_for_imports_dependencies_and_a_target_s_library"

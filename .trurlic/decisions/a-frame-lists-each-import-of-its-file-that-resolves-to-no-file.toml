@@ -10,12 +10,12 @@ status = "proposed"
 origin = "a macro's path names a macro, an unread #[macro_use] module leaves bare invocations unknown, and a file's own macro hides only the invocations its textual scope reaches"
 created = "2026-12-05T20:08:30.744740427Z"
 anchors = [
-    { file = "src/code/facts/unresolved.rs", symbol = "CodeTree::unresolved_imports" },
-    { file = "src/code/facts/unresolved.rs", symbol = "Resolver::unresolved" },
+    { file = "src/code/facts/tree/unresolved.rs", symbol = "CodeTree::unresolved_imports" },
+    { file = "src/code/facts/tree/unresolved.rs", symbol = "Resolver::unresolved" },
     { file = "src/sources/map/frame.rs", symbol = "UnresolvedImport" },
     { file = "src/tools/map/frame.rs", symbol = "declare_lists" },
 ]
 
 [proof.test]
-file = "src/code/facts/unresolved.rs"
+file = "src/code/facts/tree/unresolved.rs"
 symbol = "tests::a_files_unresolved_imports_are_listed_as_spelled_by_line"

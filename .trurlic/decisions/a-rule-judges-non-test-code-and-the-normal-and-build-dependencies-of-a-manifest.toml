@@ -10,11 +10,11 @@ accepted_via = "elicitation"
 origin = "decision cleanup"
 created = "2026-12-02T16:14:01.293502299Z"
 anchors = [
-    { file = "src/code/facts/crate_graph.rs", symbol = "Required" },
-    { file = "src/code/facts/names.rs", symbol = "CodeTree::read_file" },
-    { file = "src/code/facts/names.rs", symbol = "manifest_names" },
+    { file = "src/code/facts/crates/crate_graph.rs", symbol = "Required" },
+    { file = "src/code/facts/rules/names.rs", symbol = "CodeTree::read_file" },
+    { file = "src/code/facts/rules/names.rs", symbol = "manifest_names" },
 ]
 
 [proof.test]
-file = "src/code/facts/rule.rs"
+file = "src/code/facts/rules/rule.rs"
 symbol = "tests::crates_are_judged_on_their_manifests_and_code_at_the_line_that_names_each"

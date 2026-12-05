@@ -10,8 +10,8 @@ status = "proposed"
 origin = "a use's first name leads as its crate's edition reads it, and a cfg_attr path is read in every string form and as test code where only a test builds it"
 created = "2026-11-24T10:33:26.877207089Z"
 anchors = [
-    { file = "src/code/facts/roles.rs", symbol = "test_files" },
-    { file = "src/code/facts/walk.rs", symbol = "Declaring::declared" },
+    { file = "src/code/facts/modules/roles.rs", symbol = "test_files" },
+    { file = "src/code/facts/modules/walk.rs", symbol = "Declaring::declared" },
     { file = "src/code/parse/language/row.rs", symbol = "Language::is_test_place" },
     { file = "src/code/parse/rust/marks.rs", symbol = "attribute_role" },
     { file = "src/code/parse/rust/marks.rs", symbol = "holds_only_under_test" },

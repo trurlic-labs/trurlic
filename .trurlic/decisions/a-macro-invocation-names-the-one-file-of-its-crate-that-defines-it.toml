@@ -12,9 +12,9 @@ status = "proposed"
 origin = "a macro's path names a macro, an unread #[macro_use] module leaves bare invocations unknown, and a file's own macro hides only the invocations its textual scope reaches"
 created = "2026-12-05T19:40:09.711392501Z"
 anchors = [
-    { file = "src/code/facts/imports.rs", symbol = "Resolver::neither" },
-    { file = "src/code/facts/macros.rs", symbol = "Macros" },
-    { file = "src/code/facts/macros.rs", symbol = "Resolver::macro_step" },
+    { file = "src/code/facts/imports/macros.rs", symbol = "Macros" },
+    { file = "src/code/facts/imports/macros.rs", symbol = "Resolver::macro_step" },
+    { file = "src/code/facts/imports/resolver.rs", symbol = "Resolver::neither" },
     { file = "src/code/index/file.rs", symbol = "ModuleFile::macro_use" },
     { file = "src/code/index/import.rs", symbol = "Import::invoked" },
     { file = "src/code/index/import.rs", symbol = "Invocation" },
@@ -22,5 +22,5 @@ anchors = [
 ]
 
 [proof.test]
-file = "src/code/facts/macros.rs"
+file = "src/code/facts/imports/macros.rs"
 symbol = "tests::a_bare_invocation_of_a_macro_one_file_of_the_crate_defines_names_that_file"

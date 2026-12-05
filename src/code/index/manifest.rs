@@ -1,12 +1,11 @@
 //! What a Cargo manifest states of its crate, as a TOML document's index
 //! holds it: the package's name and edition, its targets and their
-//! discovery, its `path` and workspace dependencies, each with its name
-//! and the line of its key, and a workspace root's dependencies, excluded
-//! paths and edition. The
-//! TOML resolver reads them from any document (`lexical/manifest.rs`), so
-//! an index stays a function of its kind and bytes; the facts over a tree
-//! read them for a `Cargo.toml` alone (`facts/crate_graph.rs`,
-//! `facts/targets.rs`).
+//! discovery, its `path` and workspace dependencies, each with its name and
+//! the line of its key, and a workspace root's dependencies, excluded paths
+//! and edition. The TOML resolver reads them from any document
+//! (`lexical/manifest.rs`), so an index stays a function of its kind and
+//! bytes; the facts over a tree read them for a `Cargo.toml` alone
+//! (`facts/crates/crate_graph.rs`, `facts/crates/targets.rs`).
 
 /// A TOML document that has a `[package]` table, a `[workspace]` table or
 /// both: what cargo reads as a manifest. One of the two is always

@@ -10,12 +10,12 @@ accepted_via = "elicitation"
 origin = "decision cleanup"
 created = "2026-12-01T12:24:03.038450987Z"
 anchors = [
-    { file = "src/code/facts/level.rs", symbol = "Level::edges" },
-    { file = "src/code/facts/level.rs", symbol = "name_outside" },
-    { file = "src/code/facts/links.rs", symbol = "Links::of" },
-    { file = "src/code/facts/tree.rs", symbol = "deepest_common_directory" },
+    { file = "src/code/facts/tree/code_tree.rs", symbol = "deepest_common_directory" },
+    { file = "src/code/facts/tree/level.rs", symbol = "Level::edges" },
+    { file = "src/code/facts/tree/level.rs", symbol = "name_outside" },
+    { file = "src/code/facts/tree/links.rs", symbol = "Links::of" },
 ]
 
 [proof.test]
-file = "src/code/facts/level.rs"
+file = "src/code/facts/tree/level.rs"
 symbol = "tests::a_link_is_an_edge_of_the_level_of_its_ends_deepest_common_directory_alone"

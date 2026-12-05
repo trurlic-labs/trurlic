@@ -11,16 +11,16 @@ status = "proposed"
 origin = "an undecided rule lists each name it cannot judge at its file and line, and a name whose every cfg twin a rule forbids breaks it"
 created = "2026-12-02T16:14:01.293502299Z"
 anchors = [
-    { file = "src/code/facts/imports.rs", symbol = "Resolver::naming_of" },
-    { file = "src/code/facts/names.rs", symbol = "Cause" },
-    { file = "src/code/facts/names.rs", symbol = "unknown_whole" },
-    { file = "src/code/facts/reading.rs", symbol = "Resolver::named" },
-    { file = "src/code/facts/rule.rs", symbol = "CodeTree::judge_name" },
-    { file = "src/code/facts/rule.rs", symbol = "Judgment" },
+    { file = "src/code/facts/imports/reading.rs", symbol = "Resolver::named" },
+    { file = "src/code/facts/imports/resolver.rs", symbol = "Resolver::naming_of" },
+    { file = "src/code/facts/rules/names.rs", symbol = "Cause" },
+    { file = "src/code/facts/rules/names.rs", symbol = "unknown_whole" },
+    { file = "src/code/facts/rules/rule.rs", symbol = "CodeTree::judge_name" },
+    { file = "src/code/facts/rules/rule.rs", symbol = "Judgment" },
 ]
 
 [proof.test]
-file = "src/code/facts/rule.rs"
+file = "src/code/facts/rules/rule.rs"
 symbol = "tests::a_name_the_resolver_cannot_tell_leaves_a_rule_undecided"
 
 [accepted_text]
@@ -33,5 +33,5 @@ alternatives = [
 accepted_via = "elicitation"
 
 [accepted_text.proof.test]
-file = "src/code/facts/rule.rs"
+file = "src/code/facts/rules/rule.rs"
 symbol = "tests::a_name_the_resolver_cannot_tell_leaves_a_rule_undecided"
