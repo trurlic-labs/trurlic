@@ -323,9 +323,9 @@ fn gathered(
 
 /// The items of `state` that say whether a write can be made: the first
 /// `[quality]` pattern that does not compile, which refuses every write,
-/// and a shared graph's history findings, a lock git left on its `HEAD`
-/// and a history commit that waits refusing every write. A history that
-/// cannot be read fails it.
+/// and a shared graph's history findings, a lock git left on its index,
+/// `HEAD` or branch and a history commit that waits refusing every write.
+/// A history that cannot be read fails it.
 pub(super) fn write_items(store: &Store, state: &ProjectState) -> Result<Vec<Item>, Error> {
     let mut items: Vec<Item> = pattern_item(store, state).into_iter().collect();
     items.extend(history_items(store, state)?);
@@ -339,9 +339,9 @@ fn pattern_item(store: &Store, state: &ProjectState) -> Option<Item> {
     Some(Item::Pattern(error(PatternItem { message })))
 }
 
-/// A shared graph's history findings, a lock git left on its `HEAD` and a
-/// history commit that waits errors. A history that cannot be read fails
-/// it.
+/// A shared graph's history findings, a lock git left on its index, `HEAD`
+/// or branch and a history commit that waits errors. A history that cannot
+/// be read fails it.
 fn history_items(store: &Store, state: &ProjectState) -> Result<Vec<Item>, Error> {
     let history = store.history_findings(state.project.placement)?;
     let items = history.iter().map(|finding| {

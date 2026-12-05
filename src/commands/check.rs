@@ -29,7 +29,8 @@ use super::{Format, arguments, graph_name, json, placement};
 /// ignores none of its files; a shared one is tracked by no git, and in a
 /// work tree it is the main worktree's graph, beside which no worktree
 /// carries another. A shared graph's history is reported too: a leftover
-/// lock of its `HEAD`, or a history commit that waits, each of which
+/// lock of its index, `HEAD` or branch, or a history commit that waits,
+/// each of which
 /// refuses every write, fails it, and so does an accepted text a hand edit
 /// wrote since the last `accept`; graph files not committed, or no
 /// repository, are warnings the next write mends.

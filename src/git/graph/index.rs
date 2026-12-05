@@ -122,7 +122,10 @@ impl Index<'_> {
     /// entry whose blob it already holds, so a status reads no file it saw
     /// unchanged; empty with no `head`. The work tree is not compared
     /// (`-i`): an entry a stopped write set, which its file does not hold,
-    /// is replaced, not refused.
+    /// is replaced, not refused. The index is scratch, worth only the stat
+    /// data it keeps: where the reset fails, as on an index a power loss
+    /// tore (git flushes no index) or one damaged otherwise, the file is
+    /// removed and the reset made from nothing, once.
     pub(crate) fn reset(&self, head: Option<&Oid>) -> Result<()> {
         let args: Vec<&OsStr> = match head {
             Some(head) => vec![
@@ -133,6 +136,19 @@ impl Index<'_> {
             ],
             None => vec!["read-tree".as_ref(), "--empty".as_ref()],
         };
+        if self.run(&args, None).is_ok() {
+            return Ok(());
+        }
+        match fs::remove_file(&self.file) {
+            Ok(()) => {}
+            Err(e) if e.kind() == ErrorKind::NotFound => {}
+            Err(source) => {
+                return Err(Error::Io {
+                    path: self.file.clone(),
+                    source,
+                });
+            }
+        }
         self.run(&args, None).map(drop)
     }
 
@@ -143,29 +159,19 @@ impl Index<'_> {
     }
 
     /// Put `paths`, relative to the work tree, in the index as they are on
-    /// disk: each file's bytes as they are, through no filter or line-end
-    /// conversion; a path with no file is taken out, and one the index
-    /// never held is no error.
+    /// disk, in one process and one object transaction: each file's bytes
+    /// as they are, through no filter or line-end conversion; a path with
+    /// no file is taken out, and one the index never held is no error. A
+    /// symlink is staged as git stages one, a link to its target's path,
+    /// which no load reads: a load refuses a symlinked node file.
     pub(crate) fn stage(&self, paths: &[PathBuf]) -> Result<()> {
         self.repository.unset_conversions()?;
-        let mut files = Vec::with_capacity(paths.len());
-        let mut links = Vec::new();
-        for relative in paths {
-            let full = self.repository.work_tree.join(relative);
-            match fs::symlink_metadata(&full) {
-                Ok(metadata) if metadata.file_type().is_symlink() => links.push(relative),
-                Ok(_) => files.push(relative),
-                Err(e) if e.kind() == ErrorKind::NotFound => files.push(relative),
-                Err(source) => return Err(Error::Io { path: full, source }),
-            }
-        }
-        if !files.is_empty() {
-            self.update(&files)?;
-        }
-        if !links.is_empty() {
-            self.add_through(&links)?;
-        }
-        Ok(())
+        let input: Vec<u8> = paths
+            .iter()
+            .flat_map(|path| path_bytes(path).into_iter().chain([0]))
+            .collect();
+        let args = ["update-index", "-z", "--add", "--remove", "--stdin"].map(OsStr::new);
+        self.run(&args, Some(&input)).map(drop)
     }
 
     /// Set the entry of each path of `blobs`, relative to the work tree,
@@ -200,43 +206,6 @@ impl Index<'_> {
         let args = ["write-tree"].map(OsStr::new);
         let stdout = self.run(&args, None)?;
         object_name(&stdout, &args)
-    }
-
-    /// Stage the files and the missing paths of `paths` in one process,
-    /// in one object transaction: each file as its bytes, each missing
-    /// path taken out.
-    fn update(&self, paths: &[&PathBuf]) -> Result<()> {
-        let input: Vec<u8> = paths
-            .iter()
-            .flat_map(|path| path_bytes(path).into_iter().chain([0]))
-            .collect();
-        let args = ["update-index", "-z", "--add", "--remove", "--stdin"].map(OsStr::new);
-        self.run(&args, Some(&input)).map(drop)
-    }
-
-    /// Stage each of `links`, symlinks, as the bytes of the file it leads
-    /// to, which a load reads, through no filter: `update-index` would
-    /// stage the link itself.
-    fn add_through(&self, links: &[&PathBuf]) -> Result<()> {
-        let mut args: Vec<&OsStr> = ["hash-object", "-w", "--no-filters", "--"]
-            .iter()
-            .map(OsStr::new)
-            .collect();
-        args.extend(links.iter().map(|path| path.as_os_str()));
-        let stdout = self.run(&args, None)?;
-        let oids = stdout
-            .split(|&byte| byte == b'\n')
-            .filter(|oid| !oid.is_empty())
-            .map(Oid::parse)
-            .collect::<Option<Vec<Oid>>>()
-            .filter(|oids| oids.len() == links.len())
-            .ok_or_else(|| Error::GitOutput {
-                args: shown(&args),
-                detail: "no object name for each path",
-            })?;
-        let blobs: Vec<(&Path, &Oid)> =
-            links.iter().map(|link| link.as_path()).zip(&oids).collect();
-        self.set(&blobs)
     }
 
     /// The stdout of `git <args>` on this index, which must exit with

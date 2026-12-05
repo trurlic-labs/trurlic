@@ -43,6 +43,9 @@ pub(crate) enum Site {
     /// The hand edits staged in the history index before the commit
     /// point, their commit not built yet.
     HistoryStaged,
+    /// `.git/index` given the history index; `HEAD` not moved to its
+    /// commit yet.
+    Indexed,
     /// The history commit landed; the journal not deleted.
     HistoryCommitted,
     /// The history commit failed, and the journal is narrowed to it.
@@ -78,6 +81,7 @@ impl Site {
         Self::Applied,
         Self::Placed,
         Self::HistoryStaged,
+        Self::Indexed,
         Self::HistoryCommitted,
         Self::Narrowed,
         Self::Forget,
@@ -99,6 +103,7 @@ impl Site {
             Self::Applied => "commit.applied",
             Self::Placed => "commit.placed",
             Self::HistoryStaged => "history.staged",
+            Self::Indexed => "history.indexed",
             Self::HistoryCommitted => "history.committed",
             Self::Narrowed => "commit.narrowed",
             Self::Forget => "commit.forget",

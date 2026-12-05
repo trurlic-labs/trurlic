@@ -1011,20 +1011,37 @@ commit = "89abcdef0123456789abcdef0123456789abcdef"
         );
     }
 
-    /// `HEAD` moved after the stop, by a commit by hand: the write's commit
-    /// no longer lands, and the opener drops it and commits nothing.
+    /// `HEAD` moved after the stop, by a commit by hand of another file:
+    /// the write's commit no longer lands, and the opener drops it, commits
+    /// nothing and leaves `.git/index` as that commit left it, so only the
+    /// write's file is reported uncommitted.
     #[test]
     fn a_history_commit_whose_head_moved_since_is_dropped() {
         let tmp = TempDir::new().unwrap();
         let store = shared_store(tmp.path());
         stopped_after_its_renames(&store);
-        graph_git(&store, &["add", "--all"]);
-        graph_git(&store, &["commit", "--quiet", "-m", "by hand"]);
+        let project = fs::read_to_string(store.project_path()).unwrap();
+        fs::write(
+            store.project_path(),
+            project.replace("test-project", "by hand"),
+        )
+        .unwrap();
+        graph_git(
+            &store,
+            &["commit", "--quiet", "-m", "by hand", "project.toml"],
+        );
 
         drop(store.begin_write().unwrap());
 
         assert!(!store.has_journal().unwrap());
         assert_eq!(graph_log(&store), ["by hand", "init"]);
+        assert_eq!(
+            store.history_findings(Placement::Shared).unwrap(),
+            [HistoryFinding::Uncommitted {
+                graph: store.root().to_path_buf(),
+                files: vec![PathBuf::from("components/auth.toml")],
+            }]
+        );
     }
 
     /// A hand edit of the write's file while its history commit waits, the

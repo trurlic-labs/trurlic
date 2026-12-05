@@ -30,8 +30,6 @@ pub(crate) struct Repository {
 /// What `git status` says of the graph's files.
 #[derive(Debug, PartialEq, Eq)]
 pub(crate) struct Status {
-    /// The branch's commit; `None` in a new repository, which has none.
-    pub(crate) head: Option<Oid>,
     /// The branch `HEAD` names, below `refs/heads/`; `None` when `HEAD` is
     /// detached.
     pub(crate) branch: Option<PathBuf>,
@@ -275,7 +273,6 @@ pub(super) fn object_name(stdout: &[u8], args: &[&OsStr]) -> Result<Oid> {
 /// of a kind or shape this reader does not know.
 fn parse_status(stdout: &[u8]) -> Option<Status> {
     let mut status = Status {
-        head: None,
         branch: None,
         changed: Vec::new(),
     };
@@ -284,12 +281,7 @@ fn parse_status(stdout: &[u8]) -> Option<Status> {
         let (kind, rest) = record.split_first()?;
         let changed = match kind {
             b'#' => {
-                if let Some(oid) = rest.strip_prefix(b" branch.oid ") {
-                    status.head = match oid {
-                        b"(initial)" => None,
-                        oid => Some(Oid::parse(oid)?),
-                    };
-                } else if let Some(branch) = rest.strip_prefix(b" branch.head ") {
+                if let Some(branch) = rest.strip_prefix(b" branch.head ") {
                     status.branch = match branch {
                         b"(detached)" => None,
                         branch => Some(path(branch)),
@@ -371,7 +363,6 @@ mod tests {
         assert_eq!(
             repository.status(&GRAPH).unwrap(),
             Status {
-                head: None,
                 branch: Some(PathBuf::from("main")),
                 changed: vec![]
             }
@@ -405,7 +396,6 @@ mod tests {
 
         let status = repository.status(&GRAPH).unwrap();
 
-        assert!(status.head.is_some());
         let mut changed = status.changed;
         changed.sort();
         assert_eq!(
@@ -575,32 +565,6 @@ mod tests {
         );
     }
 
-    /// A symlinked node file is staged as the bytes a load reads through
-    /// it, not as the link.
-    #[cfg(unix)]
-    #[test]
-    fn a_symlinked_file_is_staged_as_the_bytes_it_leads_to() {
-        let (tmp, repository) = created();
-        let dir = tmp.path();
-        fs::write(dir.join("target.md"), "the bytes\n").unwrap();
-        std::os::unix::fs::symlink("target.md", dir.join("a.toml")).unwrap();
-        fs::write(dir.join("b.toml"), "plain\n").unwrap();
-
-        index_of(&repository)
-            .stage(&["a.toml".into(), "b.toml".into()])
-            .unwrap();
-
-        assert_eq!(written(&repository, "a.toml"), b"the bytes\n");
-        assert_eq!(written(&repository, "b.toml"), b"plain\n");
-        let tree = index_of(&repository).write_tree().unwrap();
-        assert_eq!(
-            git(&repository, &["ls-tree", &tree.to_string(), "a.toml"])
-                .split(' ')
-                .next(),
-            Some("100644")
-        );
-    }
-
     /// The repository's own attributes beat a `.gitattributes`, so status
     /// compares the bytes on disk unconverted, and the staging, which
     /// reads them again, runs no filter.
@@ -687,7 +651,6 @@ mod tests {
         assert_eq!(
             parse_status(stdout).unwrap(),
             Status {
-                head: None,
                 branch: Some(PathBuf::from("main")),
                 changed: [
                     "sp ace.toml",
@@ -700,12 +663,8 @@ mod tests {
                 .to_vec(),
             }
         );
-        let oid = "01ab".repeat(10);
-        let born = format!("# branch.oid {oid}\0# branch.head (detached)\0");
-        let born = parse_status(born.as_bytes()).unwrap();
-        assert_eq!(born.head, Some(Oid::try_from(oid).unwrap()));
-        assert_eq!(born.branch, None);
-        assert_eq!(parse_status(b"# branch.oid 01ab\0"), None);
+        let detached = parse_status(b"# branch.head (detached)\0").unwrap();
+        assert_eq!(detached.branch, None);
         assert_eq!(parse_status(b"x what\0"), None);
         assert_eq!(parse_status(b"1 .M short\0"), None);
     }

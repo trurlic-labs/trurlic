@@ -6,25 +6,26 @@
 //!
 //! Every commit is built on the history index, `.state/index`, and lands
 //! when `HEAD` moves to it from the commit it was built on: that move is
-//! the one step that takes a lock in `.git`, and `.git/index` is then given
-//! the history index's bytes by a rename, so git in the graph directory
-//! sees the new commit's tree staged. Under the exclusive lock only a
-//! writer that stopped can have left the history index's own lock, and
-//! the next writer removes it; a lock in `.git` of a file the commit
-//! writes may be a running git's, and refuses the write while it is
-//! there. A finished write then runs the repository's `gc --auto`, as
-//! `git commit` did, in the foreground.
+//! the one step that takes a lock in `.git`. `.git/index` is given the
+//! history index's bytes by a rename just before it, so git in the graph
+//! directory sees the new commit's tree staged, and a stop between the two
+//! leaves its files staged and uncommitted, as they are. Under the
+//! exclusive lock only a writer that stopped can have left the history
+//! index's own lock, and the next writer removes it; a lock in `.git` of a
+//! file the commit writes may be a running git's, and refuses the write
+//! while it is there. A finished write then runs the repository's
+//! `gc --auto`, as `git commit` did, in the foreground.
 //!
 //! Before a write reaches its commit point, the graph files the last commit
-//! does not hold as they are on disk land as a `hand edit` commit, and,
-//! once each file the write names is found as the writer read it, the
+//! does not hold as they are on disk land as a `hand edit` commit, and the
 //! write's commit is built from the blobs of its staged files, so the
-//! journal carries only that commit and its parent ([`HistoryStep`]). Between
-//! a stopped write and the opener that finishes it, a hand edit of a file
-//! the journal still names refuses the replay (`journal.rs`); once the
-//! journal holds the history step alone, an edit stays out of the write's
-//! commit, for the next `hand edit` commit. The first commit of a
-//! repository holds every graph file as well.
+//! journal carries only that commit and its parent ([`HistoryStep`]). Only
+//! then is each file the write names read again, and an edit found refuses
+//! the write. Between a stopped write and the opener that finishes it, a
+//! hand edit of a file the journal still names refuses the replay
+//! (`journal.rs`); once the journal holds the history step alone, an edit
+//! stays out of the write's commit, for the next `hand edit` commit. The
+//! first commit of a repository holds every graph file as well.
 //!
 //! An opener that finishes a stopped write finds its commit landed when
 //! `HEAD` is at it. When `HEAD` is elsewhere, or the commit or the
@@ -88,8 +89,8 @@ pub(super) struct HistoryStep {
     commit: Oid,
 }
 
-/// Why a move of `HEAD` to a step's commit failed, when no later try can
-/// do better.
+/// Why a step's commit needs no move of `HEAD` or can have none, when no
+/// later try can do better.
 enum Settled {
     /// `HEAD` is at the commit already: it landed before a stop.
     Landed,
@@ -190,9 +191,9 @@ fn leftover_locks(repository: &Repository, status: &Status) -> Result<Vec<PathBu
     Ok(found)
 }
 
-/// Why `step` did not land when its move of `HEAD` failed, when no later
-/// try can do better; `None` when `HEAD` is still at the step's parent and
-/// its commit is there to move to.
+/// Why `step` needs no landing or can have none, when no later try can do
+/// better; `None` when `HEAD` is still at the step's parent and its commit
+/// is there to move to.
 fn settled(repository: &Repository, step: &HistoryStep) -> Result<Option<Settled>> {
     if !repository.exists()? {
         return Ok(Some(Settled::Lost(
@@ -362,29 +363,32 @@ impl Store {
     }
 
     /// The history step after the files are in place, for the writer and
-    /// for an opener that finishes a stopped write alike: `HEAD` moved from
-    /// the step's parent to its commit, then `.git/index` given the history
-    /// index. A commit that can no longer land is dropped with a warning:
-    /// `HEAD` elsewhere, or the commit or the repository gone. Any other
-    /// failure, a lock of `HEAD` among them, leaves the step to the next
-    /// opener.
+    /// for an opener that finishes a stopped write alike: the step's commit
+    /// landed on its parent. A commit that can no longer land is dropped
+    /// with a warning, `.git/index` left as it is: `HEAD` elsewhere, or the
+    /// commit or the repository gone. It is judged before the landing too,
+    /// so the tree of a commit `HEAD` moved past is never given to
+    /// `.git/index`. Any other failure, a lock of a file the move of `HEAD`
+    /// writes among them, leaves the step to the next opener.
     pub(super) fn commit_history(&self, _lock: &StoreLock, step: &HistoryStep) -> Result<()> {
         let repository = self.repository();
-        if let Err(e) = repository.update_head(&step.commit, step.parent.as_ref()) {
-            match settled(&repository, step)? {
-                None => return Err(e),
-                Some(Settled::Landed) => {}
-                Some(Settled::Lost(reason)) => {
-                    diag!(
-                        "warning: {}: the history commit of an interrupted write cannot land: \
-                         {reason}; its files wait for the next write's commit",
-                        self.root.display()
-                    );
-                    return Ok(());
-                }
-            }
+        let settled = match settled(&repository, step)? {
+            Some(settled) => settled,
+            None => match self.land(&repository, &step.commit, step.parent.as_ref()) {
+                Ok(()) => return Ok(()),
+                Err(e) => settled(&repository, step)?.ok_or(e)?,
+            },
+        };
+        if let Settled::Lost(reason) = settled {
+            diag!(
+                "warning: {}: the history commit of an interrupted write cannot land: \
+                 {reason}; its files wait for the next write's commit, and an `accept` \
+                 among them is then a hand edit: run the restore `check` names, then accept \
+                 again",
+                self.root.display()
+            );
         }
-        self.place_index(&repository)
+        Ok(())
     }
 
     /// The repository's `gc --auto` after a finished write, as `git commit`
@@ -397,11 +401,16 @@ impl Store {
         }
     }
 
-    /// Move `HEAD` from `parent` to `commit`, then give `.git/index` the
-    /// history index, which holds the commit's tree.
+    /// Give `.git/index` the history index, which holds `commit`'s tree,
+    /// then move `HEAD` from `parent` to `commit`. A stop or a failure
+    /// between the two leaves `.git/index` ahead of `HEAD`: git and `check`
+    /// find the commit's files uncommitted, as they are, and the next
+    /// commit that lands, the step's again or the next write's, puts
+    /// `.git/index` at `HEAD`.
     fn land(&self, repository: &Repository, commit: &Oid, parent: Option<&Oid>) -> Result<()> {
-        repository.update_head(commit, parent)?;
-        self.place_index(repository)
+        self.place_index(repository)?;
+        failpoint::hit(Site::Indexed);
+        repository.update_head(commit, parent)
     }
 
     /// Give `.git/index` the history index's bytes, staged in `.state/tmp/`
@@ -629,6 +638,25 @@ mod tests {
 
         assert!(!lock.exists());
         assert_eq!(graph_log(&store).len(), 2);
+    }
+
+    /// A history index that does not read, empty as a power loss leaves a
+    /// file git did not flush, or damaged otherwise: the next write builds
+    /// on a new one and lands, and git in the graph directory finds its
+    /// commit staged.
+    #[test]
+    fn a_history_index_that_does_not_read_is_made_again_by_the_next_write() {
+        for torn in [&b""[..], b"not an index"] {
+            let tmp = TempDir::new().unwrap();
+            let store = shared_store(tmp.path());
+            write_component(&store, "auth", &message("first change")).unwrap();
+            fs::write(store.root().join(".state/index"), torn).unwrap();
+
+            write_component(&store, "billing", &message("second change")).unwrap();
+
+            assert_eq!(changed_in(&store, "HEAD"), ["components/billing.toml"]);
+            assert_eq!(store.history_findings(Placement::Shared).unwrap(), []);
+        }
     }
 
     /// A write stopped once its commit was built, before its journal: the

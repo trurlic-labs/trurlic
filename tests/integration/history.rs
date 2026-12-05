@@ -548,6 +548,77 @@ fn a_write_stopped_with_its_hand_edits_staged_leaves_them_to_the_next_write() {
     assert_eq!(committed(&project, "HEAD", EDITED), project.read(EDITED));
 }
 
+/// A `hand edit` commit stopped between the two steps that land it: its
+/// tree given to `.git/index`, `HEAD` not moved. `check` reports the edit
+/// uncommitted, which it is, the next write commits it, and git in the
+/// graph directory then finds nothing staged or changed.
+#[cfg(feature = "failpoints")]
+#[test]
+fn a_hand_edit_commit_stopped_before_head_moves_is_made_by_the_next_write() {
+    let project = Project::shared();
+    project.write("components/auth.toml", "description = \"Auth\"\n");
+    let output = project
+        .command()
+        .arg("fmt")
+        .env("TRURLIC_FAILPOINT", "history.indexed:1")
+        .output()
+        .unwrap();
+    assert!(!output.status.success(), "{output:?}");
+    let stderr = String::from_utf8(project.run_ok(&["check"]).stderr).unwrap();
+    assert!(
+        stderr.contains("1 file(s) differ from the last commit of the graph's history"),
+        "{stderr}"
+    );
+
+    project.run_ok(&["fmt"]);
+
+    assert_eq!(graph_log(&project.graph()), ["hand edit", "init"]);
+    let stdout = String::from_utf8(project.run_ok(&["check"]).stdout).unwrap();
+    assert_eq!(stdout, ".trurlic/ is consistent\n");
+    assert_eq!(graph_git(&project.graph(), &["status", "--porcelain"]), "");
+}
+
+/// A hand edit of a file a write names, made while the write builds its
+/// history commit from the blobs: the write is refused with nothing
+/// written, the edit stays, and the next write commits it as `hand edit`.
+#[cfg(feature = "failpoints")]
+#[test]
+fn a_hand_edit_while_the_history_commit_is_built_refuses_the_write() {
+    use crate::harness::{ChildGuard, Pause};
+
+    let project = Project::shared();
+    hand_edit(&project);
+    let pause = Pause::arm(&project, "history.blobs:1");
+    let writer = ChildGuard::spawn(
+        project
+            .command()
+            .arg("fmt")
+            .envs(pause.env())
+            .stderr(std::process::Stdio::piped()),
+    );
+    pause.wait();
+    let edited = hand_edit(&project).replace("Sign tokens", "Sign tokens by hand");
+    project.write(EDITED, &edited);
+    pause.resume();
+    let writer = writer.wait_with_output();
+
+    assert_eq!(writer.status.code(), Some(1), "{writer:?}");
+    let stderr = String::from_utf8(writer.stderr).unwrap();
+    assert!(
+        stderr.contains("changed on disk after this write read the graph"),
+        "{stderr}"
+    );
+    assert_eq!(project.read(EDITED), edited);
+    assert_eq!(graph_log(&project.graph()), ["hand edit", "init"]);
+    project.run_ok(&["check"]);
+    project.run_ok(&["fmt"]);
+    assert_eq!(
+        graph_log(&project.graph()),
+        ["fmt", "hand edit", "hand edit", "init"]
+    );
+    assert_eq!(committed(&project, "HEAD~1", EDITED), edited);
+}
+
 /// A write with removals whose history commit fails once its files are in
 /// place, its journal narrowed to that commit and the reader stopped
 /// there: the owner re-creates the removed file and edits a written one.
