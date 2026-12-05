@@ -157,9 +157,9 @@ fn page(dir: &Path, from: Option<&str>) -> (usize, Value) {
 }
 
 /// Every page of the queue in `dir`, walked from `next` to `next`: each
-/// fits the budget uncut, counts the decisions after it and counts the
-/// origin of each item as the item shows it. The names the pages list, in
-/// order.
+/// fits the budget uncut, lists an item unless none waits, counts the
+/// decisions after it and counts the origin of each item as the item shows
+/// it. The names the pages list, in order.
 fn walk(dir: &Path) -> Vec<String> {
     let mut listed: Vec<String> = Vec::new();
     let mut from: Option<String> = None;
@@ -169,13 +169,13 @@ fn walk(dir: &Path) -> Vec<String> {
         assert_eq!(page.get("truncated"), None);
         let section = &page["queue"];
         let items = section["items"].as_array().unwrap();
-        assert!(!items.is_empty(), "{page}");
+        let total = section["total"].as_u64().unwrap();
+        assert!(!items.is_empty() || total == 0, "{page}");
         listed.extend(
             items
                 .iter()
                 .map(|item| item["decision"].as_str().unwrap().into()),
         );
-        let total = section["total"].as_u64().unwrap();
         let omitted = section.get("omitted").map_or(0, |n| n.as_u64().unwrap());
         assert_eq!(omitted, total - listed.len() as u64);
         let counts = &page["counts"]["queue"];
