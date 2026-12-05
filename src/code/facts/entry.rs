@@ -39,6 +39,10 @@ impl fmt::Display for ReadFault {
 
 /// What the shell found at a path of the tree.
 #[derive(Debug, Clone, PartialEq, Eq)]
+#[expect(
+    clippy::large_enum_variant,
+    reason = "most entries are files: a boxed index costs each an allocation to spare the few directories bytes"
+)]
 pub(crate) enum Entry {
     Directory,
     /// A file of a kind with no resolver: it exists, and nothing more is

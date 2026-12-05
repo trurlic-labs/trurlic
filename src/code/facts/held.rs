@@ -1,12 +1,14 @@
 //! What the holders of a tree's modules define and bind, by name: each
 //! name a holder defines, whether it is anything but a module and whether
-//! a type, each `use` leaf that binds one, each glob `use`, and the
-//! holders a glob or a macro may bind any name in. The resolver
-//! (`imports.rs`, `reading.rs`) reads a path's names in them. What an
-//! edge does not read is gathered only for a reading of names.
+//! a type, each `use` leaf that binds one, each glob `use`, the holders a
+//! glob or a macro may bind any name in, and the macros of each crate
+//! (`macros.rs`). The resolver (`imports.rs`, `reading.rs`) reads a
+//! path's names in them. What an edge does not read is gathered only for
+//! a reading of names.
 
 use std::collections::{BTreeMap, BTreeSet};
 
+use super::macros::Macros;
 use crate::code::index::{
     Before, Binds, DefinitionKind, FileIndex, Import, ImportKind, Lead, ScopeId, Segment,
 };
@@ -61,14 +63,17 @@ pub(super) struct HeldNames<'i> {
     /// the file and the name it binds: at a target's root, a name of
     /// every module of the target.
     pub(super) extern_crates: BTreeMap<(&'i str, &'i str), Vec<usize>>,
+    /// The macros the files of each crate define outside test code.
+    pub(super) macros: Macros<'i>,
 }
 
 impl<'i> HeldNames<'i> {
     /// What `holders`, the files that hold a module, define and bind, as
-    /// `reads` reads it.
+    /// `reads` reads it, and `macros`, those of their crates.
     pub(super) fn of(
         holders: impl Iterator<Item = (&'i str, &'i FileIndex)>,
         reads: Reads,
+        macros: Macros<'i>,
     ) -> Self {
         let mut names = Self {
             reads,
@@ -81,6 +86,7 @@ impl<'i> HeldNames<'i> {
             globbed_by_name: BTreeMap::new(),
             use_firsts: BTreeSet::new(),
             extern_crates: BTreeMap::new(),
+            macros,
         };
         for (file, index) in holders {
             names.add(file, index);

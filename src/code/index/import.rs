@@ -1,7 +1,8 @@
 //! What a Rust file's index holds of the paths it names, as its segments
 //! are spelled: each import, with the line of its last segment, where it
-//! stands and what its first segment is, and what binds a first name in
-//! a block or an item. The Rust resolver writes them
+//! stands and what its first segment is, what binds a first name in a
+//! block or an item, and the macros it invokes by name alone. The Rust
+//! resolver writes them
 //! (`parse/rust/imports.rs`); the facts over a tree read them
 //! (`facts/imports.rs`, `facts/reading.rs`). What a path resolves to
 //! depends on the other files of the tree, so no index holds it, and an
@@ -99,6 +100,19 @@ pub(crate) enum Binds {
     Nothing,
     /// Whatever names the module it globs holds: no one name.
     Glob,
+}
+
+/// A macro a Rust file invokes by its name alone (`name!(..)`), which
+/// rustc finds by textual scope, not by a path: one a name and role, at
+/// the line of its first invocation.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub(crate) struct Invocation {
+    pub(in crate::code) name: String,
+    /// Counted from 1.
+    pub(in crate::code) line: usize,
+    /// Test code by what its file says of the bytes it stands in; the
+    /// tree may make a whole file test code besides.
+    pub(in crate::code) role: Role,
 }
 
 /// Where the first segment of the path at a step is read from, where it

@@ -22,6 +22,7 @@ mod imports;
 mod judge;
 mod level;
 mod links;
+mod macros;
 mod modules;
 mod names;
 mod node;

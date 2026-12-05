@@ -7,7 +7,7 @@
 
 use std::fmt;
 
-use super::import::{Before, FirstStep, Import, LocalBinding, PathStep};
+use super::import::{Before, FirstStep, Import, Invocation, LocalBinding, PathStep};
 use super::kinds::{DefinitionKind, Role, SelfType, TestMark, Visibility};
 use super::manifest::Manifest;
 use super::scope::{MAX_NESTING, Scope, ScopeId};
@@ -223,6 +223,7 @@ impl FileIndex {
             module_files: Vec::new(),
             steps: Vec::new(),
             imports: Vec::new(),
+            invocations: Vec::new(),
             binders: None,
         },
         manifest: None,
@@ -231,7 +232,8 @@ impl FileIndex {
 
 /// What a Rust file holds besides its definitions, which the second step
 /// over its crate follows: the modules declared to be in files of their
-/// own, and the paths it names into its crate.
+/// own, the paths it names into its crate, and the macros it invokes by
+/// name alone.
 #[derive(Debug, Clone, Default, PartialEq, Eq)]
 pub(in crate::code) struct RustFacts {
     /// In the order of the file.
@@ -241,6 +243,11 @@ pub(in crate::code) struct RustFacts {
     pub(in crate::code) steps: Vec<PathStep>,
     /// In the order of the file.
     pub(in crate::code) imports: Vec<Import>,
+    /// Sorted by name, then role. A name the file defines by
+    /// `macro_rules!` where the invocation sees that definition is none:
+    /// test code sees each of the file's, other code those outside test
+    /// code.
+    pub(in crate::code) invocations: Vec<Invocation>,
     /// `None` where nothing past its modules' items and `use`s binds a
     /// name a path leads with, as in most files.
     pub(in crate::code) binders: Option<Box<Binders>>,

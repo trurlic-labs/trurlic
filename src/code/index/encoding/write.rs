@@ -4,8 +4,8 @@ use crate::code::index::file::{
     Binders, Definition, Doc, FileIndex, IndexFault, Indexed, ModuleFile, RustFacts,
 };
 use crate::code::index::import::{
-    Before, Binds, FirstStep, Import, ImportKind, Lead, LocalBinding, LocalBound, PathStep,
-    ReadFrom,
+    Before, Binds, FirstStep, Import, ImportKind, Invocation, Lead, LocalBinding, LocalBound,
+    PathStep, ReadFrom,
 };
 use crate::code::index::manifest::{
     Dependency, DependencySource, Manifest, Package, WorkspaceDependency,
@@ -106,6 +106,10 @@ impl Measure {
 
     pub(in crate::code::index) fn import(import: &Import) -> usize {
         Self::of(size_of::<Import>(), |out| out.import(import))
+    }
+
+    pub(in crate::code::index) fn invocation(invocation: &Invocation) -> usize {
+        Self::of(size_of::<Invocation>(), |out| out.invocation(invocation))
     }
 
     /// The box a file's [`Binders`] take, once.
@@ -221,9 +225,9 @@ impl<S: Sink> Writer<S> {
     }
 
     /// An index, in the order a read takes it: its scopes, definitions,
-    /// module files, steps, imports, macro modules, local scopes, local
-    /// bindings and first steps, its file's doc,
-    /// then its manifest.
+    /// module files, steps, imports, macro invocations, macro modules,
+    /// local scopes, local bindings and first steps, its file's doc, then
+    /// its manifest.
     fn index(&mut self, index: &FileIndex) {
         self.number(index.scopes.len());
         for scope in &index.scopes {
@@ -246,6 +250,10 @@ impl<S: Sink> Writer<S> {
         self.number(index.rust.imports.len());
         for import in &index.rust.imports {
             self.import(import);
+        }
+        self.number(index.rust.invocations.len());
+        for invocation in &index.rust.invocations {
+            self.invocation(invocation);
         }
         self.binders(&index.rust);
         self.byte(doc_code(index.doc.as_ref()));
@@ -411,6 +419,13 @@ impl<S: Sink> Writer<S> {
             Some(Binds::Nothing) => self.byte(2),
             Some(Binds::Glob) => self.byte(3),
         }
+    }
+
+    /// A macro invocation: its name, its line and a byte of its role.
+    fn invocation(&mut self, invocation: &Invocation) {
+        self.text(&invocation.name);
+        self.number(invocation.line);
+        self.byte(role_code(invocation.role));
     }
 
     /// What binds a path's first name past `rust`'s modules' items and

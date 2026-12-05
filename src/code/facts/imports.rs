@@ -53,7 +53,9 @@ pub(crate) struct FileEdge<'i> {
 
 /// The edges of each walked Rust file that imports anything, by its path:
 /// its unresolved imports first, then its imports of each file in path
-/// order. `role` gives the role of a file the tree makes test code whole.
+/// order. A macro it invokes by name alone is an import of the file that
+/// defines it, unresolved where several do (`macros.rs`). `role` gives the
+/// role of a file the tree makes test code whole.
 pub(super) fn file_edges<'i>(
     resolver: &mut Resolver<'_, 'i>,
     role: impl Fn(&str) -> Role,
@@ -63,18 +65,27 @@ pub(super) fn file_edges<'i>(
     for (&file, (_, index)) in files {
         let file_role = role(file);
         let mut tally: BTreeMap<Option<&str>, FileEdge<'_>> = BTreeMap::new();
-        for import in &index.rust.imports {
-            let Some(to) = resolver.edge_target(file, import) else {
-                continue;
-            };
+        let mut add = |to, kind: &ImportKind, role: Role| {
             let empty = FileEdge {
                 to,
                 imports: 0,
                 reexports: 0,
                 test: true,
             };
-            let test = import.role.or(file_role) == Role::Test;
-            tally.entry(to).or_insert(empty).add(&import.kind, test);
+            let test = role.or(file_role) == Role::Test;
+            tally.entry(to).or_insert(empty).add(kind, test);
+        };
+        for import in &index.rust.imports {
+            if let Some(to) = resolver.edge_target(file, import) {
+                add(to, &import.kind, import.role);
+            }
+        }
+        let macros = &resolver.names.macros;
+        for invocation in &index.rust.invocations {
+            if let Some(to) = macros.invoked(file, &invocation.name) {
+                // An invocation is code that depends on the macro.
+                add(to, &ImportKind::Code, invocation.role);
+            }
         }
         if !tally.is_empty() {
             edges.insert(file, tally.into_values().collect());
@@ -246,7 +257,9 @@ pub(super) enum Reader<'t, 'i> {
 /// item are in one file; with more segments after it, it is the module,
 /// and a glob's path is the module. Past the modules, a name the module
 /// defines (an item, an enum's variant and an associated item after it
-/// alike) ends at the module's file. A name the module binds by a `use`
+/// alike) ends at the module's file. A name a crate's root module neither
+/// defines nor binds ends at the file whose `#[macro_export]` macro of
+/// the name puts it there (`macros.rs`). A name the module binds by a `use`
 /// into the crate, with a visibility or not, goes where that `use`'s path
 /// goes, so re-exports are followed through chains, each step resolved
 /// once and a cycle ended as unresolved.
@@ -258,7 +271,7 @@ pub(super) enum Reader<'t, 'i> {
 /// - `super` goes above the root;
 /// - a name is neither a module nor defined nor bound once: a macro-made
 ///   item, a glob-imported name, a binding the index does not hold, a
-///   macro's metavariable;
+///   macro's metavariable, a macro several files export to the root;
 /// - a module's file is at no one place;
 /// - its last segment is both a child module and an item (above);
 /// - it ends at a module, or at a name, that more than one file holds:
@@ -498,10 +511,20 @@ impl<'t, 'i> Resolver<'t, 'i> {
                 let other = holder.filter(|holder| *holder != file);
                 (Position::Unresolved, named_by(other))
             }
-            Meaning::Name(Held::Neither) => {
-                (Position::Unresolved, named_by(self.only_file(module)))
-            }
+            Meaning::Name(Held::Neither) => match self.exported(module, segment) {
+                Some(Some(file)) => (Position::Item { file, types: false }, Naming::File(file)),
+                Some(None) => (Position::Unresolved, Naming::Unknown),
+                None => (Position::Unresolved, named_by(self.only_file(module))),
+            },
         })
+    }
+
+    /// The file whose `#[macro_export]` macro `segment` names in `module`,
+    /// where it is a crate's root module (`Macros::exported`); `None`
+    /// where it names none.
+    fn exported(&self, (root, path): ModuleKey<'i>, segment: &'i str) -> Option<Option<&'i str>> {
+        let macros = &self.names.macros;
+        (path == ModulePath::ROOT).then(|| macros.exported(root, segment))?
     }
 
     /// Where `segment`, which `module` defines in its file `holder` or in

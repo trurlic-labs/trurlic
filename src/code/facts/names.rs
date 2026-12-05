@@ -1,14 +1,16 @@
 //! What the code of each walked file names, outside its test code, as a
 //! rule over the edges of the code tree judges it (`rule.rs`), each file
 //! read once a tree, at the first rule that judges it (`judge.rs`): each
-//! path a Rust file writes, by its named node (`reading.rs`); each path it
-//! leads out of its crate with a name that is a normal or build dependency
-//! of its package, by the crate's node (`packages.rs`); and each normal
-//! or build dependency a `Cargo.toml` states, by the crate's node, once a
-//! kind and crate at the first line that states it. A dependency of the
-//! registry or a git repository names no node, and neither does a name
-//! no such dependency of the package is: a crate of the registry, or a
-//! name in scope. Dev-dependencies, as test code, are none.
+//! path a Rust file writes, by its named node (`reading.rs`); each macro
+//! it invokes by name alone, by the file that defines it (`macros.rs`);
+//! each path it leads out of its crate with a name that is a normal or
+//! build dependency of its package, by the crate's node (`packages.rs`);
+//! and each normal or build dependency a `Cargo.toml` states, by the
+//! crate's node, once a kind and crate at the first line that states it.
+//! A dependency of the registry or a git repository names no node, and
+//! neither does a name no such dependency of the package is: a crate of
+//! the registry, or a name in scope. Dev-dependencies, as test code, are
+//! none.
 //!
 //! A name's node is unknown ([`Cause`]) where the resolver cannot tell
 //! it, or a crate's manifest is unread or a dependency's crate is not one
@@ -99,6 +101,17 @@ impl<'i> CodeTree<'i> {
                 let node = resolver.named(file, import);
                 let line = import.line;
                 written.extend(written_by(packages, crate_dir, Named { line, node }));
+            }
+        }
+        let macros = &resolver.names.macros;
+        for invocation in &index.rust.invocations {
+            let invoked = macros.invoked(file, &invocation.name);
+            if let (Role::Code, Some(defined)) = (invocation.role.or(file_role), invoked) {
+                let node = defined.ok_or(Cause::UnknownName);
+                written.push(Name {
+                    line: invocation.line,
+                    node,
+                });
             }
         }
         if file_name(file) == MANIFEST {

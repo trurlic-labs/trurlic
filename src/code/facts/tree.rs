@@ -116,7 +116,9 @@ impl<'i> CodeTree<'i> {
     /// manifest is unread.
     pub(crate) fn of(facts: &'i CodeFacts, anchored: impl IntoIterator<Item = &'i str>) -> Self {
         let mut tree = Self::unlinked(facts, anchored);
-        let held = tree.resolved.names(&tree.files, Reads::Edges);
+        let held = tree
+            .resolved
+            .names(&tree.files, Reads::Edges, |path| facts.file_role(path));
         let found = (&tree.files, &tree.places);
         let modules = (&tree.resolved, &held);
         let mut resolver = Resolver::of(found, &tree.paths, modules, Reader::Edges);

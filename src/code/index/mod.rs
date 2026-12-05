@@ -24,8 +24,8 @@ pub(crate) use file::{
     Definition, Doc, FileIndex, FileKind, IndexFault, Indexed, MAX_SOURCE_BYTES, ModuleFile,
 };
 pub(in crate::code) use import::{
-    Before, Binds, FirstStep, Import, ImportKind, Lead, LocalBinding, LocalBound, PathStep,
-    ReadFrom,
+    Before, Binds, FirstStep, Import, ImportKind, Invocation, Lead, LocalBinding, LocalBound,
+    PathStep, ReadFrom,
 };
 pub(crate) use kinds::{DefinitionKind, Role, TestMark, Visibility};
 pub(in crate::code) use kinds::{SelfType, What};

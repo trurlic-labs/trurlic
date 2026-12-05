@@ -20,6 +20,7 @@ src/code/facts/imports.rs: . src > code::facts::imports
 src/code/facts/judge.rs: . src > code::facts::judge
 src/code/facts/level.rs: . src > code::facts::level
 src/code/facts/links.rs: . src > code::facts::links
+src/code/facts/macros.rs: . src > code::facts::macros
 src/code/facts/mod.rs: . src > code::facts
 src/code/facts/modules.rs: . src > code::facts::modules
 src/code/facts/names.rs: . src > code::facts::names

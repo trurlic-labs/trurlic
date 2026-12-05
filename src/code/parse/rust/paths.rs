@@ -1,15 +1,20 @@
 //! The paths a file's tokens name ([`Reading::paths`]): every path or
-//! `use` tree that starts at a token, each entry of a `use` list one. A
-//! path is a chain of its segments' tokens, each linked to the one before
-//! it ([`Paths::before`]), so the entries of a list share the tokens of
-//! its prefix and a list nested as deep as the file allows is read in one
-//! pass, from an explicit stack.
+//! `use` tree that starts at a token, each entry of a `use` list one, and
+//! each name a macro is invoked by alone. A path is a chain of its
+//! segments' tokens, each linked to the one before it ([`Paths::before`]),
+//! so the entries of a list share the tokens of its prefix and a list
+//! nested as deep as the file allows is read in one pass, from an explicit
+//! stack.
 
 use super::reading::{Reading, is_word};
 
 /// The paths of a file's tokens.
 pub(crate) struct Paths {
     pub(crate) named: Vec<Named>,
+    /// The token of each word alone in code that `!` and a delimiter
+    /// follow (`name!(..)`): the name of a macro invoked by textual scope,
+    /// no path.
+    pub(crate) invoked: Vec<usize>,
     /// For each token, the token of the segment before it in its path;
     /// `None` for a path's first segment and for a token of no path.
     before: Vec<Option<usize>>,
@@ -155,18 +160,22 @@ pub(crate) fn lead<M>(
 impl Paths {
     /// Push the path `prefix` holds, of `kind`, which ends as `end`; none
     /// when it ends at no segment. A word alone in code names an item in
-    /// scope, which its `use` or its definition accounts for: no path.
-    fn push(&mut self, prefix: Prefix, kind: PathKind, end: Option<End>) {
+    /// scope, which its `use` or its definition accounts for: no path, but
+    /// a macro's name where it is `invoked`.
+    fn push(&mut self, prefix: Prefix, kind: PathKind, end: Option<End>, invoked: bool) {
         let alone = kind == PathKind::Code && prefix.first == prefix.last;
-        if let (Some(end), Some(first), Some(last)) = (end, prefix.first, prefix.last)
-            && !alone
-        {
-            self.named.push(Named {
+        let (Some(end), Some(first), Some(last)) = (end, prefix.first, prefix.last) else {
+            return;
+        };
+        match (alone, invoked) {
+            (false, _) => self.named.push(Named {
                 first,
                 last,
                 kind,
                 end,
-            });
+            }),
+            (true, true) => self.invoked.push(first),
+            (true, false) => {}
         }
     }
 
@@ -180,10 +189,12 @@ impl Reading<'_> {
     /// Each path the tokens name, in order: a path starts at a word,
     /// `$crate` or `::` that no `::` or `.` comes before and no
     /// visibility holds, and the tokens it takes start none of their own.
-    /// In code, a word alone is none.
+    /// In code, a word alone is none, and is a macro's name where `!` and
+    /// a delimiter follow it.
     pub(crate) fn paths(&self) -> Paths {
         let mut paths = Paths {
             named: Vec::new(),
+            invoked: Vec::new(),
             before: vec![None; self.tokens.len()],
         };
         let mut at = 0;
@@ -303,7 +314,8 @@ impl Reading<'_> {
                 }
                 _ => None,
             };
-            paths.push(prefix, kind, end);
+            let invoked = self.text(at) == "!" && matches!(self.text(at + 1), "(" | "[" | "{");
+            paths.push(prefix, kind, end, invoked);
             let Some(next) = self.next_entry(&mut at, &mut lists) else {
                 return at;
             };

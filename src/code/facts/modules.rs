@@ -13,8 +13,10 @@ use std::collections::{BTreeMap, BTreeSet};
 
 use super::crates::{Crates, Files};
 use super::held::{HeldNames, Holder, Reads};
+use super::macros::Macros;
 use super::places::{Module, ModulePath, ModulePaths, Place, inline_modules};
 use super::walk::{Declared, Reach, walk};
+use crate::code::index::Role;
 
 /// A module: the directory of its root module's root, or for a reading of
 /// names the root file of the target that reaches it, and its path from
@@ -93,8 +95,13 @@ impl<'i> Modules<'i> {
     }
 
     /// What the files of `files` that hold a module define and bind, as
-    /// `reads` reads it.
-    pub(super) fn names(&self, files: &Files<'i>, reads: Reads) -> HeldNames<'i> {
+    /// `reads` reads it, `role` giving the role the tree gives a file.
+    pub(super) fn names(
+        &self,
+        files: &Files<'i>,
+        reads: Reads,
+        role: impl Fn(&str) -> Role,
+    ) -> HeldNames<'i> {
         let holders = self.holders.values().flatten();
         let own: BTreeSet<&str> = holders
             .filter(|(_, scope)| scope.is_none())
@@ -102,7 +109,7 @@ impl<'i> Modules<'i> {
             .collect();
         let held = files.iter().map(|(&file, (_, index))| (file, *index));
         let held = held.filter(|(file, _)| own.contains(file));
-        HeldNames::of(held, reads)
+        HeldNames::of(held, reads, Macros::of(&self.holders, files, role))
     }
 }
 

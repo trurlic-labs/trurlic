@@ -4,8 +4,8 @@ use crate::code::index::file::{
     Binders, Definition, Doc, FileIndex, FileKind, IndexFault, Indexed, ModuleFile, RustFacts,
 };
 use crate::code::index::import::{
-    Before, Binds, FirstStep, Import, ImportKind, Lead, LocalBinding, LocalBound, PathStep,
-    ReadFrom,
+    Before, Binds, FirstStep, Import, ImportKind, Invocation, Lead, LocalBinding, LocalBound,
+    PathStep, ReadFrom,
 };
 use crate::code::index::kinds::{DefinitionKind, Role, SelfType, TestMark, Visibility};
 use crate::code::index::manifest::{
@@ -198,8 +198,9 @@ impl<'b> Reader<'b> {
 
     /// What a Rust file holds besides its definitions, in an index of
     /// `scopes` scopes: its module files, its steps, each after a step
-    /// below it, its imports, each ending at one of them, and its
-    /// modules that hold a macro invocation as an item.
+    /// below it, its imports, each ending at one of them, its macro
+    /// invocations, and what binds a path's first name past its modules'
+    /// items and `use`s.
     fn rust_facts(&mut self, scopes: usize) -> Option<RustFacts> {
         let count = self.items::<ModuleFile>()?;
         let mut module_files = Vec::with_capacity(count);
@@ -216,13 +217,36 @@ impl<'b> Reader<'b> {
         for _ in 0..count {
             imports.push(self.import(steps.len())?);
         }
+        let invocations = self.invocations()?;
         let binders = self.binders(scopes, steps.len())?;
         Some(RustFacts {
             module_files,
             steps,
             imports,
+            invocations,
             binders,
         })
+    }
+
+    /// The macro invocations of a file, each name and role once, sorted by
+    /// name, then role.
+    fn invocations(&mut self) -> Option<Vec<Invocation>> {
+        let count = self.items::<Invocation>()?;
+        let mut invocations: Vec<Invocation> = Vec::with_capacity(count);
+        for _ in 0..count {
+            let name = self.text()?;
+            let line = self.number()?;
+            let role = role_of(self.byte()?)?;
+            let key = (name.as_str(), role);
+            if invocations
+                .last()
+                .is_some_and(|last| (last.name.as_str(), last.role) >= key)
+            {
+                return None;
+            }
+            invocations.push(Invocation { name, line, role });
+        }
+        Some(invocations)
     }
 
     /// What binds a path's first name past a file's modules' items and
