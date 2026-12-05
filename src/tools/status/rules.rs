@@ -4,8 +4,9 @@
 //! another rule, what that one finds, apart. Each judgment carries the
 //! severity `check` gives what it comes to, and a decision broken carries
 //! the prompt that has an agent fix the code (`fix.rs`). The decisions are
-//! counted by the governing rule's result. The project's git is asked nothing. The `decision`
-//! section gives one decision's item in the same shape.
+//! counted by the governing rule's result. The project's git is asked
+//! nothing but what the walk passes over. The `decision` section gives one
+//! decision's item in the same shape.
 //!
 //! A page lists the decisions from `from` on, those named it or after,
 //! while they fit the budget, and names in `next` the first it leaves

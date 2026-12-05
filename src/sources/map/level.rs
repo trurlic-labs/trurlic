@@ -4,7 +4,8 @@
 //! The level also gives what its holder is and counts the decisions
 //! anchored at or below it. Its nodes are those of the one code tree every
 //! unit reads ([`with_code_tree`]), its anchors judged against the walk and
-//! every file one names, and no git runs.
+//! every file one names, and git is asked nothing but what the walk
+//! passes over.
 //!
 //! A decision is anchored in a node when one of its anchors' paths is the
 //! node's or lies below it; its symbol is not read, as a symbol names a

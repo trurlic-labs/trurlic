@@ -30,7 +30,8 @@ pub(crate) enum MapUnit<'a> {
 
 /// `trurlic map --json`: the `map` tool of `unit`, printed as the tool's
 /// JSON, the one form a reader of the code tree has. It writes nothing but
-/// the code index's cache, and runs no git.
+/// the code index's cache, and runs git only for what the walk passes
+/// over.
 pub(crate) fn map(cwd: &Path, unit: MapUnit<'_>) -> Result<(), ToolError> {
     match unit {
         MapUnit::Level { node, from } => {

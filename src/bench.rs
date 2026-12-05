@@ -20,7 +20,8 @@ pub struct GitVerdicts {
 }
 
 /// The anchor findings of every decision of `state` in `store`'s code
-/// root, as `status` gathers them, running no git; how many there are.
+/// root, as `status` gathers them, git asked nothing but what the walk
+/// passes over; how many there are.
 #[must_use]
 pub fn tree_findings(store: &Store, state: &ProjectState) -> usize {
     crate::sources::tree_findings(store, &state.decisions).len()

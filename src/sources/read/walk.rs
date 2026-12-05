@@ -7,26 +7,33 @@
 //! declarations that reach it, so the tree's facts hold all of them. A data or prose file is read when an
 //! anchor names it. The walk never leaves the tree the call comes from,
 //! and passes over what no one writes source in, each by a stated rule:
-//! every entry whose name starts with `.` (`.git`, `.trurlic`, `.venv`,
-//! editor and tool state), every directory a language's tools fill by a
-//! fixed name ([`SKIPPED_NAMES`]), every directory a marker file names
-//! ([`SKIPPED_MARKERS`]: the top of another work tree, whose definitions
-//! would count twice, a cache, which cargo tags its target directories,
-//! and a Python virtual environment), and every symlink, so a symlink
-//! loop cannot hold it. It runs no git, so a tree with no git is
-//! walked by the same rule and a call spawns no process. An anchor's own
-//! path is looked at wherever it is.
+//! every place the repository that holds the code root ignores, asked of
+//! git once a walk ([`ignored`]); every entry whose name starts with `.`
+//! (`.git`, `.trurlic`, `.venv`, editor and tool state); every directory
+//! a language's tools fill by a fixed name ([`SKIPPED_NAMES`]); every
+//! directory a marker file names ([`SKIPPED_MARKERS`]: the top of another
+//! work tree, whose definitions would count twice, a cache, which cargo
+//! tags its target directories, and a Python virtual environment); and
+//! every symlink, so a symlink loop cannot hold it. The fixed rules hold
+//! where git is not asked, in no repository or where it fails, and where
+//! no ignore rule names a tool's directory yet. A nested repository is
+//! passed over whole by its `.git`, so its own ignore rules are never
+//! read. An anchor's own path is looked at wherever it is, ignored or
+//! not, and it alone: the rest of an ignored directory stays unread.
 //!
 //! A file named as a private key ([`KEY_NAMES`], [`KEY_EXTENSIONS`]) is
 //! of no kind the walk takes, and [`is_walked_place`] refuses its name
 //! too, so no anchor brings its text to the page. A directory so named is
 //! walked as any other.
 
+use std::collections::BTreeSet;
 use std::fs;
 use std::io::ErrorKind;
 use std::path::{Component, Path, PathBuf};
 
 use crate::code::{FileKind, MANIFEST};
+use crate::console::diag;
+use crate::git::{self, DotGit};
 
 /// A file the walk takes: its path from the root and its kind.
 pub(crate) type Source = (String, FileKind);
@@ -62,6 +69,7 @@ const SKIPPED_MARKERS: [&str; 4] = [".git", "CACHEDIR.TAG", "pyvenv.cfg", "conda
 /// The source files and manifests under `root`, by the rule above. A
 /// directory that cannot be listed is passed over, as one that vanished.
 pub(crate) fn tree_sources(root: &Path) -> Vec<Source> {
+    let ignored = ignored(root);
     let mut found = Vec::new();
     let mut pending: Vec<(PathBuf, String)> = vec![(root.to_path_buf(), String::new())];
     while let Some((dir, relative)) = pending.pop() {
@@ -80,6 +88,9 @@ pub(crate) fn tree_sources(root: &Path) -> Vec<Source> {
                 true => name,
                 false => format!("{relative}/{name}"),
             };
+            if ignored.contains(&path) {
+                continue;
+            }
             let Ok(file_type) = entry.file_type() else {
                 continue;
             };
@@ -99,6 +110,33 @@ pub(crate) fn tree_sources(root: &Path) -> Vec<Source> {
         }
     }
     found
+}
+
+/// The paths from `root` of the places git ignores there
+/// ([`git::ignored_places`]), from one `git` process. None where no `.git`
+/// is at or above `root`, where git ignores `root` itself, whose
+/// repository then holds none of the tree, or where git fails, which is
+/// reported: the walk then takes what git would ignore.
+fn ignored(root: &Path) -> BTreeSet<String> {
+    match git::dot_git(root) {
+        Ok(DotGit::Directory | DotGit::File) => {}
+        // No repository holds the tree, or its root cannot be looked at,
+        // which the walk then finds empty.
+        Ok(DotGit::Absent) | Err(_) => return BTreeSet::new(),
+    }
+    let places = match git::ignored_places(root) {
+        Ok(places) => places,
+        Err(error) => {
+            diag!("warning: the walk passes over nothing git ignores, as git failed: {error}");
+            return BTreeSet::new();
+        }
+    };
+    let places = places.iter().filter_map(|place| place.to_str());
+    let places = places.map(|place| place.trim_end_matches('/'));
+    places
+        .filter(|&place| place != ".")
+        .map(str::to_owned)
+        .collect()
 }
 
 /// Whether the walk passes over an entry named `name`: one whose name
@@ -133,7 +171,8 @@ fn is_skipped_dir(dir: &Path, name: &str) -> bool {
 /// Whether the walk reaches `relative`, a path with no symlink in it under
 /// `root`: none of its names is hidden or not UTF-8, no directory on the
 /// way is one the walk passes over, and its last name is no private
-/// key's. The walk's rule, read along one path.
+/// key's. The walk's fixed rules, read along one path: git is not asked
+/// what it ignores.
 pub(in crate::sources) fn is_walked_place(root: &Path, relative: &Path) -> bool {
     let mut dir = root.to_path_buf();
     let mut names = relative.components().peekable();
@@ -216,6 +255,7 @@ pub(super) fn probe(root: &Path, path: &str) -> Probe {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::git::testing::isolated;
     use tempfile::TempDir;
 
     fn write(root: &Path, path: &str) {
@@ -262,6 +302,8 @@ mod tests {
         ] {
             write(root, path);
         }
+        // In no repository, no ignore file is read.
+        fs::write(root.join(".gitignore"), "build/\n").unwrap();
         #[cfg(unix)]
         {
             std::os::unix::fs::symlink(root, root.join("src/loop")).unwrap();
@@ -295,6 +337,68 @@ mod tests {
                 ),
             ]
         );
+    }
+
+    /// The paths of the sources the walk takes under `root`, sorted.
+    fn walked(root: &Path) -> Vec<String> {
+        let mut walked: Vec<String> = tree_sources(root)
+            .into_iter()
+            .map(|(path, _)| path)
+            .collect();
+        walked.sort();
+        walked
+    }
+
+    /// `git <args>` in `dir`, isolated from the user's configuration.
+    fn git(dir: &Path, args: &[&str]) {
+        let status = isolated(dir).args(args).status().unwrap();
+        assert!(status.success(), "git {args:?}");
+    }
+
+    #[test]
+    fn the_walk_passes_over_what_git_ignores_and_takes_what_its_index_tracks() {
+        let tmp = TempDir::new().unwrap();
+        let root = tmp.path().join("app");
+        for path in [
+            "src/lib.rs",
+            "src/out.gen.rs",
+            "dist/bundle.js",
+            "dist/chunks/a.js",
+            "build/kept.rs",
+            "build/junk.rs",
+        ] {
+            write(&root, path);
+        }
+        let rules = "app/dist/\napp/build/\n*.gen.rs\n";
+        fs::write(tmp.path().join(".gitignore"), rules).unwrap();
+        git(tmp.path(), &["init", "--quiet"]);
+        git(tmp.path(), &["add", "--force", "app/build/kept.rs"]);
+
+        assert_eq!(walked(&root), ["build/kept.rs", "src/lib.rs"]);
+    }
+
+    /// A code root its repository ignores, whose own ignore file git
+    /// then never reads, is walked as one in no repository.
+    #[test]
+    fn a_code_root_git_ignores_is_walked_as_outside_a_repository() {
+        let tmp = TempDir::new().unwrap();
+        let root = tmp.path().join("app");
+        write(&root, "dist/bundle.js");
+        fs::write(root.join(".gitignore"), "dist/\n").unwrap();
+        fs::write(tmp.path().join(".gitignore"), "app/\n").unwrap();
+        git(tmp.path(), &["init", "--quiet"]);
+
+        assert_eq!(walked(&root), ["dist/bundle.js"]);
+    }
+
+    #[test]
+    fn where_git_fails_the_walk_takes_what_an_ignore_file_names() {
+        let tmp = TempDir::new().unwrap();
+        write(tmp.path(), "dist/bundle.js");
+        fs::write(tmp.path().join(".gitignore"), "dist/\n").unwrap();
+        fs::write(tmp.path().join(".git"), "no git directory\n").unwrap();
+
+        assert_eq!(walked(tmp.path()), ["dist/bundle.js"]);
     }
 
     #[test]

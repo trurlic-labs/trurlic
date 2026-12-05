@@ -53,7 +53,7 @@ mod tests {
     use std::collections::BTreeSet;
 
     use super::*;
-    use crate::lint::rules::DecisionRules;
+    use crate::lint::rules::{DecisionRules, RuleResult};
     use crate::sources::anchors::named;
     use crate::sources::{Compare, change, tree_rules};
     use crate::store::testing::{empty_state, rule, sample_decision, setup_store};
@@ -139,6 +139,45 @@ mod tests {
         assert_eq!(unstaged, (false, true));
         assert_eq!(restored, (true, false));
         assert!(gone);
+    }
+
+    /// A directory git ignores holds no file of the staged side, and the
+    /// disk's walk passes over it too, so a rule that names it names no
+    /// node of either.
+    #[test]
+    fn a_directory_git_ignores_is_no_node_of_the_disk_or_the_staged_side() {
+        let repository = TempDir::new().unwrap();
+        let dir = repository.path();
+        fs::create_dir_all(dir.join("dist")).unwrap();
+        fs::write(dir.join("a.rs"), "pub fn a() {}\n").unwrap();
+        fs::write(dir.join("dist/bundle.js"), "function run() {}\n").unwrap();
+        fs::write(dir.join(".gitignore"), "dist/\n").unwrap();
+        git(dir, &["init", "--quiet"]);
+        git(dir, &["add", "--all"]);
+        let graph = TempDir::new().unwrap();
+        let cache = setup_store(graph.path());
+        let store = Store::reached_from(cache.root().to_path_buf(), dir.to_path_buf());
+        let mut decision = sample_decision("project");
+        decision.proof = Some(rule(&["dist"], &[]));
+        let mut state = empty_state();
+        state.decisions.insert("d".to_owned(), decision);
+        let result = |judged: &[DecisionRules<'_>]| {
+            let [rules] = judged else {
+                panic!("{judged:?}");
+            };
+            rules.governing.as_ref().unwrap().result()
+        };
+
+        let on_disk = result(&tree_rules(&store, &state.decisions));
+        let (_, mut sources) = change(&store, Compare::Staged { base: None }, &[], None).unwrap();
+        let every = named(&state.decisions);
+        let (sides, _) = sources.sides(&store, &every, &BTreeSet::new()).unwrap();
+        let staged = result(&sources.checked(&store, &state, &sides.after).rules);
+
+        assert_eq!(
+            (on_disk, staged),
+            (RuleResult::UnknownNode, RuleResult::UnknownNode)
+        );
     }
 
     /// A file inside a submodule, which the index and a commit hold as one

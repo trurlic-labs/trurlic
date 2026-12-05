@@ -271,6 +271,31 @@ fn an_anchor_on_a_file_the_walk_does_not_take_resolves_in_a_level_and_is_a_node(
     assert_eq!(level["children"][0]["kind"], "file");
 }
 
+/// The walk passes over a directory git ignores, so no definition of its
+/// files is a hit of a search, and none of its files is a child of its
+/// level but the file an anchor names. That file is read, as an anchored
+/// file the walk does not take, so the anchors on the directory, on the
+/// file and on a symbol it defines all resolve, and `check` passes.
+#[test]
+fn a_directory_git_ignores_is_unread_but_for_the_file_an_anchor_names() {
+    let project = Project::init();
+    project.source(".gitignore", "dist/\n");
+    project.source("dist/bundle.js", "export function start() {}\n");
+    project.source("dist/chunk.js", "export function start_chunk() {}\n");
+    let anchors = ["dist", "dist/bundle.js", "dist/bundle.js::start"];
+    anchored(&project, "bundle", &anchors, "accepted");
+
+    let found = map(&project, &["--search", "start"]);
+    let level = map(&project, &["dist"]);
+    project.run_ok(&["check"]);
+
+    let children = level["children"].as_array().unwrap().iter();
+    let children: Vec<&Value> = children.map(|child| &child["address"]).collect();
+    assert_eq!(found["total"], 0, "{found}");
+    assert_eq!(children, ["dist/bundle.js"], "{level}");
+    assert_eq!(level["decisions"]["decisions_not_resolving"], 0, "{level}");
+}
+
 /// Decisions are anchored on this file: its frame lists them, and the
 /// refusal names it.
 #[test]

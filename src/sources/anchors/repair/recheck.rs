@@ -1,6 +1,6 @@
 //! The recheck of the repairs a read judged, under the write lock
 //! ([`still_holding`]): each held to the tree again, through the same
-//! `Reads` and with no git but `HEAD`.
+//! `Reads` and with no git but `HEAD` and the walk's.
 
 use std::collections::{BTreeMap, BTreeSet};
 
@@ -22,11 +22,11 @@ pub(crate) struct Seen {
 /// Keep of `repairs`, a map from stale anchor to repair read before the
 /// write lock, each that still holds in the tree at `store`'s code root,
 /// read under the lock from the files the repairs name alone, as the tree
-/// read judges them, with no git: its stale anchor names nothing there and
-/// its repair names the code `seen` holds for it, what the read judged, so
-/// code replaced since is never written; and none when `HEAD` names
-/// another commit than the read's history walk did, a branch switched or a
-/// commit made between them. Give each repair dropped, by its stale
+/// read judges them, with no history read: its stale anchor names nothing
+/// there and its repair names the code `seen` holds for it, what the read
+/// judged, so code replaced since is never written; and none when `HEAD`
+/// names another commit than the read's history walk did, a branch
+/// switched or a commit made between them. Give each repair dropped, by its stale
 /// anchor, with why.
 pub(crate) fn still_holding(
     store: &Store,

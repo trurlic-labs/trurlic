@@ -4,8 +4,8 @@
 //! Read as a level is, from the one code tree, so every file node has a
 //! frame: a file an anchor names that the walk does not take has no lines
 //! and no definitions, and its decisions are listed all the same. An
-//! anchor resolves against the walk and every file one names, and no git
-//! runs.
+//! anchor resolves against the walk and every file one names, and git is
+//! asked nothing but what the walk passes over.
 //!
 //! An anchor on the file with no symbol, or on a directory above it, puts
 //! its decision on the file, listed apart and in no range. The file's

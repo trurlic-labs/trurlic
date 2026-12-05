@@ -222,7 +222,7 @@ pub(crate) enum Checked {
     Planned,
 }
 
-/// What `status`, which runs no git in the project, makes of a missing
+/// What `status`, which reads no other worktree, makes of a missing
 /// anchor of a decision ever accepted: it does not resolve in this tree,
 /// stale or pending alike.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]

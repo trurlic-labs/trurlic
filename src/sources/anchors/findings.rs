@@ -165,8 +165,8 @@ pub(crate) fn tree_findings<'s>(
 }
 
 /// The names of `decisions` with an anchor or a proof's test planned,
-/// judged in the tree at `store`'s code root alone, the project's git
-/// asked nothing: what `accept` hands the store, which reads no code.
+/// judged in the tree at `store`'s code root alone, no other worktree or
+/// history read: what `accept` hands the store, which reads no code.
 /// Decisions with no anchor and no test read no file.
 pub(crate) fn planned<'s>(
     store: &Store,
@@ -181,8 +181,8 @@ pub(crate) fn planned<'s>(
 }
 
 /// The rules `decisions` hold, judged in the code tree of the walk of the
-/// tree at `store`'s code root: what `status` lists, the project's git
-/// asked nothing. No file is read when none of them holds a rule.
+/// tree at `store`'s code root: what `status` lists. No file is read when
+/// none of them holds a rule.
 pub(crate) fn tree_rules<'s>(
     store: &Store,
     decisions: impl IntoIterator<Item = (&'s String, &'s Decision)>,
@@ -196,7 +196,7 @@ pub(crate) fn tree_rules<'s>(
 
 /// The facts of the calling tree for `decisions` ([`calling_tree`]), the
 /// misses of the index's cache written: what `status` and `map` judge
-/// anchors against, git not asked.
+/// anchors against, no other worktree or history read.
 pub(crate) fn calling_facts(store: &Store, decisions: &Decisions<'_>) -> CodeFacts {
     let mut reads = Reads::of_tree(store);
     let facts = calling_tree(store, decisions, &mut reads);
@@ -353,9 +353,9 @@ mod tests {
     use crate::sources::testing::{LEDGER, fixture_tree};
 
     /// The anchors of the graph are judged against the code root: `check`
-    /// names a planned anchor, `status`, which runs no git, gives it no
-    /// finding; both name a symbol on a directory malformed, and neither a
-    /// field and its getter, which resolve to one place.
+    /// names a planned anchor, `status`, which reads no other worktree,
+    /// gives it no finding; both name a symbol on a directory malformed,
+    /// and neither a field and its getter, which resolve to one place.
     #[test]
     fn the_anchors_of_the_graph_are_judged_against_the_code_root() {
         let (tmp, store) = fixture_tree();

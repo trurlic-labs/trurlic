@@ -22,7 +22,7 @@
 //!
 //! The write holds what the read judged to the tree again under its lock
 //! ([`still_holding`]), through the same `Reads` and with no git but
-//! `HEAD` (`recheck.rs`).
+//! `HEAD` and the walk's (`recheck.rs`).
 
 mod moves;
 mod recheck;

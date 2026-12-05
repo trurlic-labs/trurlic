@@ -2,11 +2,11 @@
 //! under the call's origin, judged in the calling tree alone, as items,
 //! and their counts by kind.
 //!
-//! `status` runs no git in the project, so it cannot tell an anchor
+//! `status` reads no other worktree, so it cannot tell an anchor
 //! another worktree holds (pending) from one none does (stale): it names
 //! either one unresolved, "does not resolve in this tree", and leaves the
 //! verdict, and the planned anchors of decisions never accepted, to
-//! `trurlic check`, which runs git; so is a replaced anchor, which only
+//! `trurlic check`, which reads them; so is a replaced anchor, which only
 //! git's history shows. A malformed, ambiguous, unverified or weak anchor
 //! needs no git, and is the finding `check` gives, but for the severity
 //! `check` alone judges.
