@@ -14,14 +14,14 @@
 //! maps each platform's contention error (`EWOULDBLOCK`,
 //! `ERROR_LOCK_VIOLATION`) to [`TryLockError::WouldBlock`].
 
-use std::fs::{self, File, TryLockError};
+use std::fs::{File, TryLockError};
 use std::io::{Read, Seek, SeekFrom, Write};
 use std::time::{Duration, Instant};
 
 use crate::{Error, Result};
 
 use super::waiters::{STALLED_AFTER, Waiters};
-use crate::store::format::{Store, open_nofollow};
+use crate::store::format::{Store, make_dir, open_nofollow};
 
 const LOCK_TIMEOUT: Duration = Duration::from_secs(5);
 
@@ -108,10 +108,11 @@ impl Store {
     /// a lock file that is no regular file is refused before it is locked
     /// or read: a read of a FIFO would wait for a writer forever. A symlink
     /// at its name is refused where the platform tells one, before the
-    /// holder's PID would truncate the file it leads to.
+    /// holder's PID would truncate the file it leads to, and so is a
+    /// `.state/` that is a symlink ([`make_dir`]), before anything is made
+    /// in the directory it leads to.
     fn open_lock_file(&self) -> Result<File> {
-        let state_dir = self.state_dir();
-        fs::create_dir_all(&state_dir).map_err(Error::io(&state_dir))?;
+        make_dir(&self.state_dir())?;
         let path = self.lock_path();
         let mut options = File::options();
         options.read(true).write(true).create(true).truncate(false);
@@ -207,6 +208,7 @@ fn holder_detail(file: &mut File) -> String {
 mod tests {
     use super::*;
     use crate::store::testing::setup_store;
+    use std::fs;
     use std::sync::mpsc;
     use tempfile::TempDir;
 
@@ -443,6 +445,33 @@ mod tests {
 
         assert!(matches!(lock, Err(Error::NotAFile { .. })), "{lock:?}");
         assert_eq!(fs::read_to_string(&outside).unwrap(), "kept");
+    }
+
+    // Through the link a read would make its lock file, and a write its
+    // temp files and journal, in the directory it leads to.
+    #[cfg(unix)]
+    #[test]
+    fn a_state_directory_that_is_a_symlink_refuses_each_lock_and_leaves_its_target_empty() {
+        let tmp = TempDir::new().unwrap();
+        let store = setup_store(tmp.path());
+        let outside = tmp.path().join("outside");
+        fs::create_dir(&outside).unwrap();
+        fs::remove_dir(store.state_dir()).unwrap();
+        std::os::unix::fs::symlink(&outside, store.state_dir()).unwrap();
+
+        let refused = [
+            store.lock_shared().map(drop),
+            store.lock().map(drop),
+            store.try_lock().map(drop),
+        ];
+
+        for lock in refused {
+            assert!(
+                matches!(&lock, Err(Error::NotADirectory { path }) if *path == store.state_dir()),
+                "{lock:?}"
+            );
+        }
+        assert_eq!(fs::read_dir(&outside).unwrap().count(), 0);
     }
 
     #[test]

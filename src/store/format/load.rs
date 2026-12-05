@@ -15,7 +15,6 @@
 
 use std::collections::BTreeMap;
 use std::fs::{self, ReadDir};
-use std::io::ErrorKind;
 use std::path::{Path, PathBuf};
 
 use rayon::prelude::*;
@@ -25,18 +24,20 @@ use crate::{Error, Result};
 
 use super::Store;
 use super::canonical::{Canonical, is_canonical};
-use super::regular::{ReadFailure, read_regular};
+use super::layout::is_dir_at;
+use super::regular::{ReadFailure, read_regular_nofollow};
 use crate::store::graph::{NodeFile, ProjectState};
 use crate::store::model::limits::MAX_NODE_FILE_BYTES;
 use crate::store::model::{
     COMPONENTS_DIR, Component, DECISIONS_DIR, Decision, PROJECT_FILE, Project,
 };
 
-/// The bytes of the node file or `project.toml` at `path`, its symlinks
-/// followed, refused when it is no regular file and unread past
-/// [`MAX_NODE_FILE_BYTES`] ([`read_regular`]).
+/// The bytes of the node file or `project.toml` at `path`, refused when it
+/// is no regular file or a symlink, and unread past [`MAX_NODE_FILE_BYTES`]
+/// ([`read_regular_nofollow`]): no bytes of a file a link leads to reach a
+/// parse error.
 fn read_node_bytes(path: &Path) -> Result<Vec<u8>> {
-    read_regular(path, MAX_NODE_FILE_BYTES).map_err(|failure| match failure {
+    read_regular_nofollow(path, MAX_NODE_FILE_BYTES).map_err(|failure| match failure {
         ReadFailure::TooLarge { max, .. } => Error::NodeTooLarge {
             path: path.to_path_buf(),
             max,
@@ -53,16 +54,14 @@ pub(in crate::store) fn read_table(path: &Path) -> Result<(toml::Table, Vec<u8>)
     Ok((table, bytes))
 }
 
-/// The entries of `dir`; `None` when it is gone.
+/// The entries of the directory of the graph at `dir`; `None` when it is
+/// gone, [`Error::NotADirectory`] where a symlink stands at its name
+/// ([`is_dir_at`]).
 pub(in crate::store) fn read_dir_if_present(dir: &Path) -> Result<Option<ReadDir>> {
-    match fs::read_dir(dir) {
-        Ok(entries) => Ok(Some(entries)),
-        Err(e) if e.kind() == ErrorKind::NotFound => Ok(None),
-        Err(source) => Err(Error::Io {
-            path: dir.to_path_buf(),
-            source,
-        }),
+    if !is_dir_at(dir)? {
+        return Ok(None);
     }
+    fs::read_dir(dir).map(Some).map_err(Error::io(dir))
 }
 
 /// The stems of the node files in `dir`, sorted; none when `dir` is gone.
@@ -361,9 +360,11 @@ mod tests {
         );
     }
 
-    /// A directory, a FIFO, a symlink to either, and `project.toml` as a
-    /// FIFO fail the load at once, naming the entry: a load that waits on
-    /// the FIFO for a writer fails the test at the bound.
+    /// A directory, a FIFO, a symlink to either or to a file, and
+    /// `project.toml` as a FIFO or a symlink fail the load at once, naming
+    /// the entry: a load that waits on the FIFO for a writer fails the test
+    /// at the bound, and one that reads through a link quotes the bytes of
+    /// its target in a parse error.
     #[test]
     fn an_entry_that_is_no_regular_file_fails_the_load_at_once() {
         let tmp = TempDir::new().unwrap();
@@ -375,7 +376,7 @@ mod tests {
         };
         /// What a case makes at the entry's path.
         type Make = fn(&Path);
-        let cases: [(&str, Make); 4] = [
+        let cases: [(&str, Make); 5] = [
             ("directory.toml", |path| fs::create_dir(path).unwrap()),
             ("fifo.toml", fifo),
             ("to-fifo.toml", |path| {
@@ -384,6 +385,10 @@ mod tests {
             }),
             ("to-dir.toml", |path| {
                 std::os::unix::fs::symlink(".", path).unwrap();
+            }),
+            ("to-file.toml", |path| {
+                fs::write(path.with_file_name("secret"), "TOKEN = hunter2\n").unwrap();
+                std::os::unix::fs::symlink("secret", path).unwrap();
             }),
         ];
         for (name, make) in cases {
@@ -400,16 +405,14 @@ mod tests {
                 .or_else(|_| fs::remove_dir(&path))
                 .unwrap();
         }
-        let linked = decisions.join("linked.toml");
-        write_node(
-            &store,
-            &NodeFile::Decision("target".into()),
-            &sample_decision("project"),
-        );
-        std::os::unix::fs::symlink("target.toml", &linked).unwrap();
-        assert!(store.load_state().unwrap().decisions.contains_key("linked"));
-
         let project = store.project_path();
+        fs::rename(&project, decisions.join("project")).unwrap();
+        std::os::unix::fs::symlink("decisions/project", &project).unwrap();
+        let err = load().unwrap_err();
+        assert!(
+            matches!(&err, Error::NotAFile { path } if *path == project),
+            "{err:?}"
+        );
         fs::remove_file(&project).unwrap();
         fifo(&project);
         let err = load().unwrap_err();
@@ -417,6 +420,29 @@ mod tests {
             matches!(&err, Error::NotAFile { path } if *path == project),
             "{err:?}"
         );
+    }
+
+    /// A node directory that is a symlink is refused before it is listed,
+    /// so no file it leads to is read as a node.
+    #[test]
+    fn a_node_directory_that_is_a_symlink_fails_the_load_unlisted() {
+        let tmp = TempDir::new().unwrap();
+        let outside = tmp.path().join("outside");
+        fs::create_dir(&outside).unwrap();
+        fs::write(outside.join("secret.toml"), "TOKEN = hunter2\n").unwrap();
+        for kind in [COMPONENTS_DIR, DECISIONS_DIR] {
+            let store = setup_store(&tmp.path().join(kind));
+            let dir = store.root().join(kind);
+            fs::remove_dir(&dir).unwrap();
+            std::os::unix::fs::symlink(&outside, &dir).unwrap();
+
+            let err = store.load_state().map(|_| ()).unwrap_err();
+
+            assert!(
+                matches!(&err, Error::NotADirectory { path } if *path == dir),
+                "{kind}: {err:?}"
+            );
+        }
     }
 
     /// Every entry the history commits is a node file to the load: one

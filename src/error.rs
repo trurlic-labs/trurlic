@@ -79,14 +79,24 @@ pub enum Error {
     /// A file trurlic reads at a fixed name (a node file, `project.toml`, the
     /// journal, a staged file, the lock, the graph repository's
     /// `info/attributes`, the ignore file `init` appends to) that is no
-    /// regular file once its symlinks are followed, refused before its
-    /// bytes are read.
+    /// regular file, or is a symlink where its read follows none, refused
+    /// before its bytes are read.
     #[error(
-        "{}: not a regular file (a directory, a FIFO, a device or a socket), so it is not \
-         read; replace it with a file or remove it",
+        "{}: not a regular file (a directory, a FIFO, a device, a socket or a symlink), so it \
+         is not read; replace it with a file or remove it",
         path.display()
     )]
     NotAFile { path: PathBuf },
+
+    /// A directory of the graph (`components/`, `decisions/`, `.state/`,
+    /// its `tmp/` or the index's cache) that is a symlink or no directory,
+    /// refused before anything in it is read or written.
+    #[error(
+        "{}: not a directory of the graph (a symlink or a file), so nothing in it is read or \
+         written; replace it with a directory or remove it",
+        path.display()
+    )]
+    NotADirectory { path: PathBuf },
 
     /// An entry of a node directory whose name ends in `.toml` but is not
     /// UTF-8: no node can have it as its name.

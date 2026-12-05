@@ -20,7 +20,7 @@ use std::sync::atomic::{AtomicU64, Ordering};
 
 use crate::{Error, Result};
 
-use crate::store::format::{Store, read_regular};
+use crate::store::format::{Store, make_dir, read_regular_nofollow};
 use crate::store::write::StoreLock;
 
 /// The directory of the cache, in `.state/`.
@@ -68,10 +68,10 @@ impl Store {
     }
 
     /// The bytes of the entry `key` names; `None` when there is none, or
-    /// it is no regular file, is over `max_bytes` (the largest entry the
-    /// caller's file can have) or cannot be read.
+    /// it is no regular file or a symlink, is over `max_bytes` (the largest
+    /// entry the caller's file can have) or cannot be read.
     pub(crate) fn read_symbols(&self, key: SymbolsKey, max_bytes: usize) -> Option<Vec<u8>> {
-        read_regular(&self.symbols_dir().join(key.to_string()), max_bytes).ok()
+        read_regular_nofollow(&self.symbols_dir().join(key.to_string()), max_bytes).ok()
     }
 
     /// Write each of `entries` over its key's name, and remove everything
@@ -88,7 +88,7 @@ impl Store {
         live: &BTreeSet<SymbolsKey>,
     ) -> Result<()> {
         let dir = self.symbols_dir();
-        fs::create_dir_all(&dir).map_err(Error::io(&dir))?;
+        make_dir(&dir)?;
         let mut first = None;
         for (key, bytes) in entries {
             if let Err(error) = self.write_symbol(&dir.join(key.to_string()), bytes) {
@@ -245,6 +245,36 @@ mod tests {
         assert_eq!(store.read_symbols(key(1), 64), Some(b"one".to_vec()));
         assert_eq!(store.read_symbols(key(2), 64), Some(b"two".to_vec()));
         assert!(!dir.join("stray-dir").exists());
+    }
+
+    // Through the link a write would put its entries in the directory it
+    // leads to, and prune that directory's files as strays.
+    #[cfg(unix)]
+    #[test]
+    fn a_cache_directory_that_is_a_symlink_is_refused_and_its_target_kept() {
+        let tmp = TempDir::new().unwrap();
+        let store = setup_store(tmp.path());
+        let lock = store.lock().unwrap();
+        let outside = tmp.path().join("outside");
+        fs::create_dir(&outside).unwrap();
+        fs::write(outside.join("kept"), b"kept").unwrap();
+        std::os::unix::fs::symlink(&outside, store.symbols_dir()).unwrap();
+
+        let written = store.write_symbols(
+            &lock,
+            &BTreeMap::from([(key(1), b"one".to_vec())]),
+            &BTreeSet::from([key(1)]),
+        );
+
+        assert!(
+            matches!(&written, Err(Error::NotADirectory { path }) if *path == store.symbols_dir()),
+            "{written:?}"
+        );
+        let left: Vec<_> = fs::read_dir(&outside)
+            .unwrap()
+            .map(|entry| entry.unwrap().file_name())
+            .collect();
+        assert_eq!(left, ["kept"]);
     }
 
     #[test]

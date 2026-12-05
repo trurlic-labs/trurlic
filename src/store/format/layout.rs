@@ -1,9 +1,13 @@
 //! Where each file of a graph lives: [`Store`], the graph directory and
 //! the tree it is read for, and the paths of the files under it. Every
 //! path a write touches is derived here, and one that would leave the
-//! graph directory is refused before anything is written.
+//! graph directory is refused before anything is written. A directory
+//! under the graph directory is judged at its name, so no symlink there
+//! leads a read or a write out of it.
 
 use std::fmt;
+use std::fs;
+use std::io::ErrorKind;
 use std::path::{self, Path, PathBuf};
 
 use crate::store::graph::NodeFile;
@@ -116,6 +120,42 @@ impl Store {
             path: path.to_path_buf(),
             fault,
         })
+    }
+}
+
+/// Whether a directory stands at `dir`, judged at its name with no symlink
+/// followed: `false` where nothing does, [`Error::NotADirectory`] where a
+/// symlink or anything but a directory does. A directory swapped for a
+/// symlink after the judgement is followed by the use that comes next:
+/// std opens no file relative to a directory's handle without unsafe code.
+pub(in crate::store) fn is_dir_at(dir: &Path) -> Result<bool> {
+    match fs::symlink_metadata(dir) {
+        Ok(found) if found.is_dir() => Ok(true),
+        Ok(_) => Err(Error::NotADirectory {
+            path: dir.to_path_buf(),
+        }),
+        Err(error) if error.kind() == ErrorKind::NotFound => Ok(false),
+        Err(source) => Err(Error::Io {
+            path: dir.to_path_buf(),
+            source,
+        }),
+    }
+}
+
+/// Make the directory `dir` where nothing stands at its name, its parent
+/// there already; a symlink or anything but a directory there is
+/// [`Error::NotADirectory`] ([`is_dir_at`]).
+pub(in crate::store) fn make_dir(dir: &Path) -> Result<()> {
+    if is_dir_at(dir)? {
+        return Ok(());
+    }
+    match fs::create_dir(dir) {
+        Ok(()) => Ok(()),
+        Err(error) if error.kind() == ErrorKind::AlreadyExists && is_dir_at(dir)? => Ok(()),
+        Err(source) => Err(Error::Io {
+            path: dir.to_path_buf(),
+            source,
+        }),
     }
 }
 

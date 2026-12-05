@@ -36,7 +36,7 @@ use super::durable::{place, sync_dir};
 use super::history::{Head, HistoryStep};
 use super::lock::StoreLock;
 use super::message::CommitMessage;
-use crate::store::format::{ReadFailure, read_regular};
+use crate::store::format::{ReadFailure, read_regular_nofollow};
 use crate::store::format::{Store, StorePathFault};
 use crate::store::model::limits::MAX_NODE_FILE_BYTES;
 
@@ -112,11 +112,11 @@ impl Journal {
 }
 
 /// The bytes of the file at `path`, `None` when it is gone, refused when
-/// it is no regular file or holds more than `max` bytes ([`read_regular`]):
-/// a replay reads names a stopped writer left, which anyone could have
-/// replaced since.
+/// it is no regular file or a symlink, or holds more than `max` bytes
+/// ([`read_regular_nofollow`]): a replay reads names a stopped writer
+/// left, which anyone could have replaced since.
 fn read_if_regular(path: &Path, max: usize) -> Result<Option<Vec<u8>>> {
-    match read_regular(path, max) {
+    match read_regular_nofollow(path, max) {
         Ok(bytes) => Ok(Some(bytes)),
         Err(ReadFailure::Io(source)) if source.kind() == ErrorKind::NotFound => Ok(None),
         Err(failure) => Err(failure.at(path)),
