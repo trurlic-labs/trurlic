@@ -168,22 +168,6 @@ impl DiffFacts {
         }
         paths
     }
-
-    /// Each changed path whose disk may hold the file `HEAD` holds, with
-    /// that blob: a file taken out of the index and kept on disk, whose
-    /// mode no diff compares. Only their bytes tell them from a change;
-    /// `HEAD`'s link is never one.
-    pub(crate) fn restorable(&self) -> impl Iterator<Item = (&str, &str)> {
-        self.files.iter().filter_map(|(path, change)| {
-            match (&change.before, &change.after) {
-                (Side::Blob(Mode::File { .. }, id), Side::Untracked) => {
-                    Some((path.as_str(), id.as_str()))
-                }
-                // Every other pair of sides is a change whatever the bytes.
-                _ => None,
-            }
-        })
-    }
 }
 
 /// The options of every diff: raw records, NUL-separated, paths relative
@@ -1069,9 +1053,9 @@ mod tests {
     }
 
     /// A file taken out of the index and kept on disk is `HEAD`'s file
-    /// before and an untracked file after, marked as may hold `HEAD`'s
-    /// file again, and deleted for a repair. A rename from a path the disk
-    /// holds again, untracked, is its two paths apart.
+    /// before and an untracked file after, and deleted for a repair. A
+    /// rename from a path the disk holds again, untracked, is its two paths
+    /// apart.
     #[test]
     fn a_file_taken_out_of_the_index_is_judged_by_the_disk() {
         let tmp = TempDir::new().unwrap();
@@ -1094,8 +1078,6 @@ mod tests {
                 ("moved.rs", "-d".to_owned())
             ]
         );
-        let restorable: Vec<&str> = worked.restorable().map(|(path, _)| path).collect();
-        assert_eq!(restorable, ["edited.rs", "gone.rs", "kept.rs"]);
         let statuses: Vec<(&str, u8, bool)> = changes
             .iter()
             .map(|c| (c.path.as_str(), c.status, c.after.is_some()))
@@ -1140,7 +1122,6 @@ mod tests {
         );
         assert_eq!(worked.files["edited.rs"].lines, hunks(&[]));
         assert_eq!(staged.files.len(), 2);
-        assert_eq!(worked.restorable().count(), 0);
     }
 
     /// A revision that names no commit is refused as that revision.

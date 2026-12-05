@@ -151,6 +151,7 @@ src/git/patch.rs: . src > git::patch
 src/git/process.rs: . src > git::process
 src/git/raw.rs: . src > git::raw
 src/git/renames.rs: . src > git::renames
+src/git/restored.rs: . src > git::restored
 src/git/revisions.rs: . src > git::revisions
 src/git/testing.rs: . src > git::testing
 src/lib.rs: . src > 

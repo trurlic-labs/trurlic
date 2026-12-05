@@ -906,9 +906,8 @@ fn a_fifo_at_a_staged_path_is_a_change_answered_at_once() {
 }
 
 /// Under `core.fileMode=false` a file taken out of the index and kept with
-/// `HEAD`'s bytes and another executable bit is no change: git would not
-/// read the bit, and the mode of a path the index does not hold is not
-/// compared.
+/// `HEAD`'s bytes and an execute bit `HEAD`'s file lacks is no change: git
+/// would stage no execute bit.
 #[cfg(unix)]
 #[test]
 fn a_kept_file_whose_executable_bit_git_ignores_is_no_change() {

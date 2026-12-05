@@ -10,15 +10,9 @@
 //! (`change.rs`). A file on disk is read without following a symlink at
 //! its name, so no read leaves the code root.
 //!
-//! A file taken out of the index and kept on disk ([`DiffFacts::restorable`])
-//! is read against `HEAD`'s blob, added to the batch, and is no change
-//! where the bytes are equal. They are compared
-//! raw, and no filter git's configuration names is run: a disk git would
-//! clean to `HEAD`'s blob, its line ends rewritten, is a change, and one
-//! holding `HEAD`'s very bytes, which git would rewrite on a commit, is
-//! none, as no code read on either side differs. A side that cannot be
-//! read, a link or a FIFO at the name, or a file past the bound, is a
-//! change, never a wait.
+//! A file taken out of the index and kept on disk that git would stage
+//! again as `HEAD` holds it is no change, read on no side
+//! ([`restored`]).
 
 use std::borrow::Cow;
 use std::collections::{BTreeMap, BTreeSet};
@@ -26,7 +20,7 @@ use std::collections::{BTreeMap, BTreeSet};
 use crate::Result;
 use crate::code::{CodeFacts, Entry, FileKind, MAX_SOURCE_BYTES, ReadFault};
 use crate::git::renames::{Blobs, blobs};
-use crate::git::{DiffFacts, Mode, Side};
+use crate::git::{DiffFacts, Mode, Side, restored};
 use crate::sources::read::{Reads, Sourced, Unread, unread};
 use crate::store::{ReadFailure, Store, read_regular_nofollow};
 
@@ -50,10 +44,11 @@ impl<'d> Read<'d> {
 }
 
 /// The code of each of `paths`, paths `diff` changed, on the side before
-/// the change, and the paths whose disk holds `HEAD`'s file again: no
-/// change, read on no side. A path absent from the side, a link, a
-/// submodule, an unmerged path, or a blob git names none for, is absent
-/// from its facts. Fails when git cannot read the blobs.
+/// the change, and the paths whose disk git would stage again as `HEAD`'s
+/// file: no change, read on no side. A path absent from the side, a link,
+/// a submodule, an unmerged path, or a blob git names none for, is absent
+/// from its facts. Fails when git cannot hash the disk's files or read
+/// the blobs.
 pub(crate) fn before(
     store: &Store,
     diff: &DiffFacts,
@@ -69,19 +64,9 @@ pub(crate) fn before(
     {
         before.extend(read(changed.before).map(|read| (path, read)));
     }
-    let restorable: Vec<(&str, &str)> = diff.restorable().collect();
-    let ids = before.iter().filter_map(|(_, read)| read.blob());
-    let blobs = read_blobs(store, ids.chain(restorable.iter().map(|(_, id)| *id)))?;
-    let mut restored = BTreeSet::new();
-    for (path, id) in restorable {
-        let Ok(bytes) = on_disk(store, path) else {
-            continue;
-        };
-        if blobs.get(id) == Some(&bytes[..]) {
-            restored.insert(path.to_owned());
-        }
-    }
+    let restored = restored(store.code_root(), diff)?;
     before.retain(|(path, _)| !restored.contains(*path));
+    let blobs = read_blobs(store, before.iter().filter_map(|(_, read)| read.blob()))?;
     let entries = entries(store, &mut reads, &blobs, &BTreeMap::new(), before);
     Ok((CodeFacts::new(entries, BTreeSet::new()), restored))
 }

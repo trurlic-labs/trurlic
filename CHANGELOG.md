@@ -14,6 +14,7 @@ This project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.htm
 - **`review` under `shared`.** It lists the decisions a change touched when the graph's history holds no `accept`, as after a migration: the graph is read after its first commit, where every decision used to read as recorded by the change.
 - **The commit gate under `sh -e`.** The line `trurlic install --git-hook` gives for a hook of yours, and the hooks it writes, refuse a commit on the gate's status 1 alone in a hook run with `-e`: a `trurlic` missing from `PATH` or any other status lets the hook go on.
 - **The commit gate's mode.** The stricter of `[hooks] commit` at `HEAD` and in the commit judges it, so a commit that stages `"report"` no longer passes a gate that blocks; a commit that changes the mode says so in a `hooks:` line.
+- **`review` agrees with git on a file taken out of the index and kept on disk.** It is no change where `git add` would stage `HEAD`'s mode and blob again, as git hashes it, so a file checked out under `core.autocrlf`, an `eol` attribute or a clean filter is no longer reported changed; a flipped execute bit is a change, and a link kept with its target is none.
 
 ## [0.4.0] — 2026-12-04
 
