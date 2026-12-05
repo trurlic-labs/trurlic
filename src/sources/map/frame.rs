@@ -14,7 +14,8 @@
 //! symbol anchors resolve to spans covering it. A symbol anchor on the
 //! file that resolves to no span, or on a path below the file, is listed
 //! with its finding, judged as
-//! `lint` judges one with git not asked ([`anchors::in_tree`]). Each
+//! `lint` judges one with no other worktree or history read
+//! ([`anchors::in_tree`]). Each
 //! decision those name is listed once more with its choice
 //! ([`ListedDecision`]), so the lists of the file name it alone.
 

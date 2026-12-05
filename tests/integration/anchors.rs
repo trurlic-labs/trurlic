@@ -221,20 +221,28 @@ fn check_fails_on_a_stale_or_an_ambiguous_anchor() {
 }
 
 /// On a decision never accepted, a missing anchor is unresolved, a note
-/// `check` never fails on: it names the commit git's history shows
-/// deleted its file or its symbol, or a change not committed that did,
-/// and says no more of one git's history never held.
+/// `check` never fails on. With nothing at its path, a file anchor's and a
+/// symbol anchor's alike, it names the commit that removed the file there,
+/// a move as a deletion, or a change not committed that did; a symbol its
+/// file no longer defines, and a path git's history never held, say their
+/// cause alone, as no file's version is read for them.
 #[test]
-fn check_names_the_change_that_deleted_a_missing_anchor_of_a_proposal() {
+fn check_names_the_change_that_removed_the_file_of_a_missing_anchor_of_a_proposal() {
     let project = project();
-    project.source("src/old.rs", "pub fn old() {}\n");
-    project.source("src/dropped.rs", "pub fn dropped() {}\n");
+    for file in ["old", "dropped", "moved", "gone"] {
+        project.source(
+            &format!("src/{file}.rs"),
+            &format!("pub fn {file}() {{}}\n"),
+        );
+    }
     project.source("src/close.rs", "pub fn open() {}\npub fn close() {}\n");
     let anchors = [
         "src/old.rs",
         "src/close.rs::close",
         "src/dropped.rs",
         "src/new.rs",
+        "src/moved.rs",
+        "src/gone.rs::gone",
     ];
     anchored(&project, "d", &anchors, "proposed");
     git(project.path(), &["add", "--all"]);
@@ -242,7 +250,11 @@ fn check_names_the_change_that_deleted_a_missing_anchor_of_a_proposal() {
         project.path(),
         &["commit", "--quiet", "--no-verify", "-m", "code"],
     );
-    fs::remove_file(project.path().join("src/old.rs")).unwrap();
+    git(
+        project.path(),
+        &["rm", "--quiet", "src/old.rs", "src/gone.rs"],
+    );
+    git(project.path(), &["mv", "src/moved.rs", "src/elsewhere.rs"]);
     project.source("src/close.rs", "pub fn open() {}\n");
     git(
         project.path(),
@@ -251,7 +263,10 @@ fn check_names_the_change_that_deleted_a_missing_anchor_of_a_proposal() {
     fs::remove_file(project.path().join("src/dropped.rs")).unwrap();
     let head = git(project.path(), &["rev-parse", "HEAD"]).stdout;
     let head = String::from_utf8(head).unwrap();
-    let head = head.trim_end();
+    let removed = format!(
+        "nothing is at its path; commit `{}` removed the file there",
+        head.trim_end()
+    );
 
     let output = project.command().arg("check").output().unwrap();
 
@@ -263,17 +278,16 @@ fn check_names_the_change_that_deleted_a_missing_anchor_of_a_proposal() {
     let expected = [
         note(
             "src/close.rs::close",
-            &format!("its file defines nothing its symbol names; commit `{head}` deleted it"),
+            "its file defines nothing its symbol names",
         ),
         note(
             "src/dropped.rs",
-            "nothing is at its path; a change not committed deleted it",
+            "nothing is at its path; a change not committed removed the file there",
         ),
+        note("src/gone.rs::gone", &removed),
+        note("src/moved.rs", &removed),
         note("src/new.rs", "nothing is at its path"),
-        note(
-            "src/old.rs",
-            &format!("nothing is at its path; commit `{head}` deleted it"),
-        ),
+        note("src/old.rs", &removed),
     ];
     assert_eq!(stderr, expected.concat(), "{stderr}");
 }

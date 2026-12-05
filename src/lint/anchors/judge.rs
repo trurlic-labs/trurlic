@@ -21,8 +21,8 @@ pub(crate) const WEAK_FILES: usize = 10;
 /// The findings of `decisions`' anchors with git asked, judged from what
 /// they resolve to `here`, in the other worktrees `asked` read and by the
 /// losses git's history shows: a missing anchor of a decision never
-/// accepted unresolved, with the change that deleted what it names where
-/// that history shows one.
+/// accepted unresolved, with the change that removed the file at its path
+/// where that history shows one.
 pub(crate) fn findings<'s>(
     decisions: &Decisions<'s>,
     here: &Here<'s, '_>,
@@ -31,8 +31,8 @@ pub(crate) fn findings<'s>(
     judged(decisions, here, &asked.replaced, |named| {
         if !named.accepted {
             // clone: each finding owns the change, which decisions share.
-            let deleted = asked.deleted.get(named.anchor).cloned();
-            return Some(Checked::Unresolved(deleted));
+            let removed = asked.removed.get(named.anchor).cloned();
+            return Some(Checked::Unresolved(removed));
         }
         Some(match asked.holder(named.anchor) {
             // clone: a finding outlives the facts it is judged from.
@@ -79,7 +79,8 @@ pub(crate) fn unresolved<'s>(decisions: &Decisions<'s>, here: &Here<'s, '_>) -> 
 }
 
 /// What an anchor that resolves to `resolution` is in the calling tree
-/// alone, as one file's anchors are read with git not asked: what it
+/// alone, as one file's anchors are read with no other worktree or
+/// history read: what it
 /// names, or its finding as [`unasked`] judges it.
 pub(crate) fn in_tree(resolution: &Resolution) -> Result<&Target, Kind<Unasked>> {
     named_in_tree(resolution, Part::Anchor)

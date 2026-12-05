@@ -5,7 +5,8 @@
 //! the key of its text, the removal that waits for the owner and whether it
 //! governs, a removed decision's file read as one that does;
 //! whether it asks first ([`ProjectState::asks_first`]); its edges both
-//! ways; each anchor with what the calling tree says of it, git not asked;
+//! ways; each anchor with what the calling tree says of it, no other
+//! worktree or history read;
 //! what its rules find there, as the `rules` section lists it, with
 //! whether it is broken; the tests its proofs name, each read as an anchor
 //! and held to being a test; and its likely duplicates, the ones `apply`

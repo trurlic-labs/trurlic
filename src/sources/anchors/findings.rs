@@ -41,8 +41,8 @@ pub(crate) struct CheckedTree<'s> {
 /// tree at `store`'s code root and, for an anchor of a decision ever
 /// accepted that is missing there, in the repository's other worktrees
 /// that changed its file since their line forked from the calling tree's;
-/// for one of a decision never accepted, git's history alone is asked
-/// what deleted it. Decisions with no anchor read no file.
+/// for one of a decision never accepted with nothing at its path, git's
+/// history alone is asked what removed the file there. Decisions with no anchor read no file.
 pub(crate) fn checked_findings<'s>(
     store: &Store,
     decisions: impl IntoIterator<Item = (&'s String, &'s Decision)>,

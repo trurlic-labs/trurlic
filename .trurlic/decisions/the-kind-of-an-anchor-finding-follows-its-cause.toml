@@ -1,6 +1,6 @@
 component = "lint"
 choice = "A missing anchor is stale or pending on a decision ever accepted and unresolved on any other, a malformed anchor is an error, and an unreadable anchor is a warning"
-reason = "Each cause needs a different fix. On a decision ever accepted a missing anchor is pending when another worktree resolves it, else stale, and check fails. On a decision never accepted it is unresolved, a note: a decision may be recorded before its code, and a new decision can anchor a path deleted long ago, so no history read tells a stale anchor of a proposal from code to come. check names the commit that git's history shows deleted its code, read as for the repairs, and gives no repair. Only git tells these causes apart, so status, which reads no history and no other worktree, calls every missing anchor unresolved. A symbol out of the grammar or on a directory can never resolve, so it is malformed. A file that no resolver reads or that cannot be indexed is unverified. A symbol on several paths is ambiguous, an error."
+reason = "Each cause needs a different fix. On a decision ever accepted a missing anchor is pending when another worktree resolves it, else stale, and check fails. On a decision never accepted it is unresolved, a note: a decision may be recorded before its code, and a new decision can anchor a path deleted long ago, which no history read tells from a stale anchor. Where nothing is at its path, check names the commit that removed the file there, from the repairs' log, and gives no repair. Only git tells these causes apart, so status, which reads no history and no other worktree, calls every missing anchor unresolved. A symbol out of the grammar or on a directory can never resolve, so it is malformed. A file that no resolver reads or that cannot be indexed is unverified. A symbol on several paths is ambiguous, an error."
 alternatives = [
     "One stale kind for every cause: a file that no resolver reads would fail check although its code exists",
     "Warn of a symbol whose path has definitions of several kinds: no spelling removes the warning for a field, so a decision about the data warns for ever",
@@ -9,7 +9,7 @@ alternatives = [
     "Report stale in status too: status reads no other worktree, so it cannot tell that no other worktree has the code",
 ]
 status = "proposed"
-origin = "an anchor's verdict agrees across checkouts"
+origin = "an unresolved anchor names only the change that removed the file at its path"
 created = "2026-11-24T10:39:08.594384541Z"
 anchors = [
     { file = "src/lint/anchors/finding.rs", symbol = "Class::of" },

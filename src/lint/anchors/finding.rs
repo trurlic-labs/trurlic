@@ -2,8 +2,8 @@
 //! unread anchor, the [`Kind`] of a finding with the verdict of the git it
 //! was or was not judged by, its severity, the [`Worktree`] a pending
 //! anchor names, the [`Repair`] a stale anchor carries, the change git's
-//! history shows [`Deleted`] an unresolved one, and what a replaced anchor
-//! names now ([`Replaced`]); the [`Part`] of
+//! history shows [`Removed`] an unresolved one's file, and what a replaced
+//! anchor names now ([`Replaced`]); the [`Part`] of
 //! the decision that holds the anchor, one of its anchors or the test its
 //! proof names; and what a result keeps of it ([`AnchorFinding`]) and the
 //! line it prints ([`FindingLine`]).
@@ -23,21 +23,22 @@ pub(crate) struct Repair {
     pub(crate) code: Code,
 }
 
-/// The change git's history shows deleted what a missing anchor names: its
-/// file, or the item its symbol names from its file.
+/// The change git's history shows removed the file at a missing anchor's
+/// path: deleted, or moved elsewhere, as a log of the path alone cannot
+/// tell.
 #[derive(Debug, Clone, PartialEq, Eq)]
-pub(crate) enum Deleted {
+pub(crate) enum Removed {
     /// The commit, by its id.
     Commit(String),
     /// A change of the work tree or the index against `HEAD`.
     NotCommitted,
 }
 
-impl fmt::Display for Deleted {
+impl fmt::Display for Removed {
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
         match self {
-            Self::Commit(id) => write!(f, "commit `{id}` deleted it"),
-            Self::NotCommitted => f.write_str("a change not committed deleted it"),
+            Self::Commit(id) => write!(f, "commit `{id}` removed the file there"),
+            Self::NotCommitted => f.write_str("a change not committed removed the file there"),
         }
     }
 }
@@ -239,9 +240,9 @@ pub(crate) enum Checked {
     /// It names what `0` holds, on a decision ever accepted.
     Pending(Worktree),
     /// It is on a decision never accepted, which no other worktree is
-    /// asked of; `Some` where git's history shows the change that deleted
-    /// what it names, `None` where it shows none, as for code not written.
-    Unresolved(Option<Deleted>),
+    /// asked of; `Some` where nothing is at its path and git's history
+    /// shows the change that removed the file there, `None` otherwise.
+    Unresolved(Option<Removed>),
 }
 
 /// What a judgement that reads no other worktree and no history, as
@@ -336,7 +337,7 @@ impl Verdict for Checked {
             | Self::Stale {
                 unrepaired: None, ..
             } => fmt::Display::fmt(cause, f),
-            Self::Unresolved(Some(deleted)) => write!(f, "{cause}; {deleted}"),
+            Self::Unresolved(Some(removed)) => write!(f, "{cause}; {removed}"),
             Self::Stale {
                 unrepaired: Some(why),
                 ..
@@ -469,7 +470,8 @@ impl<V: Verdict> fmt::Display for Finding<'_, V> {
 /// An anchor finding as every result keeps it, whatever judged it: its
 /// kind, its cause, as a sentence after the anchor, and the repair a stale
 /// anchor carries. `S` is its severity as `check` reports it, or
-/// [`Unasked`] where git was not asked and no severity was judged.
+/// [`Unasked`] where no other worktree or history was read and no severity
+/// was judged.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub(crate) struct AnchorFinding<S> {
     pub(crate) kind: KindName,

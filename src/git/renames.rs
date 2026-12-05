@@ -102,19 +102,31 @@ pub(crate) fn walk(dir: &Path, visit: impl FnMut(Commit) -> ControlFlow<()>) -> 
     logged(dir, &options, None, visit)
 }
 
+/// The options [`newest_changes`] adds to [`LOGGED`]: merges left out,
+/// every commit that changed a path listed, and a bound read from stdin
+/// that a history too short to have it ignores.
+const NEWEST: [&str; 5] = [
+    "--full-history",
+    "--no-merges",
+    "--ignore-missing",
+    "HEAD",
+    "--stdin",
+];
+
 /// The changes a log limited to paths listed, by path, newest first, each
 /// with its commit's id.
 pub(crate) type PathChanges = BTreeMap<String, Vec<(String, Change)>>;
 
 /// The newest changes of each path of `asked`, relative to `dir`, as many
-/// as it names, in `HEAD`'s history, newest first in the order of
-/// [`walk`], each with its commit's id: one log of every commit but a merge
-/// that changed one of them, the paths given as literal pathspecs, read
-/// until each path has shown its count. A file under a path is no change
-/// of it: excluded, unless another path asked is under it, and then the
-/// path is settled with no change at the first such file listed. A path
-/// holding a line break, which the pathspecs' lines cannot carry, gets
-/// none.
+/// as it names, in `HEAD`'s history, newest first in the order of [`walk`],
+/// each with its commit's id: one log of every commit but a merge that
+/// changed one of them, the paths given as literal pathspecs, read until
+/// each path has shown its count, and no further back than `HEAD`'s
+/// [`MAX_WALKED_COMMITS`]th first-parent ancestor, so a path git never held
+/// costs no visit of an older commit. A file under a path is no change of
+/// it: excluded, unless another path asked is under it, and then the path
+/// is settled with no change at the first such file listed. A path holding
+/// a line break, which the pathspecs' lines cannot carry, gets none.
 pub(crate) fn newest_changes(dir: &Path, asked: &BTreeMap<&str, usize>) -> Result<PathChanges> {
     let mut found = PathChanges::new();
     let mut left: BTreeMap<&str, usize> = asked
@@ -125,7 +137,7 @@ pub(crate) fn newest_changes(dir: &Path, asked: &BTreeMap<&str, usize>) -> Resul
     if left.is_empty() {
         return Ok(found);
     }
-    let mut input = b"--\n".to_vec();
+    let mut input = format!("^HEAD~{MAX_WALKED_COMMITS}\n--\n").into_bytes();
     for path in left.keys() {
         input.extend_from_slice(format!(":(literal){path}\n").as_bytes());
         // A file under the path, were it a directory once, is no change of
@@ -139,8 +151,7 @@ pub(crate) fn newest_changes(dir: &Path, asked: &BTreeMap<&str, usize>) -> Resul
             input.extend_from_slice(format!(":(exclude,literal){under}\n").as_bytes());
         }
     }
-    let more = ["--full-history", "--no-merges", "HEAD", "--stdin"];
-    let options: Vec<&str> = LOGGED.into_iter().chain(more).collect();
+    let options: Vec<&str> = LOGGED.into_iter().chain(NEWEST).collect();
     logged(dir, &options, Some(&input), |commit| {
         for change in commit.changes {
             // A file under a path no exclusion covers shows that path a

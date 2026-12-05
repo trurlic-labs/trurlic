@@ -107,7 +107,8 @@ impl<S> AnchorItem<S> {
 
 /// How `check` reports a finding, where a result has it.
 pub(in crate::tools) trait Judgement {
-    /// `None` where git was not asked, so no severity was judged.
+    /// `None` where no other worktree or history was read, so no severity
+    /// was judged.
     fn severity(&self) -> Option<&Severity>;
 }
 
@@ -128,10 +129,11 @@ const _: () = assert!(WEAK_FILES == 10, "the `kind` description names 10 files")
 
 /// The kinds of an anchor finding.
 const KINDS: &str = "`stale`: it names nothing in this tree and no other worktree holds it, on \
-     a decision ever accepted; `unresolved`: it names nothing in this tree, where git was not \
-     asked or on a decision never accepted; `trurlic check` tells a stale from a pending one of \
-     a decision ever accepted, and names the commit git's history shows deleted what one of a \
-     decision never accepted names; `malformed`: a symbol out of the grammar \
+     a decision ever accepted; `unresolved`: it names nothing in this tree, where no other \
+     worktree or history was read or on a decision never accepted; `trurlic check` tells a stale \
+     from a pending one of a decision ever accepted, and, of one of a decision never accepted \
+     with nothing at its path, names the commit git's history shows removed the file there; \
+     `malformed`: a symbol out of the grammar \
      or on a directory; `not_test`: named by a proof, it names a definition outside test code, \
      or only ones in it that are no test, a helper of a test module among them; `ambiguous`: its symbol names definitions of \
      several paths; `replaced`: it resolves through a path its symbol only ends, where git's \
@@ -141,7 +143,7 @@ const KINDS: &str = "`stale`: it names nothing in this tree and no other worktre
      attribute the index does not expand is on it; `weak`: its \
      symbol is one name, not the whole path of what it names, that 10 or more files of its \
      kind define; `pending`: it names nothing here and another worktree holds what it names. \
-     `stale`, `pending` and `replaced` only where git was asked.";
+     `stale`, `pending` and `replaced` only where other worktrees and history were read.";
 
 pub(in crate::tools) const SEVERITY: Tag<Severity> = Tag {
     all: &Severity::ALL,
@@ -169,7 +171,7 @@ impl<S: Judgement> Output for AnchorFinding<S> {
                 &false
             }
         });
-        let severity = "Where git was asked, `trurlic check`: `error` for `stale`, \
+        let severity = "Where `trurlic check` judged it: `error` for `stale`, \
                         `malformed`, `not_test` and `ambiguous`, which fail it; `warning` for \
                         `replaced`, `unverified` and `weak`; `note` for `pending` and \
                         `unresolved`.";

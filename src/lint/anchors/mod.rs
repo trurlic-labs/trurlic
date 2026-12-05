@@ -6,13 +6,13 @@
 //! The verdict follows the cause. An anchor whose file is gone or defines
 //! nothing its symbol names is [`Missing`](finding::Missing): its code
 //! moved, went, or was never written. On a decision never accepted it is
-//! unresolved, a note that names the change git's history shows deleted
-//! what it names, when it shows one; on a decision ever accepted (an
+//! unresolved, a note that names the change git's history shows removed
+//! the file at its path, when nothing is there and it shows one; on a decision ever accepted (an
 //! accepted one, or a proposed revision of one, all of whose anchors are
 //! judged as the accepted decision's, since the accepted text keeps none)
 //! it is pending when another worktree that changed its file since its
 //! line forked holds what it names, and stale when none does. Only the
-//! repository's git tells those apart, so with git not asked a missing
+//! repository's git tells those apart, so where neither is read a missing
 //! anchor is unresolved, whatever its decision's status. An
 //! anchor that can never resolve as spelled, a symbol out of the grammar
 //! or on a directory, is malformed whatever the decision's status; one on
@@ -47,7 +47,7 @@ pub(crate) mod repair;
 mod trees;
 
 pub(crate) use finding::{
-    AnchorFinding, Checked, Deleted, Finding, FindingLine, Kind, KindName, Part, Repair, Unasked,
+    AnchorFinding, Checked, Finding, FindingLine, Kind, KindName, Part, Removed, Repair, Unasked,
     Verdict, Worktree,
 };
 pub(crate) use judge::{WEAK_FILES, findings, in_tree, named_in_tree, unasked, unresolved};

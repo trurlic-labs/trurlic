@@ -136,13 +136,14 @@ fn the_verdict_on_an_anchor_that_names_nothing_follows_its_cause() {
     assert_eq!(judged(&decisions, &here, ASKED), expected);
 }
 
-/// A missing anchor of a decision never accepted names the change git's
-/// history shows deleted what it names, a commit or a change not
-/// committed, and no more where it shows none; the same anchor of a
-/// decision ever accepted is stale, as it was. Each is asked of git's
-/// history alone, never of another worktree.
+/// A missing anchor of a decision never accepted with nothing at its path,
+/// a file anchor or a symbol anchor, names the change git's history shows
+/// removed the file there, a commit or a change not committed, and no more
+/// where it shows none; a symbol its file no longer defines is never asked
+/// of the history. The same anchor of a decision ever accepted is stale,
+/// as it was. None is asked of another worktree.
 #[test]
-fn an_unresolved_anchor_names_the_change_that_deleted_it() {
+fn an_unresolved_anchor_names_the_change_that_removed_its_file() {
     let here = facts(&[("src/lib.rs", LIB)], &[]);
     let decisions = [
         ("kept", decision(&["gone.rs"], StatusName::Accepted)),
@@ -153,6 +154,7 @@ fn an_unresolved_anchor_names_the_change_that_deleted_it() {
                     "gone.rs",
                     "src/lib.rs::close",
                     "never.rs",
+                    "src/old.rs::open",
                     "src/lib.rs::open",
                 ],
                 StatusName::Proposed,
@@ -162,12 +164,12 @@ fn an_unresolved_anchor_names_the_change_that_deleted_it() {
     let named: Vec<(&str, &Decision)> = decisions.iter().map(|(n, d)| (*n, d)).collect();
     let here = Here::of(&named, &here);
     let asked = Asked::new(&here, &named);
-    let (gone, close) = (anchor("gone.rs"), anchor("src/lib.rs::close"));
+    let (gone, old) = (anchor("gone.rs"), anchor("src/old.rs::open"));
     let unaccepted: Vec<String> = asked.unaccepted().iter().map(ToString::to_string).collect();
     let stale: Vec<String> = asked.stale().iter().map(ToString::to_string).collect();
-    let asked = asked.with_deleted(BTreeMap::from([
-        (&gone, Deleted::Commit("c0ffee".to_owned())),
-        (&close, Deleted::NotCommitted),
+    let asked = asked.with_removed(BTreeMap::from([
+        (&gone, Removed::Commit("c0ffee".to_owned())),
+        (&old, Removed::NotCommitted),
     ]));
 
     let found: Vec<String> = findings(&named, &here, &asked)
@@ -175,25 +177,27 @@ fn an_unresolved_anchor_names_the_change_that_deleted_it() {
         .map(ToString::to_string)
         .collect();
 
-    assert_eq!(unaccepted, ["gone.rs", "never.rs", "src/lib.rs::close"]);
+    assert_eq!(unaccepted, ["gone.rs", "never.rs", "src/old.rs::open"]);
     assert_eq!(stale, ["gone.rs"]);
     assert_eq!(
         found,
         [
             "anchor `gone.rs` of `kept` is stale: nothing is at its path",
             "anchor `gone.rs` of `drafted` is unresolved: nothing is at its path; commit `c0ffee` \
-             deleted it",
+             removed the file there",
             "anchor `never.rs` of `drafted` is unresolved: nothing is at its path",
             "anchor `src/lib.rs::close` of `drafted` is unresolved: its file defines nothing its \
-             symbol names; a change not committed deleted it",
+             symbol names",
+            "anchor `src/old.rs::open` of `drafted` is unresolved: nothing is at its path; a change \
+             not committed removed the file there",
         ]
     );
 }
 
-/// With git not asked, an anchor that names nothing here is unresolved,
-/// stale, pending and never written alike, its cause kept, whatever its
-/// decision's status: only git tells them apart. Ambiguous and weak need
-/// no git and are judged alike.
+/// With no other worktree or history read, an anchor that names nothing
+/// here is unresolved, stale, pending and never written alike, its cause
+/// kept, whatever its decision's status: only those tell them apart.
+/// Ambiguous and weak need neither and are judged alike.
 #[test]
 fn with_git_not_asked_an_anchor_that_names_nothing_is_unresolved() {
     let here = facts(&[("src/lib.rs", &format!("{LIB}{SHELF}"))], &[]);
@@ -774,11 +778,11 @@ fn a_proposed_revision_has_its_anchors_judged_as_accepted() {
 }
 
 /// An accept of a proposed text is refused while a test that text names
-/// is not written: a revision's own test, kept from the accepted proof or
+/// does not resolve: a revision's own test, kept from the accepted proof or
 /// new, and a never accepted decision's; never the test of an accepted
 /// proof that the revision replaces or drops, which the accept leaves.
 #[test]
-fn an_accept_is_planned_by_the_tests_of_its_own_text_alone() {
+fn an_accept_is_refused_while_a_test_of_its_own_text_does_not_resolve() {
     let here = facts(&[("tests.rs", TESTED)], &[]);
     let mut dropped = proved(
         StatusName::Proposed,

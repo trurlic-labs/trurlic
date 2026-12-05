@@ -7,7 +7,7 @@ use std::collections::{BTreeMap, BTreeSet};
 use crate::code::{CodeFacts, Resolution, Target};
 use crate::store::{Anchor, Decision, Proof};
 
-use super::finding::{Class, Deleted, Part, Repair, Worktree};
+use super::finding::{Class, Part, Removed, Repair, Worktree};
 
 /// Another worktree whose work tree differs from where its line forked
 /// from the calling tree's at the files of some missing anchors, and the
@@ -97,11 +97,14 @@ impl<'s, 'f> Here<'s, 'f> {
         self.missing(decisions, |named| named.accepted)
     }
 
-    /// The anchors of `decisions` that are missing here as a decision
-    /// never accepted names them, the test a revision proposes among them:
-    /// those git's history alone is asked what deleted.
+    /// The anchors of `decisions` with nothing at their path here, file
+    /// and symbol anchors alike, as a decision never accepted names them,
+    /// the test a revision proposes among them: those git's history alone
+    /// is asked what removed the file there.
     fn unaccepted(&self, decisions: &Decisions<'s>) -> BTreeSet<&'s Anchor> {
-        self.missing(decisions, |named| !named.accepted)
+        let mut gone = self.missing(decisions, |named| !named.accepted);
+        gone.retain(|anchor| self.resolutions.get(anchor) == Some(&Resolution::FileMissing));
+        gone
     }
 
     /// The anchors `decisions` name, as `kept` keeps them, that are
@@ -140,11 +143,11 @@ impl<'s, 'f> Here<'s, 'f> {
 /// What the repository's git says beyond the calling tree, which `check`
 /// reads and `status` does not: the other worktrees read, in the shell's
 /// order, with the first that holds each anchor [`Here::unresolved`] gave,
-/// and those none holds, which are stale; the repair of each stale
-/// anchor git's history shows ([`repair`](super::repair)); the change it
-/// shows deleted what each anchor [`Here::unaccepted`] gave names; and the
-/// anchors [`Here::suffixed`] gave whose file it shows lost their whole
-/// path, which are replaced.
+/// and those none holds, which are stale; the repair of each stale anchor
+/// git's history shows ([`repair`](super::repair)); the change it shows
+/// removed the file at the path of each anchor [`Here::unaccepted`] gave;
+/// and the anchors [`Here::suffixed`] gave whose file it shows lost their
+/// whole path, which are replaced.
 #[derive(Debug)]
 pub(crate) struct Asked<'s> {
     read: Vec<Elsewhere>,
@@ -153,7 +156,7 @@ pub(crate) struct Asked<'s> {
     stale: BTreeSet<&'s Anchor>,
     unaccepted: BTreeSet<&'s Anchor>,
     pub(super) repairs: BTreeMap<&'s Anchor, Repair>,
-    pub(super) deleted: BTreeMap<&'s Anchor, Deleted>,
+    pub(super) removed: BTreeMap<&'s Anchor, Removed>,
     pub(super) replaced: BTreeSet<&'s Anchor>,
     /// Why a read of git's history failed, which leaves each stale anchor
     /// it did not repair unrepaired.
@@ -164,7 +167,7 @@ impl<'s> Asked<'s> {
     /// The missing anchors of `decisions` as `here` resolves them: those
     /// [`Here::unresolved`] gives, each stale until a worktree read holds
     /// it, with no repair known yet, and those [`Here::unaccepted`] gives,
-    /// with no change known that deleted what they name.
+    /// with no change known that removed the file at their path.
     pub(crate) fn new(here: &Here<'s, '_>, decisions: &Decisions<'s>) -> Self {
         Self {
             read: Vec::new(),
@@ -172,7 +175,7 @@ impl<'s> Asked<'s> {
             stale: here.unresolved(decisions),
             unaccepted: here.unaccepted(decisions),
             repairs: BTreeMap::new(),
-            deleted: BTreeMap::new(),
+            removed: BTreeMap::new(),
             replaced: BTreeSet::new(),
             unrepaired: None,
         }
@@ -184,8 +187,9 @@ impl<'s> Asked<'s> {
         &self.stale
     }
 
-    /// The missing anchors of decisions never accepted, which no worktree
-    /// is read for: those git's history is asked what deleted.
+    /// The anchors of decisions never accepted with nothing at their path,
+    /// which no worktree is read for: those git's history is asked what
+    /// removed the file there.
     pub(crate) fn unaccepted(&self) -> &BTreeSet<&'s Anchor> {
         &self.unaccepted
     }
@@ -231,10 +235,10 @@ impl<'s> Asked<'s> {
         Self { repairs, ..self }
     }
 
-    /// These findings with `deleted`, the change git's history shows
-    /// deleted what each of the unaccepted anchors names.
-    pub(crate) fn with_deleted(self, deleted: BTreeMap<&'s Anchor, Deleted>) -> Self {
-        Self { deleted, ..self }
+    /// These findings with `removed`, the change git's history shows
+    /// removed the file at each unaccepted anchor's path.
+    pub(crate) fn with_removed(self, removed: BTreeMap<&'s Anchor, Removed>) -> Self {
+        Self { removed, ..self }
     }
 
     /// These findings with `replaced`, the anchors git's history shows

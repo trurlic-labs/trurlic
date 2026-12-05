@@ -4,7 +4,7 @@
 //! ([`Label::of`]); whether it is broken and how many entries of its rule
 //! name no node, what the rules that bind find ([`Ruled`]); how many of
 //! its anchors do not resolve is judged against
-//! the calling tree with git not asked, as a frame judges an anchor it
+//! the calling tree, no other worktree or history read, as a frame judges an anchor it
 //! cannot span ([`anchors::in_tree`]), by [`anchors_not_resolving`],
 //! which `status` gives a decision whole by too.
 
