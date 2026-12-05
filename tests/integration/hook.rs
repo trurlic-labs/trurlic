@@ -574,7 +574,7 @@ fn install_refuses_a_hook_of_the_owner_s_and_prints_the_line_to_add() {
 
     assert_eq!(output.status.code(), Some(1));
     let text = stderr(&output);
-    let line = "trurlic hook pre-commit; [ $? -ne 1 ] || exit 1";
+    let line = "trurlic hook pre-commit || { [ $? -ne 1 ] || exit 1; }";
     assert!(text.contains(line), "{text}");
     assert_eq!(
         std::fs::read_to_string(&owned).unwrap(),

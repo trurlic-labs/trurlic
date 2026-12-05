@@ -9,6 +9,10 @@ This project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.htm
 
 ## [Unreleased]
 
+### Fixed
+
+- **The commit gate under `sh -e`.** The line `trurlic install --git-hook` gives for a hook of yours, and the hooks it writes, refuse a commit on the gate's status 1 alone in a hook run with `-e`: a `trurlic` missing from `PATH` or any other status lets the hook go on.
+
 ## [0.4.0] — 2026-12-04
 
 0.4.0 replaces the 0.3 surface: a new file format, five MCP tools, a code index, and checks that need no model. `trurlic migrate` carries an existing graph over. Each command's `--help` and each tool's schema hold the detail.
