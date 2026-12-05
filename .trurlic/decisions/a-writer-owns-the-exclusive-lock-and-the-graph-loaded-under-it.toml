@@ -8,7 +8,8 @@ alternatives = [
     "A read with no lock where it cannot make the lock file: a writer that may write .state/ could commit halfway through the read",
     "Let a commit overwrite a hand edit made after the load: the edit is lost, and nothing says so",
 ]
-status = "proposed"
+status = "accepted"
+accepted_via = "ui"
 origin = "a hand edit made while a shared write builds its history commit refuses the write"
 created = "2026-10-02T11:35:08.670219118Z"
 anchors = [
@@ -22,15 +23,3 @@ anchors = [
 depends_on = [
     "waiters-get-the-store-lock-in-ticket-order-within-5-seconds",
 ]
-
-[accepted_text]
-choice = "A write validates against the graph its Writer loaded under the exclusive lock and refuses a file changed by hand since; a read keeps the shared lock for its load only"
-reason = "A write validated against a graph loaded before its lock loses the commit of another process. Store::begin_write returns a Writer that owns the lock, the graph loaded under it and the BLAKE3 of each file that load read, and every graph write is a Writer method. A hand edit takes no lock: before the journal, commit_batch reads again each file that the commit names and refuses with ChangedSinceLoad where it differs from the load, absence included. An edit between that read and the rename is still overwritten. init and migrate call Store::lock themselves. A read uses the shared lock, so reads never wait on each other. It opens the lock file to read alone, so a lock file or a .state/ that it may only read still serves it; one that is missing it makes, and a .state/ it may not write then refuses the read, naming the file."
-alternatives = [
-    "Validate against a graph loaded earlier, then lock and commit: a commit of another process between the two is lost",
-    "Lock and reload in each tool handler or command: each one must remember the lock, and one that forgets writes without it",
-    "One open function that always acquires the exclusive lock: status and check would wait on each other and on every MCP read",
-    "A read with no lock where it cannot make the lock file: a writer that may write .state/ could commit halfway through the read",
-    "Let a commit overwrite a hand edit made after the load: the edit is lost, and nothing says so",
-]
-accepted_via = "ui"
