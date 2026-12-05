@@ -75,7 +75,7 @@ Then ask your agent for a design or a change, as usual.
 
 and write the protocol into the project's `AGENTS.md` with `trurlic install --project`. [More](https://trurlic-docs.pages.dev/integrations/other-clients/).
 
-**Commit gate.** The hooks `pre-commit` and `pre-merge-commit` run `trurlic hook pre-commit` on what the commit stages. It reports what `trurlic check` would find there, and each change to a decision that waits for your answer. It blocks nothing unless `.trurlic/project.toml` sets `[hooks] commit = "block"`, at `HEAD` or in the commit: the stricter of the two judges it. [More](https://trurlic-docs.pages.dev/guides/commit-gate/).
+**Commit gate.** The hooks `pre-commit` and `pre-merge-commit` run `trurlic hook pre-commit` on what the commit stages. It reports what `trurlic check` would find there, and each change to a decision that waits for your answer. It blocks nothing unless `.trurlic/project.toml` sets `[hooks] commit = "block"`, at `HEAD` or in the commit: the stricter of the two files judges it, and a decision asks you first where either file's `[ownership] ask_first` lists its component, so no commit lowers its own bar. [More](https://trurlic-docs.pages.dev/guides/commit-gate/).
 
 `install` never replaces a file, a hook or an MCP entry of yours. `--remove` with the same arguments takes away what was added; an instruction file loses its block and stays.
 

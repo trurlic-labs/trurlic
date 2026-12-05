@@ -276,6 +276,7 @@ src/store/graph/ownership.rs: . src > store::graph::ownership
 src/store/graph/placement.rs: . src > store::graph::placement
 src/store/graph/query.rs: . src > store::graph::query
 src/store/graph/state.rs: . src > store::graph::state
+src/store/graph/strictness.rs: . src > store::graph::strictness
 src/store/graph/validate.rs: . src > store::graph::validate
 src/store/graph/waiting.rs: . src > store::graph::waiting
 src/store/mod.rs: . src > store

@@ -11,8 +11,9 @@
 //! which refuses, an error of `check` or a pending change of a decision
 //! that asks the owner first, and one it could not judge. The mode is the
 //! stricter of the one at `HEAD` and the one the commit holds
-//! ([`tools::gate`]). Where it fails before it reads them, the disk's
-//! `project.toml` states the mode, and one it cannot read leaves the mode
+//! ([`tools::gate`]). Where it fails before it reads them, the stricter of
+//! the modes `HEAD`'s and the disk's `project.toml` state judges, and
+//! where it can read neither, as before a first commit, the mode is
 //! unknown: it prints why and lets the commit through, as `check` names
 //! the fault.
 //!

@@ -41,7 +41,8 @@ pub(crate) use anchors::{
     still_holding, tree_findings, tree_rules,
 };
 pub(crate) use diff::{
-    ChangeFacts, ChangeSources, CommitGates, Compare, Written, change, judged_side, shared_sides,
+    ChangeFacts, ChangeSources, Compare, StrictnessChange, Written, change, head_commit_gate,
+    judged_side, shared_sides,
 };
 pub(crate) use map::{
     AnchorDefinition, AnchorReading, AnchoredDecision, CargoTarget, Child, CrateRole,

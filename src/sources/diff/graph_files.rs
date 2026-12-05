@@ -2,21 +2,23 @@
 //! project's diff changed, with their blobs at the base, and the graph
 //! files the side after holds otherwise than the disk; the side after's
 //! graph read with those in place, or the disk's where one does not read
-//! as its kind; the graph's two sides, from that diff or, under `shared`,
-//! from its own history; and `[hooks] commit` on each side.
+//! as its kind, held to how strictly the side before's `project.toml`
+//! judges a commit; the graph's two sides, from that diff or, under
+//! `shared`, from its own history.
 
 use std::collections::{BTreeMap, BTreeSet};
 
-use crate::git::renames::Blobs;
+use crate::git::renames::{Blobs, at_revision};
 use crate::git::{DiffFacts, Held, Mode, Side};
 use crate::review::GraphSides;
 use crate::store::{
     CommitGate, DECISIONS_DIR, Decision, GraphRange, Overlay, PROJECT_FILE, Placement,
-    ProjectState, STORE_DIR, Store, parse_decision,
+    ProjectState, STORE_DIR, Store, Strictness, parse_decision,
 };
 use crate::{Error, Result};
 
 use super::change::Compare;
+use super::sides::read_blobs;
 
 /// Whether the project's git holds the graph, local to this tree, and
 /// whether the graph is `shared`.
@@ -74,6 +76,22 @@ pub(super) fn side_after(
     }
 }
 
+/// `[hooks] commit` as `HEAD`'s `project.toml` states it, where the
+/// project's git holds the graph as the code root's own `.trurlic/`: one
+/// bounded read of one blob, for a commit whose sides the gate could not
+/// read. `None` where `HEAD` holds no such file, under `shared` among
+/// others, or git fails.
+pub(crate) fn head_commit_gate(store: &Store) -> Option<CommitGate> {
+    if !store.is_local() {
+        return None;
+    }
+    let name = at_revision("HEAD", &format!("{STORE_DIR}/{PROJECT_FILE}"));
+    let blobs = read_blobs(store, std::iter::once(name.as_str())).ok()?;
+    blobs
+        .get(&name)
+        .map(|bytes| Strictness::stated_in(bytes).commit)
+}
+
 /// The blob of `side` where it holds a file; `None` where it holds none,
 /// a link or a submodule.
 fn file_blob(side: &Side) -> Option<String> {
@@ -96,15 +114,18 @@ pub(super) struct GraphFiles {
     /// disk, by path from the graph's root; `None` where it holds none.
     after: BTreeMap<String, Option<String>>,
     /// The blob of `project.toml` at the base, where the change changed
-    /// it; `None` inside where the base holds no file there.
-    project: Option<Option<String>>,
+    /// it and the base holds a file there.
+    project: Option<String>,
 }
 
-/// `[hooks] commit` on the two sides of a change.
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub(crate) struct CommitGates {
-    pub(crate) before: CommitGate,
-    pub(crate) after: CommitGate,
+/// How strictly `project.toml` judges a commit on the two sides of a
+/// change that changed it.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub(crate) struct StrictnessChange {
+    pub(crate) before: Strictness,
+    /// As the side after's own file states it, before it is held to
+    /// `before`.
+    pub(crate) after: Strictness,
 }
 
 impl GraphFiles {
@@ -128,7 +149,7 @@ impl GraphFiles {
         self.project = diff
             .paths()
             .get(project.as_str())
-            .map(|changed| file_blob(changed.before));
+            .and_then(|changed| file_blob(changed.before));
         let decisions = format!("{STORE_DIR}/{DECISIONS_DIR}/");
         let name = |path: &str| -> Option<String> {
             let stem = path
@@ -184,25 +205,23 @@ impl GraphFiles {
         let before = self.before.values().flatten();
         before
             .chain(self.after.values().flatten())
-            .chain(self.project.iter().flatten())
+            .chain(&self.project)
             .map(String::as_str)
     }
 
-    /// `[hooks] commit` on each side, read from `blobs`, as the side's
-    /// `project.toml` states it ([`CommitGate::stated_in`]), the default
-    /// where it holds none. A side whose `project.toml` is the disk's, as
-    /// every side is where the project's diff does not hold the graph,
-    /// states `disk`, the mode of the disk's.
-    pub(super) fn commit_gates(&self, blobs: &Blobs, disk: CommitGate) -> CommitGates {
-        let stated = |id: &Option<String>| {
-            let bytes = id.as_deref().and_then(|id| blobs.get(id));
-            bytes.map_or_else(CommitGate::default, CommitGate::stated_in)
-        };
-        let after = self.after.get(PROJECT_FILE).map_or(disk, stated);
-        CommitGates {
-            before: self.project.as_ref().map_or(after, stated),
-            after,
-        }
+    /// Hold `state`, the side after's graph, to how strictly the side
+    /// before's `project.toml` judges a commit ([`ProjectState::hold_to`]),
+    /// read from `blobs`, so no change lowers its own bar; what each side
+    /// states, or `None` where the change did not change the file or the
+    /// side before held none. A file `blobs` did not read states nothing.
+    pub(super) fn hold(&self, state: &mut ProjectState, blobs: &Blobs) -> Option<StrictnessChange> {
+        let id = self.project.as_deref()?;
+        let before = blobs
+            .get(id)
+            .map_or_else(Strictness::default, Strictness::stated_in);
+        let after = state.strictness();
+        state.hold_to(&before);
+        Some(StrictnessChange { before, after })
     }
 
     /// The bytes of the graph files of the side after, from `blobs`.

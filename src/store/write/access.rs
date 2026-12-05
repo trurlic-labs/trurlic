@@ -35,9 +35,11 @@ impl Store {
     }
 
     /// The graph as [`load_state`](Self::load_state) reads it, but for the
-    /// node files `overlay` gives the bytes of, or says are absent: the
+    /// graph files `overlay` gives the bytes of, or says are absent: the
     /// graph of another side of a change, the index's or a commit's, whose
-    /// bytes the caller read. `project.toml` is the disk's.
+    /// bytes the caller read. The disk's `project.toml` is read and its
+    /// format checked all the same, and it stands for the side's where the
+    /// side holds none.
     pub(crate) fn load_state_overlaid(&self, overlay: &Overlay) -> Result<ProjectState> {
         self.read(|project, bytes| {
             let state = self.read_graph(project, &bytes, overlay)?;
@@ -53,8 +55,8 @@ impl Store {
     }
 
     /// What the commit gate does, as the disk's `project.toml` states it,
-    /// read as [`load_project`](Self::load_project) reads it: the mode of
-    /// a commit the gate failed to read the two sides of.
+    /// read as [`load_project`](Self::load_project) reads it: with `HEAD`'s,
+    /// the mode of a commit the gate failed to read the two sides of.
     pub(crate) fn commit_gate(&self) -> Result<CommitGate> {
         Ok(self.load_project()?.hooks.commit)
     }

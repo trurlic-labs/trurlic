@@ -58,7 +58,7 @@ use crate::sources::read::Reads;
 use crate::store::{GraphRange, ProjectState, Reached, STORE_DIR, Store};
 use crate::{Error, Result};
 
-use super::graph_files::{CommitGates, GraphFiles, placed, shared_sides, side_after};
+use super::graph_files::{GraphFiles, StrictnessChange, placed, shared_sides, side_after};
 use super::held::side_facts;
 use super::sides::{before, on_disk, read_blobs};
 
@@ -88,7 +88,8 @@ pub(crate) struct ChangeFacts {
     pub(crate) lines: BTreeMap<String, NewLines>,
     /// The changed paths named in bytes that are not UTF-8.
     pub(crate) unread: usize,
-    /// The graph of the side after.
+    /// The graph of the side after, held to how strictly the side before's
+    /// `project.toml` judges a commit.
     pub(crate) state: ProjectState,
     /// The decisions of the graph's two sides, where they are read.
     pub(crate) graph: GraphSides,
@@ -101,10 +102,9 @@ pub(crate) struct ChangeFacts {
     pub(crate) graph_unread: Option<String>,
     /// Whether the graph is `shared`, its history its own.
     pub(crate) shared: bool,
-    /// `[hooks] commit` on each side, from the graph's `project.toml` where
-    /// the project's diff holds the graph; else the disk's on both, as a
-    /// commit of the project holds none.
-    pub(crate) commit_gates: CommitGates,
+    /// How strictly each side's `project.toml` judges a commit, where the
+    /// project's diff holds the graph and the change changed the file.
+    pub(crate) strictness: Option<StrictnessChange>,
     /// Under `shared`, the commit of the graph's history its side before
     /// is read at; `None` from the first, or for an origin.
     pub(crate) graph_start: Option<String>,
@@ -153,8 +153,8 @@ pub(crate) fn change(
     let files = files.transpose()?.unwrap_or_default();
     let ids = files.ids().chain(staged.iter().map(|(_, id)| id.as_str()));
     let blobs = read_blobs(store, ids)?;
-    let (state, unread) = side_after(store, &files.overlay(&blobs), compare)?;
-    let commit_gates = files.commit_gates(&blobs, state.project.hooks.commit);
+    let (mut state, unread) = side_after(store, &files.overlay(&blobs), compare)?;
+    let strictness = files.hold(&mut state, &blobs);
     let (graph, graph_start, history_cut) = match shared {
         true => shared_sides(store, range)?,
         false => (files.sides(&blobs, diff.base.as_deref()), None, false),
@@ -171,7 +171,7 @@ pub(crate) fn change(
         graph_read: (in_diff && unread.is_none()) || (shared && range.is_some()),
         graph_unread: unread,
         shared,
-        commit_gates,
+        strictness,
         graph_start,
         history_cut,
     };

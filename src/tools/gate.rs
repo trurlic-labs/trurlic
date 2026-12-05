@@ -9,26 +9,29 @@
 //! touches, and, under `tracked`, each change of an accepted decision the
 //! commit makes, as the review lists them with their restore: a revision,
 //! a removal or a merge waiting for the owner, a file deleted, or an
-//! accepted text the side before did not hold. An error
-//! of `check` and a pending change refuse the commit where
-//! `[hooks] commit` blocks: the stricter of its mode at `HEAD` and the one
-//! the commit holds, so no commit lowers its own gate.
+//! accepted text the side before did not hold. An error of `check` and a
+//! pending change refuse the commit where `[hooks] commit` blocks.
+//!
+//! What refuses is the stricter of what `HEAD`'s and the commit's
+//! `project.toml` state ([`ProjectState::hold_to`]): the stricter mode, and
+//! a decision asks the owner first where either side's `[ownership]
+//! ask_first` lists its component. So no commit lowers its own bar.
 
 use std::collections::BTreeSet;
 
 use crate::Error;
 use crate::lint::Severity;
 use crate::review::{self, Touched, Unread};
-use crate::sources::{self, ChangeFacts, ChangeSources, CommitGates, Compare};
-use crate::store::{CommitGate, Decision, ProjectState, RemovalKind, Store, Waits};
+use crate::sources::{self, ChangeFacts, ChangeSources, Compare, StrictnessChange};
+use crate::store::{CommitGate, Decision, ProjectState, RemovalKind, Store, Strictness, Waits};
 
 use super::check::commit_verdict;
 use super::review::{AcceptedItem, accepted_items};
 
 /// What the gate finds of a commit, a line each, in the order printed: a
-/// change of the mode, then `check`'s findings by severity, then the
-/// pending changes the commit touches, then the accepted decisions it
-/// changed.
+/// change of what `project.toml` judges it by, then `check`'s findings by
+/// severity, then the pending changes the commit touches, then the
+/// accepted decisions it changed.
 #[derive(Debug)]
 pub(crate) struct Gate {
     /// The mode that judges the commit.
@@ -54,8 +57,8 @@ pub(crate) struct GateLine {
 /// What a line of the gate states.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub(crate) enum LineKind {
-    /// The commit changes `[hooks] commit`.
-    Hooks,
+    /// The commit changes `[hooks] commit` or `[ownership] ask_first`.
+    Project,
     /// What `check` finds, with its severity.
     Check(Severity),
     /// A pending change of a decision that asks the owner first, which the
@@ -73,13 +76,15 @@ impl LineKind {
     pub(crate) const fn refuses(self) -> bool {
         match self {
             Self::Check(Severity::Error) | Self::Pending => true,
-            Self::Hooks | Self::Check(Severity::Warning | Severity::Note) | Self::Accepted => false,
+            Self::Project | Self::Check(Severity::Warning | Severity::Note) | Self::Accepted => {
+                false
+            }
         }
     }
 
     pub(crate) const fn as_str(self) -> &'static str {
         match self {
-            Self::Hooks => "hooks",
+            Self::Project => "project.toml",
             Self::Check(severity) => severity.as_str(),
             Self::Pending => "pending",
             Self::Accepted => "accepted",
@@ -100,21 +105,27 @@ impl Gate {
 /// fails: no git work tree holds the code root, git fails or a hook names
 /// an index elsewhere, or a graph file cannot be read; and where the index
 /// holds a path unmerged or a graph file that does not read as its kind.
-/// A failure before the two sides are read is judged by the mode the
-/// disk's `project.toml` states, the one mode left to read.
+/// A failure before the two sides are read is judged by the stricter of
+/// the modes `HEAD`'s and the disk's `project.toml` state, the two left to
+/// read.
 pub(crate) fn gate(store: &Store) -> Result<Gate, Unjudged> {
     // The gate reports no interdiff under `shared`: its history is not read.
     let staged = Compare::Staged { base: None };
     let (facts, sources) = sources::change(store, staged, &[], None).map_err(|error| Unjudged {
-        mode: store.commit_gate().ok(),
+        mode: store
+            .commit_gate()
+            .ok()
+            .max(sources::head_commit_gate(store)),
         error: Box::new(error),
     })?;
-    let gates = facts.commit_gates;
-    let mode = gates.before.max(gates.after);
+    let in_force = facts.state.strictness();
+    let mode = in_force.commit;
+    let changed = facts.strictness.as_ref();
+    let changed = changed.map_or_else(Vec::new, |changed| project_lines(changed, &in_force));
     match findings(store, facts, sources) {
         Ok(found) => Ok(Gate {
             mode,
-            lines: mode_line(gates, mode).into_iter().chain(found).collect(),
+            lines: changed.into_iter().chain(found).collect(),
         }),
         Err(error) => Err(Unjudged {
             mode: Some(mode),
@@ -199,19 +210,36 @@ fn judgeable(facts: &ChangeFacts) -> Result<(), Error> {
     }
 }
 
-/// The line of `gates`, `[hooks] commit` at `HEAD` and in the commit,
-/// where the commit changes it, naming `mode`, the one that judges it;
-/// `None` where it does not.
-fn mode_line(gates: CommitGates, mode: CommitGate) -> Option<GateLine> {
-    (gates.before != gates.after).then(|| GateLine {
-        kind: LineKind::Hooks,
-        text: format!(
+/// The lines of `changed`, how strictly `project.toml` judges a commit at
+/// `HEAD` and in the commit, one for each table the commit changes,
+/// naming `in_force`, what judges it.
+fn project_lines(changed: &StrictnessChange, in_force: &Strictness) -> Vec<GateLine> {
+    let StrictnessChange { before, after } = changed;
+    let mode = (before.commit != after.commit).then(|| {
+        format!(
             "the commit changes `[hooks] commit` from {:?} to {:?}; the stricter, {:?}, judges it",
-            gates.before.as_str(),
-            gates.after.as_str(),
-            mode.as_str()
-        ),
-    })
+            before.commit.as_str(),
+            after.commit.as_str(),
+            in_force.commit.as_str()
+        )
+    });
+    let listed = |names: &BTreeSet<String>| format!("{:?}", names.iter().collect::<Vec<_>>());
+    let ownership = (before.ask_first != after.ask_first).then(|| {
+        format!(
+            "the commit changes `[ownership] ask_first` from {} to {}; the components either \
+             lists, {}, ask the owner first",
+            listed(&before.ask_first),
+            listed(&after.ask_first),
+            listed(&in_force.ask_first)
+        )
+    });
+    let lines = mode.into_iter().chain(ownership);
+    lines
+        .map(|text| GateLine {
+            kind: LineKind::Project,
+            text,
+        })
+        .collect()
 }
 
 /// The line of `touched` where it asks the owner first and waits in

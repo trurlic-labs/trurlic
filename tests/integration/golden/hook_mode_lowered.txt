@@ -1,4 +1,4 @@
 trurlic: the commit, judged by the decisions in .trurlic/:
-  hooks: the commit changes `[hooks] commit` from "block" to "report"; the stricter, "block", judges it
+  project.toml: the commit changes `[hooks] commit` from "block" to "report"; the stricter, "block", judges it
   error: rule of `a-names-nothing` is broken: `src/a.rs:1` names `src/b.rs`, outside what `src/a.rs` may name
 error: the commit is refused, as `[hooks] commit = "block"` in project.toml asks: 1 of the lines above refuse it; `trurlic review --staged` shows the decisions it touches and `trurlic check` the repairs, and `git commit --no-verify` commits it unchecked

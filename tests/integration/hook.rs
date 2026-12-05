@@ -196,6 +196,29 @@ fn a_commit_whose_staged_decision_does_not_read_is_refused_where_the_gate_blocks
     assert_eq!(head(project.path()), before);
 }
 
+/// A commit whose staged `project.toml` does not read is refused as one
+/// whose staged decision does not read, though the disk's reads.
+#[test]
+fn a_commit_whose_staged_project_toml_does_not_read_is_refused_where_the_gate_blocks() {
+    let project = gated("block", "accepted");
+    let before = head(project.path());
+    let text = project.read("project.toml");
+    project.write("project.toml", "this is not TOML\n");
+    git(project.path(), &["add", "--all"]);
+    project.write("project.toml", &text);
+
+    let output = commit(project.path(), &[]);
+
+    let text = stderr(&output);
+    assert!(!output.status.success(), "the commit passed:\n{text}");
+    assert!(text.contains("could not be checked"), "{text}");
+    assert!(
+        text.contains("`.trurlic/project.toml`, which does not read"),
+        "{text}"
+    );
+    assert_eq!(head(project.path()), before);
+}
+
 #[test]
 fn a_commit_that_breaks_an_accepted_rule_is_reported_and_made_where_the_gate_reports() {
     let project = gated("report", "accepted");
@@ -243,7 +266,9 @@ fn a_commit_that_stages_block_beside_a_break_is_refused_where_head_reports() {
     assert_refused(&output, project.path(), &before);
     let text = stderr(&output);
     assert!(
-        text.contains("hooks: the commit changes `[hooks] commit` from \"report\" to \"block\""),
+        text.contains(
+            "project.toml: the commit changes `[hooks] commit` from \"report\" to \"block\""
+        ),
         "{text}"
     );
 }
@@ -456,33 +481,60 @@ fn a_staged_decision_is_judged_against_the_staged_code_not_the_disk_s() {
     assert_committed(&output, dir, &before);
 }
 
-#[test]
-fn a_change_touching_a_pending_decision_that_asks_first_is_refused() {
+/// A blocking crate whose `a-names-nothing`, of `project`, which
+/// `[ownership] ask_first` lists by default, waits proposed, committed.
+fn asking() -> Project {
     let project = gated("block", "accepted");
     let dir = project.path();
-    let toml = project.read("project.toml");
-    project.write(
-        "project.toml",
-        &toml.replace(
-            "[hooks]",
-            "[ownership]\nask_first = [\"project\"]\n\n[hooks]",
-        ),
-    );
     rule_decision(&project, "proposed", "");
     project.run_ok(&["fmt"]);
     git(dir, &["add", "--all"]);
     git(dir, &["commit", "--quiet", "--no-verify", "-m", "asks"]);
+    project
+}
+
+/// Assert `output`, a commit's, was refused for the pending proposal of
+/// `a-names-nothing`, and `HEAD` in `dir` is still `before`.
+fn assert_pending(output: &Output, dir: &Path, before: &str) {
+    let text = stderr(output);
+    assert!(!output.status.success(), "the commit passed:\n{text}");
+    assert!(text.contains("pending:"), "{text}");
+    assert!(text.contains("trurlic accept a-names-nothing"), "{text}");
+    assert_eq!(head(dir), before);
+}
+
+#[test]
+fn a_change_touching_a_pending_decision_that_asks_first_is_refused() {
+    let project = asking();
+    let dir = project.path();
     let before = head(dir);
     project.source("src/a.rs", "pub fn g() {}\npub fn k() {}\n");
     git(dir, &["add", "src/a.rs"]);
 
     let output = commit(dir, &[]);
 
-    let text = stderr(&output);
-    assert!(!output.status.success(), "the commit passed:\n{text}");
-    assert!(text.contains("pending:"), "{text}");
-    assert!(text.contains("trurlic accept a-names-nothing"), "{text}");
-    assert_eq!(head(dir), before);
+    assert_pending(&output, dir, &before);
+}
+
+/// A commit that empties `[ownership] ask_first` beside a change of a
+/// decision it lists is judged by `HEAD`'s list, and its output names the
+/// change.
+#[test]
+fn a_commit_that_takes_a_component_out_of_ask_first_is_judged_by_head_s_list() {
+    let project = asking();
+    let dir = project.path();
+    let before = head(dir);
+    let toml = project.read("project.toml");
+    let lowered = toml.replace("[hooks]", "[ownership]\nask_first = []\n\n[hooks]");
+    assert_ne!(lowered, toml, "no [hooks] table:\n{toml}");
+    project.write("project.toml", &lowered);
+    project.source("src/a.rs", "pub fn g() {}\npub fn k() {}\n");
+    git(dir, &["add", "--all"]);
+
+    let output = commit(dir, &[]);
+
+    assert_pending(&output, dir, &before);
+    assert_golden("hook_ask_first_lowered.txt", &stderr(&output));
 }
 
 #[test]
@@ -661,17 +713,39 @@ fn the_gate_where_no_graph_is_lets_the_commit_through_silently() {
     assert_eq!(stderr(&output), "");
 }
 
+/// A commit that breaks `project.toml` on disk and in the index beside a
+/// break cannot be judged, and `"block"` in `HEAD`'s, read for a graph
+/// below the top of the work tree, refuses it.
 #[test]
-fn a_project_toml_the_gate_cannot_read_lets_the_commit_through_with_a_line() {
-    let project = gated("block", "accepted");
+fn a_project_toml_the_gate_cannot_read_is_refused_where_head_blocks() {
+    let (top, sub) = below_the_top();
+    let dir = top.path();
+    install(&sub);
+    let before = head(dir);
+    std::fs::write(sub.join(".trurlic/project.toml"), "this is not TOML\n").unwrap();
+    std::fs::write(sub.join("src/a.rs"), BREAKING).unwrap();
+    git(dir, &["add", "--all"]);
+
+    let output = commit(dir, &[]);
+
+    let text = stderr(&output);
+    assert!(!output.status.success(), "the commit passed:\n{text}");
+    assert!(text.contains("could not be checked"), "{text}");
+    assert!(text.contains("project.toml"), "{text}");
+    assert!(text.contains("--no-verify"), "{text}");
+    assert_eq!(head(dir), before);
+}
+
+#[test]
+fn a_project_toml_the_gate_cannot_read_lets_the_commit_through_where_head_reports() {
+    let project = gated("report", "accepted");
+    let before = head(project.path());
     project.write("project.toml", "this is not TOML\n");
+    git(project.path(), &["add", "--all"]);
 
-    let output = trurlic(project.path())
-        .args(["hook", "pre-commit"])
-        .output()
-        .unwrap();
+    let output = commit(project.path(), &[]);
 
-    assert!(output.status.success());
+    assert_committed(&output, project.path(), &before);
     let text = stderr(&output);
     assert!(text.contains("the commit is not checked"), "{text}");
 }

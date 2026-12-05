@@ -46,7 +46,7 @@ pub(crate) use format::{ReadFailure, read_regular, read_regular_nofollow};
 pub use graph::ProjectState;
 pub(crate) use graph::{
     ASKS_FIRST, HELD_BY, Issue, IssueKind, Label, LinkedGraph, MainWorktree, PlacementFacts,
-    Reached, Waiting, Waits, WorkTreeFacts, normalize_path, text_faulty,
+    Reached, Strictness, Waiting, Waits, WorkTreeFacts, normalize_path, text_faulty,
 };
 pub(crate) use model::limits;
 pub(crate) use model::{
