@@ -323,8 +323,9 @@ fn gathered(
 
 /// The items of `state` that say whether a write can be made: the first
 /// `[quality]` pattern that does not compile, which refuses every write,
-/// and a shared graph's history findings, a lock git left on its index
-/// refusing every write. A history that cannot be read fails it.
+/// and a shared graph's history findings, a lock git left on its `HEAD`
+/// and a history commit that waits refusing every write. A history that
+/// cannot be read fails it.
 pub(super) fn write_items(store: &Store, state: &ProjectState) -> Result<Vec<Item>, Error> {
     let mut items: Vec<Item> = pattern_item(store, state).into_iter().collect();
     items.extend(history_items(store, state)?);
@@ -338,8 +339,9 @@ fn pattern_item(store: &Store, state: &ProjectState) -> Option<Item> {
     Some(Item::Pattern(error(PatternItem { message })))
 }
 
-/// A shared graph's history findings, a lock git left on its index an
-/// error. A history that cannot be read fails it.
+/// A shared graph's history findings, a lock git left on its `HEAD` and a
+/// history commit that waits errors. A history that cannot be read fails
+/// it.
 fn history_items(store: &Store, state: &ProjectState) -> Result<Vec<Item>, Error> {
     let history = store.history_findings(state.project.placement)?;
     let items = history.iter().map(|finding| {
@@ -560,14 +562,14 @@ mod tests {
 
     /// The prompt is offered while `apply` could write a repair; a
     /// pattern that does not compile, or a lock git left on the history's
-    /// index, refuses every write, and no prompt is offered beside it.
+    /// `HEAD`, refuses every write, and no prompt is offered beside it.
     #[test]
     fn the_repair_prompt_is_absent_while_an_item_refuses_every_write() {
         let pattern = Item::Pattern(error(PatternItem {
             message: "patterns[0] does not compile".to_owned(),
         }));
-        let lock = HistoryFinding::IndexLocked {
-            lock: PathBuf::from("/g/.git/index.lock"),
+        let lock = HistoryFinding::Locked {
+            lock: PathBuf::from("/g/.git/HEAD.lock"),
         };
         let locked = Item::History(error(history_item(&lock)));
 

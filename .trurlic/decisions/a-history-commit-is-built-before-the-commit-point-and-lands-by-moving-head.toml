@@ -1,0 +1,43 @@
+component = "store"
+choice = "A shared write builds its history commit on .state/index before its commit point, and after it only moves HEAD from the parent to that commit with update-ref"
+reason = "A kill must leave nothing in .git that refuses every later write. Building on the history index and writing the commit with commit-tree takes no lock in .git, so update-ref is the one step after the commit point that can leave one, a lock of HEAD that check names. The commit is built once each file the write names holds what the writer read. A hand edit made once the journal holds the parent and the commit alone stays out of it. .git/index then gets the history index's bytes by a rename. An opener drops the step with a warning when HEAD moved or the commit or the repository is gone. A finished write then runs gc --auto in the foreground with gc.pruneExpire pinned to two weeks: no git outlives the lock, no commit a journal names is pruned, and a failure is a warning."
+alternatives = [
+    "git commit on .git/index after the renames: a kill leaves index.lock, HEAD.lock and the branch's lock, and every later write fails on git's message",
+    "Stage the files as on disk after the renames: a hand edit made before the opener runs is committed as the write's",
+    "Build the commit after the commit point from blob ids in the journal: more steps after the commit point, and an opener must search the branch for a commit made before a stop",
+    "Leave .git/index as it was: git status in the graph directory would show every write undone, and status would list its files as uncommitted",
+    "Let gc --auto detach, as git commit left it: a git outlives the lock, and its pack-refs and reflog expire take HEAD.lock and the branch's lock while the next write moves HEAD",
+]
+status = "proposed"
+origin = "a kill inside the shared graph's history commit leaves no lock that refuses every write while check passes"
+created = "2026-11-24T12:00:00Z"
+anchors = [
+    { file = "src/git/graph/index.rs", symbol = "Index" },
+    { file = "src/git/graph/repository.rs", symbol = "Repository::gc_auto" },
+    { file = "src/git/graph/repository.rs", symbol = "Repository::update_head" },
+    { file = "src/store/write/history.rs", symbol = "HistoryStep" },
+    { file = "src/store/write/history.rs", symbol = "Store::commit_history" },
+    { file = "src/store/write/history.rs", symbol = "Store::gc_history" },
+    { file = "src/store/write/history.rs", symbol = "Store::history_step" },
+    { file = "src/store/write/history.rs", symbol = "Store::place_index" },
+]
+depends_on = [
+    "every-commit-goes-through-a-journal-of-the-steps-left",
+]
+
+[proof.test]
+file = "src/store/write/journal.rs"
+symbol = "tests::a_hand_edit_after_the_stop_stays_out_of_the_write_s_commit"
+
+[accepted_text]
+choice = "A shared write writes its staged files as blobs before its commit point, and its history commit sets the index from those blob ids"
+reason = "A hand edit made after a write stopped must not get the write's Origin, and a read can keep the history commit waiting with no end. So the journal names each blob id, and commit_history never stages the files as they are on disk then. An opener that finishes a stopped write first looks for its commit after the parent on the first-parent line. That commit's tree has the blobs and none of the removed files. So no write is committed twice. A blob that git lost is staged from the file on disk, with a warning."
+alternatives = [
+    "Stage the files as on disk after the renames: a hand edit made before the opener runs is committed as the write's",
+    "A write id in a trailer, looked up at HEAD: a reword drops it, and a hand commit after the write hides it",
+]
+accepted_via = "elicitation"
+
+[accepted_text.proof.test]
+file = "src/store/write/journal.rs"
+symbol = "tests::a_hand_edit_after_the_stop_stays_out_of_the_write_s_commit"

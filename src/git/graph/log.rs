@@ -343,11 +343,13 @@ mod tests {
                     None => fs::remove_file(path).unwrap(),
                 }
             }
-            repository
-                .run(&[OsStr::new("add"), OsStr::new("--all")], None)
-                .unwrap();
-            repository.commit(message).unwrap();
-            commits.push(repository.head().unwrap());
+            let git = |args: &[&str]| {
+                let args: Vec<&OsStr> = args.iter().map(OsStr::new).collect();
+                repository.run(&args, None).unwrap();
+            };
+            git(&["add", "--all"]);
+            git(&["commit", "--quiet", "--cleanup=verbatim", "-m", message]);
+            commits.push(repository.head().unwrap().unwrap());
         };
         commit(
             &[("decisions/a.toml", Some("a\n"))],

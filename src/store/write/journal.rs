@@ -13,7 +13,7 @@
 //! replay acts only on what it finds there. A write whose target holds its
 //! staged bytes is done, and a removed file that is gone is done; any
 //! other step finds the bytes the writer read, or the replay is refused
-//! with nothing done. A history commit the branch holds is made already.
+//! with nothing done. A history commit `HEAD` is at has landed already.
 //! Once the files are in place, a history commit that fails narrows the
 //! journal to the history step alone, so no later read refuses a file
 //! re-created since; a narrowing that fails is a warning, and the file step
@@ -31,11 +31,12 @@ use serde::{Deserialize, Serialize};
 
 use crate::console::diag;
 use crate::failpoint::{self, Site};
+use crate::git::graph::Oid;
 use crate::{Error, Result};
 
 use super::commit::{Changes, PendingWrite};
 use super::durable::{place, sync_dir};
-use super::history::{Head, HistoryStep};
+use super::history::HistoryStep;
 use super::lock::StoreLock;
 use super::message::CommitMessage;
 use crate::store::format::{FileHashes, Store, StorePathFault};
@@ -112,15 +113,24 @@ pub(super) enum PendingHistory {
 }
 
 impl Journal {
+    /// Each file the file step changes, relative to the store root: a
+    /// write's target with its staged file, in the order they are renamed,
+    /// then each file it removes, with `None`.
+    pub(super) fn files(&self) -> impl Iterator<Item = (&Path, Option<&Path>)> {
+        let writes = self.writes.iter();
+        let removes = self.removes.iter();
+        writes
+            .map(|write| (write.target.as_path(), Some(write.temp.as_path())))
+            .chain(removes.map(|removed| (removed.path.as_path(), None)))
+    }
+
     /// The first path that is not a plain path below the store root.
     fn escaping_path(&self) -> Option<&Path> {
-        let history = self.history.iter().flat_map(HistoryStep::paths);
         self.writes
             .iter()
             .flat_map(|write| [&write.temp, &write.target])
             .chain(self.removes.iter().map(|removed| &removed.path))
             .map(PathBuf::as_path)
-            .chain(history)
             .find(|path| {
                 let mut components = path.components().peekable();
                 components.peek().is_none()
@@ -254,30 +264,25 @@ impl Store {
     }
 
     /// Give `journal` the history step of a write to a `shared` graph whose
-    /// branch is at `head`: its staged files written to the graph's
-    /// repository as blobs. On failure nothing stays staged.
+    /// commit goes on `parent`: the commit built from its staged files. On
+    /// failure nothing stays staged.
     pub(super) fn attach_history(
         &self,
         lock: &StoreLock,
         journal: &mut Journal,
         message: &CommitMessage,
-        head: &Head,
+        parent: Option<Oid>,
     ) -> Result<()> {
-        let staged: Vec<&Path> = journal.writes.iter().map(|w| w.temp.as_path()).collect();
-        let ids = match self.write_blobs(lock, &staged) {
-            Ok(ids) => ids,
+        match self.history_step(lock, message, parent, journal) {
+            Ok(step) => {
+                journal.history = Some(step);
+                Ok(())
+            }
             Err(e) => {
                 self.discard(lock, journal);
-                return Err(e);
+                Err(e)
             }
-        };
-        // clone: the history step names each target the file step renames.
-        let targets = journal.writes.iter().map(|write| write.target.clone());
-        // clone: and each file it removes, as `HistoryStep::new` reads them.
-        let removes: Vec<PathBuf> = journal.removes.iter().map(|r| r.path.clone()).collect();
-        let step = HistoryStep::new(message, head, targets.zip(ids), &removes);
-        journal.history = Some(step);
-        Ok(())
+        }
     }
 
     /// The journal's entry of each file of `removes` that `hashes` holds.
@@ -380,27 +385,21 @@ impl Store {
         place(&self.stage(text.as_bytes())?, &path)
     }
 
-    /// Apply `journal`, make its history commit, then remove it. `head` is
-    /// what the history step found before the commit point. A failure
+    /// Apply `journal`, land its history commit, then remove it. A failure
     /// leaves a journal of the steps still to do for the next read or
     /// write.
-    pub(super) fn apply_journal(
-        &self,
-        lock: &StoreLock,
-        journal: &Journal,
-        head: Option<Head>,
-    ) -> Result<()> {
+    pub(super) fn apply_journal(&self, lock: &StoreLock, journal: &Journal) -> Result<()> {
         self.apply(lock, journal).map_err(|e| self.pending(e))?;
-        self.finish(lock, journal, head)
+        self.finish(lock, journal)
     }
 
     /// The history commit of the write whose files are in place, when it
     /// has one, then the journal removed. When the commit fails, the
     /// journal is narrowed to the history step.
-    fn finish(&self, lock: &StoreLock, journal: &Journal, head: Option<Head>) -> Result<()> {
+    fn finish(&self, lock: &StoreLock, journal: &Journal) -> Result<()> {
         failpoint::hit(Site::Placed);
         if let Some(step) = &journal.history {
-            if let Err(e) = self.commit_history(lock, step, head) {
+            if let Err(e) = self.commit_history(lock, step) {
                 self.narrow(step);
                 return Err(self.pending(e));
             }
@@ -497,7 +496,7 @@ impl Store {
         };
         let unapplied = self.unapplied(journal)?;
         self.apply(lock, &unapplied).map_err(|e| self.pending(e))?;
-        match self.finish(lock, &unapplied, None) {
+        match self.finish(lock, &unapplied) {
             Ok(()) => Ok(Replayed::Finished),
             Err(e) if pending == PendingHistory::Keep => {
                 diag!("warning: {e}");
@@ -634,9 +633,7 @@ mod tests {
     use super::*;
     use crate::store::Placement;
     use crate::store::graph::NodeFile;
-    use crate::store::model::limits::{
-        MAX_JOURNAL_BYTES, MAX_LISTED_NAME_BYTES, MAX_NAME_BYTES, MAX_ORIGIN_BYTES,
-    };
+    use crate::store::model::limits::{MAX_JOURNAL_BYTES, MAX_LISTED_NAME_BYTES, MAX_NAME_BYTES};
     use crate::store::testing::{
         changed_in, files, graph_git, graph_log, sample_component, setup_store, shared_store,
         write_node,
@@ -644,7 +641,7 @@ mod tests {
     use tempfile::TempDir;
 
     /// A journal of every part: a write, a removal, and the history step
-    /// with a parent, a blob and a removal.
+    /// with its parent and its commit.
     const FULL: &str = r#"[[write]]
 temp = ".state/tmp/4242-0"
 target = "components/auth.toml"
@@ -657,15 +654,7 @@ blake3 = "4a2b1c3d5e6f708192a3b4c5d6e7f8091a2b3c4d5e6f708192a3b4c5d6e7f809"
 
 [history]
 parent = "0123456789abcdef0123456789abcdef01234567"
-remove = ["decisions/use-jwt.toml"]
-
-[history.message]
-tool = "apply"
-origin = "first change"
-
-[[history.blob]]
-path = "components/auth.toml"
-id = "89abcdef0123456789abcdef0123456789abcdef"
+commit = "89abcdef0123456789abcdef0123456789abcdef"
 "#;
 
     #[test]
@@ -694,7 +683,7 @@ id = "89abcdef0123456789abcdef0123456789abcdef"
 
     /// The journal of a write and a removal at the longest name a load
     /// lists, each of its characters one the journal escapes in six bytes,
-    /// with their history step under `shared` and the longest temp name.
+    /// with the longest temp name.
     fn widest_journal_entries() -> usize {
         let name = "\u{1}".repeat(MAX_LISTED_NAME_BYTES / 4);
         let path = format!("decisions/{name}.toml");
@@ -702,22 +691,28 @@ id = "89abcdef0123456789abcdef0123456789abcdef"
         let hash = "f".repeat(64);
         let text = format!(
             "[[write]]\ntemp = \".state/tmp/{}-{}\"\ntarget = {escaped}\nblake3 = \"{hash}\"\n\
-             replaced = \"{hash}\"\n\n[[remove]]\npath = {escaped}\nblake3 = \"{hash}\"\n\n\
-             [history]\nparent = \"{hash}\"\nremove = [{escaped}]\n\n\
-             [history.message]\ntool = \"apply\"\norigin = \"{}\"\n\n[[history.blob]]\n\
-             path = {escaped}\nid = \"{hash}\"\n",
+             replaced = \"{hash}\"\n\n[[remove]]\npath = {escaped}\nblake3 = \"{hash}\"\n",
             u32::MAX,
             u64::MAX,
-            "o".repeat(MAX_ORIGIN_BYTES),
         );
         let journal: Journal = toml::from_str(&text).unwrap();
         assert_eq!(journal.writes[0].target, PathBuf::from(&path));
         toml::to_string(&journal).unwrap().len()
     }
 
+    /// A journal's history step under `shared`, one a journal whatever its
+    /// files, at the longest object names (SHA-256).
+    fn widest_history_step() -> usize {
+        let hash = "f".repeat(64);
+        let text = format!("[history]\nparent = \"{hash}\"\ncommit = \"{hash}\"\n");
+        let journal: Journal = toml::from_str(&text).unwrap();
+        assert!(journal.history.is_some());
+        toml::to_string(&journal).unwrap().len()
+    }
+
     #[test]
-    fn a_write_of_4500_files_and_4500_removals_at_the_longest_names_fits_the_journal_cap() {
-        let bytes = widest_journal_entries() * 4_500;
+    fn a_write_of_9000_files_and_9000_removals_at_the_longest_names_fits_the_journal_cap() {
+        let bytes = widest_journal_entries() * 9_000 + widest_history_step();
 
         assert!(bytes <= MAX_JOURNAL_BYTES, "{bytes} bytes");
     }
@@ -787,12 +782,11 @@ id = "89abcdef0123456789abcdef0123456789abcdef"
                 "target = \"components/auth.toml\"",
                 "target = \"/etc/passwd\"",
             ),
-            FULL.replace("path = \"components/auth.toml\"", "path = \"\""),
             FULL.replace(
                 "parent = \"0123456789abcdef0123456789abcdef01234567\"",
                 "parent = \"--output=x\"",
             ),
-            FULL.replace("id = \"89ab", "id = \"89AB"),
+            FULL.replace("commit = \"89ab", "commit = \"89AB"),
             FULL.replace("[history]\n", "[history]\nextra = 1\n"),
         ];
         for text in forged {
@@ -879,7 +873,7 @@ id = "89abcdef0123456789abcdef0123456789abcdef"
         let lock = store.lock().unwrap();
 
         store.write_journal(&lock, &journal).unwrap();
-        store.apply_journal(&lock, &journal, None).unwrap();
+        store.apply_journal(&lock, &journal).unwrap();
 
         assert!(store.component_path("auth").exists());
         assert!(!store.has_journal().unwrap());
@@ -965,13 +959,13 @@ id = "89abcdef0123456789abcdef0123456789abcdef"
     /// files in place and its history commit not made.
     fn stopped_after_its_renames(store: &Store) -> Journal {
         let lock = store.lock().unwrap();
-        let head = store.prepare_history(&lock).unwrap();
+        let parent = store.prepare_history(&lock).unwrap();
         let write = store
             .prepare_write(&store.component_path("auth"), &sample_component())
             .unwrap();
         let mut journal = store.stage_as_read(&lock, &[write], &[]);
         store
-            .attach_history(&lock, &mut journal, &traced(), &head)
+            .attach_history(&lock, &mut journal, &traced(), parent)
             .unwrap();
         store.write_journal(&lock, &journal).unwrap();
         store.apply(&lock, &journal).unwrap();
@@ -998,32 +992,39 @@ id = "89abcdef0123456789abcdef0123456789abcdef"
         );
     }
 
-    /// The commit landed before the stop, and was reworded, packed and
-    /// followed by a commit by hand of a file made by hand since: the
-    /// opener finds it after the step's parent and commits nothing again.
+    /// The commit landed before the stop: the opener finds `HEAD` at it
+    /// and lands nothing again.
     #[test]
-    fn a_history_commit_made_before_the_stop_is_not_made_again() {
+    fn a_history_commit_landed_before_the_stop_lands_once() {
         let tmp = TempDir::new().unwrap();
         let store = shared_store(tmp.path());
         let journal = stopped_after_its_renames(&store);
         let step = journal.history.as_ref().unwrap();
-        let lock = store.lock().unwrap();
-        store.commit_history(&lock, step, None).unwrap();
-        drop(lock);
-        graph_git(&store, &["commit", "--quiet", "--amend", "-m", "reworded"]);
-        graph_git(&store, &["gc", "--quiet", "--prune=now"]);
-        fs::write(
-            store.component_path("billing"),
-            "description = \"by hand\"\n",
-        )
-        .unwrap();
-        graph_git(&store, &["add", "components/billing.toml"]);
+        store.commit_history(&store.lock().unwrap(), step).unwrap();
+
+        drop(store.begin_write().unwrap());
+
+        assert!(!store.has_journal().unwrap());
+        assert_eq!(
+            graph_log(&store),
+            ["fmt\n\nOrigin: the signing plan", "init"]
+        );
+    }
+
+    /// `HEAD` moved after the stop, by a commit by hand: the write's commit
+    /// no longer lands, and the opener drops it and commits nothing.
+    #[test]
+    fn a_history_commit_whose_head_moved_since_is_dropped() {
+        let tmp = TempDir::new().unwrap();
+        let store = shared_store(tmp.path());
+        stopped_after_its_renames(&store);
+        graph_git(&store, &["add", "--all"]);
         graph_git(&store, &["commit", "--quiet", "-m", "by hand"]);
 
         drop(store.begin_write().unwrap());
 
         assert!(!store.has_journal().unwrap());
-        assert_eq!(graph_log(&store), ["by hand", "reworded", "init"]);
+        assert_eq!(graph_log(&store), ["by hand", "init"]);
     }
 
     /// A hand edit of the write's file while its history commit waits, the
@@ -1053,12 +1054,12 @@ id = "89abcdef0123456789abcdef0123456789abcdef"
         );
     }
 
-    /// The write's blobs are gone before the opener runs, pruned by a gc
-    /// or with a repository deleted and made again: the commit holds the
-    /// file as it is on disk, the first commit of a new repository every
-    /// graph file.
+    /// The write's commit is gone before the opener runs, pruned by a gc,
+    /// or the repository with it: the opener drops the commit, and the
+    /// write's file waits for the next write's commit, a `hand edit` or
+    /// the first commit of a repository made again.
     #[test]
-    fn a_write_whose_blobs_are_gone_is_committed_as_its_files_are() {
+    fn a_write_whose_commit_or_repository_is_gone_leaves_its_files_to_the_next_write() {
         let tmp = TempDir::new().unwrap();
         let store = shared_store(tmp.path());
         stopped_after_its_renames(&store);
@@ -1066,10 +1067,14 @@ id = "89abcdef0123456789abcdef0123456789abcdef"
 
         store.load_state().unwrap();
 
-        assert_eq!(graph_log(&store).len(), 2);
+        assert!(!store.has_journal().unwrap());
+        assert_eq!(graph_log(&store), ["init"]);
         assert_eq!(
-            graph_git(&store, &["show", "HEAD:components/auth.toml"]),
-            written()
+            store.history_findings(Placement::Shared).unwrap(),
+            [HistoryFinding::Uncommitted {
+                graph: store.root().to_path_buf(),
+                files: vec![PathBuf::from("components/auth.toml")],
+            }]
         );
 
         let tmp = TempDir::new().unwrap();
@@ -1079,12 +1084,27 @@ id = "89abcdef0123456789abcdef0123456789abcdef"
 
         store.load_state().unwrap();
 
+        assert!(!store.has_journal().unwrap());
+        assert_eq!(
+            store.history_findings(Placement::Shared).unwrap(),
+            [HistoryFinding::Missing {
+                repository: store.root().join(".git")
+            }]
+        );
+        let mut writer = store.begin_write().unwrap();
+        let write = store
+            .prepare_write(&store.component_path("billing"), &sample_component())
+            .unwrap();
+        writer.commit(&[write], &[], &traced()).unwrap();
         assert_eq!(graph_log(&store), ["fmt\n\nOrigin: the signing plan"]);
         assert_eq!(
             changed_in(&store, "HEAD"),
-            ["components/auth.toml", "project.toml"]
+            [
+                "components/auth.toml",
+                "components/billing.toml",
+                "project.toml"
+            ]
         );
-        assert_eq!(store.history_findings(Placement::Shared).unwrap(), []);
     }
 
     /// A replay that puts the files in place and cannot make the history
@@ -1095,8 +1115,8 @@ id = "89abcdef0123456789abcdef0123456789abcdef"
         let tmp = TempDir::new().unwrap();
         let store = shared_store(tmp.path());
         stopped_after_its_renames(&store);
-        let index_lock = store.root().join(".git/index.lock");
-        fs::write(&index_lock, "").unwrap();
+        let head_lock = store.root().join(".git/HEAD.lock");
+        fs::write(&head_lock, "").unwrap();
         let lock = store.lock().unwrap();
 
         let replayed = store.replay_journal(&lock, PendingHistory::Keep).unwrap();
@@ -1108,7 +1128,7 @@ id = "89abcdef0123456789abcdef0123456789abcdef"
             "{left:?}"
         );
         assert!(left.history.is_some());
-        fs::remove_file(&index_lock).unwrap();
+        fs::remove_file(&head_lock).unwrap();
         let replayed = store.replay_journal(&lock, PendingHistory::Keep).unwrap();
         assert_eq!(replayed, Replayed::Finished);
         assert!(!store.has_journal().unwrap());
@@ -1122,8 +1142,8 @@ id = "89abcdef0123456789abcdef0123456789abcdef"
         let tmp = TempDir::new().unwrap();
         let store = shared_store(tmp.path());
         stopped_after_its_renames(&store);
-        let index_lock = store.root().join(".git/index.lock");
-        fs::write(&index_lock, "").unwrap();
+        let head_lock = store.root().join(".git/HEAD.lock");
+        fs::write(&head_lock, "").unwrap();
 
         let state = store.load_state().unwrap();
 
@@ -1131,7 +1151,7 @@ id = "89abcdef0123456789abcdef0123456789abcdef"
         assert!(store.has_journal().unwrap());
         let err = store.begin_write().map(drop).unwrap_err();
         assert!(matches!(err, Error::WritePending { .. }), "{err}");
-        fs::remove_file(&index_lock).unwrap();
+        fs::remove_file(&head_lock).unwrap();
         drop(store.begin_write().unwrap());
         assert!(!store.has_journal().unwrap());
         assert_eq!(graph_log(&store).len(), 2);

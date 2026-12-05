@@ -135,10 +135,10 @@ export type CheckResult = {
   };
   /** The status `trurlic check` exits with: 1 when an item is an error, else 0. On every page. */
   exit_code: number;
-  /** What a shared graph's own history lacks, empty under `tracked`: `index_locked` is an error, as it refuses every write, the other kinds warnings the next write mends. */
+  /** What a shared graph's own history lacks, empty under `tracked`: `locked` and `waiting` are errors, as each refuses every write, the other kinds warnings the next write mends. */
   history: Array<{
     /** The finding's kind. */
-    kind: "missing" | "index_locked" | "uncommitted";
+    kind: "missing" | "locked" | "waiting" | "uncommitted";
     /** What is lacking and what mends it. */
     message: string;
     /** `error`, which fails `trurlic check`, or `warning`. */
@@ -1912,7 +1912,7 @@ export type StatusResult = {
     /** The items that fit, in order. */
     items: Array<{
       /** The finding's kind. */
-      kind: "missing" | "index_locked" | "uncommitted";
+      kind: "missing" | "locked" | "waiting" | "uncommitted";
       /** What is lacking and what mends it. */
       message: string;
     }>;

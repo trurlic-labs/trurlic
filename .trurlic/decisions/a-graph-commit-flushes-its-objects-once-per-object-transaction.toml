@@ -11,12 +11,12 @@ accepted_via = "elicitation"
 origin = "decision cleanup"
 created = "2026-11-24T03:35:48.715992075Z"
 anchors = [
-    { file = "src/git/graph/index.rs", symbol = "Repository::stage" },
+    { file = "src/git/graph/index.rs", symbol = "Index::stage" },
     { file = "src/git/graph/index.rs", symbol = "Repository::write_blobs" },
     { file = "src/git/graph/isolation.rs", symbol = "OVERRIDES" },
 ]
 depends_on = [
-    "a-history-commit-has-the-blobs-staged-before-the-commit-point",
+    "a-history-commit-is-built-before-the-commit-point-and-lands-by-moving-head",
     "git-in-a-graph-directory-runs-only-through-git-graph-s-isolated",
 ]
 

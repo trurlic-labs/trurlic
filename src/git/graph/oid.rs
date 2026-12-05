@@ -18,12 +18,8 @@ impl Oid {
         Self::try_from(hex.to_owned()).ok()
     }
 
-    /// The null name of this one's length, which `--index-info` reads as
-    /// "no such path".
-    pub(crate) fn null(&self) -> Self {
-        Self("0".repeat(self.0.len()))
-    }
-
+    /// Whether this is the null name, which `--raw` prints for "no such
+    /// path".
     pub(super) fn is_null(&self) -> bool {
         self.0.bytes().all(|byte| byte == b'0')
     }
@@ -83,7 +79,7 @@ mod tests {
             assert!(Oid::try_from(bad.clone()).is_err(), "{bad}");
         }
         let oid = Oid::try_from("ab".repeat(20)).unwrap();
-        assert_eq!(oid.null().to_string(), "0".repeat(40));
-        assert!(oid.null().is_null() && !oid.is_null());
+        let null = Oid::try_from("0".repeat(40)).unwrap();
+        assert!(null.is_null() && !oid.is_null());
     }
 }

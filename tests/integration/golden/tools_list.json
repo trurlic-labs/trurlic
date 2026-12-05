@@ -3325,7 +3325,8 @@
                       "description": "The finding's kind.",
                       "enum": [
                         "missing",
-                        "index_locked",
+                        "locked",
+                        "waiting",
                         "uncommitted"
                       ],
                       "type": "string"

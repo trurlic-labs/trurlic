@@ -319,14 +319,15 @@ pub enum Error {
         source: Box<Error>,
     },
 
-    /// A shared graph's write found the lock git holds while it writes the
-    /// index of the graph's repository, and wrote nothing.
+    /// A shared graph's write found a lock git holds while it writes the
+    /// index or a ref of the graph's repository, and wrote nothing.
     #[error(
-        "{}: git holds the index of the graph's repository, or a git process that stopped \
-         left this lock; the write is refused: remove the lock once no git process runs there",
+        "{}: git holds the index or a ref of the graph's repository, or a git process that \
+         stopped left this lock; the write is refused: remove the lock once no git process \
+         runs there",
         lock.display()
     )]
-    GraphIndexLocked { lock: PathBuf },
+    GraphLocked { lock: PathBuf },
 
     /// A write names more files than one journal holds, and wrote nothing.
     #[error(

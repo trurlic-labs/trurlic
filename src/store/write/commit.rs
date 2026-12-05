@@ -94,12 +94,14 @@ impl Store {
     /// the graph's repository as blobs too. Each file the batch names is
     /// read again: one that does not hold the bytes `hashes` holds, or a
     /// file where `hashes` holds none, refuses the batch as
-    /// [`Error::ChangedSinceLoad`]. Then the journal, carrying the history
-    /// step and what the caller read of each file, is put in place, which
+    /// [`Error::ChangedSinceLoad`], before the write's history commit is
+    /// built from the blobs. Then the journal, carrying the history step
+    /// and what the caller read of each file, is put in place, which
     /// commits the batch; each staged file is renamed onto its target, the
-    /// removed files go, and the history commit is made from the blobs.
-    /// After the journal, a failure is [`Error::WritePending`]: the write
-    /// lands at the next read or write.
+    /// removed files go, and the history commit lands. After the journal, a
+    /// failure is [`Error::WritePending`]: the write lands at the next read
+    /// or write. A finished write under `shared` ends with the repository's
+    /// `gc --auto`, whose failure is a warning.
     pub(in crate::store) fn commit_batch(
         &self,
         lock: &StoreLock,
@@ -114,22 +116,19 @@ impl Store {
         for path in writes.iter().map(|write| &write.target).chain(removes) {
             self.verify_path(path)?;
         }
-        let head = match history {
+        let history = match history {
             History::Project => None,
             History::Graph(message) => Some((message, self.prepare_history(lock)?)),
         };
 
+        let shared = history.is_some();
         let mut journal = self.stage_commit(lock, changes, hashes)?;
         failpoint::hit(Site::Staged);
-        let head = match head {
-            Some((message, head)) => {
-                self.attach_history(lock, &mut journal, message, &head)?;
-                failpoint::hit(Site::Blobs);
-                Some(head)
-            }
-            None => None,
-        };
         self.check_unchanged(lock, &journal)?;
+        if let Some((message, parent)) = history {
+            self.attach_history(lock, &mut journal, message, parent)?;
+            failpoint::hit(Site::Blobs);
+        }
         self.write_journal(lock, &journal)?;
         for write in writes {
             // clone: the hashes outlive the batch that names the file.
@@ -140,7 +139,11 @@ impl Store {
             hashes.remove(path);
         }
         failpoint::hit(Site::Journaled);
-        self.apply_journal(lock, &journal, head)
+        self.apply_journal(lock, &journal)?;
+        if shared {
+            self.gc_history(lock);
+        }
+        Ok(())
     }
 }
 

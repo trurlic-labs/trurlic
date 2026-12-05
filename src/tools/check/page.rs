@@ -206,8 +206,8 @@ fn declare_graph_lists(fields: &mut Shown<'_, CheckPage>) {
     let kind = list::<Judged<PatternItem>>();
     fields.required("patterns", patterns, &kind, |page| &page.patterns);
     let history = "What a shared graph's own history lacks, empty under `tracked`: \
-                   `index_locked` is an error, as it refuses every write, the other kinds \
-                   warnings the next write mends.";
+                   `locked` and `waiting` are errors, as each refuses every write, the other \
+                   kinds warnings the next write mends.";
     let kind = list::<Judged<HistoryItem>>();
     fields.required("history", history, &kind, |page| &page.history);
     let accepted = "Under `shared`, each accepted text the graph's history tells a hand edit \
@@ -417,9 +417,9 @@ mod tests {
             subject: format!("d -> {long} (depends_on)"),
             message: long.clone(),
         };
-        let lock = PathBuf::from(format!("/{long}/index.lock"));
+        let lock = PathBuf::from(format!("/{long}/HEAD.lock"));
         let made = || {
-            let history = history_item(&HistoryFinding::IndexLocked { lock: lock.clone() });
+            let history = history_item(&HistoryFinding::Locked { lock: lock.clone() });
             let unread = UnreadItem {
                 worktree: Some(long.clone()),
                 cause: long.clone(),
@@ -455,7 +455,7 @@ mod tests {
                 None => (text.len(), false),
             }
         };
-        let message = history_item(&HistoryFinding::IndexLocked { lock }).message;
+        let message = history_item(&HistoryFinding::Locked { lock }).message;
         assert_eq!(listed.len(), 4, "{listed:?}");
         assert_eq!(
             [

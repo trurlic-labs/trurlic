@@ -38,12 +38,12 @@ const OVERRIDES: [&str; 9] = [
     "core.autocrlf=false",
     "core.fileMode=false",
     "commit.gpgSign=false",
-    // Objects and refs reach the disk before the journal that names them
-    // is written, and before the journal that would make the commit again
-    // is deleted.
+    // Objects reach the disk before the journal that names them is
+    // written, and the moved `HEAD` before the journal that would move it
+    // again is deleted.
     "core.fsync=committed",
     // The loose objects of one `update-index`, and the trees of one
-    // commit, reach the device with one hardware flush before any of them
+    // `write-tree`, reach the device with one hardware flush before any of them
     // gets its name (git 2.37: `bulk-checkin.c`, `flush_batch_fsync`); a
     // command with no object transaction, or a git before 2.37, which
     // warns and ignores the value, flushes each object on its own.
