@@ -1212,8 +1212,8 @@ export type ReviewResult = {
           /** The judged node whose code writes the name, by its address. */
           node: string;
         }>;
-        /** The offences, unknown entries and undecided names left out: `trurlic check` lists every one. */
-        omitted?: number;
+        /** The offending names left out of `offences`: `trurlic check` lists every one. */
+        offences_omitted?: number;
         /** The first of `broken`, a name its code writes outside what the rule allows; `unknown_node`, an entry that names no node of the code tree; `undecided`, a name whose node the index cannot tell; else `held`. */
         result: "broken" | "unknown_node" | "undecided" | "held";
         /** How `trurlic check` reports `result`: `error`, which fails it, `warning` or `note`. Absent where the rule holds. */
@@ -1231,8 +1231,12 @@ export type ReviewResult = {
           /** The judged node whose code writes the name, by its address. */
           node: string;
         }>;
+        /** The names left out of `undecided`: `trurlic check` lists every one. */
+        undecided_omitted?: number;
         /** The first entries of the rule that name no node of the code tree, sorted. */
         unknown_nodes: Array<string>;
+        /** The entries left out of `unknown_nodes`: `trurlic check` lists every one. */
+        unknown_nodes_omitted?: number;
       };
       /** On a revision of an accepted decision that proposes another rule: what that rule finds, which binds once the owner accepts it. */
       revised?: {
@@ -1247,8 +1251,8 @@ export type ReviewResult = {
           /** The judged node whose code writes the name, by its address. */
           node: string;
         }>;
-        /** The offences, unknown entries and undecided names left out: `trurlic check` lists every one. */
-        omitted?: number;
+        /** The offending names left out of `offences`: `trurlic check` lists every one. */
+        offences_omitted?: number;
         /** The first of `broken`, a name its code writes outside what the rule allows; `unknown_node`, an entry that names no node of the code tree; `undecided`, a name whose node the index cannot tell; else `held`. */
         result: "broken" | "unknown_node" | "undecided" | "held";
         /** How `trurlic check` reports `result`: `error`, which fails it, `warning` or `note`. Absent where the rule holds. */
@@ -1266,8 +1270,12 @@ export type ReviewResult = {
           /** The judged node whose code writes the name, by its address. */
           node: string;
         }>;
+        /** The names left out of `undecided`: `trurlic check` lists every one. */
+        undecided_omitted?: number;
         /** The first entries of the rule that name no node of the code tree, sorted. */
         unknown_nodes: Array<string>;
+        /** The entries left out of `unknown_nodes`: `trurlic check` lists every one. */
+        unknown_nodes_omitted?: number;
       };
     }>;
     /** Where the items left out are. */
@@ -1788,8 +1796,8 @@ export type StatusResult = {
           /** The judged node whose code writes the name, by its address. */
           node: string;
         }>;
-        /** The offences, unknown entries and undecided names left out: `trurlic check` lists every one. */
-        omitted?: number;
+        /** The offending names left out of `offences`: `trurlic check` lists every one. */
+        offences_omitted?: number;
         /** The first of `broken`, a name its code writes outside what the rule allows; `unknown_node`, an entry that names no node of the code tree; `undecided`, a name whose node the index cannot tell; else `held`. */
         result: "broken" | "unknown_node" | "undecided" | "held";
         /** How `trurlic check` reports `result`: `error`, which fails it, `warning` or `note`. Absent where the rule holds. */
@@ -1807,8 +1815,12 @@ export type StatusResult = {
           /** The judged node whose code writes the name, by its address. */
           node: string;
         }>;
+        /** The names left out of `undecided`: `trurlic check` lists every one. */
+        undecided_omitted?: number;
         /** The first entries of the rule that name no node of the code tree, sorted. */
         unknown_nodes: Array<string>;
+        /** The entries left out of `unknown_nodes`: `trurlic check` lists every one. */
+        unknown_nodes_omitted?: number;
       };
       /** On a revision of an accepted decision that proposes another rule: what that rule finds, which binds once the owner accepts it. */
       revised?: {
@@ -1823,8 +1835,8 @@ export type StatusResult = {
           /** The judged node whose code writes the name, by its address. */
           node: string;
         }>;
-        /** The offences, unknown entries and undecided names left out: `trurlic check` lists every one. */
-        omitted?: number;
+        /** The offending names left out of `offences`: `trurlic check` lists every one. */
+        offences_omitted?: number;
         /** The first of `broken`, a name its code writes outside what the rule allows; `unknown_node`, an entry that names no node of the code tree; `undecided`, a name whose node the index cannot tell; else `held`. */
         result: "broken" | "unknown_node" | "undecided" | "held";
         /** How `trurlic check` reports `result`: `error`, which fails it, `warning` or `note`. Absent where the rule holds. */
@@ -1842,8 +1854,12 @@ export type StatusResult = {
           /** The judged node whose code writes the name, by its address. */
           node: string;
         }>;
+        /** The names left out of `undecided`: `trurlic check` lists every one. */
+        undecided_omitted?: number;
         /** The first entries of the rule that name no node of the code tree, sorted. */
         unknown_nodes: Array<string>;
+        /** The entries left out of `unknown_nodes`: `trurlic check` lists every one. */
+        unknown_nodes_omitted?: number;
       };
     };
     /** Its status. */
@@ -2100,8 +2116,8 @@ export type StatusResult = {
           /** The judged node whose code writes the name, by its address. */
           node: string;
         }>;
-        /** The offences, unknown entries and undecided names left out: `trurlic check` lists every one. */
-        omitted?: number;
+        /** The offending names left out of `offences`: `trurlic check` lists every one. */
+        offences_omitted?: number;
         /** The first of `broken`, a name its code writes outside what the rule allows; `unknown_node`, an entry that names no node of the code tree; `undecided`, a name whose node the index cannot tell; else `held`. */
         result: "broken" | "unknown_node" | "undecided" | "held";
         /** How `trurlic check` reports `result`: `error`, which fails it, `warning` or `note`. Absent where the rule holds. */
@@ -2119,8 +2135,12 @@ export type StatusResult = {
           /** The judged node whose code writes the name, by its address. */
           node: string;
         }>;
+        /** The names left out of `undecided`: `trurlic check` lists every one. */
+        undecided_omitted?: number;
         /** The first entries of the rule that name no node of the code tree, sorted. */
         unknown_nodes: Array<string>;
+        /** The entries left out of `unknown_nodes`: `trurlic check` lists every one. */
+        unknown_nodes_omitted?: number;
       };
       /** On a revision of an accepted decision that proposes another rule: what that rule finds, which binds once the owner accepts it. */
       revised?: {
@@ -2135,8 +2155,8 @@ export type StatusResult = {
           /** The judged node whose code writes the name, by its address. */
           node: string;
         }>;
-        /** The offences, unknown entries and undecided names left out: `trurlic check` lists every one. */
-        omitted?: number;
+        /** The offending names left out of `offences`: `trurlic check` lists every one. */
+        offences_omitted?: number;
         /** The first of `broken`, a name its code writes outside what the rule allows; `unknown_node`, an entry that names no node of the code tree; `undecided`, a name whose node the index cannot tell; else `held`. */
         result: "broken" | "unknown_node" | "undecided" | "held";
         /** How `trurlic check` reports `result`: `error`, which fails it, `warning` or `note`. Absent where the rule holds. */
@@ -2154,8 +2174,12 @@ export type StatusResult = {
           /** The judged node whose code writes the name, by its address. */
           node: string;
         }>;
+        /** The names left out of `undecided`: `trurlic check` lists every one. */
+        undecided_omitted?: number;
         /** The first entries of the rule that name no node of the code tree, sorted. */
         unknown_nodes: Array<string>;
+        /** The entries left out of `unknown_nodes`: `trurlic check` lists every one. */
+        unknown_nodes_omitted?: number;
       };
     }>;
     /** Where the items left out are. */

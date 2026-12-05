@@ -1,5 +1,6 @@
-// What a finding of a rule `check` lists is about, as the texts the page
-// draws beneath it: each field of the finding that holds one, as given.
+// What a finding of a rule is about, as the texts the page draws beneath
+// it: each field of the finding that holds one, as given; and the line
+// that counts what a list of findings leaves out.
 
 /** @import { CheckResult } from '../types/routes.js' */
 
@@ -24,11 +25,22 @@ export function about(finding) {
 }
 
 /**
- * The texts an undecided name is about.
+ * The texts an undecided name is about, as `check` lists it or as
+ * `status` lists the first of a rule.
  * @param {NonNullable<RuleFinding['undecided']>} undecided
  * @returns {string[]}
  */
-function undecidedAbout({ file, line, name, node, cause }) {
+export function undecidedAbout({ file, line, name, node, cause }) {
   const written = line === undefined || name === undefined ? [file] : [`${file}:${line}`, `writes ${name}`];
   return [...written, `judged ${node}`, cause];
+}
+
+/**
+ * The line that counts the `omitted` entries a list of a rule's judgment
+ * leaves out, its own count; `null` where it leaves none out.
+ * @param {number | undefined} omitted
+ * @returns {string | null}
+ */
+export function more(omitted) {
+  return omitted ? `${omitted} more: \`trurlic check\` lists every one` : null;
 }

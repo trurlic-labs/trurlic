@@ -219,7 +219,7 @@ fn the_rules_section_pages_to_completion_with_each_decision_once() {
         for item in page["rules"]["items"].as_array().unwrap() {
             let governing = &item["governing"];
             assert_eq!(governing["offences"].as_array().unwrap().len(), 10);
-            assert_eq!(governing["omitted"], 2);
+            assert_eq!(governing["offences_omitted"], 2);
             listed.push(item["decision"].as_str().unwrap().to_owned());
         }
         pages += 1;

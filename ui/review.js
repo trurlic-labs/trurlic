@@ -31,7 +31,7 @@ import { copyButton, h, promptBlock } from './dom.js';
 import { COUNTED, bareGlyph, findingOf, glyph, heldBy, marked, offence, removalGlyph } from './glyph.js';
 import { visible } from './logic/names.js';
 import { href } from './logic/route.js';
-import { about } from './logic/rules.js';
+import { about, more } from './logic/rules.js';
 import { exhausted } from './logic/state.js';
 import { afterPosition, afterRules, readAll, readQueue } from './pages.js';
 import { cuts, stopped } from './shell.js';
@@ -230,12 +230,12 @@ function broken(rules) {
  */
 function card(item, prompt) {
   const governing = item.governing;
-  const omitted = governing?.omitted;
+  const left = more(governing?.offences_omitted);
   return h('div', { class: 'bcard' },
     h('a', { class: 'bch', href: href({ place: 'decision', name: item.decision }) },
       glyph('broken'), h('span', { class: 'ch' }, item.choice), heldBy('rule')),
     h('ul', { class: 'bofs' }, (governing?.offences ?? []).map((breach) => h('li', {}, offence(breach))),
-      omitted ? h('li', { class: 'quiet' }, `${omitted} more: \`trurlic check\` lists every one`) : null),
+      left ? h('li', { class: 'quiet' }, left) : null),
     promptBlock('The fix, for an agent', prompt));
 }
 

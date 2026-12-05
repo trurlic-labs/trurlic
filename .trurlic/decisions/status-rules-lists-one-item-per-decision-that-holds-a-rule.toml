@@ -1,13 +1,14 @@
 component = "tools"
 choice = "status section rules lists one item per decision that has a rule, with what its governing rule finds and, apart, what a revision's rule finds"
-reason = "The owner reads what supports each decision, so the section lists decisions, not imports. A result is the first of broken, unknown_node and undecided that applies, else held. An item lists at most ten offences, ten unknown entries and ten undecided names of each rule and counts the rest in omitted, because check lists every one. The section reads the code tree, so status computes it only when section names it."
+reason = "The owner reads what supports each decision, so the section lists decisions, not imports. A result is the first of broken, unknown_node and undecided that applies, else held. An item lists at most ten offences, ten unknown entries and ten undecided names of each rule, because check lists every one, and each list counts what it leaves out in a field of its own, offences_omitted, unknown_nodes_omitted and undecided_omitted, so no count stands for another list's names. The section reads the code tree, so status computes it only when section names it."
 alternatives = [
     "One item per offending import, as check lists them: one broken rule would fill every page",
     "Every offence of a rule in its item: one rule broken at hundreds of lines would be too large for a page",
     "The rules in the default report: they read every source file of the tree, which most status calls do not need",
+    "One omitted count for all three lists: the names that break a rule would read as many more where only undecided names were left out",
 ]
 status = "proposed"
-origin = "an undecided rule lists each name it cannot judge at its file and line, and a name whose every cfg twin a rule forbids breaks it"
+origin = "each list of a rule's item in status counts the names it leaves out apart, and the page's decision view lists the undecided names"
 created = "2026-12-02T16:51:39.511894250Z"
 anchors = [
     { file = "src/tools/part.rs", symbol = "Listed::page" },

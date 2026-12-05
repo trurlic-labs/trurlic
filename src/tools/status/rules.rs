@@ -11,9 +11,10 @@
 //! A page lists the decisions from `from` on, those named it or after,
 //! while they fit the budget, and names in `next` the first it leaves
 //! out. An item lists at most [`MAX_LISTED`] offences, as many unknown
-//! entries and as many undecided names of each rule, and counts the rest;
-//! one past the room of a page has its longest paths cut until it fits,
-//! its fix prompt, bounded by construction (`fix.rs`), never cut.
+//! entries and as many undecided names of each rule, each list counting
+//! the rest apart; one past the room of a page has its longest paths cut
+//! until it fits, its fix prompt, bounded by construction (`fix.rs`),
+//! never cut.
 
 use crate::lint::Severity;
 use crate::lint::rules::{
@@ -58,13 +59,13 @@ pub(crate) struct JudgmentItem {
     pub(crate) severity: Option<Severity>,
     /// The first offences, sorted.
     pub(crate) offences: Vec<Breach>,
+    pub(crate) offences_omitted: usize,
     /// The first entries that name no node, sorted.
     pub(crate) unknown_nodes: Vec<String>,
+    pub(crate) unknown_nodes_omitted: usize,
     /// The first names the rule cannot judge, sorted.
     pub(crate) undecided: Vec<Undecided>,
-    /// The offences, unknown entries and undecided names the item leaves
-    /// out.
-    pub(crate) omitted: usize,
+    pub(crate) undecided_omitted: usize,
 }
 
 /// The decisions that hold a rule by the result of the rule that governs
@@ -137,19 +138,16 @@ pub(super) fn page(
 impl RulesItem {
     /// The item of `rules`, of `decision`.
     pub(in crate::tools) fn of(rules: DecisionRules<'_>, decision: &Decision) -> Self {
-        let broken = rules.governing.as_ref().filter(|judged| judged.breaks());
-        let offences = broken.map(|judged| {
-            let found = judged.findings.iter();
-            let offences = found.filter(|finding| match finding {
-                RuleFinding::Broken(_) => true,
-                RuleFinding::UnknownNode(_) | RuleFinding::Undecided(_) => false,
-            });
-            offences.count()
-        });
+        let breaks = rules.governing.as_ref().is_some_and(RuleJudgment::breaks);
         let governing = rules.governing.map(JudgmentItem::of);
-        let fix_prompt = governing.as_ref().zip(offences).map(|(judged, all)| {
-            let listed = &judged.offences;
-            fix_prompt(rules.decision, decision, listed, all - listed.len())
+        let broken = governing.as_ref().filter(|_| breaks);
+        let fix_prompt = broken.map(|judged| {
+            fix_prompt(
+                rules.decision,
+                decision,
+                &judged.offences,
+                judged.offences_omitted,
+            )
         });
         Self {
             decision: rules.decision.to_owned(),
@@ -195,29 +193,39 @@ impl JudgmentItem {
             result: judgment.result(),
             severity: judgment.result_severity(),
             offences: Vec::new(),
+            offences_omitted: 0,
             unknown_nodes: Vec::new(),
+            unknown_nodes_omitted: 0,
             undecided: Vec::new(),
-            omitted: 0,
+            undecided_omitted: 0,
         };
         for finding in judgment.findings {
             match finding {
-                RuleFinding::Broken(breach) if item.offences.len() < MAX_LISTED => {
-                    item.offences.push(breach);
+                RuleFinding::Broken(breach) => {
+                    listed(&mut item.offences, &mut item.offences_omitted, breach);
                 }
-                RuleFinding::UnknownNode(entry) if item.unknown_nodes.len() < MAX_LISTED => {
-                    item.unknown_nodes.push(entry);
+                RuleFinding::UnknownNode(entry) => {
+                    listed(
+                        &mut item.unknown_nodes,
+                        &mut item.unknown_nodes_omitted,
+                        entry,
+                    );
                 }
-                RuleFinding::Undecided(undecided) if item.undecided.len() < MAX_LISTED => {
-                    item.undecided.push(undecided);
-                }
-                RuleFinding::Broken(_)
-                | RuleFinding::UnknownNode(_)
-                | RuleFinding::Undecided(_) => {
-                    item.omitted += 1;
+                RuleFinding::Undecided(undecided) => {
+                    listed(&mut item.undecided, &mut item.undecided_omitted, undecided);
                 }
             }
         }
         item
+    }
+}
+
+/// Add `entry` to `list` while it holds fewer than [`MAX_LISTED`], else
+/// count it in `omitted`.
+fn listed<T>(list: &mut Vec<T>, omitted: &mut usize, entry: T) {
+    match list.len() < MAX_LISTED {
+        true => list.push(entry),
+        false => *omitted += 1,
     }
 }
 
@@ -269,19 +277,27 @@ impl Output for JudgmentItem {
             item: Nested::<Breach>::new(),
         };
         fields.required("offences", offences, &kind, |item| &item.offences);
+        let omitted = "The offending names left out of `offences`: `trurlic check` lists every \
+                       one.";
+        fields.optional("offences_omitted", omitted, &Count, |item| {
+            (item.offences_omitted > 0).then_some(&item.offences_omitted)
+        });
         let unknown = "The first entries of the rule that name no node of the code tree, \
                        sorted.";
         fields.required("unknown_nodes", unknown, &Texts, |item| &item.unknown_nodes);
+        let omitted = "The entries left out of `unknown_nodes`: `trurlic check` lists every one.";
+        fields.optional("unknown_nodes_omitted", omitted, &Count, |item| {
+            (item.unknown_nodes_omitted > 0).then_some(&item.unknown_nodes_omitted)
+        });
         let undecided = "The first names under the judged nodes the rule cannot judge, and \
                          files whose names are all so, by judged node, file, line and name.";
         let kind = Items {
             item: Nested::<Undecided>::new(),
         };
         fields.required("undecided", undecided, &kind, |item| &item.undecided);
-        let omitted = "The offences, unknown entries and undecided names left out: `trurlic \
-                       check` lists every one.";
-        fields.optional("omitted", omitted, &Count, |item| {
-            (item.omitted > 0).then_some(&item.omitted)
+        let omitted = "The names left out of `undecided`: `trurlic check` lists every one.";
+        fields.optional("undecided_omitted", omitted, &Count, |item| {
+            (item.undecided_omitted > 0).then_some(&item.undecided_omitted)
         });
     }
 }
@@ -353,15 +369,18 @@ mod tests {
     use crate::store::testing::{rule, sample_decision};
 
     #[test]
-    fn an_item_lists_the_first_undecided_names_and_counts_the_rest() {
+    fn an_item_counts_the_offences_and_the_undecided_names_it_leaves_out_apart() {
         let paths: String = (0..MAX_LISTED + 2)
             .map(|n| format!("        crate::$m::f{n}();\n"))
             .collect();
-        let a = format!("macro_rules! each {{\n    ($m:ident) => {{\n{paths}    }};\n}}\n");
+        let a = format!(
+            "use crate::b::f;\nmacro_rules! each {{\n    ($m:ident) => {{\n{paths}    }};\n}}\n"
+        );
         let files = [
             ("Cargo.toml", "[package]\nname = \"p\"\n"),
-            ("src/lib.rs", "mod a;\n"),
+            ("src/lib.rs", "mod a;\nmod b;\n"),
             ("src/a.rs", a.as_str()),
+            ("src/b.rs", "pub fn f() {}\n"),
         ];
         let facts = facts(&files, &[]);
         let tree = CodeTree::of(&facts, []);
@@ -374,13 +393,9 @@ mod tests {
         let item = RulesItem::of(rules, &decision);
 
         let governing = item.governing.unwrap();
-        let lines: Vec<Option<usize>> = governing
-            .undecided
-            .iter()
-            .map(|undecided| undecided.written.as_ref().map(|written| written.line))
-            .collect();
-        assert_eq!(lines, (3..3 + MAX_LISTED).map(Some).collect::<Vec<_>>());
-        assert_eq!(governing.omitted, 2);
+        let listed = (governing.offences.len(), governing.undecided.len());
+        let omitted = (governing.offences_omitted, governing.undecided_omitted);
+        assert_eq!((listed, omitted), ((1, MAX_LISTED), (0, 2)));
     }
 
     /// An item whose paths pass a page's room alone is listed with its
@@ -402,9 +417,11 @@ mod tests {
                 result: RuleResult::Broken,
                 severity: Some(Severity::Error),
                 offences: vec![breach; MAX_LISTED],
+                offences_omitted: 0,
                 unknown_nodes: Vec::new(),
+                unknown_nodes_omitted: 0,
                 undecided: Vec::new(),
-                omitted: 0,
+                undecided_omitted: 0,
             }),
             revised: None,
             fix_prompt: None,

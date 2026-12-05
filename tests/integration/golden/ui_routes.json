@@ -3902,8 +3902,8 @@
                         },
                         "type": "array"
                       },
-                      "omitted": {
-                        "description": "The offences, unknown entries and undecided names left out: `trurlic check` lists every one.",
+                      "offences_omitted": {
+                        "description": "The offending names left out of `offences`: `trurlic check` lists every one.",
                         "minimum": 0,
                         "type": "integer"
                       },
@@ -3962,12 +3962,22 @@
                         },
                         "type": "array"
                       },
+                      "undecided_omitted": {
+                        "description": "The names left out of `undecided`: `trurlic check` lists every one.",
+                        "minimum": 0,
+                        "type": "integer"
+                      },
                       "unknown_nodes": {
                         "description": "The first entries of the rule that name no node of the code tree, sorted.",
                         "items": {
                           "type": "string"
                         },
                         "type": "array"
+                      },
+                      "unknown_nodes_omitted": {
+                        "description": "The entries left out of `unknown_nodes`: `trurlic check` lists every one.",
+                        "minimum": 0,
+                        "type": "integer"
                       }
                     },
                     "required": [
@@ -4015,8 +4025,8 @@
                         },
                         "type": "array"
                       },
-                      "omitted": {
-                        "description": "The offences, unknown entries and undecided names left out: `trurlic check` lists every one.",
+                      "offences_omitted": {
+                        "description": "The offending names left out of `offences`: `trurlic check` lists every one.",
                         "minimum": 0,
                         "type": "integer"
                       },
@@ -4075,12 +4085,22 @@
                         },
                         "type": "array"
                       },
+                      "undecided_omitted": {
+                        "description": "The names left out of `undecided`: `trurlic check` lists every one.",
+                        "minimum": 0,
+                        "type": "integer"
+                      },
                       "unknown_nodes": {
                         "description": "The first entries of the rule that name no node of the code tree, sorted.",
                         "items": {
                           "type": "string"
                         },
                         "type": "array"
+                      },
+                      "unknown_nodes_omitted": {
+                        "description": "The entries left out of `unknown_nodes`: `trurlic check` lists every one.",
+                        "minimum": 0,
+                        "type": "integer"
                       }
                     },
                     "required": [
@@ -5624,8 +5644,8 @@
                       },
                       "type": "array"
                     },
-                    "omitted": {
-                      "description": "The offences, unknown entries and undecided names left out: `trurlic check` lists every one.",
+                    "offences_omitted": {
+                      "description": "The offending names left out of `offences`: `trurlic check` lists every one.",
                       "minimum": 0,
                       "type": "integer"
                     },
@@ -5684,12 +5704,22 @@
                       },
                       "type": "array"
                     },
+                    "undecided_omitted": {
+                      "description": "The names left out of `undecided`: `trurlic check` lists every one.",
+                      "minimum": 0,
+                      "type": "integer"
+                    },
                     "unknown_nodes": {
                       "description": "The first entries of the rule that name no node of the code tree, sorted.",
                       "items": {
                         "type": "string"
                       },
                       "type": "array"
+                    },
+                    "unknown_nodes_omitted": {
+                      "description": "The entries left out of `unknown_nodes`: `trurlic check` lists every one.",
+                      "minimum": 0,
+                      "type": "integer"
                     }
                   },
                   "required": [
@@ -5737,8 +5767,8 @@
                       },
                       "type": "array"
                     },
-                    "omitted": {
-                      "description": "The offences, unknown entries and undecided names left out: `trurlic check` lists every one.",
+                    "offences_omitted": {
+                      "description": "The offending names left out of `offences`: `trurlic check` lists every one.",
                       "minimum": 0,
                       "type": "integer"
                     },
@@ -5797,12 +5827,22 @@
                       },
                       "type": "array"
                     },
+                    "undecided_omitted": {
+                      "description": "The names left out of `undecided`: `trurlic check` lists every one.",
+                      "minimum": 0,
+                      "type": "integer"
+                    },
                     "unknown_nodes": {
                       "description": "The first entries of the rule that name no node of the code tree, sorted.",
                       "items": {
                         "type": "string"
                       },
                       "type": "array"
+                    },
+                    "unknown_nodes_omitted": {
+                      "description": "The entries left out of `unknown_nodes`: `trurlic check` lists every one.",
+                      "minimum": 0,
+                      "type": "integer"
                     }
                   },
                   "required": [
@@ -6660,8 +6700,8 @@
                         },
                         "type": "array"
                       },
-                      "omitted": {
-                        "description": "The offences, unknown entries and undecided names left out: `trurlic check` lists every one.",
+                      "offences_omitted": {
+                        "description": "The offending names left out of `offences`: `trurlic check` lists every one.",
                         "minimum": 0,
                         "type": "integer"
                       },
@@ -6720,12 +6760,22 @@
                         },
                         "type": "array"
                       },
+                      "undecided_omitted": {
+                        "description": "The names left out of `undecided`: `trurlic check` lists every one.",
+                        "minimum": 0,
+                        "type": "integer"
+                      },
                       "unknown_nodes": {
                         "description": "The first entries of the rule that name no node of the code tree, sorted.",
                         "items": {
                           "type": "string"
                         },
                         "type": "array"
+                      },
+                      "unknown_nodes_omitted": {
+                        "description": "The entries left out of `unknown_nodes`: `trurlic check` lists every one.",
+                        "minimum": 0,
+                        "type": "integer"
                       }
                     },
                     "required": [
@@ -6773,8 +6823,8 @@
                         },
                         "type": "array"
                       },
-                      "omitted": {
-                        "description": "The offences, unknown entries and undecided names left out: `trurlic check` lists every one.",
+                      "offences_omitted": {
+                        "description": "The offending names left out of `offences`: `trurlic check` lists every one.",
                         "minimum": 0,
                         "type": "integer"
                       },
@@ -6833,12 +6883,22 @@
                         },
                         "type": "array"
                       },
+                      "undecided_omitted": {
+                        "description": "The names left out of `undecided`: `trurlic check` lists every one.",
+                        "minimum": 0,
+                        "type": "integer"
+                      },
                       "unknown_nodes": {
                         "description": "The first entries of the rule that name no node of the code tree, sorted.",
                         "items": {
                           "type": "string"
                         },
                         "type": "array"
+                      },
+                      "unknown_nodes_omitted": {
+                        "description": "The entries left out of `unknown_nodes`: `trurlic check` lists every one.",
+                        "minimum": 0,
+                        "type": "integer"
                       }
                     },
                     "required": [
