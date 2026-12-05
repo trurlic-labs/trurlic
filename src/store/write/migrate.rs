@@ -17,12 +17,12 @@ use crate::console::diag;
 use crate::store::format::migration::{
     File, MigrationReport, PATTERNS_DIR, PlacementSource, STEPS, Step, chain, walk,
 };
-use crate::store::format::{Canonical, Standing, read_table, standing};
+use crate::store::format::{Canonical, FileHashes, Standing, read_table, standing};
 use crate::store::model::{COMPONENTS_DIR, DECISIONS_DIR, Timestamp};
 use crate::store::model::{Component, Decision, FORMAT_VERSION, FormatVersion, Placement, Project};
 use crate::{Error, Result};
 
-use super::commit::PendingWrite;
+use super::commit::{Changes, PendingWrite};
 use super::durable::{stage_at, sync_dir};
 use super::history::History;
 use super::lock::StoreLock;
@@ -47,7 +47,8 @@ pub(crate) struct Migration {
     /// The placement the migrated `project.toml` states: the commit's
     /// history goes where it says.
     placement: Placement,
-    /// Every graph file as the plan read it, which the backup holds.
+    /// Every graph file as the plan read it, which the backup holds and
+    /// the commit finds again.
     original: BTreeMap<File, Vec<u8>>,
 }
 
@@ -92,13 +93,22 @@ impl Store {
             writes,
             removes,
             placement,
-            original: _,
+            original,
         } = migration;
         if placement == Placement::Shared {
             self.ensure_repository(lock)?;
         }
         let message = CommitMessage::of(Tool::Migrate);
-        self.commit_batch(lock, &writes, &removes, History::of(placement, &message))?;
+        let changes = Changes {
+            writes: &writes,
+            removes: &removes,
+        };
+        let mut hashes: FileHashes = original
+            .iter()
+            .map(|(file, bytes)| (file.path(self.root()), blake3::hash(bytes)))
+            .collect();
+        let history = History::of(placement, &message);
+        self.commit_batch(lock, changes, &mut hashes, history)?;
         let patterns = self.root.join(PATTERNS_DIR);
         match fs::remove_dir(&patterns) {
             // A directory that holds other files keeps them.

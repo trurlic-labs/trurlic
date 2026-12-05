@@ -297,6 +297,16 @@ pub enum Error {
     #[error("could not acquire lock within {timeout_secs}s: {detail}")]
     LockTimeout { timeout_secs: u64, detail: String },
 
+    /// A graph file a write names changed on disk after the write read the
+    /// graph, by a hand that takes no lock: the write would overwrite or
+    /// delete that edit, so nothing is written.
+    #[error(
+        "{}: changed on disk after this write read the graph, so the write is refused and \
+         nothing is written; run it again to build it on the file as it is now",
+        path.display()
+    )]
+    ChangedSinceLoad { path: PathBuf },
+
     /// A failure after the commit point: the journal holds the write, and
     /// the next opener finishes it, its history commit included.
     #[error(

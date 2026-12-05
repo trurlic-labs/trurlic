@@ -102,39 +102,69 @@ pub(crate) fn parse_decision(bytes: &[u8]) -> Option<Decision> {
     toml::from_slice(bytes).ok()
 }
 
-/// A node file read as `T`, and whether its bytes are `T`'s canonical form.
-struct NodeRead<T> {
+/// The BLAKE3 of the bytes of each graph file a writer's load read, by
+/// path: what a write expects at a file it names, unless a hand changed
+/// the file since. A graph file the map lacks was absent.
+pub(in crate::store) type FileHashes = BTreeMap<PathBuf, blake3::Hash>;
+
+/// What a load keeps of the bytes of each node file beside the node read
+/// from them: nothing for a read, which costs it nothing, and their BLAKE3
+/// for a writer's load ([`FileHashes`]).
+pub(in crate::store) trait Kept: Send {
+    fn of(bytes: &[u8]) -> Self;
+}
+
+impl Kept for () {
+    fn of(_bytes: &[u8]) -> Self {}
+}
+
+impl Kept for blake3::Hash {
+    fn of(bytes: &[u8]) -> Self {
+        blake3::hash(bytes)
+    }
+}
+
+/// A node file read as `T`, whether its bytes are `T`'s canonical form,
+/// and what the load keeps of them.
+struct NodeRead<T, K> {
     name: String,
     node: T,
     canonical: bool,
+    kept: K,
 }
 
 impl Store {
     /// The graph of `project`, read from `project_bytes`, or of the
     /// `project.toml` `overlay` holds in their place, and of every node
-    /// file. The two kinds are read concurrently: listing a directory and
-    /// waiting for its last file are serial steps of each.
-    pub(in crate::store) fn read_graph(
+    /// file, each given to `keep` by its directory and name with what the
+    /// load keeps of its bytes. The two kinds are read concurrently:
+    /// listing a directory and waiting for its last file are serial steps
+    /// of each.
+    pub(in crate::store) fn read_graph<K: Kept>(
         &self,
         project: Project,
         project_bytes: &[u8],
         overlay: &Overlay,
+        mut keep: impl FnMut(&str, &str, K),
     ) -> Result<ProjectState> {
         let (project, project_bytes) = match overlay.get(PROJECT_FILE) {
             Some(Some(bytes)) => (overlaid(PROJECT_FILE.to_owned(), bytes)?, bytes.as_slice()),
             Some(None) | None => (project, project_bytes),
         };
         let (components, decisions) = rayon::join(
-            || self.read_nodes::<Component>(COMPONENTS_DIR, overlay),
-            || self.read_nodes::<Decision>(DECISIONS_DIR, overlay),
+            || self.read_nodes::<Component, K>(COMPONENTS_DIR, overlay),
+            || self.read_nodes::<Decision, K>(DECISIONS_DIR, overlay),
         );
         let (components, decisions) = (components?, decisions?);
         let mut non_canonical = Vec::new();
         if !is_canonical(&project, project_bytes) {
             non_canonical.push(NodeFile::Project);
         }
-        let components = by_name(components, NodeFile::Component, &mut non_canonical);
-        let decisions = by_name(decisions, NodeFile::Decision, &mut non_canonical);
+        let listed = &mut non_canonical;
+        let mut keep_component = |name: &str, kept| keep(COMPONENTS_DIR, name, kept);
+        let components = by_name(components, NodeFile::Component, listed, &mut keep_component);
+        let mut keep_decision = |name: &str, kept| keep(DECISIONS_DIR, name, kept);
+        let decisions = by_name(decisions, NodeFile::Decision, listed, &mut keep_decision);
         Ok(ProjectState::new(
             project,
             components,
@@ -148,14 +178,14 @@ impl Store {
     /// `T` fail as [`Error::OverlayUnread`], naming the file from the
     /// graph's root. When several fail, the error is the first file's by
     /// name, whichever thread met it first.
-    fn read_nodes<T: DeserializeOwned + Canonical + Send>(
+    fn read_nodes<T: DeserializeOwned + Canonical + Send, K: Kept>(
         &self,
         kind: &str,
         overlay: &Overlay,
-    ) -> Result<Vec<NodeRead<T>>> {
+    ) -> Result<Vec<NodeRead<T, K>>> {
         let dir = self.root.join(kind);
         let stems = stems(&dir, kind, overlay)?;
-        let reads: Vec<Result<NodeRead<T>>> = stems
+        let reads: Vec<Result<NodeRead<T, K>>> = stems
             .into_par_iter()
             .map(|name| read_node(&dir, kind, name, overlay))
             .collect();
@@ -178,15 +208,18 @@ impl Store {
 
 /// The nodes of `reads`, which are sorted by name, keyed by name; each one
 /// whose bytes are not canonical is pushed to `non_canonical` as `file`
-/// names it.
-fn by_name<T>(
-    reads: Vec<NodeRead<T>>,
+/// names it, and what the load keeps of each one's bytes given to `keep`
+/// with its name.
+fn by_name<T, K>(
+    reads: Vec<NodeRead<T, K>>,
     file: fn(String) -> NodeFile,
     non_canonical: &mut Vec<NodeFile>,
+    keep: &mut impl FnMut(&str, K),
 ) -> BTreeMap<String, T> {
     reads
         .into_iter()
         .map(|read| {
+            keep(&read.name, read.kept);
             if !read.canonical {
                 // clone: the list and the map each own the name.
                 non_canonical.push(file(read.name.clone()));
@@ -216,12 +249,12 @@ fn stems(dir: &Path, kind: &str, overlay: &Overlay) -> Result<Vec<String>> {
 /// The node file `name` of `kind` read as `T`: from `overlay` where it
 /// holds the file, whose bytes that are not `T` fail as
 /// [`Error::OverlayUnread`], and else from `dir`.
-fn read_node<T: DeserializeOwned + Canonical>(
+fn read_node<T: DeserializeOwned + Canonical, K: Kept>(
     dir: &Path,
     kind: &str,
     name: String,
     overlay: &Overlay,
-) -> Result<NodeRead<T>> {
+) -> Result<NodeRead<T, K>> {
     let file = format!("{kind}/{name}.toml");
     let node_bytes;
     let (bytes, node) = match overlay.get(&file) {
@@ -239,6 +272,7 @@ fn read_node<T: DeserializeOwned + Canonical>(
         name,
         node,
         canonical,
+        kept: K::of(bytes),
     })
 }
 

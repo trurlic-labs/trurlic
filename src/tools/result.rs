@@ -35,6 +35,9 @@ enum ErrorKind {
     /// The store could not be read or written: I/O, a malformed node file,
     /// a lock held too long.
     StoreError,
+    /// A graph file the write names changed on disk after the write read
+    /// the graph, and nothing was written: the same call again reads it.
+    ChangedSinceLoad,
     /// The surface cannot put a form to the owner: `message` says why and
     /// where the owner answers instead.
     CannotAsk,
@@ -153,6 +156,7 @@ impl From<Error> for ToolError {
             }
             Error::ReviewOutsideGit { .. } => ErrorKind::NotInGit,
             Error::GitDiffTooLarge { .. } => ErrorKind::ChangeTooLarge,
+            Error::ChangedSinceLoad { .. } => ErrorKind::ChangedSinceLoad,
             // Every other failure to find, read or write the store.
             _ => ErrorKind::StoreError,
         };
@@ -306,6 +310,13 @@ mod tests {
                 },
                 "store_error",
                 "lock",
+            ),
+            (
+                Error::ChangedSinceLoad {
+                    path: PathBuf::from("/work/.trurlic/decisions/d.toml"),
+                },
+                "changed_since_load",
+                "run it again",
             ),
         ];
         for (error, kind, named) in cases {

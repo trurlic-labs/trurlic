@@ -14,7 +14,7 @@ use crate::store::model::Timestamp;
 use crate::store::model::{
     AcceptedText, AcceptedVia, Anchor, Component, Decision, PROJECT_COMPONENT, Placement, Status,
 };
-use crate::store::write::{CommitMessage, History, PendingWrite, Tool};
+use crate::store::write::{CommitMessage, PendingWrite, Tool};
 
 use super::seeded::SplitMix64;
 use super::tree::{FILES_PER_COMPONENT, module_stem, source_path, write_tree};
@@ -109,8 +109,7 @@ impl Corpus {
         write_tree(project_dir, &plan.components, self.seed)?;
         let writes = plan.writes(&store)?;
         let message = CommitMessage::of(Tool::Init);
-        let history = History::of(placement, &message);
-        store.commit_batch(&store.lock()?, &writes, &[], history)?;
+        store.begin_write()?.commit(&writes, &[], &message)?;
         Ok(store)
     }
 }

@@ -479,7 +479,7 @@ mod tests {
     }
 
     fn write_component(store: &Store, name: &str, message: &CommitMessage) -> Result<()> {
-        let writer = store.begin_write()?;
+        let mut writer = store.begin_write()?;
         let write = store.prepare_write(&store.component_path(name), &sample_component())?;
         writer.commit(&[write], &[], message)
     }

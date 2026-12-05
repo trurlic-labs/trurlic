@@ -115,7 +115,7 @@ impl Journal {
 /// it is no regular file or a symlink, or holds more than `max` bytes
 /// ([`read_regular_nofollow`]): a replay reads names a stopped writer
 /// left, which anyone could have replaced since.
-fn read_if_regular(path: &Path, max: usize) -> Result<Option<Vec<u8>>> {
+pub(super) fn read_if_regular(path: &Path, max: usize) -> Result<Option<Vec<u8>>> {
     match read_regular_nofollow(path, max) {
         Ok(bytes) => Ok(Some(bytes)),
         Err(ReadFailure::Io(source)) if source.kind() == ErrorKind::NotFound => Ok(None),
@@ -224,7 +224,7 @@ impl Store {
 
     /// Remove what a commit staged, when it stops before its journal is in
     /// place. A file left behind goes at the next recovery.
-    fn discard(&self, _lock: &StoreLock, journal: &Journal) {
+    pub(super) fn discard(&self, _lock: &StoreLock, journal: &Journal) {
         for write in &journal.writes {
             let _ = fs::remove_file(self.root.join(&write.temp));
         }

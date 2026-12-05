@@ -23,8 +23,6 @@ mod waiters;
 pub(crate) use access::Writer;
 pub(in crate::store) use commit::PendingWrite;
 pub(crate) use durable::{replace_file, replace_program};
-#[cfg(any(test, feature = "bench"))]
-pub(in crate::store) use history::History;
 pub(crate) use history::HistoryFinding;
 pub(super) use lock::StoreLock;
 pub(in crate::store) use message::{CommitMessage, Tool};
