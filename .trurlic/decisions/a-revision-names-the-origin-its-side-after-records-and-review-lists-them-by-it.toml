@@ -6,7 +6,8 @@ alternatives = [
     "Show the origin the decision holds and filter by another rule: an item shows an origin under which a call that names it does not list it",
     "Read the project's commits under tracked for the change of each revision: trurlic never commits under tracked, so no commit names an origin",
 ]
-status = "proposed"
+status = "accepted"
+accepted_via = "ui"
 origin = "an acceptance or an accepted text no tool wrote is reported, and refused where the history tells"
 created = "2026-12-05T11:00:24.001651323Z"
 anchors = [
@@ -21,19 +22,5 @@ depends_on = [
 ]
 
 [proof.test]
-file = "tests/integration/review_graph.rs"
-symbol = "under_tracked_an_origin_lists_the_revisions_the_side_after_records_it_for"
-
-[accepted_text]
-choice = "A revision names the origin its side after records, and review's origin lists every revision of that origin's commits under shared, elsewhere the revisions that name it"
-reason = "A decision's origin names the change that last wrote its text. A deleted file, and a change of name, anchors, edges, component or status alone, writes no origin, so the origin the decision then holds names an earlier change; a revision that named it would list one change's work under another. Under shared the Origin trailer of each commit names the change of every write, so the stretch of one origin needs no filter. Under tracked, and after since, the two sides are all there is, so a revision they record no origin for is listed under none. Under an origin, accepted_changes and queue list what waits for the owner under it, as accept and status read the queue."
-alternatives = [
-    "Filter every revision by the origin its decision holds: under shared the anchor edits and removals of an origin are lost, and under tracked they are listed under the change that wrote the earlier text",
-    "Show the origin the decision holds and filter by another rule: an item shows an origin under which a call that names it does not list it",
-    "Read the project's commits under tracked for the change of each revision: trurlic never commits under tracked, so no commit names an origin",
-]
-accepted_via = "ui"
-
-[accepted_text.proof.test]
 file = "tests/integration/review_graph.rs"
 symbol = "under_tracked_an_origin_lists_the_revisions_the_side_after_records_it_for"

@@ -6,7 +6,8 @@ alternatives = [
     "Quote every argument: a plain path reads worse, and the commands users copy most hold none to quote",
     "Refuse to print a command for a name holding a shell character: the owner loses the restore exactly where a hand edit made the name",
 ]
-status = "proposed"
+status = "accepted"
+accepted_via = "ui"
 origin = "an acceptance or an accepted text no tool wrote is reported, and refused where the history tells"
 created = "2026-12-05T13:23:25.067426606Z"
 anchors = [

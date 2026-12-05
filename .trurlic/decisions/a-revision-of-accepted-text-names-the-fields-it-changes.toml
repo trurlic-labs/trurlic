@@ -6,7 +6,8 @@ alternatives = [
     "Reuse the interdiff's fields of the revision: they compare the change's two sides, so a revision that waited before the change names what the change did, not what the owner's answer takes or rejects",
     "Let each surface compare the two texts itself: the review, the queue and the form would drift on which fields count as changed",
 ]
-status = "proposed"
+status = "accepted"
+accepted_via = "ui"
 origin = "a revision names the fields it changed, and a range says when today's decisions judge it"
 created = "2026-12-05T12:14:50.527562814Z"
 anchors = [

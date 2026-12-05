@@ -7,7 +7,8 @@ alternatives = [
     "Refuse an anchor whose file only another worktree has: a branch could not commit until the code of a sibling worktree was merged",
     "Add the placement and the history findings of a shared graph: a missing repository or uncommitted graph files are facts of the repositories, not of a commit, and the next write mends them",
 ]
-status = "proposed"
+status = "accepted"
+accepted_via = "ui"
 origin = "an acceptance or an accepted text no tool wrote is reported, and refused where the history tells"
 created = "2026-12-03T14:16:48.159652734Z"
 anchors = [
@@ -26,20 +27,5 @@ depends_on = [
 ]
 
 [proof.test]
-file = "tests/integration/hook.rs"
-symbol = "a_commit_that_breaks_an_accepted_rule_is_refused_where_the_gate_blocks"
-
-[accepted_text]
-choice = "The commit gate judges the staged side as check does, less placement and history, and under block refuses an error or a waiting ask-first decision the commit reaches"
-reason = "A gate that judged only what a commit touches would pass a change that breaks an anchor elsewhere, and check would then fail. Under block, a waiting decision that asks first refuses when the commit reaches it by an anchor, its proof's test or a nearby path. Under tracked, a changed accepted decision is a line with its restore and never refuses. Warnings, notes and pending anchors never refuse. A git or load failure refuses under block, naming --no-verify. Under an amend, the decisions reached are those of the amend's own change."
-alternatives = [
-    "Judge only the decisions the staged paths reach: a commit of only the graph, or a failure a rebase let in, would pass while check fails",
-    "Add the placement and the history of a shared graph: they are facts of the repositories, not of a commit, and cost git processes on every commit",
-    "Refuse on warnings too: an unverified anchor would stop commits that nobody ruled on",
-    "Refuse an anchor whose file only another worktree has: a branch could not commit until the code of a sibling worktree was merged",
-]
-accepted_via = "elicitation"
-
-[accepted_text.proof.test]
 file = "tests/integration/hook.rs"
 symbol = "a_commit_that_breaks_an_accepted_rule_is_refused_where_the_gate_blocks"

@@ -8,7 +8,8 @@ alternatives = [
     "Run hash-object in the code root: rejected because --stdin-paths reads its paths from the top of the work tree, so a code root below the top would hash other files",
     "Fail the review whenever hash-object fails: one kept file that cannot be read, which git status calls a change, stops the whole review",
 ]
-status = "proposed"
+status = "accepted"
+accepted_via = "ui"
 origin = "review takes a kept file it cannot read as a change, never a failure"
 created = "2026-12-05T10:52:20.091203829Z"
 anchors = [
@@ -20,20 +21,5 @@ depends_on = [
 ]
 
 [proof.test]
-file = "src/git/restored.rs"
-symbol = "tests::a_kept_file_is_head_s_where_git_would_clean_it_to_head_s_blob"
-
-[accepted_text]
-choice = "A file taken out of the index and kept on disk is no change only where git would stage HEAD's mode and blob there, hashed by one git hash-object --stdin-paths"
-reason = "Under core.autocrlf, an eol or text attribute or a clean filter, an unchanged file's bytes on disk differ from its blob, and HEAD's very bytes can stage another blob, so a byte comparison disagrees with git. hash-object without -w writes no object and applies what git add applies, the filters of the user's and the repository's configuration included: the review runs a clean filter as git add and git status run it. It runs at the top of the work tree, where --stdin-paths reads its paths, each C-quoted so a line break stays in it. The mode is compared as git stages it: the owner's execute bit, and none under core.fileMode=false. A link matches by its target's bytes. A directory or a special file is never hashed, so no FIFO is waited on."
-alternatives = [
-    "Compare the bytes on disk with HEAD's blob: rejected because a file checked out under eol conversion or a clean filter is reported changed where git sees no change",
-    "Reimplement eol conversion and the attribute rules in the crate: rejected because filters, filter processes and the rules git reads from the index would drift from the user's git",
-    "git diff-files or git status: rejected because both compare only paths the index holds, and a file taken out of the index is none of them",
-    "Run hash-object in the code root: rejected because --stdin-paths reads its paths from the top of the work tree, so a code root below the top would hash other files",
-]
-accepted_via = "ui"
-
-[accepted_text.proof.test]
 file = "src/git/restored.rs"
 symbol = "tests::a_kept_file_is_head_s_where_git_would_clean_it_to_head_s_blob"

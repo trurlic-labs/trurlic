@@ -8,7 +8,8 @@ alternatives = [
     "Refuse accept only at the write: the owner would answer every form before learning that the call cannot write",
     "Judge each file against the stretch's start, or after the last tool's commit that wrote it: a repair of an accepted proof would read as by hand with nothing to clear it, or a write after a hand edit would clear it",
 ]
-status = "proposed"
+status = "accepted"
+accepted_via = "ui"
 origin = "an acceptance or an accepted text no tool wrote is reported, and refused where the history tells"
 created = "2026-12-05T11:26:51.680540197Z"
 anchors = [

@@ -6,7 +6,8 @@ alternatives = [
     "Warn of every anchor that resolves through a suffix: one written so on purpose, as the grammar allows, would warn for ever",
     "Put its repair in the map that repair_anchors with no repairs writes: the op would write, unread, a scope the decision may not mean",
 ]
-status = "proposed"
+status = "accepted"
+accepted_via = "ui"
 origin = "an anchor whose definition is removed no longer names a namesake in silence"
 created = "2026-12-05T11:16:27.901895552Z"
 anchors = [
