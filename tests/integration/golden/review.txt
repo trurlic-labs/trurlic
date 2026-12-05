@@ -1,4 +1,4 @@
-Review of the working tree against HEAD: 3 changed paths, 5 decisions touched.
+Review of the working tree against HEAD: 4 changed paths, 6 decisions touched.
 
 c-save (proposed revision, origin "rework", on trust; asks the owner first)
   touched: `src/store.rs::save`, its code changed
@@ -9,7 +9,7 @@ c-save (proposed revision, origin "rework", on trust; asks the owner first)
 
 b-load (accepted, held by a test)
   touched: `src/store.rs::load`, its code changed
-  touched: `src`, 2 changed paths under it
+  touched: `src`, 3 changed paths under it
   choice: Choice of b-load
   rejected: Nothing: rejected
   rejected: Something else: rejected
@@ -33,12 +33,20 @@ g-new (proposed, on trust)
   rejected: Nothing: rejected
   rejected: Something else: rejected
 
+i-area (accepted, on trust)
+  touched: `src/shape.rs::area`, its symbol named `src/shape.rs::area` and now names `src/shape.rs::Square::area`
+  choice: Choice of i-area
+  rejected: Nothing: rejected
+  rejected: Something else: rejected
+
 rules broken or undecided in the side after:
   undecided `e-file` (warning)
     unknown: 1 `unread_language`
 
 anchor findings on the changed paths:
   f-gone `src/store.rs::gone`: stale (its file defines nothing its symbol names)
+  i-area `src/shape.rs::area`: replaced (a change of its file removed the definitions of its whole path, so its symbol now names `Square::area`, a path it ends)
+    repair: `src/shape.rs::Square::area`
 
 nearby, reached by a file or a directory anchor alone:
   e-file (accepted, held by a rule; asks the owner first): Choice of e-file

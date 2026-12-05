@@ -85,6 +85,30 @@ fn the_queue_ranks_each_decision_by_one_rule_of_its_order() {
     assert_golden("status_queue.json", &json);
 }
 
+/// A revision of an accepted decision's reason alone is listed in the
+/// queue by the field it changes, its choice shown once, in the text and
+/// in the JSON.
+#[test]
+fn a_queued_revision_of_the_reason_alone_shows_its_choice_once_and_names_the_reason() {
+    const REASONED: &str = "[accepted_text]\nchoice = \"Choice of reasoned\"\n\
+                            reason = \"The accepted reason\"\n\
+                            alternatives = [\"Nothing: rejected\"]\n";
+    let project = review(&[("reasoned", "store", "proposed", NEW, "change", REASONED)]);
+
+    let text = trurlic_ok(project.path(), &["status", "--section", "queue"]);
+    let json = trurlic_ok(project.path(), &["status", "--section", "queue", "--json"]);
+
+    assert!(
+        text.contains("): Choice of reasoned\n    changed: reason\n    key "),
+        "{text}"
+    );
+    let report: Value = serde_json::from_str(&json).unwrap();
+    let item = &report["queue"]["items"][0];
+    assert_eq!(item["revised"], true, "{item}");
+    assert_eq!(item.get("accepted_choice"), None, "{item}");
+    assert_eq!(item["changed"], serde_json::json!(["reason"]), "{item}");
+}
+
 /// The removal of `rule`, which asks first, and of `user`, which does
 /// not, each wait in the queue with the key of the text it shows and the
 /// change that proposed it: `rule` governs until the owner answers, `user`
@@ -157,9 +181,9 @@ fn page(dir: &Path, from: Option<&str>) -> (usize, Value) {
 }
 
 /// Every page of the queue in `dir`, walked from `next` to `next`: each
-/// fits the budget uncut, counts the decisions after it and counts the
-/// origin of each item as the item shows it. The names the pages list, in
-/// order.
+/// fits the budget uncut, lists an item unless none waits, counts the
+/// decisions after it and counts the origin of each item as the item shows
+/// it. The names the pages list, in order.
 fn walk(dir: &Path) -> Vec<String> {
     let mut listed: Vec<String> = Vec::new();
     let mut from: Option<String> = None;
@@ -169,13 +193,13 @@ fn walk(dir: &Path) -> Vec<String> {
         assert_eq!(page.get("truncated"), None);
         let section = &page["queue"];
         let items = section["items"].as_array().unwrap();
-        assert!(!items.is_empty(), "{page}");
+        let total = section["total"].as_u64().unwrap();
+        assert!(!items.is_empty() || total == 0, "{page}");
         listed.extend(
             items
                 .iter()
                 .map(|item| item["decision"].as_str().unwrap().into()),
         );
-        let total = section["total"].as_u64().unwrap();
         let omitted = section.get("omitted").map_or(0, |n| n.as_u64().unwrap());
         assert_eq!(omitted, total - listed.len() as u64);
         let counts = &page["counts"]["queue"];

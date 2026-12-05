@@ -21,7 +21,8 @@ use crate::Result;
 use crate::console::out;
 use crate::store::visible;
 use crate::tools::{
-    Part, REVIEW, ReviewReport, ReviewSummary as Summary, ToolError, full_review, to_value,
+    LeftOutCause, Part, REVIEW, ReviewReport, ReviewSummary as Summary, ToolError, full_review,
+    to_value,
 };
 
 use super::status::ruled;
@@ -88,7 +89,7 @@ pub(crate) fn review(
 
 fn print(report: &ReviewReport) -> Result<()> {
     header(report)?;
-    let accepted = "\naccepted decisions changed, waiting for the owner or deleted:";
+    let accepted = "\naccepted decisions changed, waiting for the owner, deleted or accepted:";
     section(
         &report.accepted_changes,
         accepted,
@@ -222,7 +223,7 @@ fn header(report: &ReviewReport) -> Result<()> {
 }
 
 /// The lines under the first: what of the graph or of the change was not
-/// read, or read only so far.
+/// read, or read only so far, and a range judged by today's decisions.
 fn notes(summary: &Summary) -> Result<()> {
     match (summary.interdiff_read, &summary.interdiff_cause) {
         (true, _) => {}
@@ -238,6 +239,9 @@ fn notes(summary: &Summary) -> Result<()> {
     }
     if summary.history_cut {
         out!("The graph's history is read no further than its bound.")?;
+    }
+    if summary.decisions_today {
+        out!("The decisions on disk today judge it, not those of the range's end.")?;
     }
     if summary.unread_paths > 0 {
         let paths = count(summary.unread_paths, "path");
@@ -268,14 +272,15 @@ fn coverage(report: &ReviewReport) -> Result<()> {
         count(coverage.test_definitions, "test definition")
     )?;
     let left_out = [
-        (coverage.not_code, "not code"),
-        (coverage.path_dependency, "under a path dependency"),
-        (coverage.passed_over, "passed over by the walk"),
+        (coverage.not_code, LeftOutCause::NotCode),
+        (coverage.unindexed, LeftOutCause::Unindexed),
+        (coverage.path_dependency, LeftOutCause::PathDependency),
+        (coverage.passed_over, LeftOutCause::PassedOver),
     ];
     let left_out: Vec<String> = left_out
-        .iter()
+        .into_iter()
         .filter(|(n, _)| *n > 0)
-        .map(|(n, why)| format!("{n} {why}"))
+        .map(|(n, cause)| format!("{n} {}", left_out_words(cause)))
         .collect();
     if !left_out.is_empty() {
         out!("  left out: {}", left_out.join(", "))?;
@@ -284,6 +289,16 @@ fn coverage(report: &ReviewReport) -> Result<()> {
         uncovered(file)?;
     }
     cut(&coverage.files, "coverage")
+}
+
+/// Why the coverage leaves a file out, in the words of the text.
+const fn left_out_words(cause: LeftOutCause) -> &'static str {
+    match cause {
+        LeftOutCause::NotCode => "not code",
+        LeftOutCause::Unindexed => "unindexed",
+        LeftOutCause::PathDependency => "under a path dependency",
+        LeftOutCause::PassedOver => "passed over by the walk",
+    }
 }
 
 /// The line that counts what `part` left out and names the call.

@@ -11,15 +11,22 @@
 //! cover, as any edit reaches it. The definitions of test code are counted
 //! apart, and the lines outside every definition count once per file. The
 //! changed paths left out are counted by cause: not code to the index (a
-//! manifest, a document), under a crate the project depends on by path,
-//! and passed over by the walk, the graph's own files among them. A file
-//! deleted has no side after and no line here. Code a tool generated, of a
-//! kind the index reads, is counted as written.
+//! manifest, a document, a decision's file), unindexed, under a crate the
+//! project depends on by path, and passed over by the walk. A file is
+//! unindexed as `map` counts one: of a kind no resolver reads, or of code
+//! the index refused. No line of it is judged, so it is named with its
+//! cause, after every file with uncovered code, never counted as covered
+//! or as lines outside every definition; the others are left out by rule
+//! and counted alone. The hunks of a file
+//! left out carry its cause, never an uncovered run. A file deleted has no
+//! side after and no line here. Code a tool generated, of a kind the index
+//! reads, is counted as written.
 
 use std::collections::{BTreeMap, BTreeSet};
 
 use crate::code::{
-    CodeTree, Crate, DefinitionKind, Entry, FileDefinition, FileKind, Role, Standing, address_of,
+    CodeTree, Crate, DefinitionKind, Entry, FileDefinition, FileFault, FileKind, Role, Standing,
+    address_of,
 };
 use crate::store::{Anchor, Reached};
 
@@ -53,18 +60,22 @@ pub(crate) struct Coverage {
     pub(crate) test_definitions: usize,
     /// The files with a changed line outside every definition.
     pub(crate) outside: usize,
-    /// The changed paths the index does not read as code.
+    /// The changed paths of a kind the index reads as data or prose.
     pub(crate) not_code: usize,
+    /// The changed files the index holds none of.
+    pub(crate) unindexed: usize,
     /// The changed files under a crate the project depends on by path.
     pub(crate) path_dependency: usize,
     /// The changed files of code the walk passes over.
     pub(crate) passed_over: usize,
     /// Each file with an uncovered definition or a line outside every
-    /// definition, by path.
+    /// definition, by path, then each unindexed, by path, so a page cut
+    /// short leaves out the unindexed first.
     pub(crate) files: Vec<UncoveredFile>,
 }
 
-/// A changed file's code no decision covers.
+/// A changed file's code no decision covers, or a changed file the index
+/// holds none of.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub(crate) struct UncoveredFile {
     pub(crate) path: String,
@@ -74,6 +85,18 @@ pub(crate) struct UncoveredFile {
     pub(crate) definitions: Vec<UncoveredDefinition>,
     /// Its changed lines outside every definition.
     pub(crate) outside_lines: usize,
+    /// Why the index holds none of it, where it holds none; then it has no
+    /// definition and no line outside one.
+    pub(crate) unindexed: Option<Unindexed>,
+}
+
+/// Why the index holds none of a changed file.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub(crate) enum Unindexed {
+    /// Its kind is one no resolver reads ([`Entry::Unindexed`]).
+    NoResolver,
+    /// A resolver reads its kind, and the index refused it.
+    Refused(FileFault),
 }
 
 /// A changed definition no decision covers.
@@ -88,8 +111,17 @@ pub(crate) struct UncoveredDefinition {
     pub(crate) written: bool,
 }
 
-/// One hunk of a file's side after, for the gutter: its run, and the runs
-/// of it that no decision covers, counted as [`Coverage`] counts.
+/// The hunks of one changed file on the side after, for the gutter, and
+/// why the coverage leaves the file out, where it does: then no line of it
+/// is judged, and no hunk has an uncovered run.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub(crate) struct Hunks {
+    pub(crate) left_out: Option<LeftOut>,
+    pub(crate) hunks: Vec<Hunk>,
+}
+
+/// One hunk of a file's side after: its run, and the runs of it that no
+/// decision covers, counted as [`Coverage`] counts.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub(crate) struct Hunk {
     pub(crate) run: Run,
@@ -126,8 +158,19 @@ pub(crate) fn coverage(
         if change.edit == Edit::Deleted {
             continue;
         }
+        let added = change.edit == Edit::Added;
         match left_out(tree, path) {
             Some(LeftOut::NotCode) => coverage.not_code += 1,
+            Some(LeftOut::Unindexed(unindexed)) => {
+                coverage.unindexed += 1;
+                coverage.files.push(UncoveredFile {
+                    path: path.to_owned(),
+                    added,
+                    definitions: Vec::new(),
+                    outside_lines: 0,
+                    unindexed: Some(unindexed),
+                });
+            }
             Some(LeftOut::PathDependency) => coverage.path_dependency += 1,
             Some(LeftOut::PassedOver) => coverage.passed_over += 1,
             None => {
@@ -135,23 +178,25 @@ pub(crate) fn coverage(
                     continue;
                 };
                 let read = read(tree, path, new, blank.get(path), &anchors);
-                count(&mut coverage, path, change.edit == Edit::Added, &read);
+                count(&mut coverage, path, added, &read);
             }
         }
     }
+    // Stable: each group stays in path order.
+    coverage.files.sort_by_key(|file| file.unindexed.is_some());
     coverage
 }
 
 /// The hunks of the file at `path` on the side after, each with the runs
-/// of it no decision covers, a line of `blank` never one; none for a file
-/// the coverage leaves out.
+/// of it no decision covers, a line of `blank` never one, and why the
+/// coverage leaves the file out, where it does.
 pub(crate) fn hunks(
     tree: &CodeTree<'_>,
     path: &str,
     new: &NewLines,
     blank: Option<&BTreeSet<usize>>,
     candidates: &[Reached<'_>],
-) -> Vec<Hunk> {
+) -> Hunks {
     let runs = match new {
         // clone: each hunk owns its run, the lines borrowed.
         NewLines::Runs(runs) => runs.clone(),
@@ -160,37 +205,48 @@ pub(crate) fn hunks(
             count: line_count(tree, path),
         }],
     };
-    let uncovered: BTreeSet<usize> = match left_out(tree, path) {
+    let left_out = left_out(tree, path);
+    let uncovered: BTreeSet<usize> = match left_out {
         Some(_) => BTreeSet::new(),
         None => {
             let anchors = symbol_anchors(candidates);
             uncovered_lines(&read(tree, path, new, blank, &anchors))
         }
     };
-    runs.into_iter()
-        .map(|run| Hunk {
-            run,
-            uncovered: runs_of(
-                (run.start..run.start + run.count).filter(|l| uncovered.contains(l)),
-            ),
-        })
-        .collect()
+    let hunks = runs.into_iter().map(|run| Hunk {
+        run,
+        uncovered: runs_of((run.start..run.start + run.count).filter(|l| uncovered.contains(l))),
+    });
+    Hunks {
+        left_out,
+        hunks: hunks.collect(),
+    }
 }
 
 /// Why a changed path is left out of the coverage; `None` for code it
 /// counts.
-enum LeftOut {
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub(crate) enum LeftOut {
     NotCode,
+    Unindexed(Unindexed),
     PathDependency,
     PassedOver,
 }
 
 fn left_out(tree: &CodeTree<'_>, path: &str) -> Option<LeftOut> {
-    if !FileKind::of(path).is_some_and(FileKind::is_code) {
+    let Some(kind) = FileKind::of(path) else {
+        return Some(LeftOut::Unindexed(Unindexed::NoResolver));
+    };
+    if !kind.is_code() {
         return Some(LeftOut::NotCode);
     }
-    if tree.entry(path).is_none() {
-        return Some(LeftOut::PassedOver);
+    match tree.entry(path) {
+        None => return Some(LeftOut::PassedOver),
+        Some(Entry::File {
+            index: Err(fault), ..
+        }) => return Some(LeftOut::Unindexed(Unindexed::Refused(*fault))),
+        // Indexed, or no file of a kind with a resolver.
+        Some(Entry::File { index: Ok(_), .. } | Entry::Directory | Entry::Unindexed) => {}
     }
     let mut crates = ancestors(path).filter_map(|dir| tree.crate_root(tree.node(address_of(dir))?));
     match crates.next() {
@@ -406,6 +462,7 @@ fn count(coverage: &mut Coverage, path: &str, added: bool, read: &Read<'_>) {
         added,
         definitions: uncovered,
         outside_lines: outside.len(),
+        unindexed: None,
     });
 }
 
@@ -426,6 +483,7 @@ fn runs_of(lines: impl Iterator<Item = usize>) -> Vec<Run> {
 
 #[cfg(test)]
 mod tests {
+    use crate::code::IndexFault;
     use crate::code::testing::facts;
     use crate::store::Anchor;
     use crate::store::testing::{empty_state, sample_decision};
@@ -442,13 +500,13 @@ mod tests {
 
     /// The coverage and the hunks of `src/lib.rs` changed at `runs`, and
     /// of `tests/new.rs` added, by a decision on `src/lib.rs::anchored`.
-    fn covered(runs: &[(usize, usize)]) -> (Coverage, Vec<Hunk>) {
+    fn covered(runs: &[(usize, usize)]) -> (Coverage, Hunks) {
         covered_in(CODE, runs)
     }
 
     /// [`covered`] with `code` as `src/lib.rs`, its blank lines as a read
     /// gives them.
-    fn covered_in(code: &str, runs: &[(usize, usize)]) -> (Coverage, Vec<Hunk>) {
+    fn covered_in(code: &str, runs: &[(usize, usize)]) -> (Coverage, Hunks) {
         let mut state = empty_state();
         let mut decision = sample_decision("project");
         let anchor = Anchor::new("src/lib.rs".into(), Some("anchored".into()));
@@ -507,7 +565,7 @@ mod tests {
         let spaced = "pub fn spaced() {\n\n    work();\n}\n";
         let (inside, hunks) = covered_in(spaced, &[(2, 1)]);
         assert_eq!((inside.definitions, inside.outside), (0, 0));
-        assert_eq!(hunks[0].uncovered, []);
+        assert_eq!(hunks.hunks[0].uncovered, []);
         let written = covered_in(spaced, &[(2, 2)]).0;
         assert_eq!((written.definitions, written.uncovered), (1, 1));
     }
@@ -534,7 +592,8 @@ mod tests {
         assert_eq!((file.path.as_str(), file.outside_lines), ("src/lib.rs", 1));
         let names: Vec<&str> = file.definitions.iter().map(|d| d.name.as_str()).collect();
         assert_eq!(names, ["kept"]);
-        let uncovered: Vec<Vec<Run>> = hunks.into_iter().map(|hunk| hunk.uncovered).collect();
+        assert_eq!(hunks.left_out, None);
+        let uncovered: Vec<Vec<Run>> = hunks.hunks.into_iter().map(|h| h.uncovered).collect();
         let line = |start| vec![Run { start, count: 1 }];
         assert_eq!(uncovered, [line(2), line(4), vec![], vec![]]);
     }
@@ -595,6 +654,109 @@ mod tests {
                 .max_by_key(|(_, d)| (d.first_line, std::cmp::Reverse(d.last_line)));
             assert_eq!(unit, scanned.map(|(at, _)| at), "{line} {between}");
         }
+    }
+
+    /// The coverage of a change of line 1 of each of `changed`, and the
+    /// hunks of each, in the tree of `files`, by no decision.
+    fn left_alone(files: &[(&str, &str)], changed: &[&str]) -> (Coverage, Vec<Hunks>) {
+        let tree_facts = facts(files, &[]);
+        let tree = CodeTree::of_rules(&tree_facts);
+        let change = Change {
+            edit: Edit::Modified,
+            unread: None,
+            graph: false,
+        };
+        let changes = changed.iter().map(|path| ((*path).to_owned(), change));
+        let line = NewLines::Runs(vec![Run { start: 1, count: 1 }]);
+        let lines = changed
+            .iter()
+            .map(|path| ((*path).to_owned(), line.clone()));
+        let (changes, lines) = (changes.collect(), lines.collect());
+        let hunks = changed
+            .iter()
+            .map(|path| hunks(&tree, path, &line, None, &[]));
+        let coverage = coverage(&tree, &changes, &lines, &Blank::new(), &[]);
+        (coverage, hunks.collect())
+    }
+
+    /// A changed file of code the index refused, past the bytes its kind is
+    /// indexed within, is counted unindexed and named with its fault: none
+    /// of its lines is outside every definition.
+    #[test]
+    fn a_file_the_index_refused_is_unindexed_never_outside_every_definition() {
+        let big = "x".repeat(FileKind::Rust.max_bytes() + 1);
+
+        let (coverage, _) = left_alone(&[("src/big.rs", &big)], &["src/big.rs"]);
+
+        assert_eq!((coverage.outside, coverage.unindexed), (0, 1));
+        let [file] = coverage.files.as_slice() else {
+            panic!("{:?}", coverage.files);
+        };
+        let refused = Unindexed::Refused(FileFault::Index(IndexFault::TooLarge {
+            bytes: big.len(),
+            max: FileKind::Rust.max_bytes(),
+        }));
+        assert_eq!(
+            (file.path.as_str(), file.unindexed, file.outside_lines),
+            ("src/big.rs", Some(refused), 0)
+        );
+    }
+
+    /// A changed file of a kind no resolver reads is counted unindexed and
+    /// named; one of a kind a resolver reads as data or prose is not code.
+    #[test]
+    fn a_file_of_a_kind_no_resolver_reads_is_unindexed_and_prose_is_not_code() {
+        let changed = ["kernels/add.cu", "README.md"];
+
+        let (coverage, _) = left_alone(&[], &changed);
+
+        assert_eq!((coverage.not_code, coverage.unindexed), (1, 1));
+        let unindexed: Vec<(&str, Option<Unindexed>)> = coverage
+            .files
+            .iter()
+            .map(|file| (file.path.as_str(), file.unindexed))
+            .collect();
+        assert_eq!(unindexed, [("kernels/add.cu", Some(Unindexed::NoResolver))]);
+    }
+
+    /// The hunks of a file the coverage leaves out carry its cause, for
+    /// each cause, and no uncovered run; those of a file it judges carry
+    /// none.
+    #[test]
+    fn the_hunks_of_a_file_left_out_carry_its_cause_and_no_uncovered_run() {
+        let files = [
+            (
+                "Cargo.toml",
+                "[package]\nname = 'app'\n[dependencies]\nlib = { path = 'vendor/lib' }\n",
+            ),
+            ("src/lib.rs", "pub fn f() {}\n"),
+            ("vendor/lib/Cargo.toml", "[package]\nname = 'lib'\n"),
+            ("vendor/lib/src/lib.rs", "pub fn g() {}\n"),
+        ];
+        let changed = [
+            "README.md",
+            "kernels/add.cu",
+            "vendor/lib/src/lib.rs",
+            "target/gen.rs",
+            "src/lib.rs",
+        ];
+
+        let (_, hunks) = left_alone(&files, &changed);
+
+        let causes: Vec<Option<LeftOut>> = hunks.iter().map(|h| h.left_out).collect();
+        assert_eq!(
+            causes,
+            [
+                Some(LeftOut::NotCode),
+                Some(LeftOut::Unindexed(Unindexed::NoResolver)),
+                Some(LeftOut::PathDependency),
+                Some(LeftOut::PassedOver),
+                None,
+            ]
+        );
+        let uncovered = |at: usize| hunks[at].hunks.iter().any(|h| !h.uncovered.is_empty());
+        assert!((0..4).all(|at| !uncovered(at)));
+        assert!(uncovered(4));
     }
 
     /// A definition every line of which the change wrote is marked written

@@ -62,7 +62,12 @@ pub(super) enum ToolCommand {
         #[arg(long, value_parser = PossibleValuesParser::new(tools::section_names()))]
         section: Option<String>,
 
-        /// Count only the decisions whose origin is this.
+        /// Narrow to this origin, in the graph as it stands: the counts and
+        /// findings to the decisions whose `origin`, the change that last
+        /// wrote their text, is this; the queue and the accepted decisions
+        /// changed to what waits for the owner under it, a removal under its
+        /// own, as `accept` asks it. `review --origin` lists what the
+        /// change did instead.
         #[arg(long)]
         origin: Option<String>,
 
@@ -106,14 +111,23 @@ pub(super) enum ToolCommand {
         #[arg(long)]
         range: Option<String>,
 
-        /// Narrow the accepted decisions changed, the interdiff and the
-        /// queue to this origin; under `shared` with no `--since`, read the
-        /// interdiff from the graph's commits of this origin.
+        /// Narrow to the change of this origin. The interdiff: under
+        /// `shared` with no `--since`, every revision of the graph's commits
+        /// of this origin; else the revisions the side after records it
+        /// for, a decision added or whose text changed with this `origin`
+        /// and a removal proposed under it (a deleted file and a change of
+        /// name, anchors, edges, component or status alone record none).
+        /// The accepted decisions changed: what waits under it, and every
+        /// deleted file and acceptance, as none records an origin; under
+        /// `shared` with no `--since`, the origin's commits hold no hand
+        /// edit. The queue: what waits under it, as `accept` and `status`
+        /// read the queue.
         #[arg(long)]
         origin: Option<String>,
 
         /// Under `shared`: the commit of the graph's history the interdiff
-        /// starts after, by default the last `accept`'s.
+        /// starts after, by default the last `accept`'s, or the first commit's
+        /// before any.
         #[arg(long)]
         since: Option<String>,
 

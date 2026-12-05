@@ -1,0 +1,4 @@
+trurlic: the commit, judged by the decisions in .trurlic/:
+  project.toml: the commit changes `[ownership] ask_first` from ["project"] to []; the components either lists, ["project"], ask the owner first
+  pending: `a-names-nothing` asks the owner first and waits for the owner's answer to its proposal, while the commit reaches `src/a.rs`; the owner answers with `trurlic accept a-names-nothing`
+error: the commit is refused, as `[hooks] commit = "block"` in project.toml asks: 1 of the lines above refuse it; `trurlic review --staged` shows the decisions it touches and `trurlic check` the repairs, and `git commit --no-verify` commits it unchecked

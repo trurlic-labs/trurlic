@@ -3,20 +3,25 @@
 //!
 //! A symbol anchor on a changed file is touched when the code it names
 //! differs between the sides: the set hash of its definitions differs, or
-//! they are on one side alone. A span hash covers a definition's tokens
-//! with comments out, so an edit of a comment, of layout, or of lines
-//! between definitions touches no symbol, and code that only moved within
-//! its file is untouched. A symbol that cannot be judged is touched with
-//! the cause, never left silent: its path a link, a submodule or unmerged
-//! on a side, its file unread or of a kind no resolver reads, its spelling
-//! out of the grammar, its name on several paths, or no definition of it
-//! on either side. A file anchor is touched by any change of its path, and
-//! a directory anchor by any changed path under it but the graph's own
-//! files. The test a decision's proof names, the governing proof's and a
-//! revision's, is judged as a symbol anchor is, so a change to the code
-//! that holds a decision lists it with its proof marked. A changed path
-//! that is a submodule on a side, whose files no side reads, reaches every
-//! anchor and test at or under it, each unjudged with that cause.
+//! they are on one side alone. A symbol that names the definitions of
+//! another path on each side is replaced, with both paths, whether its
+//! definitions went and it now names a path it only ends, or a definition
+//! of its whole path came and outranks the path it ended: what it names
+//! now is other code than it was written for. A span hash covers a
+//! definition's tokens with comments out, so an edit of a comment, of
+//! layout, or of lines between definitions touches no symbol, and code that
+//! only moved within its file is untouched. A symbol that cannot be judged
+//! is touched with the cause, never left silent: its path a link, a
+//! submodule or unmerged on a side, its file unread or of a kind no
+//! resolver reads, its spelling out of the grammar, its name on several
+//! paths, or no definition of it on either side. A file anchor is touched
+//! by any change of its path, and a directory anchor by any changed path
+//! under it but the graph's own files. The test a decision's proof names,
+//! the governing proof's and a revision's, is judged as a symbol anchor is,
+//! so a change to the code that holds a decision lists it with its proof
+//! marked. A changed path that is a submodule on a side, whose files no
+//! side reads, reaches every anchor and test at or under it, each unjudged
+//! with that cause.
 //!
 //! A decision is touched through any of its anchors and listed in the
 //! order of [`Reached::rank`] by its nearest touched anchor. One whose code
@@ -73,12 +78,15 @@ pub(crate) enum Unjudged {
 }
 
 /// What a change did to the definitions a symbol names.
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+#[derive(Debug, Clone, PartialEq, Eq)]
 pub(crate) enum CodeEdit {
     /// Only the side after defines it.
     Added,
     /// Only the side before defines it.
     Removed,
+    /// Each side defines it, as the definitions of another path: `was` on
+    /// the side before and `now` on the side after, each spelled whole.
+    Replaced { was: String, now: String },
     /// Both define it, with other code.
     Changed,
 }
@@ -363,6 +371,9 @@ fn code_touch(anchor: &Anchor, change: &Change, sides: &Sides) -> Option<How> {
     let after = sides.after.resolve(anchor);
     let how = match (judgement(&before), judgement(&after)) {
         (Judgement::Code, Judgement::Code) => {
+            if let Some(replaced) = replaced(&before, &after) {
+                return Some(How::Code(replaced));
+            }
             return (!before.same_code(&after)).then_some(How::Code(CodeEdit::Changed));
         }
         (Judgement::Code, Judgement::Absent) => How::Code(CodeEdit::Removed),
@@ -376,6 +387,22 @@ fn code_touch(anchor: &Anchor, change: &Change, sides: &Sides) -> Option<How> {
         }
     };
     Some(how)
+}
+
+/// The paths a symbol names in `before` and in `after`, each spelled
+/// whole, when they differ: its definitions went and it names a path it
+/// only ends, a definition of its whole path came, or a container of the
+/// path was renamed.
+fn replaced(before: &Resolution, after: &Resolution) -> Option<CodeEdit> {
+    let (Resolution::Resolved(Target::Symbol(was)), Resolution::Resolved(Target::Symbol(now))) =
+        (before, after)
+    else {
+        return None;
+    };
+    (was.path() != now.path()).then(|| CodeEdit::Replaced {
+        was: was.path().to_owned(),
+        now: now.path().to_owned(),
+    })
 }
 
 /// What a symbol's resolution on one side says of its code.
@@ -521,6 +548,80 @@ mod tests {
             found,
             [("file".to_owned(), vec![How::File(Edit::Modified)])]
         );
+    }
+
+    /// A module-level function removed beside a method of its name, in Rust
+    /// and in Python: the symbol that named the function now names the
+    /// method through a suffix, which the touch says with both paths, spelled
+    /// whole; the method gone instead leaves the symbol naming what it named.
+    #[test]
+    fn a_definition_removed_whose_name_a_method_answers_is_replaced() {
+        let cases = [
+            (
+                "src/lib.rs",
+                "pub fn alpha() -> u32 { 1 }\npub struct S;\nimpl S {\n    pub fn alpha() -> u32 { 2 }\n}\n",
+                "pub struct S;\nimpl S {\n    pub fn alpha() -> u32 { 2 }\n}\n",
+                "pub fn alpha() -> u32 { 1 }\npub struct S;\n",
+            ),
+            (
+                "m.py",
+                "def alpha():\n    return 1\n\nclass S:\n    def alpha(self):\n        return 2\n",
+                "class S:\n    def alpha(self):\n        return 2\n",
+                "def alpha():\n    return 1\n\nclass S:\n    pass\n",
+            ),
+        ];
+        for (path, before, function_gone, method_gone) in cases {
+            let mut state = empty_state();
+            anchored_at(&mut state, "alpha", "store", &[&format!("{path}::alpha")]);
+            let judge = |after: &str| {
+                let sides = Sides {
+                    before: facts(&[(path, before)], &[]),
+                    after: facts(&[(path, after)], &[]),
+                };
+                judged(&state, &modified(path), &sides)
+            };
+
+            let replaced = How::Code(CodeEdit::Replaced {
+                was: "alpha".to_owned(),
+                now: "S::alpha".to_owned(),
+            });
+            assert_eq!(judge(function_gone), [("alpha".to_owned(), vec![replaced])]);
+            assert_eq!(judge(method_gone), [], "{path}");
+        }
+    }
+
+    /// A symbol written as the suffix of a method's path names another path
+    /// when a function of its whole path is added, which outranks the
+    /// method, or when the method's type is renamed: each is replaced, with
+    /// both paths. An edit of the method's body is a change of its code.
+    #[test]
+    fn a_symbol_whose_path_differs_between_the_sides_is_replaced_whichever_way() {
+        let method = "pub struct S;\nimpl S {\n    pub fn alpha() -> u32 { 2 }\n}\n";
+        let mut state = empty_state();
+        anchored_at(&mut state, "alpha", "store", &["src/lib.rs::alpha"]);
+        let judge = |after: &str| {
+            let sides = Sides {
+                before: facts(&[("src/lib.rs", method)], &[]),
+                after: facts(&[("src/lib.rs", after)], &[]),
+            };
+            let found = judged(&state, &modified("src/lib.rs"), &sides);
+            found
+                .into_iter()
+                .flat_map(|(_, hows)| hows)
+                .collect::<Vec<How>>()
+        };
+        let replaced = |was: &str, now: &str| {
+            let (was, now) = (was.to_owned(), now.to_owned());
+            vec![How::Code(CodeEdit::Replaced { was, now })]
+        };
+
+        let added = judge(&format!("pub fn alpha() -> u32 {{ 1 }}\n{method}"));
+        let renamed = judge(&method.replace('S', "T"));
+        let edited = judge(&method.replace("{ 2 }", "{ 3 }"));
+
+        assert_eq!(added, replaced("S::alpha", "alpha"));
+        assert_eq!(renamed, replaced("S::alpha", "T::alpha"));
+        assert_eq!(edited, [How::Code(CodeEdit::Changed)]);
     }
 
     /// A symbol on a file of a kind no resolver reads cannot be judged,

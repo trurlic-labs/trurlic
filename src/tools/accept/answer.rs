@@ -17,7 +17,7 @@ use crate::tools::spec::tool::Outcome;
 
 use super::form::{FormAnswer, Pending, single};
 use super::owner::{Owner, Reply, Unasked, Via};
-use super::question::{NotAsked, Question};
+use super::question::{NotAsked, Question, check_acceptances};
 use super::result::{Accepted, AnsweredItem, Done, Preferred, Refused, RefusedKind};
 
 /// What the owner answered over the forms of one call.
@@ -167,7 +167,8 @@ pub(super) fn written(
 
 /// `answered`, of `questions`, written by the store's one write of
 /// answers with the key each question was shown, those with an anchor or
-/// a proof planned named; no write for none.
+/// a proof planned named; no write for none. Refused, under the lock,
+/// while the graph holds an acceptance by hand ([`check_acceptances`]).
 fn write(
     store: &Store,
     questions: &[Question],
@@ -192,6 +193,8 @@ fn write(
         .map(|question| question.name.as_str())
         .collect();
     let mut writer = store.begin_write()?;
+    // A hand edit made while the owner answered is judged again here.
+    check_acceptances(store, writer.state())?;
     Ok(writer.answer(&answers, via.accepted_via(), &planned)?)
 }
 

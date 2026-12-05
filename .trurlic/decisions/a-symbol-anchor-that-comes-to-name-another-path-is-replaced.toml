@@ -1,0 +1,27 @@
+component = "lint"
+choice = "review gives code_replaced, with both paths, for a symbol whose path differs between the sides; check warns of one resolving through a suffix where its file lost its whole path"
+reason = "A symbol names every path it ends, so an anchor silently names another definition once the definition of its whole path goes, or once one comes and outranks the path it ended. A suffix written on purpose is legal, so only the change tells them apart. No stored field says what an anchor resolved to: review holds both sides, so it reports either way, and check reads the loss in git's history, among the newest MAX_LOSS_CHANGES changes of the file, as for a stale symbol; with no side before, it cannot see a definition that came. It is a warning, because the anchor resolves. Its repair keeps what the symbol names now, which the decision may not mean, so repair_anchors with no repairs and the repair prompts leave it, and only a listed repair writes it. status runs no git, so it reports none."
+alternatives = [
+    "Store the path or the span hash an anchor resolved to when written: a format change with a migration, and the store, which reads no code, would have to read it",
+    "Warn of every anchor that resolves through a suffix: one written so on purpose, as the grammar allows, would warn for ever",
+    "Put its repair in the map that repair_anchors with no repairs writes: the op would write, unread, a scope the decision may not mean",
+]
+status = "accepted"
+accepted_via = "ui"
+origin = "an anchor whose definition is removed no longer names a namesake in silence"
+created = "2026-12-05T11:16:27.901895552Z"
+anchors = [
+    { file = "src/lint/anchors/finding.rs", symbol = "Replaced" },
+    { file = "src/lint/anchors/judge.rs", symbol = "replaced" },
+    { file = "src/lint/anchors/trees.rs", symbol = "Here::suffixed" },
+    { file = "src/review/touched.rs", symbol = "replaced" },
+    { file = "src/sources/anchors/repair/moves.rs", symbol = "losses" },
+]
+depends_on = [
+    "a-stale-anchor-is-repaired-only-where-its-code-moved-unchanged",
+    "a-symbol-names-every-definition-of-its-one-path",
+]
+
+[proof.test]
+file = "tests/integration/anchors.rs"
+symbol = "check_warns_of_an_anchor_whose_function_a_method_of_its_name_replaced"

@@ -7,6 +7,7 @@ exit status: Some(1)
     (
     ^
 error: unclosed group
+  error: `orphan-rule` is accepted by a hand edit, as the graph's history tells; `rm -f -- .trurlic/decisions/orphan-rule.toml` restores its file as it was before that edit, every write since undone
   error: anchor `src/lib.rs::moved` of `moved-rule` is stale: its file defines nothing its symbol names; repair: `src/other.rs::moved`
   error: anchor `src/lib.rs::a::<B` of `malformed-rule` is malformed: its symbol has an angle bracket that does not pair
   error: anchor `src/lib.rs::pages` of `ambiguous-rule` is ambiguous: its symbol names definitions of 2 paths
@@ -17,4 +18,4 @@ error: unclosed group
   warning: the worktree at <worktrees>/broken was not read for pending anchors: `git merge-base <head> 1111111111111111111111111111111111111111` in <project> failed (exit status: 128): fatal: Not a valid commit name 1111111111111111111111111111111111111111
   note: anchor `src/lib.rs::only_here` of `pending-rule` is pending: its file defines nothing its symbol names here; it resolves in the worktree at <worktrees>/feature on branch `feature`
   note: anchor `src/later.rs` of `planned-rule` is planned: nothing is at its path
-error: 6 consistency error(s) found
+error: 7 consistency error(s) found

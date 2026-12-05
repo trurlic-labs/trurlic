@@ -40,7 +40,7 @@ use crate::store::graph::listed;
 use crate::store::model::{COMPONENTS_DIR, DECISIONS_DIR, PROJECT_FILE, Placement, STATE_DIR};
 
 /// The subject of the commit of graph files no tool wrote.
-const HAND_EDIT: &str = "hand edit";
+pub(super) const HAND_EDIT: &str = "hand edit";
 
 /// Where a commit's history goes, by the graph's placement.
 #[derive(Debug, Clone, Copy)]

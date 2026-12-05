@@ -1,0 +1,19 @@
+component = "tools"
+choice = "Each path, name and revision a printed command holds goes through tools::shell::word, quoted where a shell would read it otherwise"
+reason = "A restore, an answer to give or a next page is printed for the user to paste into a shell, and a name can come from a file made by hand holding any character, so each path, name and revision is one word: as it is where it holds no character a shell reads otherwise, else single-quoted whole, which sh, bash and zsh read as written. A graph directory that is no text gets no command, as no word spells it. Refusing such a name does not stand in: the name reaches the line before validation's refusal is fixed."
+alternatives = [
+    "Quote only the graph's directory: a decision name from a hand-made file runs as shell code once pasted",
+    "Quote every argument: a plain path reads worse, and the commands users copy most hold none to quote",
+    "Refuse to print a command for a name holding a shell character: the owner loses the restore exactly where a hand edit made the name",
+]
+status = "accepted"
+accepted_via = "ui"
+origin = "an acceptance or an accepted text no tool wrote is reported, and refused where the history tells"
+created = "2026-12-05T13:23:25.067426606Z"
+anchors = [
+    { file = "src/tools/shell.rs", symbol = "word" },
+]
+
+[proof.test]
+file = "src/tools/shell.rs"
+symbol = "tests::a_word_reaches_the_command_as_its_text"

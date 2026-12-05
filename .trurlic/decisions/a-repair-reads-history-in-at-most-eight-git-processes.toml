@@ -1,14 +1,14 @@
 component = "sources"
-choice = "A repair reads git's history only back to the oldest commit it queries, in at most eight git processes, and runs no git when it has no query"
-reason = "check computes the repairs on every call, so their cost must not grow with the history or the anchors. One log, limited to the stale anchors' paths, names the commits to read. The walk reads at most MAX_WALKED_COMMITS commits and stops after the oldest commit that a gone path or a loss names. No git runs when no stale file is gone and no other file writes a stale symbol. A failed process leaves only the anchors it concerned without a repair."
+choice = "A repair, or a replaced anchor, reads git's history only back to the oldest commit it queries, in at most eight git processes, and runs no git when it has no query"
+reason = "check reads the history on every call, so its cost must not grow with the history or the anchors. One log, limited to the paths of the stale anchors and of those that resolve through a path their symbol only ends, names the commits to read. The walk reads at most MAX_WALKED_COMMITS commits and stops after the oldest commit that a gone path or a stale symbol's loss names. No git runs when no stale file is gone, no other file writes a stale symbol and no anchor resolves through a suffix. A failed process leaves only the anchors it concerned without a repair or a replaced finding."
 alternatives = [
     "Read the whole bounded walk on every call: a deletion near HEAD then pays for every older commit",
     "Run git once per gone path: the processes then grow with the paths, and history simplification misses side-branch deletions",
     "Read every version of every anchor's file in blob order: old large versions then push the blobs of a recent loss past the batch's bound",
 ]
 status = "accepted"
-accepted_via = "elicitation"
-origin = "decision cleanup"
+accepted_via = "ui"
+origin = "an anchor whose definition is removed no longer names a namesake in silence"
 created = "2026-11-26T11:10:13.206285053Z"
 anchors = [
     { file = "src/git/renames.rs", symbol = "MAX_WALKED_COMMITS" },

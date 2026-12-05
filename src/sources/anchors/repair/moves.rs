@@ -1,9 +1,11 @@
 //! The repairs git's history shows for stale anchors ([`with_history`]):
 //! a gone file followed by its blob, and a symbol's code followed into the
-//! one file its loss changed that shows it moved there. What each repair
-//! needs of the history is read first, and the walk only as far as the
-//! last of it: a symbol's loss is found among its file's newest versions, listed by a log
-//! limited to that file, before any walk.
+//! one file its loss changed that shows it moved there; and the anchors
+//! it shows replaced, whose file lost their whole path while they resolve
+//! through a path they only end. What each needs of the history is read
+//! first, and the walk only as far as the last of it: a symbol's loss is
+//! found among its file's newest versions, listed by a log limited to that
+//! file, before any walk.
 
 use std::collections::{BTreeMap, BTreeSet};
 
@@ -35,9 +37,12 @@ const MAX_LOSS_CANDIDATES: usize = 16;
 
 /// `asked` with the repair of each stale anchor git's history shows: a
 /// move of its gone file's blob, or of its symbol's code into the one file
-/// its loss changed that shows it; and the commit `HEAD` named, `None` when
-/// no repair needed git's history. The walk is read only when a gone path's
-/// newest change or a loss is a commit, to the oldest of them.
+/// its loss changed that shows it; with each anchor `here` resolves
+/// through a path its symbol only ends whose file's history shows the loss
+/// of its whole path, replaced; and the commit `HEAD` named, `None` when no
+/// repair needed git's history. The walk is read only when a gone path's
+/// newest change or a stale symbol's loss is a commit, to the oldest of
+/// them.
 pub(in crate::sources) fn with_history<'s>(
     store: &Store,
     facts: &CodeFacts,
@@ -47,13 +52,14 @@ pub(in crate::sources) fn with_history<'s>(
 ) -> (Asked<'s>, Option<String>) {
     let gone = asked.gone(here);
     let missing = repair::missing(&asked, here);
+    let suffixed = here.suffixed();
     let root = store.code_root();
     let absent = || {
         git::dot_git(root)
             .ok()
             .is_none_or(|found| found == DotGit::Absent)
     };
-    if (gone.is_empty() && missing.is_empty()) || absent() {
+    if (gone.is_empty() && missing.is_empty() && suffixed.is_empty()) || absent() {
         return (asked, None);
     }
     // Without what is not committed, the history would be asked of every
@@ -66,16 +72,14 @@ pub(in crate::sources) fn with_history<'s>(
     let committed = |path: &&str| !uncommitted.iter().any(|change| change.path == *path);
     let gone_committed: BTreeSet<&str> = gone.iter().copied().filter(committed).collect();
     let mut paths: BTreeMap<&str, usize> = gone_committed.iter().map(|&path| (path, 1)).collect();
-    paths.extend(
-        missing
-            .keys()
-            .map(|anchor| (anchor.file(), MAX_LOSS_CHANGES)),
-    );
+    let symbols = missing.keys().chain(&suffixed).copied();
+    paths.extend(symbols.map(|anchor| (anchor.file(), MAX_LOSS_CHANGES)));
     let (changes, unread) = match newest_changes(root, &paths) {
         Ok(changes) => (changes, None),
         Err(failed) => (BTreeMap::new(), Some(failed.to_string())),
     };
-    let (lost, prior) = losses(store, &missing, (&changes, &uncommitted), reads);
+    let read = (&changes, uncommitted.as_slice());
+    let (lost, replaced, prior) = losses(store, (&missing, suffixed), read, reads);
     let newest = gone_committed
         .iter()
         .filter_map(|path| changes.get(*path)?.first());
@@ -93,7 +97,8 @@ pub(in crate::sources) fn with_history<'s>(
     repairs.extend(moves(store, &history, facts, (lost, prior), reads));
     let head = head(&history, head_now, &repairs);
     let unrepaired = unread.or_else(|| history.unread());
-    (asked.with_repairs(repairs).unrepaired(unrepaired), head)
+    let asked = asked.with_repairs(repairs).with_replaced(replaced);
+    (asked.unrepaired(unrepaired), head)
 }
 
 /// The commit `HEAD` names: the walk's newest, else, when there are
@@ -121,36 +126,48 @@ struct Lost<'s, 'w> {
 
 /// Each of `missing`, the stale symbol anchors with the files that write
 /// their symbol now, whose file lost its code, with the newest version that
-/// lost it: of the work tree's, in `uncommitted`, and the file's newest
-/// `changes`, each read before and after in one batch, newest versions
-/// first, kept in the [`Prior`] given beside them.
+/// lost it; and those of `suffixed`, whose symbol resolves through a path
+/// it only ends, whose file lost an item of their whole path. A loss is
+/// looked for in the work tree's version, in `uncommitted`, and the file's
+/// newest `changes`, each read before and after in one batch, newest
+/// versions first, kept in the [`Prior`] given beside them.
 fn losses<'s, 'w>(
     store: &Store,
-    missing: &'w BTreeMap<&'s Anchor, BTreeSet<&'w str>>,
+    (missing, suffixed): (
+        &'w BTreeMap<&'s Anchor, BTreeSet<&'w str>>,
+        BTreeSet<&'s Anchor>,
+    ),
     (changes, uncommitted): (&PathChanges, &[Change]),
     reads: &mut Reads,
-) -> (Vec<Lost<'s, 'w>>, Prior) {
+) -> (Vec<Lost<'s, 'w>>, BTreeSet<&'s Anchor>, Prior) {
     let root = store.code_root();
-    let versions: BTreeMap<&Anchor, Vec<Version>> = missing
-        .keys()
-        .map(|&anchor| (anchor, versions(changes, uncommitted, anchor.file())))
+    let anchors = missing.keys().copied().chain(suffixed);
+    let versions: BTreeMap<&Anchor, Vec<Version>> = anchors
+        .map(|anchor| (anchor, versions(changes, uncommitted, anchor.file())))
         .collect();
     let mut prior = Prior::default();
     prior.extend(Blobs { root, store }.read(reads, &around_versions(&versions)));
-    let lost = versions.into_iter().filter_map(|(anchor, versions)| {
+    let (mut lost, mut replaced) = (Vec::new(), BTreeSet::new());
+    for (anchor, versions) in versions {
         let sides = versions
             .iter()
             .map(|v| (v.before.as_str(), v.after.as_deref()));
-        let at = repair::lost(anchor, sides, &prior)?;
-        let version = versions.into_iter().nth(at)?;
-        let writers = missing.get(anchor)?;
-        Some(Lost {
-            anchor,
-            writers,
-            version,
-        })
-    });
-    (lost.collect(), prior)
+        let Some(at) = repair::lost(anchor, sides, &prior) else {
+            continue;
+        };
+        let Some(writers) = missing.get(anchor) else {
+            replaced.insert(anchor);
+            continue;
+        };
+        if let Some(version) = versions.into_iter().nth(at) {
+            lost.push(Lost {
+                anchor,
+                writers,
+                version,
+            });
+        }
+    }
+    (lost, replaced, prior)
 }
 
 /// The repair of each of `lost`, whose files the [`Prior`] beside it holds

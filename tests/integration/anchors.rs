@@ -2,10 +2,12 @@
 //! nothing is stale on an accepted decision in `check`, which fails on it
 //! as on an ambiguous one, planned on a proposed one, and unresolved in
 //! `status`, which runs no git in the project; a weak anchor is a
-//! warning. `status --section anchors` prints a line per finding for a
-//! terminal, gives the same bytes cold and warm, and is read in a tree with
-//! no git. The pending findings of a linked worktree are
-//! `placement.rs`'s, whose trees they need.
+//! warning, and so is a replaced one, whose file's history shows the loss
+//! of its whole path while it resolves through a path it only ends, which
+//! a listed repair alone writes. `status --section anchors` prints a line
+//! per finding for a terminal, gives the same bytes cold and warm, and is
+//! read in a tree with no git. The pending findings of a linked worktree
+//! are `placement.rs`'s, whose trees they need.
 
 use std::fs;
 
@@ -519,4 +521,106 @@ fn the_test_of_a_decision_with_no_anchor_is_judged_where_the_walk_does_not_go() 
         let stderr = String::from_utf8(output.stderr).unwrap();
         assert_eq!(output.status.code(), code, "{symbol}: {stderr}");
     }
+}
+
+/// A committed project whose accepted decision `alpha` anchors the
+/// module-level `alpha` of a Rust and of a Python file, each beside a
+/// method of the name, and `beta` the method `beta` of the Rust file by
+/// its name alone; then both functions removed, committed.
+fn replaced() -> Project {
+    let project = Project::init();
+    let method =
+        "pub struct S;\nimpl S {\n    pub fn alpha() -> u32 { 2 }\n    pub fn beta() {}\n}\n";
+    let python = "class S:\n    def alpha(self):\n        return 2\n";
+    project.source(
+        "src/lib.rs",
+        &format!("pub fn alpha() -> u32 {{ 1 }}\n{method}"),
+    );
+    project.source("m.py", &format!("def alpha():\n    return 1\n\n{python}"));
+    anchored(
+        &project,
+        "alpha",
+        &["src/lib.rs::alpha", "m.py::alpha"],
+        "accepted",
+    );
+    anchored(&project, "beta", &["src/lib.rs::beta"], "accepted");
+    git(project.path(), &["add", "--all"]);
+    git(
+        project.path(),
+        &["commit", "--quiet", "--no-verify", "-m", "code"],
+    );
+    project.source("src/lib.rs", method);
+    project.source("m.py", python);
+    git(
+        project.path(),
+        &["commit", "--quiet", "--no-verify", "-am", "removed"],
+    );
+    project
+}
+
+/// A module-level function removed, committed, beside a method of its
+/// name, in Rust and in Python: `check` warns that the anchor that named it
+/// names the method now, with the method's whole path as its repair, and
+/// passes; an anchor its file never defined whole, a method by its name,
+/// is no finding.
+#[test]
+fn check_warns_of_an_anchor_whose_function_a_method_of_its_name_replaced() {
+    let project = replaced();
+
+    let output = project.command().arg("check").output().unwrap();
+
+    let stderr = String::from_utf8(output.stderr).unwrap();
+    assert_eq!(output.status.code(), Some(0), "{stderr}");
+    let line = |file: &str| {
+        format!(
+            "  warning: anchor `{file}::alpha` of `alpha` is replaced: a change of its file \
+             removed the definitions of its whole path, so its symbol now names `S::alpha`, a \
+             path it ends; repair: `{file}::S::alpha`\n"
+        )
+    };
+    assert_eq!(stderr, format!("{}{}", line("m.py"), line("src/lib.rs")));
+}
+
+/// The repairs of replaced anchors are no stale anchor's: `repair_anchors`
+/// with no `repairs` writes none, and no repair prompt names them; listed,
+/// of a decision that does not ask the owner first, they are written and
+/// `check` is clean.
+#[test]
+fn a_replaced_anchor_is_repaired_by_a_listed_repair_alone() {
+    let project = replaced();
+    let header = project.read("project.toml");
+    project.write(
+        "project.toml",
+        &format!("{header}\n[ownership]\nask_first = []\n"),
+    );
+    let every = json!({ "origin": "repair", "ops": [{ "op": "repair_anchors" }] });
+    let anchor = |file: &str, symbol: &str| json!({ "file": file, "symbol": symbol });
+    let listed: Vec<Value> = ["src/lib.rs", "m.py"]
+        .iter()
+        .map(|file| {
+            let (from, to) = (anchor(file, "alpha"), anchor(file, "S::alpha"));
+            json!({ "decision": "alpha", "from": from, "to": to })
+        })
+        .collect();
+    let listed =
+        json!({ "origin": "repair", "ops": [{ "op": "repair_anchors", "repairs": listed }] });
+
+    let before = project.graph_files();
+    let unattended = project.apply(&every, &[]);
+    let after_every = project.graph_files();
+    let check = project.run_ok(&["check", "--json"]).stdout;
+    let decision = project
+        .run_ok(&["check", "--json", "--decision", "alpha"])
+        .stdout;
+    let written = project.apply(&listed, &[]);
+
+    assert!(unattended.status.success(), "{unattended:?}");
+    assert_eq!(after_every, before);
+    for prompted in [check, decision] {
+        let prompted: Value = serde_json::from_slice(&prompted).unwrap();
+        assert!(prompted.get("repair_prompt").is_none(), "{prompted}");
+    }
+    assert!(written.status.success(), "{written:?}");
+    let stdout = String::from_utf8(project.run_ok(&["check"]).stdout).unwrap();
+    assert_eq!(stdout, ".trurlic/ is consistent\n");
 }

@@ -8,22 +8,23 @@ use std::collections::BTreeMap;
 use crate::lint::Severity;
 use crate::lint::anchors::{Checked, Finding};
 use crate::review::{
-    self, AcceptedChange, AcceptedKind, Change, CodeEdit, Edit, Fields, Gone, How, RevisionKind,
-    Touch, Touched, Touches, Unjudged, Unread,
+    self, AcceptedChange, AcceptedKind, Change, CodeEdit, Edit, Fields, Gone, How, LeftOut,
+    RevisionKind, Touch, Touched, Touches, Unindexed, Unjudged, Unread,
 };
-use crate::store::{Anchor, DECISIONS_DIR, Label, ProjectState};
+use crate::store::{Anchor, ByHand, DECISIONS_DIR, Label, ProjectState};
+use crate::tools::shell;
 use crate::tools::status::{AnchorItem, counted, ranked};
 
-use super::code::{CoverageReport, DefinitionItem, HunkItem, RunItem, UncoveredItem};
+use super::code::{CoverageReport, DefinitionItem, HunkItem, LeftOutCause, RunItem, UncoveredItem};
 use super::fit::Items;
 use super::report::{
     AcceptedItem, DependentItem, FileItem, QUEUE_MORE, QueueCounts, RevisionItem, TouchItem,
     TouchedItem,
 };
 
-/// Where a decision file deleted is restored from: the project's own
-/// repository under `tracked`, or the graph's under `shared`, in the
-/// graph directory `dir` names from the code root.
+/// Where a decision file is restored from: the project's own repository
+/// under `tracked`, or the graph's under `shared`, in the graph directory
+/// `dir` names from the code root, as it is, unquoted.
 #[derive(Debug, Clone, Copy)]
 pub(super) enum Restorer<'a> {
     Project { dir: &'a str },
@@ -35,26 +36,30 @@ pub(super) enum Restorer<'a> {
 const BOTH: &str = "--staged --worktree";
 
 /// `change` as `accepted_changes` lists it, with the command that restores
-/// the text the owner accepted: `trurlic accept` answered `reject` where
-/// the change waits, a `git restore` from the revision that holds the file
-/// where it was deleted.
-pub(super) fn accepted_item(change: &AcceptedChange<'_>, restorer: Restorer<'_>) -> AcceptedItem {
+/// what the owner accepted ([`restore_of`]).
+pub(super) fn accepted_item(
+    change: &AcceptedChange<'_>,
+    restorer: Option<Restorer<'_>>,
+) -> AcceptedItem {
+    let (restore, answer) = restore_of(change, restorer);
     let mut item = AcceptedItem {
         decision: change.name.to_owned(),
         origin: change.origin.map(str::to_owned),
         change: "",
         accepted_choice: change.accepted_choice.to_owned(),
         choice: None,
+        changed: Vec::new(),
         into: None,
         governs: None,
         commit: None,
-        restore: Some(format!("trurlic accept {}", change.name)),
-        answer: Some("reject"),
+        restore,
+        answer,
     };
     match change.kind {
-        AcceptedKind::Revised { choice } => {
+        AcceptedKind::Revised { ref fields } => {
             item.change = "revised";
-            item.choice = Some(choice.to_owned());
+            item.choice = fields.choice.map(|[_, proposed]| proposed.to_owned());
+            item.changed = fields.names().into_iter().map(str::to_owned).collect();
         }
         AcceptedKind::Removed { heir, stopped } => {
             item.change = "removed";
@@ -70,22 +75,142 @@ pub(super) fn accepted_item(change: &AcceptedChange<'_>, restorer: Restorer<'_>)
             item.change = "deleted";
             item.into = into.map(str::to_owned);
             item.commit = holder.map(str::to_owned);
-            item.answer = None;
-            item.restore = holder.map(|holder| restore(change.name, holder, restorer));
         }
+        AcceptedKind::Accepted { .. } => item.change = "accepted",
+        AcceptedKind::AcceptedByHand(_) => item.change = "accepted_by_hand",
     }
     item
 }
 
-/// The `git restore` of the file of the decision `name` from `holder`, the
-/// commit that holds it, in the repository `restorer` names.
-fn restore(name: &str, holder: &str, restorer: Restorer<'_>) -> String {
-    match restorer {
-        Restorer::Project { dir } => {
-            format!("git restore {BOTH} --source={holder} -- {dir}/{DECISIONS_DIR}/{name}.toml")
+/// The command that restores what `change` changed of the text the owner
+/// accepted, and the answer it asks for: `trurlic accept` answered
+/// `reject` where the change waits; a `git restore` of a deleted file from
+/// the revision that holds it; for an acceptance, the file as the side
+/// before held it, and for one by hand, as it was before the hand edit,
+/// every write since undone. None where no revision holds the file, or
+/// where there is no `restorer`, as for a graph directory no shell word
+/// spells.
+fn restore_of(
+    change: &AcceptedChange<'_>,
+    restorer: Option<Restorer<'_>>,
+) -> (Option<String>, Option<&'static str>) {
+    let name = change.name;
+    match change.kind {
+        AcceptedKind::Revised { .. }
+        | AcceptedKind::Removed { .. }
+        | AcceptedKind::Merged { .. } => {
+            let accept = format!("trurlic accept {}", shell::word(name));
+            (Some(accept), Some("reject"))
         }
-        Restorer::Graph { dir } => {
-            format!("git -C {dir} restore {BOTH} --source={holder} -- {DECISIONS_DIR}/{name}.toml")
+        AcceptedKind::Deleted { holder, .. } => {
+            let restored = restorer.zip(holder);
+            (
+                restored.map(|(restorer, holder)| restorer.restore(name, holder)),
+                None,
+            )
+        }
+        AcceptedKind::Accepted { holder } => (
+            restorer.map(|restorer| restorer.side_before(name, holder)),
+            None,
+        ),
+        AcceptedKind::AcceptedByHand(hand) => {
+            (restorer.map(|restorer| restorer.by_hand(name, hand)), None)
+        }
+    }
+}
+
+impl AcceptedItem {
+    /// The line that states it with the command that restores it, as the
+    /// commit gate and `trurlic check` print it.
+    pub(crate) fn line(&self) -> String {
+        let decision = &self.decision;
+        let restore = |what: &str| match (&self.restore, self.answer) {
+            (Some(restore), Some(answer)) => format!("; `{restore}`, answered {answer}, {what}"),
+            (Some(restore), None) => format!("; `{restore}` {what}"),
+            (None, _) => String::new(),
+        };
+        match self.change {
+            "accepted" => format!(
+                "`{decision}` is accepted in this change, by `trurlic accept` or by hand, \
+                 which a tracked graph cannot tell apart{}",
+                restore("restores the side before")
+            ),
+            "accepted_by_hand" => format!(
+                "`{decision}` is accepted by a hand edit, as the graph's history tells{}",
+                restore("restores its file as it was before that edit, every write since undone")
+            ),
+            // A revision, a removal or a merge that waits, or a deletion.
+            change => {
+                let origin = self.origin.as_ref().map_or_else(String::new, |origin| {
+                    format!(" under the origin {origin:?}")
+                });
+                let into = self
+                    .into
+                    .as_ref()
+                    .map_or_else(String::new, |into| format!(" into `{into}`"));
+                format!(
+                    "`{decision}`, which the owner accepted, is {change}{into}{origin}{}",
+                    restore("restores it")
+                )
+            }
+        }
+    }
+}
+
+impl Restorer<'_> {
+    /// The `git restore` of the file of the decision `name` from `holder`,
+    /// the revision that holds it, in the repository this names.
+    fn restore(self, name: &str, holder: &str) -> String {
+        let source = shell::word(&format!("--source={holder}"));
+        match self {
+            Self::Project { dir } => {
+                let file = shell::word(&format!("{dir}/{DECISIONS_DIR}/{name}.toml"));
+                format!("git restore {BOTH} {source} -- {file}")
+            }
+            Self::Graph { dir } => {
+                let file = shell::word(&format!("{DECISIONS_DIR}/{name}.toml"));
+                format!(
+                    "git -C {} restore {BOTH} {source} -- {file}",
+                    shell::word(dir)
+                )
+            }
+        }
+    }
+
+    /// The deletion of the file of the decision `name`, out of the
+    /// project's index too under `tracked`. A shared graph's index is never
+    /// judged: the disk is.
+    fn remove(self, name: &str) -> String {
+        match self {
+            Self::Project { dir } => {
+                let file = shell::word(&format!("{dir}/{DECISIONS_DIR}/{name}.toml"));
+                format!("git rm --cached --ignore-unmatch --quiet -- {file} && rm -f -- {file}")
+            }
+            Self::Graph { dir } => {
+                let file = shell::word(&format!("{dir}/{DECISIONS_DIR}/{name}.toml"));
+                format!("rm -f -- {file}")
+            }
+        }
+    }
+
+    /// The command that brings back the file of the decision `name` as
+    /// `holder` held it, or where it held none, its deletion.
+    fn side_before(self, name: &str, holder: Option<&str>) -> String {
+        match holder {
+            Some(holder) => self.restore(name, holder),
+            None => self.remove(name),
+        }
+    }
+
+    /// The command that undoes `hand`, the hand edit that wrote the
+    /// accepted text of the decision `name`: the file it changed back as it
+    /// was before, and where a rename since took the text to `name`, that
+    /// file deleted.
+    fn by_hand(self, name: &str, hand: &ByHand) -> String {
+        let before = self.side_before(&hand.from, hand.holder.as_deref());
+        match hand.from == name {
+            true => before,
+            false => format!("{before} && {}", self.remove(name)),
         }
     }
 }
@@ -130,21 +255,27 @@ pub(super) fn touched_item(touched: &Touched<'_>, alternatives: bool) -> Touched
 
 /// `touch` as a touched decision lists it: its anchor and how.
 fn touch_item(touch: &Touch<'_>) -> TouchItem {
-    let (how, cause, paths) = match &touch.how {
-        How::Code(CodeEdit::Changed) => ("code_changed", None, None),
-        How::Code(CodeEdit::Added) => ("code_added", None, None),
-        How::Code(CodeEdit::Removed) => ("code_removed", None, None),
-        How::Unjudged(unjudged) => ("unjudged", Some(cause(unjudged)), None),
-        How::File(Edit::Added) => ("file_added", None, None),
-        How::File(Edit::Deleted) => ("file_deleted", None, None),
-        How::File(Edit::Modified) => ("file_modified", None, None),
-        How::Directory(paths) => ("under_directory", None, Some(*paths)),
+    let whole = |path: &str| Some(format!("{}::{path}", touch.anchor.file()));
+    let (how, cause, was, now, paths) = match &touch.how {
+        How::Code(CodeEdit::Changed) => ("code_changed", None, None, None, None),
+        How::Code(CodeEdit::Added) => ("code_added", None, None, None, None),
+        How::Code(CodeEdit::Removed) => ("code_removed", None, None, None, None),
+        How::Code(CodeEdit::Replaced { was, now }) => {
+            ("code_replaced", None, whole(was), whole(now), None)
+        }
+        How::Unjudged(unjudged) => ("unjudged", Some(cause(unjudged)), None, None, None),
+        How::File(Edit::Added) => ("file_added", None, None, None, None),
+        How::File(Edit::Deleted) => ("file_deleted", None, None, None, None),
+        How::File(Edit::Modified) => ("file_modified", None, None, None, None),
+        How::Directory(paths) => ("under_directory", None, None, None, Some(*paths)),
     };
     TouchItem {
         anchor: touch.anchor.to_string(),
         proof: touch.proof,
         how,
         cause,
+        was,
+        now,
         paths,
     }
 }
@@ -208,17 +339,11 @@ fn revised(item: &mut RevisionItem, from: Option<&str>, fields: &Fields<'_>) {
         item.choice_before = Some(before.to_owned());
         item.choice = Some(after.to_owned());
     }
-    let changed = [
-        ("reason", fields.reason),
-        ("proof", fields.proof),
-        ("component", fields.component.is_some()),
-        ("status", fields.status.is_some()),
-    ];
-    item.changed = changed
-        .into_iter()
-        .filter(|(_, changed)| *changed)
-        .map(|(name, _)| name.to_owned())
-        .collect();
+    // The choice is its pair, and each list its entries added and removed.
+    let shown = ["choice", "alternatives", "anchors", "depends_on"];
+    let changed = fields.names().into_iter();
+    let changed = changed.filter(|name| !shown.contains(name));
+    item.changed = changed.map(str::to_owned).collect();
     item.alternatives_added = owned(&fields.alternatives.added);
     item.alternatives_removed = owned(&fields.alternatives.removed);
     // clone: the item outlives the revision it reads.
@@ -256,6 +381,10 @@ pub(super) fn coverage_items(coverage: &review::Coverage) -> Vec<UncoveredItem> 
             })
             .collect(),
         omitted: 0,
+        unindexed: file.unindexed.map(|unindexed| match unindexed {
+            Unindexed::NoResolver => "is of a kind no resolver reads".to_owned(),
+            Unindexed::Refused(fault) => fault.to_string(),
+        }),
     });
     files.collect()
 }
@@ -268,22 +397,38 @@ pub(super) fn coverage_counts(coverage: review::Coverage) -> CoverageReport {
         test_definitions: coverage.test_definitions,
         outside: coverage.outside,
         not_code: coverage.not_code,
+        unindexed: coverage.unindexed,
         path_dependency: coverage.path_dependency,
         passed_over: coverage.passed_over,
         files: crate::tools::part::Listed::all(Vec::new()).cut(None, ""),
     }
 }
 
-pub(super) fn hunk_item(hunk: &review::Hunk) -> HunkItem {
+/// The items of `hunks`, each naming why the coverage leaves its file out,
+/// where it does.
+pub(super) fn hunk_items(hunks: &review::Hunks) -> Vec<HunkItem> {
     let run = |run: &review::Run| RunItem {
         start: run.start,
         count: run.count,
     };
-    HunkItem {
+    let left_out = hunks.left_out.map(left_out_cause);
+    let items = hunks.hunks.iter().map(|hunk| HunkItem {
         start: hunk.run.start,
         count: hunk.run.count,
         uncovered: hunk.uncovered.iter().map(run).collect(),
         omitted: 0,
+        left_out,
+    });
+    items.collect()
+}
+
+/// Why the coverage leaves a file out, as its count names it.
+const fn left_out_cause(left_out: LeftOut) -> LeftOutCause {
+    match left_out {
+        LeftOut::NotCode => LeftOutCause::NotCode,
+        LeftOut::Unindexed(_) => LeftOutCause::Unindexed,
+        LeftOut::PathDependency => LeftOutCause::PathDependency,
+        LeftOut::PassedOver => LeftOutCause::PassedOver,
     }
 }
 

@@ -466,6 +466,7 @@ mod tests {
             interdiff_cause: None,
             graph_since: None,
             history_cut: false,
+            decisions_today: false,
         }
     }
 
@@ -476,6 +477,7 @@ mod tests {
             test_definitions: 0,
             outside: 0,
             not_code: 0,
+            unindexed: 0,
             path_dependency: 0,
             passed_over: 0,
             files: Listed::all(Vec::new()).frame(),
@@ -490,6 +492,8 @@ mod tests {
             proof: false,
             how: "code_changed",
             cause: None,
+            was: None,
+            now: None,
             paths: None,
         };
         TouchedItem {
@@ -523,6 +527,7 @@ mod tests {
             outside_lines: 0,
             definitions: (0..definitions).map(definition).collect(),
             omitted: 0,
+            unindexed: None,
         }
     }
 
@@ -542,6 +547,7 @@ mod tests {
             change: "revised",
             accepted_choice: "x".repeat(200),
             choice: Some("y".repeat(200)),
+            changed: vec!["choice".to_owned()],
             into: None,
             governs: None,
             commit: None,
@@ -560,6 +566,7 @@ mod tests {
             count: 2 * runs,
             uncovered: (0..runs).map(run).collect(),
             omitted: 0,
+            left_out: None,
         }
     }
 

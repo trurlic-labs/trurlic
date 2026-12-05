@@ -12,7 +12,7 @@
   <img src="https://img.shields.io/badge/license-Apache--2.0-blue?style=flat-square" alt="License">
   <img src="https://img.shields.io/badge/rust-1.90%2B-orange?style=flat-square" alt="Rust">
   <br>
-  <a href="SECURITY.md">Report a vulnerability</a> · <a href="CONTRIBUTING.md">Contributing</a> · <a href="CHANGELOG.md">Changelog</a>
+  <a href="https://trurlic-docs.pages.dev/">Documentation</a> · <a href="SECURITY.md">Report a vulnerability</a> · <a href="CONTRIBUTING.md">Contributing</a> · <a href="CHANGELOG.md">Changelog</a>
 </p>
 
 ---
@@ -25,6 +25,8 @@ Trurlic keeps a project's architecture decisions next to its code and holds codi
 - **Checked without a model.** `trurlic check` fails when an anchor no longer resolves or the code breaks a rule a decision states.
 
 Trurlic makes no LLM call. The reasoning is your agent's; the record and the checks are deterministic.
+
+This file is the short version. The [documentation](https://trurlic-docs.pages.dev/) holds the guides and the reference.
 
 ## Install
 
@@ -56,7 +58,7 @@ trurlic install --git-hook              # optional: the commit gate
 
 Then ask your agent for a design or a change, as usual.
 
-**Placement.** `tracked` commits `.trurlic/` with the code; every clone and worktree carries its own. `shared` keeps it out of the project's git: one graph serves every worktree, with its own history in `.trurlic/.git`, one commit per write.
+**Placement.** `tracked` commits `.trurlic/` with the code; every clone and worktree carries its own. `shared` keeps it out of the project's git: one graph serves every worktree, with its own history in `.trurlic/.git`, one commit per write. [More](https://trurlic-docs.pages.dev/guides/placement/).
 
 **Other MCP clients.** Register `trurlic serve` as a stdio server:
 
@@ -71,9 +73,9 @@ Then ask your agent for a design or a change, as usual.
 }
 ```
 
-and write the protocol into the project's `AGENTS.md` with `trurlic install --project`.
+and write the protocol into the project's `AGENTS.md` with `trurlic install --project`. [More](https://trurlic-docs.pages.dev/integrations/other-clients/).
 
-**Commit gate.** The hooks `pre-commit` and `pre-merge-commit` run `trurlic hook pre-commit` on what the commit stages. It reports what `trurlic check` would find there, and each change to a decision that waits for your answer. It blocks nothing unless `.trurlic/project.toml` sets `[hooks] commit = "block"`.
+**Commit gate.** The hooks `pre-commit` and `pre-merge-commit` run `trurlic hook pre-commit` on what the commit stages. It reports what `trurlic check` would find there, and each change to a decision that waits for your answer. It blocks nothing unless `.trurlic/project.toml` sets `[hooks] commit = "block"`, at `HEAD` or in the commit: the stricter of the two files judges it, and a decision asks you first where either file's `[ownership] ask_first` lists its component, so no commit lowers its own bar. [More](https://trurlic-docs.pages.dev/guides/commit-gate/).
 
 `install` never replaces a file, a hook or an MCP entry of yours. `--remove` with the same arguments takes away what was added; an instruction file loses its block and stays.
 
@@ -96,7 +98,11 @@ The agent works through five MCP tools:
 
 A proposed decision binds like an accepted one. A decision that asks you first is not built on until you answer: one a rule holds, and one of a component listed in `[ownership] ask_first` (by default the project-wide decisions, `project`).
 
+Only `accept` accepts. Under `shared` the graph's own history shows an acceptance a hand edit of the files wrote: `check` fails on it, and `accept` refuses until it is restored. Whoever rewrites or removes that history itself is not told from you. Under `tracked` your answer and a hand edit of the file write the same diff, which no tool can tell apart: `review` and the commit gate list each acceptance a change holds for you to judge.
+
 Every tool result fits 24 KiB; a longer one is paged or names each cut in `truncated`.
+
+Every tool has a command on the same code, and each command documents its arguments in `--help`: the [CLI reference](https://trurlic-docs.pages.dev/reference/cli/) lists them.
 
 ## Rules
 
@@ -138,75 +144,17 @@ $ trurlic check
 error: 1 consistency error(s) found
 ```
 
-- `nodes`: the files or directories the rule judges, each alone. Its non-test code may name nothing outside itself.
-- `names_only`: the nodes it may name after all.
-- `ordered = true`: each node may also name the nodes listed before it.
-
-A rule reads the paths Rust code writes and the dependencies a `Cargo.toml` states. It does not see macro output, method calls or fields, and a file of another language leaves it undecided. A broken rule of an accepted decision is an error; an undecided one is a warning; a rule of a decision you never accepted only notes. `trurlic status --section rules` lists what every rule finds.
+A rule reads the paths Rust code writes and the dependencies a `Cargo.toml` states. It does not see macro output, method calls or fields, and a file of another language leaves it undecided. `trurlic status --section rules` lists what every rule finds.
 
 The other proof names a test, `proof = { test = { file = "tests/store.rs", symbol = "a_write_is_one_commit" } }`. `check` verifies that it names a test; Trurlic never runs it.
 
-## The files
+The [rules guide](https://trurlic-docs.pages.dev/guides/rules/) has the rule's keys, layers and severities.
 
-```
-.trurlic/
-  project.toml              format_version, name, placement, [quality], [ownership], [hooks]
-  components/<name>.toml    description
-  decisions/<name>.toml     one decision; the file stem is its name
-  .state/                   lock and index cache; kept out of git
-```
+## Limits of the index
 
-The format is 0.6.0; `trurlic migrate` carries an older graph to it. A decision's keys:
+The index runs no preprocessor and expands no macro. An item a Rust macro invocation produces is no definition: anchor the macro, an item written outside the invocation such as a method in the type's `impl`, or the file. Before a C or C++ file is parsed, the macros the tree's own headers define as attributes, specifiers or a namespace's opening and closing are blanked; what a function-like macro writes, a macro defined outside the tree, and the segments of a namespace a macro opens stay unseen.
 
-| Key | Holds |
-|---|---|
-| `component` | A component's name, or `project` for a project-wide decision |
-| `choice` | One line: the constraint |
-| `reason` | Why it holds and what breaks without it |
-| `alternatives` | The options rejected, each with why |
-| `status` | `proposed` or `accepted`; with `accepted_via` (`elicitation`, `cli` or `ui`) once accepted, and `[accepted_text]` while a revision of an accepted decision waits |
-| `origin` | The change that last wrote its text |
-| `created` | When it was recorded |
-| `anchors` | Where it applies: `{ file = "src/auth/token.rs", symbol = "sign" }`; the symbol is optional |
-| `depends_on` | The decisions it builds on |
-| `proof` | A rule or a test |
-| `[removal]` | A removal or merge of an accepted decision that waits for you |
-
-**Anchors.** `file` is a path from the code root, a file or a directory. `symbol` is a `::`-separated path of names from the outermost container:
-
-| Source | Example |
-|---|---|
-| Rust, Python, TypeScript, JavaScript, C, C++ | `Store::open` |
-| Rust trait impl | `Config::<Display>::fmt` |
-| TOML or JSON key | `profile::release::panic` |
-| Markdown heading, under its parents | `Install::From source` |
-| Makefile target | `ci` |
-
-**Limits of the index.** It runs no preprocessor and expands no macro. An item a Rust macro invocation produces is no definition: anchor the macro, an item written outside the invocation such as a method in the type's `impl`, or the file. Before a C or C++ file is parsed, the macros the tree's own headers define as attributes, specifiers or a namespace's opening and closing are blanked; what a function-like macro writes, a macro defined outside the tree, and the segments of a namespace a macro opens stay unseen.
-
-**Hand edits** are legal. Every load validates the files, `trurlic check` reports what is wrong, and `trurlic fmt` rewrites each file in canonical form, so branches merge cleanly. `[quality]` in `project.toml` sets limits and patterns that `apply` holds every decision it writes to; [`examples/quality.toml`](examples/quality.toml) is a complete table.
-
-## CLI
-
-| Command | Purpose |
-|---|---|
-| `trurlic init --placement <tracked\|shared>` | Create `.trurlic/` in the current directory |
-| `trurlic install` | The MCP entry and skills (`claude-code`), the protocol block (`--project`), the commit gate (`--git-hook`); `--remove` undoes each |
-| `trurlic serve` | The MCP server, on stdio |
-| `trurlic brief --json <file>...` | The `brief` tool's JSON; `--component <name>` for a component |
-| `trurlic apply <file>` | A batch of ops from a JSON file, or `-` for stdin |
-| `trurlic accept [<name>...] [--origin <change>]` | Answer the proposals on a terminal |
-| `trurlic status` | The graph at a glance; `--section <name>` for one section |
-| `trurlic review` | The work tree against where its branch forked; `--staged`, `--base`, `--range` |
-| `trurlic check` | Validate the graph, its placement in git, its anchors and its rules; `--json` for the whole verdict |
-| `trurlic map --json [<node>]` | The code tree a level at a time, with the decisions on each node; `--decisions`, `--frame <file>`, `--search <text>` |
-| `trurlic fmt` | Rewrite each file of `.trurlic/` into canonical form |
-| `trurlic migrate` | Carry `.trurlic/` to the current format; `--dry-run` shows what would change |
-| `trurlic ui` | Serve the owner's page on 127.0.0.1:7387 (`--port` for another) |
-
-`trurlic ui` prints an address carrying a token made at the server's start; a request without it gets nothing of the graph. The page shows the queue of proposals with what `check` finds, each decision whole, the code tree with its decisions, and a file with its decisions beside its lines, and it takes your answers.
-
-Each command documents its arguments in `--help`; each tool in its description and schema, which `tools/list` gives every MCP client.
+The [anchors guide](https://trurlic-docs.pages.dev/guides/anchors/) has the symbol grammar of each language, the findings and their repairs.
 
 ## License
 

@@ -41,7 +41,9 @@ breaks its rule is not shown (`text_fault`). An alternative the owner prefers is
 nowhere: it comes back in `preferred` with a prompt to revise the decision to it. A declined form leaves its decisions waiting; a cancelled one ends the asking, \
 the earlier answers written. Refused as `cannot_ask` when the client takes no form \
 (elicitation): the owner answers with `trurlic accept` in a terminal or on the page `trurlic \
-ui` serves.";
+ui` serves. Under `shared`, refused as `accepted_by_hand`, before any form and again before the \
+write, while the graph holds an accepted text its history tells a hand edit wrote, each named \
+with its restore.";
 
 /// The most decisions one call names.
 const MAX_NAMES: usize = 100;
@@ -435,6 +437,30 @@ mod tests {
         );
         assert_eq!(owner.replies.len(), 1, "a form was put");
         assert!(proposed(&store, "p1"));
+    }
+
+    /// A revision of the reason alone is asked as a revision, its
+    /// rejection restoring the accepted text, in a form that shows the
+    /// choice once and names the field the revision changes.
+    #[test]
+    fn a_revision_of_the_reason_alone_is_asked_as_a_revision_naming_the_reason() {
+        let (tmp, _store) = project();
+        apply(&tmp, Some("before"), vec![record("kept", "Kept")]);
+        let mut first = Scripted::new([Reply::Chose(0)]);
+        accept(&tmp, json!({ "names": ["kept"] }), &mut first).unwrap();
+        let revise = json!({ "op": "revise", "name": "kept", "reason": "Revised by a test" });
+        apply(&tmp, Some("change"), vec![revise]);
+        let reject = 2;
+        let mut owner = Scripted::new([Reply::Chose(reject)]);
+
+        let accepted = accept(&tmp, json!({ "names": ["kept"] }), &mut owner).unwrap();
+
+        let message = &owner.asked[0].message;
+        assert!(message.starts_with("`kept` revises"), "{message}");
+        assert!(!message.contains("Accepted choice"), "{message}");
+        assert!(message.contains("\nRevised: reason\n"), "{message}");
+        assert_eq!(place(&owner.asked[0], FormAnswer::Reject), reject);
+        assert_eq!(outcomes(&accepted), [("kept", Done::Restored)]);
     }
 
     /// Under an origin a decision a rule holds, outside every component

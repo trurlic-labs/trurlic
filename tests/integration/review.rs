@@ -7,7 +7,7 @@
 use crate::golden::{assert_golden, redacted};
 use serde_json::json;
 
-use crate::harness::{McpClient, Project, git, trurlic, trurlic_ok, trurlic_refused};
+use crate::harness::{McpClient, Project, anchored, git, trurlic, trurlic_ok, trurlic_refused};
 
 /// Two functions in a Rust file and two in a Python file.
 const RUST: &str = "pub fn load() -> u32 {\n    1\n}\n\npub fn save() -> u32 {\n    2\n}\n";
@@ -407,7 +407,8 @@ fn a_report_past_its_budget_counts_the_decisions_it_leaves_out() {
 /// of each label among them, in the order of a brief: a revision of one
 /// that asks first shows the accepted choice standing, any other revision
 /// the proposed choice binding, one a rule holds says so and asks first,
-/// and one a test holds says so alone.
+/// and one a test holds says so alone. A function removed beside a method
+/// of its name says what its symbol names now.
 #[test]
 fn the_report_lists_each_touch_and_label_in_order() {
     let revised = "status = \"proposed\"\norigin = \"rework\"\n";
@@ -436,7 +437,14 @@ fn the_report_lists_each_touch_and_label_in_order() {
             "status = \"proposed\"\n",
         ),
         ("h-untouched", "store", &["app/view.py::render"], ACCEPTED),
+        ("i-area", "store", &["src/shape.rs::area"], ACCEPTED),
     ]);
+    let method =
+        "pub struct Square;\nimpl Square {\n    pub fn area() -> u32 {\n        4\n    }\n}\n";
+    project.source(
+        "src/shape.rs",
+        &format!("pub fn area() -> u32 {{\n    1\n}}\n{method}"),
+    );
     for revision in ["decisions/c-save.toml", "decisions/d-parse.toml"] {
         project.write(
             revision,
@@ -451,6 +459,7 @@ fn the_report_lists_each_touch_and_label_in_order() {
     );
     project.source("app/view.py", &PYTHON.replace("return 1", "return 0"));
     project.source("src/new.rs", "pub fn fresh() {}\n");
+    project.source("src/shape.rs", method);
 
     let report = trurlic_ok(project.path(), &["review"]);
 
@@ -581,6 +590,99 @@ fn a_range_reviews_the_decisions_its_commits_changed_and_an_origin_narrows_them(
     listed.sort();
     assert_eq!(listed, both, "{ranged}");
     assert_eq!(changed(&narrowed), ["\"added\" \"third\""], "{narrowed}");
+}
+
+/// Under `tracked` a range is judged by the graph its end holds: a
+/// decision recorded after that end, anchored on a definition the end
+/// lacks, is no finding of it, and a range whose end holds the decision
+/// reports its anchor.
+#[test]
+fn a_tracked_range_is_judged_by_the_decisions_its_end_holds() {
+    let project = on_both_functions();
+    project.source("src/store.rs", &RUST.replace("    1", "    10"));
+    commit(&project);
+    project.source("src/store.rs", &RUST.replace("    1", "    11"));
+    anchored(&project, "on-cache", &["src/store.rs::Cache"], "proposed");
+    commit(&project);
+    let cached = format!("{}pub struct Cache;\n", RUST.replace("    1", "    11"));
+    project.source("src/store.rs", &cached);
+    commit(&project);
+
+    let before = json(&project, &["--range", "HEAD~3..HEAD~2"]);
+    let holding = json(&project, &["--range", "HEAD~2..HEAD~1"]);
+
+    let found = |report: &serde_json::Value| -> Vec<String> {
+        let items = report["anchors"]["items"].as_array().unwrap();
+        let decision = |item: &serde_json::Value| item["decision"].as_str().unwrap().to_owned();
+        items.iter().map(decision).collect()
+    };
+    assert_eq!(found(&before), Vec::<String>::new(), "{before}");
+    assert_eq!(found(&holding), ["on-cache"], "{holding}");
+}
+
+/// The graph files a range's end may hold that do not read as their kind:
+/// a decision file, and a `project.toml` of an older format.
+const UNREAD_AT_END: [(&str, &str); 2] = [
+    ("decisions/on-load.toml", "choice = [unclosed\n"),
+    (
+        "project.toml",
+        "format_version = \"0.5.0\"\nname = \"old\"\n",
+    ),
+];
+
+/// A project whose commit `HEAD~1` holds `bytes` at the graph's `file`,
+/// which do not read as its kind, and changes the code: the end of the
+/// range `HEAD~2..HEAD~1`. `HEAD` mends the file and rewrites the accepted
+/// choice of `on-load`.
+fn unread_at_a_range_s_end((file, bytes): (&str, &str)) -> Project {
+    let project = on_both_functions();
+    let path = project.node(file);
+    let text = std::fs::read_to_string(&path).unwrap();
+    std::fs::write(&path, bytes).unwrap();
+    project.source("src/store.rs", &RUST.replace("    1", "    10"));
+    commit(&project);
+    std::fs::write(&path, text).unwrap();
+    let decision = project.node("decisions/on-load.toml");
+    let rewritten = std::fs::read_to_string(&decision)
+        .unwrap()
+        .replace("Choice of on-load", "Choice of on-load, rewritten");
+    std::fs::write(&decision, rewritten).unwrap();
+    commit(&project);
+    project
+}
+
+/// A range whose end's graph does not read, by a decision file or by its
+/// `project.toml`, is judged by the decisions on disk today, which its
+/// summary and a line say.
+#[test]
+fn a_tracked_range_whose_end_s_graph_does_not_read_says_today_s_decisions_judge_it() {
+    for unread in UNREAD_AT_END {
+        let project = unread_at_a_range_s_end(unread);
+
+        let report = json(&project, &["--range", "HEAD~2..HEAD~1"]);
+        let text = trurlic_ok(project.path(), &["review", "--range", "HEAD~2..HEAD~1"]);
+
+        assert_eq!(report["summary"]["decisions_today"], true, "{report}");
+        let line = "\nThe decisions on disk today judge it, not those of the range's end.\n";
+        assert!(text.contains(line), "{text}");
+    }
+}
+
+/// A range whose end's graph does not read, by a decision file or by its
+/// `project.toml`, compares no side of the graph with today's: it lists no
+/// change of a decision, though today's text of one differs from the
+/// range's start.
+#[test]
+fn a_tracked_range_whose_end_s_graph_does_not_read_lists_no_change_of_the_graph() {
+    for unread in UNREAD_AT_END {
+        let project = unread_at_a_range_s_end(unread);
+
+        let report = json(&project, &["--range", "HEAD~2..HEAD~1"]);
+
+        assert_eq!(report["summary"]["interdiff_read"], false, "{report}");
+        assert_eq!(report["accepted_changes"]["total"], 0, "{report}");
+        assert_eq!(report["interdiff"]["total"], 0, "{report}");
+    }
 }
 
 /// No review writes the project's index, though a file whose time moved
@@ -731,6 +833,77 @@ fn an_unmerged_file_is_reported_unmerged() {
             "{report}"
         );
     }
+}
+
+/// A file of code past the 1 MiB a Rust file is indexed within, and one
+/// of a kind no resolver reads, are each named unindexed with its cause,
+/// alike in the text, the JSON and the MCP tool: neither has a line
+/// outside every definition, and the hunks of each are unindexed.
+#[test]
+fn a_file_the_index_holds_none_of_is_named_unindexed_in_every_form() {
+    let project = on_both_functions();
+    project.source("src/big.rs", &"// filler\n".repeat(110_000));
+    project.source("kernels/add.cu", "__global__ void add() {}\n");
+    let (mut client, _) = McpClient::connect(&project);
+
+    let text = trurlic_ok(project.path(), &["review"]);
+    let reported = json(&project, &[]);
+    let tool = client.call_tool("review", json!({}));
+    let hunks = trurlic_ok(
+        project.path(),
+        &["review", "--section", "hunks", "--path", "src/big.rs"],
+    );
+
+    let coverage = &reported["coverage"];
+    assert_eq!(tool["coverage"], *coverage);
+    assert_eq!(
+        (&coverage["unindexed"], &coverage["outside"]),
+        (&2.into(), &0.into())
+    );
+    let named: Vec<(&str, &str)> = coverage["files"]["items"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .map(|file| {
+            (
+                file["path"].as_str().unwrap(),
+                file["unindexed"].as_str().unwrap(),
+            )
+        })
+        .collect();
+    let refused = "is 1100000 bytes, over the 1048576 its kind is indexed within";
+    assert_eq!(
+        named,
+        [
+            ("kernels/add.cu", "is of a kind no resolver reads"),
+            ("src/big.rs", refused)
+        ]
+    );
+    assert!(
+        text.contains(&format!("  src/big.rs (added): unindexed, it {refused}\n")),
+        "{text}"
+    );
+    assert!(!text.contains("outside every definition"), "{text}");
+    assert!(hunks.ends_with("\n  +1,110000 (unindexed)\n"), "{hunks}");
+}
+
+/// Files the index holds none of come after the files with uncovered
+/// code, so assets that fill a page never push an uncovered definition
+/// late in path order off the first.
+#[test]
+fn an_uncovered_definition_is_on_the_first_page_before_many_unindexed_files() {
+    let project = on_both_functions();
+    for at in 0..400 {
+        project.source(&format!("assets/image-{at:04}.png"), "png");
+    }
+    project.source("src/store.rs", &format!("{RUST}\npub fn added() {{}}\n"));
+
+    let report = json(&project, &["--section", "coverage"]);
+
+    let files = &report["coverage"]["files"];
+    assert!(files["omitted"].as_u64().unwrap() > 0, "{files}");
+    assert_eq!(files["items"][0]["path"], "src/store.rs");
+    assert_eq!(files["items"][0]["definitions"][0]["name"], "added");
 }
 
 /// An anchored file made a symbolic link to a file outside the code root
@@ -906,9 +1079,8 @@ fn a_fifo_at_a_staged_path_is_a_change_answered_at_once() {
 }
 
 /// Under `core.fileMode=false` a file taken out of the index and kept with
-/// `HEAD`'s bytes and another executable bit is no change: git would not
-/// read the bit, and the mode of a path the index does not hold is not
-/// compared.
+/// `HEAD`'s bytes and an execute bit `HEAD`'s file lacks is no change: git
+/// would stage no execute bit.
 #[cfg(unix)]
 #[test]
 fn a_kept_file_whose_executable_bit_git_ignores_is_no_change() {

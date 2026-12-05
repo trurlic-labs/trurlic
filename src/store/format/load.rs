@@ -28,7 +28,9 @@ use super::canonical::{Canonical, is_canonical};
 use super::regular::{ReadFailure, read_regular};
 use crate::store::graph::{NodeFile, ProjectState};
 use crate::store::model::limits::MAX_NODE_FILE_BYTES;
-use crate::store::model::{COMPONENTS_DIR, Component, DECISIONS_DIR, Decision, Project};
+use crate::store::model::{
+    COMPONENTS_DIR, Component, DECISIONS_DIR, Decision, PROJECT_FILE, Project,
+};
 
 /// The bytes of the node file or `project.toml` at `path`, its symlinks
 /// followed, refused when it is no regular file and unread past
@@ -90,9 +92,9 @@ pub(in crate::store) fn list_toml_stems(dir: &Path) -> Result<Vec<String>> {
 }
 
 /// The bytes of graph files that stand in for the disk's in a load, by
-/// path from the graph's root (`decisions/<name>.toml`): `None` where the
-/// side read has no file there. A node file it does not name is read from
-/// disk.
+/// path from the graph's root (`decisions/<name>.toml`, `project.toml`):
+/// `None` where the side read has no file there. A file it does not name
+/// is read from disk, and so is `project.toml` where the side holds none.
 pub(crate) type Overlay = BTreeMap<String, Option<Vec<u8>>>;
 
 /// A decision read from the bytes of its file, as a load reads it; `None`
@@ -109,7 +111,8 @@ struct NodeRead<T> {
 }
 
 impl Store {
-    /// The graph of `project`, read from `project_bytes`, and of every node
+    /// The graph of `project`, read from `project_bytes`, or of the
+    /// `project.toml` `overlay` holds in their place, and of every node
     /// file. The two kinds are read concurrently: listing a directory and
     /// waiting for its last file are serial steps of each.
     pub(in crate::store) fn read_graph(
@@ -118,6 +121,10 @@ impl Store {
         project_bytes: &[u8],
         overlay: &Overlay,
     ) -> Result<ProjectState> {
+        let (project, project_bytes) = match overlay.get(PROJECT_FILE) {
+            Some(Some(bytes)) => (overlaid(PROJECT_FILE.to_owned(), bytes)?, bytes.as_slice()),
+            Some(None) | None => (project, project_bytes),
+        };
         let (components, decisions) = rayon::join(
             || self.read_nodes::<Component>(COMPONENTS_DIR, overlay),
             || self.read_nodes::<Decision>(DECISIONS_DIR, overlay),
@@ -219,13 +226,7 @@ fn read_node<T: DeserializeOwned + Canonical>(
     let file = format!("{kind}/{name}.toml");
     let node_bytes;
     let (bytes, node) = match overlay.get(&file) {
-        Some(Some(bytes)) => {
-            let node = toml::from_slice(bytes).map_err(|error| Error::OverlayUnread {
-                file,
-                message: error.message().to_owned(),
-            })?;
-            (bytes, node)
-        }
+        Some(Some(bytes)) => (bytes, overlaid(file, bytes)?),
         Some(None) | None => {
             let path = dir.join(format!("{name}.toml"));
             node_bytes = read_node_bytes(&path)?;
@@ -242,12 +243,22 @@ fn read_node<T: DeserializeOwned + Canonical>(
     })
 }
 
+/// The graph file `file`, from the graph's root, read as `T` from `bytes`,
+/// an overlay's: [`Error::OverlayUnread`] where they are not `T`.
+fn overlaid<T: DeserializeOwned>(file: String, bytes: &[u8]) -> Result<T> {
+    toml::from_slice(bytes).map_err(|error| Error::OverlayUnread {
+        file,
+        message: error.message().to_owned(),
+    })
+}
+
 #[cfg(test)]
 mod tests {
     use std::fs;
 
     use super::*;
     use crate::store::format::canonical;
+    use crate::store::model::CommitGate;
     use crate::store::testing::{
         fifo, sample_component, sample_decision, setup_store, within_bound, write_node,
     };
@@ -275,6 +286,25 @@ mod tests {
         assert_eq!(state.components.keys().collect::<Vec<_>>(), ["auth"]);
         assert_eq!(state.decisions["sign"], sample_decision("auth"));
         assert_eq!(state.non_canonical, []);
+    }
+
+    /// A side of a change is judged by its own `project.toml`, not the
+    /// disk's.
+    #[test]
+    fn an_overlaid_project_toml_stands_for_the_disk_s() {
+        let tmp = TempDir::new().unwrap();
+        let store = setup_store(tmp.path());
+        let disk = fs::read_to_string(store.project_path()).unwrap();
+        let side = format!("{disk}\n[hooks]\ncommit = \"block\"\n");
+        let overlay = Overlay::from([(PROJECT_FILE.to_owned(), Some(side.into_bytes()))]);
+
+        let state = store.load_state_overlaid(&overlay).unwrap();
+
+        assert_eq!(state.project.hooks.commit, CommitGate::Block);
+        assert_eq!(
+            store.load_state().unwrap().project.hooks.commit,
+            CommitGate::Report
+        );
     }
 
     #[test]

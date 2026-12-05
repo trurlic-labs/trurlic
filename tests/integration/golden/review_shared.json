@@ -31,6 +31,9 @@
         "accepted_choice": "Choice of revised",
         "answer": "reject",
         "change": "revised",
+        "changed": [
+          "choice"
+        ],
         "choice": "The revised choice",
         "decision": "revised",
         "origin": "work",
@@ -54,7 +57,8 @@
     "passed_over": 0,
     "path_dependency": 0,
     "test_definitions": 0,
-    "uncovered": 0
+    "uncovered": 0,
+    "unindexed": 0
   },
   "dependents": {
     "items": [],

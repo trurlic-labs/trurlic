@@ -1,0 +1,26 @@
+component = "tools"
+choice = "A revision of accepted text names the fields it changes, from Fields::revised, and shows the accepted choice beside the proposed one only where they differ, in review, the queue and accept"
+reason = "The owner answers a revision by what it changes of the text they accepted. A revision of the reason, the alternatives or the proof alone keeps the choice, so a pair of equal choices hid what it changed. Fields::revised compares the accepted text a revision keeps with the decision's own through the one comparison of two texts that the interdiff reads too, so every surface names the same fields. An accepted change and a queue item carry changed on a revision, and the choice of the other side only where it differs. revised, not the presence of accepted_choice, marks a queue item as a revision, so accept asks a revision that keeps its choice as a revision, whose rejection restores the accepted text."
+alternatives = [
+    "Show both choices on every revision: a revision of the reason alone prints one line twice, and the reader cannot see what it changed",
+    "Reuse the interdiff's fields of the revision: they compare the change's two sides, so a revision that waited before the change names what the change did, not what the owner's answer takes or rejects",
+    "Let each surface compare the two texts itself: the review, the queue and the form would drift on which fields count as changed",
+]
+status = "accepted"
+accepted_via = "ui"
+origin = "a revision names the fields it changed, and a range says when today's decisions judge it"
+created = "2026-12-05T12:14:50.527562814Z"
+anchors = [
+    { file = "src/review/interdiff.rs", symbol = "Fields::revised" },
+    { file = "src/review/interdiff.rs", symbol = "text_fields" },
+    { file = "src/tools/accept/question.rs", symbol = "question" },
+    { file = "src/tools/review/items.rs", symbol = "accepted_item" },
+    { file = "src/tools/status/queue.rs", symbol = "item" },
+]
+depends_on = [
+    "only-project-state-waiting-says-what-waits-for-the-owner",
+]
+
+[proof.test]
+file = "tests/integration/review_graph.rs"
+symbol = "a_revision_of_an_accepted_reason_names_the_field_and_shows_its_choice_once"

@@ -13,8 +13,9 @@
 //! removal takes it away, the file going with the last one. The gate's
 //! refusal is [`REFUSED`]; any other status, a `trurlic` with no gate
 //! among them, is no verdict, and the script says so and lets the commit
-//! through. Every hook is judged before any is written or removed, so a
-//! refusal changes nothing.
+//! through. The gate runs on the left of `||`, in the script and in the
+//! line an owner's hook adds, so `sh -e` keeps that rule. Every hook is
+//! judged before any is written or removed, so a refusal changes nothing.
 
 use std::collections::BTreeSet;
 use std::fs;
@@ -24,6 +25,7 @@ use crate::Error;
 use crate::console::out;
 use crate::git::{self, DotGit};
 use crate::store::replace_program;
+use crate::tools::shell;
 
 use super::super::hook::REFUSED;
 use super::protocol::has_marker;
@@ -60,18 +62,27 @@ fn hook_text(dirs: &BTreeSet<String>) -> String {
          >&2\n    exit 0\nfi\n\
          refused=0\n\
          gate() {{\n    \
-         (cd -- \"$1\" || exit 3; exec {HOOK_COMMAND})\n    \
-         status=$?\n    \
-         case $status in\n        \
-         0) ;;\n        \
-         {REFUSED}) refused=1 ;;\n        \
+         {run} || {{\n        \
+         status=$?\n        \
+         case $status in\n            \
+         {REFUSED}) refused=1 ;;\n            \
          *) echo \"trurlic: the commit gate in $1 gave no verdict (status $status), so this \
-         commit is not checked against its decisions\" >&2 ;;\n    \
-         esac\n\
+         commit is not checked against its decisions\" >&2 ;;\n        \
+         esac\n    \
+         }}\n\
          }}\n\
          {gates}\
-         exit $refused\n"
+         exit $refused\n",
+        run = gate_run("\"$1\""),
     )
+}
+
+/// The subshell that runs the gate in `dir`, a shell word naming a
+/// directory from the top of the work tree. Its status is the gate's, or
+/// 3 where `dir` cannot be entered, so a failed `cd` never reads as the
+/// refusal.
+fn gate_run(dir: &str) -> String {
+    format!("(cd -- {dir} || exit 3; exec {HOOK_COMMAND})")
 }
 
 /// The directories a hook of `install`'s runs the gate in, by its
@@ -205,13 +216,15 @@ fn read_hooks(root: &Path, gate: &str) -> Result<(PathBuf, Vec<Hook>), InstallEr
 }
 
 /// The line an owner's hook, run at the top of the work tree, adds to run
-/// the gate in `gate` and refuse the commit on its refusal alone.
+/// the gate in `gate` and refuse the commit on its refusal alone. The gate
+/// runs on the left of `||`, so a hook under `sh -e` goes on after any
+/// other status, a `trurlic` missing from `PATH` included.
 fn owner_line(gate: &str) -> String {
     let run = match gate {
         "." => HOOK_COMMAND.to_owned(),
-        dir => format!("(cd -- '{dir}' && exec {HOOK_COMMAND})"),
+        dir => gate_run(&shell::word(dir)),
     };
-    format!("{run}; [ $? -ne {REFUSED} ] || exit {REFUSED}")
+    format!("{run} || {{ [ $? -ne {REFUSED} ] || exit {REFUSED}; }}")
 }
 
 /// Whether git can run the file at `path`.
@@ -250,6 +263,88 @@ mod tests {
         assert!(gated(b"gate 'a b'\ngate 'x'y'\ngate '$(id)'\n").is_empty());
         for refused in ["a b", "it's", "a\nb", "$x", "a\\b", "`id`", "\"a\"", ""] {
             assert!(!quotable(refused), "{refused:?}");
+        }
+    }
+
+    /// What a script that runs the gate did: its exit status and whether
+    /// the command after it ran.
+    #[cfg(unix)]
+    #[derive(Debug, PartialEq)]
+    struct Ran {
+        status: Option<i32>,
+        went_on: bool,
+    }
+
+    /// Run `script`, then `echo after`, under `/bin/sh` in a directory
+    /// holding `sub/`, with `-e` where `errexit`, and a `PATH` whose one
+    /// `trurlic` exits `gate`, or that holds none where `gate` is `None`.
+    /// The shell writes that `trurlic` before the script: were this process
+    /// to write it, a child another test's thread forks meanwhile would
+    /// hold it open for writing, and its exec would fail with `ETXTBSY`.
+    #[cfg(unix)]
+    fn ran(script: &str, gate: Option<u8>, errexit: bool) -> Ran {
+        let dir = tempfile::TempDir::new().unwrap();
+        fs::create_dir_all(dir.path().join("sub")).unwrap();
+        fs::create_dir_all(dir.path().join("bin")).unwrap();
+        let stub = gate.map_or_else(String::new, |status| {
+            format!("printf '#!/bin/sh\\nexit {status}\\n' >bin/trurlic\nchmod 755 bin/trurlic\n")
+        });
+        let mut sh = std::process::Command::new("/bin/sh");
+        if errexit {
+            sh.arg("-e");
+        }
+        let output = sh
+            .args([
+                "-c",
+                &format!("{stub}PATH=\"$PWD/bin\"\n{script}\necho after"),
+            ])
+            .current_dir(dir.path())
+            .output()
+            .unwrap();
+        Ran {
+            status: output.status.code(),
+            went_on: String::from_utf8_lossy(&output.stdout).contains("after"),
+        }
+    }
+
+    /// Under `sh` with and without `-e`, the line an owner's hook adds
+    /// ends the hook with the gate's refusal alone: a `trurlic` missing
+    /// from `PATH` or one that gives another status lets the hook go on.
+    #[cfg(unix)]
+    #[test]
+    fn the_owner_s_line_ends_the_hook_on_the_gate_s_refusal_alone() {
+        let refused = Ran {
+            status: Some(i32::from(REFUSED)),
+            went_on: false,
+        };
+        let passed = Ran {
+            status: Some(0),
+            went_on: true,
+        };
+        for gate in [".", "sub"] {
+            let line = owner_line(gate);
+            for errexit in [true, false] {
+                let case = format!("{line:?}, -e {errexit}");
+                assert_eq!(ran(&line, None, errexit), passed, "missing: {case}");
+                assert_eq!(ran(&line, Some(REFUSED), errexit), refused, "{case}");
+                assert_eq!(ran(&line, Some(2), errexit), passed, "2: {case}");
+            }
+        }
+    }
+
+    /// Under `sh` with and without `-e`, the hook `install` writes exits
+    /// with the gate's refusal alone, and 0 where `trurlic` is missing
+    /// from `PATH` or gives another status.
+    #[cfg(unix)]
+    #[test]
+    fn the_hook_install_writes_exits_one_on_the_gate_s_refusal_alone() {
+        let text = hook_text(&BTreeSet::from(["sub".to_owned()]));
+        for errexit in [true, false] {
+            let status = |gate| ran(&text, gate, errexit).status;
+            assert_eq!(status(None), Some(0), "missing, -e {errexit}");
+            let refusal = Some(i32::from(REFUSED));
+            assert_eq!(status(Some(REFUSED)), refusal, "-e {errexit}");
+            assert_eq!(status(Some(2)), Some(0), "2, -e {errexit}");
         }
     }
 }

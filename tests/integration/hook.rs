@@ -9,6 +9,7 @@ use std::ffi::OsString;
 use std::path::{Path, PathBuf};
 use std::process::Output;
 
+use crate::golden::assert_golden;
 use crate::harness::{Project, decision, git, isolated_git, trurlic};
 
 /// What `src/a.rs` holds when it names nothing.
@@ -195,6 +196,29 @@ fn a_commit_whose_staged_decision_does_not_read_is_refused_where_the_gate_blocks
     assert_eq!(head(project.path()), before);
 }
 
+/// A commit whose staged `project.toml` does not read is refused as one
+/// whose staged decision does not read, though the disk's reads.
+#[test]
+fn a_commit_whose_staged_project_toml_does_not_read_is_refused_where_the_gate_blocks() {
+    let project = gated("block", "accepted");
+    let before = head(project.path());
+    let text = project.read("project.toml");
+    project.write("project.toml", "this is not TOML\n");
+    git(project.path(), &["add", "--all"]);
+    project.write("project.toml", &text);
+
+    let output = commit(project.path(), &[]);
+
+    let text = stderr(&output);
+    assert!(!output.status.success(), "the commit passed:\n{text}");
+    assert!(text.contains("could not be checked"), "{text}");
+    assert!(
+        text.contains("`.trurlic/project.toml`, which does not read"),
+        "{text}"
+    );
+    assert_eq!(head(project.path()), before);
+}
+
 #[test]
 fn a_commit_that_breaks_an_accepted_rule_is_reported_and_made_where_the_gate_reports() {
     let project = gated("report", "accepted");
@@ -208,6 +232,134 @@ fn a_commit_that_breaks_an_accepted_rule_is_reported_and_made_where_the_gate_rep
     let text = stderr(&output);
     assert!(text.contains("a-names-nothing"), "{text}");
     assert!(text.contains("trurlic review --staged"), "{text}");
+}
+
+/// A commit that stages `[hooks] commit = "report"` beside a break is
+/// judged by the `"block"` at `HEAD`, and its output names the change.
+#[test]
+fn a_commit_that_stages_report_beside_a_break_is_refused_where_head_blocks() {
+    let project = gated("block", "accepted");
+    let before = head(project.path());
+    let toml = project.read("project.toml");
+    let reporting = toml.replace("\n[hooks]\ncommit = \"block\"\n", "");
+    assert_ne!(reporting, toml, "no [hooks] table to take out:\n{toml}");
+    project.write("project.toml", &reporting);
+    project.source("src/a.rs", BREAKING);
+    git(project.path(), &["add", "--all"]);
+
+    let output = commit(project.path(), &[]);
+
+    assert_refused(&output, project.path(), &before);
+    assert_golden("hook_mode_lowered.txt", &stderr(&output));
+}
+
+/// Set `placement = "shared"` in `project.toml` on disk and take out its
+/// `[hooks] commit = "block"`.
+fn stating_shared(project: &Project) {
+    let toml = project.read("project.toml");
+    let shared = toml
+        .replace("\n[hooks]\ncommit = \"block\"\n", "")
+        .replace("placement = \"tracked\"", "placement = \"shared\"");
+    let stated = ["placement = \"tracked\"", "commit = \"block\""];
+    assert!(!stated.iter().any(|line| shared.contains(line)), "{shared}");
+    project.write("project.toml", &shared);
+}
+
+/// A commit that stages `placement = "shared"` and `[hooks] commit =
+/// "report"` beside a break, while the project's git holds the graph on
+/// both sides, is judged as tracked by the `"block"` at `HEAD`, and its
+/// output names both changes.
+#[test]
+fn a_commit_that_stages_shared_beside_a_break_is_judged_as_tracked_where_head_blocks() {
+    let project = gated("block", "accepted");
+    let before = head(project.path());
+    stating_shared(&project);
+    project.source("src/a.rs", BREAKING);
+    git(project.path(), &["add", "--all"]);
+
+    let output = commit(project.path(), &[]);
+
+    assert_refused(&output, project.path(), &before);
+    assert_golden("hook_placement_changed.txt", &stderr(&output));
+}
+
+/// The index holds the graph as `HEAD` does, so `placement = "shared"`
+/// and `"report"` on disk alone judge nothing.
+#[test]
+fn a_disk_that_states_shared_beside_a_staged_break_is_refused_where_the_index_blocks() {
+    let project = gated("block", "accepted");
+    let before = head(project.path());
+    project.source("src/a.rs", BREAKING);
+    git(project.path(), &["add", "src/a.rs"]);
+    stating_shared(&project);
+
+    let output = commit(project.path(), &[]);
+
+    assert_refused(&output, project.path(), &before);
+}
+
+/// [`stating_shared`], and the graph taken out of the index, as the move
+/// to `shared` is made.
+fn moved_to_shared(project: &Project) {
+    stating_shared(project);
+    git(
+        project.path(),
+        &["rm", "-r", "--cached", "--quiet", ".trurlic"],
+    );
+}
+
+/// The move from `tracked` to `shared` commits under the gate, which names
+/// it.
+#[test]
+fn a_commit_that_takes_the_graph_out_of_git_passes_and_says_so() {
+    let project = gated("block", "accepted");
+    let before = head(project.path());
+    moved_to_shared(&project);
+
+    let output = commit(project.path(), &[]);
+
+    assert_committed(&output, project.path(), &before);
+    let text = stderr(&output);
+    assert!(
+        text.contains("project.toml: the commit takes `.trurlic/` out of the project's git"),
+        "{text}"
+    );
+}
+
+/// A commit that takes the graph out of the project's git beside a break
+/// is judged by the graph on disk, held to the `"block"` at `HEAD`.
+#[test]
+fn a_commit_that_takes_the_graph_out_of_git_beside_a_break_is_refused_where_head_blocks() {
+    let project = gated("block", "accepted");
+    let before = head(project.path());
+    moved_to_shared(&project);
+    project.source("src/a.rs", BREAKING);
+    git(project.path(), &["add", "src/a.rs"]);
+
+    let output = commit(project.path(), &[]);
+
+    assert_refused(&output, project.path(), &before);
+    assert_golden("hook_graph_left_git.txt", &stderr(&output));
+}
+
+#[test]
+fn a_commit_that_stages_block_beside_a_break_is_refused_where_head_reports() {
+    let project = gated("report", "accepted");
+    let before = head(project.path());
+    blocking(&project);
+    project.source("src/a.rs", BREAKING);
+    git(project.path(), &["add", "--all"]);
+
+    let output = commit(project.path(), &[]);
+
+    assert_refused(&output, project.path(), &before);
+    let text = stderr(&output);
+    assert!(
+        text.contains(
+            "project.toml: the commit changes `[hooks] commit` from \"report\" to \"block\""
+        ),
+        "{text}"
+    );
 }
 
 #[test]
@@ -418,33 +570,60 @@ fn a_staged_decision_is_judged_against_the_staged_code_not_the_disk_s() {
     assert_committed(&output, dir, &before);
 }
 
-#[test]
-fn a_change_touching_a_pending_decision_that_asks_first_is_refused() {
+/// A blocking crate whose `a-names-nothing`, of `project`, which
+/// `[ownership] ask_first` lists by default, waits proposed, committed.
+fn asking() -> Project {
     let project = gated("block", "accepted");
     let dir = project.path();
-    let toml = project.read("project.toml");
-    project.write(
-        "project.toml",
-        &toml.replace(
-            "[hooks]",
-            "[ownership]\nask_first = [\"project\"]\n\n[hooks]",
-        ),
-    );
     rule_decision(&project, "proposed", "");
     project.run_ok(&["fmt"]);
     git(dir, &["add", "--all"]);
     git(dir, &["commit", "--quiet", "--no-verify", "-m", "asks"]);
+    project
+}
+
+/// Assert `output`, a commit's, was refused for the pending proposal of
+/// `a-names-nothing`, and `HEAD` in `dir` is still `before`.
+fn assert_pending(output: &Output, dir: &Path, before: &str) {
+    let text = stderr(output);
+    assert!(!output.status.success(), "the commit passed:\n{text}");
+    assert!(text.contains("pending:"), "{text}");
+    assert!(text.contains("trurlic accept a-names-nothing"), "{text}");
+    assert_eq!(head(dir), before);
+}
+
+#[test]
+fn a_change_touching_a_pending_decision_that_asks_first_is_refused() {
+    let project = asking();
+    let dir = project.path();
     let before = head(dir);
     project.source("src/a.rs", "pub fn g() {}\npub fn k() {}\n");
     git(dir, &["add", "src/a.rs"]);
 
     let output = commit(dir, &[]);
 
-    let text = stderr(&output);
-    assert!(!output.status.success(), "the commit passed:\n{text}");
-    assert!(text.contains("pending:"), "{text}");
-    assert!(text.contains("trurlic accept a-names-nothing"), "{text}");
-    assert_eq!(head(dir), before);
+    assert_pending(&output, dir, &before);
+}
+
+/// A commit that empties `[ownership] ask_first` beside a change of a
+/// decision it lists is judged by `HEAD`'s list, and its output names the
+/// change.
+#[test]
+fn a_commit_that_takes_a_component_out_of_ask_first_is_judged_by_head_s_list() {
+    let project = asking();
+    let dir = project.path();
+    let before = head(dir);
+    let toml = project.read("project.toml");
+    let lowered = toml.replace("[hooks]", "[ownership]\nask_first = []\n\n[hooks]");
+    assert_ne!(lowered, toml, "no [hooks] table:\n{toml}");
+    project.write("project.toml", &lowered);
+    project.source("src/a.rs", "pub fn g() {}\npub fn k() {}\n");
+    git(dir, &["add", "--all"]);
+
+    let output = commit(dir, &[]);
+
+    assert_pending(&output, dir, &before);
+    assert_golden("hook_ask_first_lowered.txt", &stderr(&output));
 }
 
 #[test]
@@ -455,7 +634,7 @@ fn an_accepted_decision_proposed_again_is_reported_and_never_refuses() {
         .replace("status = \"accepted\"", "status = \"proposed\"");
     let lines = format!(
         "{revised}anchors = [{{ file = \"src/a.rs\" }}]\n{RULE}\n\n[accepted_text]\nchoice = \
-         \"Module a names nothing\"\nreason = \"Recorded so the test has a decision to read\"\n"
+         \"Module a names nothing\"\nreason = \"Recorded so the test has a decision to read\"\n{RULE}\n"
     );
     project.write("decisions/a-names-nothing.toml", &lines);
     project.run_ok(&["fmt"]);
@@ -574,7 +753,7 @@ fn install_refuses_a_hook_of_the_owner_s_and_prints_the_line_to_add() {
 
     assert_eq!(output.status.code(), Some(1));
     let text = stderr(&output);
-    let line = "trurlic hook pre-commit; [ $? -ne 1 ] || exit 1";
+    let line = "trurlic hook pre-commit || { [ $? -ne 1 ] || exit 1; }";
     assert!(text.contains(line), "{text}");
     assert_eq!(
         std::fs::read_to_string(&owned).unwrap(),
@@ -623,17 +802,39 @@ fn the_gate_where_no_graph_is_lets_the_commit_through_silently() {
     assert_eq!(stderr(&output), "");
 }
 
+/// A commit that breaks `project.toml` on disk and in the index beside a
+/// break cannot be judged, and `"block"` in `HEAD`'s, read for a graph
+/// below the top of the work tree, refuses it.
 #[test]
-fn a_project_toml_the_gate_cannot_read_lets_the_commit_through_with_a_line() {
-    let project = gated("block", "accepted");
+fn a_project_toml_the_gate_cannot_read_is_refused_where_head_blocks() {
+    let (top, sub) = below_the_top();
+    let dir = top.path();
+    install(&sub);
+    let before = head(dir);
+    std::fs::write(sub.join(".trurlic/project.toml"), "this is not TOML\n").unwrap();
+    std::fs::write(sub.join("src/a.rs"), BREAKING).unwrap();
+    git(dir, &["add", "--all"]);
+
+    let output = commit(dir, &[]);
+
+    let text = stderr(&output);
+    assert!(!output.status.success(), "the commit passed:\n{text}");
+    assert!(text.contains("could not be checked"), "{text}");
+    assert!(text.contains("project.toml"), "{text}");
+    assert!(text.contains("--no-verify"), "{text}");
+    assert_eq!(head(dir), before);
+}
+
+#[test]
+fn a_project_toml_the_gate_cannot_read_lets_the_commit_through_where_head_reports() {
+    let project = gated("report", "accepted");
+    let before = head(project.path());
     project.write("project.toml", "this is not TOML\n");
+    git(project.path(), &["add", "--all"]);
 
-    let output = trurlic(project.path())
-        .args(["hook", "pre-commit"])
-        .output()
-        .unwrap();
+    let output = commit(project.path(), &[]);
 
-    assert!(output.status.success());
+    assert_committed(&output, project.path(), &before);
     let text = stderr(&output);
     assert!(text.contains("the commit is not checked"), "{text}");
 }

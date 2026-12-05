@@ -21,6 +21,20 @@ pub(crate) enum Tool {
 }
 
 impl Tool {
+    /// The tool whose commits bear `subject`; `None` for any other, a
+    /// `hand edit` included.
+    #[must_use]
+    pub(super) fn of_subject(subject: &str) -> Option<Self> {
+        let tools = [
+            Self::Init,
+            Self::Fmt,
+            Self::Migrate,
+            Self::Apply,
+            Self::Accept,
+        ];
+        tools.into_iter().find(|tool| tool.as_str() == subject)
+    }
+
     #[must_use]
     pub(super) const fn as_str(self) -> &'static str {
         match self {

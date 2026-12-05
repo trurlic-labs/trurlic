@@ -24,6 +24,17 @@ pub(super) fn git(dir: &Path, args: &[&str]) {
     assert!(status.success(), "git {args:?}");
 }
 
+/// Every file of the work tree holding `dir` staged and committed,
+/// [`isolated`].
+pub(super) fn commit_all(dir: &Path) {
+    git(dir, &["add", "--all"]);
+    let identity = ["-c", "user.name=t", "-c", "user.email=t@t.invalid"];
+    git(
+        dir,
+        &[&identity[..], &["commit", "--quiet", "-m", "c"]].concat(),
+    );
+}
+
 /// A repository at `dir/main` with one commit and a linked worktree at
 /// `dir/linked` on branch `side`, both returned canonical.
 pub(super) fn main_and_linked(dir: &Path) -> (PathBuf, PathBuf) {

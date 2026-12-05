@@ -10,10 +10,10 @@ use serde_json::{Map, Value};
 use crate::Error;
 use crate::discovery::discover;
 use crate::lint::rules::{DecisionRules, RuleResult};
-use crate::review::{self, AcceptedChange, Change, GraphSides};
+use crate::review::{self, AcceptedChange, AcceptedKind, Change, GraphSides};
 use crate::sources::{self, ChangeFacts, ChangeSources, Compare, Written};
 use crate::store::limits::MAX_ORIGIN_BYTES;
-use crate::store::{Decision, GraphRange, ProjectState, Reached, Store};
+use crate::store::{Decision, GraphRange, Placement, ProjectState, Reached, Store};
 use crate::tools::result::ToolError;
 use crate::tools::spec::kinds::{AnchorPath, Bool, Choice, List, Position, Text};
 use crate::tools::spec::tool::{Access, Destructive, Outcome, ToolSpec};
@@ -23,7 +23,7 @@ use crate::tools::status::RulesItem;
 use super::fit::{Fit, Items, Judged, fitted_report};
 use super::items::{
     Restorer, accepted_item, anchor_items, coverage_counts, coverage_items, decision_items,
-    file_item, hunk_item, revision_item,
+    file_item, hunk_items, revision_item,
 };
 use super::report::{AcceptedItem, Report, RevisionItem, Summary};
 
@@ -35,29 +35,28 @@ pub(crate) static REVIEW: ToolSpec<ReviewArgs, Report> = ToolSpec {
     access: Access::ReadSide(review),
 };
 
-const DESCRIPTION: &str = "What a change did to the architecture: run it before handing a \
-change over. The change is the work tree against where its branch forked from the main work \
-tree's (HEAD itself there), untracked files included; `staged` the index against HEAD; `base` \
-another base; `range` `a..b` two commits. `paths` narrows it. Sections: `files`, the changed \
-paths; `rules`, each decision whose rule the side after breaks or leaves undecided (as \
-`status` section `rules` judges); `anchors`, the anchor findings on the changed paths as \
-`check` gives them; `touched`, each decision whose code the change touched (a symbol anchor's \
-definitions, or its proof's test, differ between the sides), with what holds it (`held_by`, \
-absent: on trust), its choice and what it rejected; `interdiff`, what the change did to the \
-decisions, by `origin`: under `tracked` over the change, under `shared` from the graph's \
-history after the last `accept` (`since` another commit of it; `origin` alone, that origin's \
-commits); `accepted_changes`, each accepted decision the change gave a revision, removal or \
-merge that waits for the owner, or whose file it deleted, with the command that restores it; \
-`nearby`, decisions reached by a file or directory anchor alone; `dependents`, those depending \
-on a touched one within 2 edges; `coverage`, the changed definitions no symbol anchor covers, \
-test code counted apart; `queue`, the owner's queue as `status` counts it. `touched` and \
-`accepted_changes` come first, within half the budget, a touched decision too large cut to \
-fit, its lists' entries left out counted in `omitted`; the other sections share the rest. A \
-section past the budget gives `omitted` and `more`; `section` gives it alone the whole \
-budget, paged by `from_position` from `next`, an item no page holds counted in `too_large`. \
-`section: \"hunks\"` with `path`: that file's changed lines, each with its runs no decision \
-covers. `origin` narrows `interdiff`, `accepted_changes` and `queue`. Writes nothing but the \
-index cache.";
+const DESCRIPTION: &str = "What a change did to the architecture: run it before handing a change \
+over. The change is the work tree against where its branch forked from the main work tree's (HEAD \
+itself there), untracked files included; `staged` the index against HEAD; `base` another base; \
+`range` `a..b` two commits. `paths` narrows it. Sections: `files`, the changed paths; `rules`, \
+each decision whose rule the side after breaks or leaves undecided (as `status` section `rules` \
+judges); `anchors`, the anchor findings on the changed paths as `check` gives them; `touched`, \
+each decision whose code the change touched (a symbol anchor's definitions, or its proof's test, \
+differ between the sides), with what holds it (`held_by`, absent: on trust), its choice and what \
+it rejected; `interdiff`, what the change did to the decisions, by `origin`: under `tracked` over \
+the change, under `shared` from the graph's history after the last `accept`, else its first \
+commit (`since` another commit of it; `origin` alone, that origin's commits); `accepted_changes`, \
+each accepted decision the change gave a revision, removal or merge that waits for the owner, or \
+deleted, and each it accepted, with its restore; `nearby`, decisions reached by a file or directory \
+anchor alone; `dependents`, those depending on a touched one within 2 edges; `coverage`, the \
+changed definitions no symbol anchor covers, test code counted apart, and each file with no \
+index; `queue`, the owner's queue as `status` counts it. `touched` and `accepted_changes` come \
+first, within half the budget, a touched decision too large cut to fit, its lists' entries left \
+out counted in `omitted`; the other sections share the rest. A section past the budget gives \
+`omitted` and `more`; `section` gives it alone the whole budget, paged by `from_position` from \
+`next`, an item no page holds counted in `too_large`. `section: \"hunks\"` with `path`: that \
+file's changed lines, each with its runs no decision covers. `origin` narrows `interdiff`, \
+`accepted_changes` and `queue`. Writes nothing but the index cache.";
 
 /// The arguments of `review`, and the flags of `trurlic review`.
 #[derive(Debug)]
@@ -156,9 +155,15 @@ impl Args for ReviewArgs {
             ),
             origin: fields.optional(
                 "origin",
-                "Narrow `accepted_changes`, `interdiff` and `queue` to the decisions whose \
-                 origin is this; under `shared` with no `since`, `interdiff` reads the graph's \
-                 commits of this origin.",
+                "Narrow to the change of this origin. `interdiff`: under `shared` with no \
+                 `since`, every revision of the graph's commits of this origin; else the \
+                 revisions the side after records it for, a decision added or whose text \
+                 changed with this `origin` and a removal proposed under it (a deleted file \
+                 and a change of name, anchors, edges, component or status alone record \
+                 none). `accepted_changes`: what waits under it, and every deleted file and \
+                 acceptance, as none records an origin; under `shared` with no `since`, the \
+                 origin's commits hold no hand edit. `queue`: what waits under it, as `accept` \
+                 and `status` read the queue with this `origin`.",
                 &Text {
                     max_bytes: MAX_ORIGIN_BYTES,
                 },
@@ -166,7 +171,8 @@ impl Args for ReviewArgs {
             since: fields.optional(
                 "since",
                 "Under `shared`: the commit of the graph's history `interdiff` starts after, \
-                 a revision of the graph's repository; by default the last `accept`'s.",
+                 a revision of the graph's repository; by default the last `accept`'s, or the \
+                 first commit's before any.",
                 &revision,
             ),
             section: fields.optional(
@@ -324,9 +330,7 @@ fn judged(
         rules: rules_items(side.rules, &state),
         anchors: anchor_items(&found.findings, &changes),
         coverage: coverage_items(&side.coverage),
-        hunks: side
-            .hunks
-            .map(|hunks| hunks.iter().map(hunk_item).collect()),
+        hunks: side.hunks.as_ref().map(hunk_items),
         ..decision_items(&state, &touches, accepted, interdiff, origin)
     };
     Ok(Judged {
@@ -364,13 +368,18 @@ fn summary(compare: Compare<'_>, facts: &ChangeFacts) -> Summary {
         interdiff_cause: facts.graph_unread.clone(),
         graph_since: facts.graph_start.clone(),
         history_cut: facts.history_cut,
+        // Under `tracked` the graph read is its side after's; no commit of
+        // the project holds a shared graph.
+        decisions_today: matches!(compare, Compare::Range { .. })
+            && (facts.shared || !facts.graph_read),
     }
 }
 
 /// What the change did to `store`'s graph, `shared` or not, read from
 /// `graph` beside `state`: the accepted decisions changed, each with its
-/// restore, and the revisions, both under `origin`; and the decisions it
-/// recorded, by name.
+/// restore, those waiting under `origin`; the revisions, every one where
+/// `graph` holds that origin's commits alone, else those the side after
+/// records it for; and the decisions it recorded, by name.
 fn graph_items<'s>(
     store: &Store,
     state: &'s ProjectState,
@@ -381,7 +390,9 @@ fn graph_items<'s>(
     let mut revisions = review::interdiff(graph, state);
     let accepted = review::accepted_changes(state, graph, &revisions, origin);
     let recorded = review::recorded(&revisions);
-    revisions.retain(|revision| origin.is_none_or(|origin| revision.origin == Some(origin)));
+    if let Some(origin) = origin.filter(|_| !graph.is_of_one_origin()) {
+        revisions.retain(|revision| revision.origin == Some(origin));
+    }
     let interdiff = revisions.iter().map(revision_item).collect();
     (
         accepted_items(store, shared, &accepted),
@@ -412,30 +423,57 @@ pub(in crate::tools) fn accepted_items(
     accepted: &[AcceptedChange<'_>],
 ) -> Vec<AcceptedItem> {
     let graph_dir = graph_dir(store);
-    let restorer = match shared {
-        true => Restorer::Graph { dir: &graph_dir },
-        false => Restorer::Project { dir: &graph_dir },
-    };
+    let restorer = graph_dir.as_deref().map(|dir| match shared {
+        true => Restorer::Graph { dir },
+        false => Restorer::Project { dir },
+    });
     let items = accepted
         .iter()
         .map(|change| accepted_item(change, restorer));
     items.collect()
 }
 
-/// The graph's directory as a shell names it from the code root: its path
-/// there, or its whole path where it lies elsewhere, quoted where a shell
-/// would split or expand it.
-fn graph_dir(store: &Store) -> String {
+/// Each accepted text of `state`, the graph of `store`, that its history,
+/// where `shared`, tells a hand edit wrote: of the stretch after the last
+/// `accept`, or after the first commit where none is, as a review reads
+/// it by default, each with the command that restores its file as it was
+/// before the hand edit. None under `tracked`, where an `accept` and a
+/// hand edit write the same diff. A history that cannot be read fails it.
+pub(in crate::tools) fn accepted_by_hand(
+    store: &Store,
+    state: &ProjectState,
+) -> Result<Vec<AcceptedItem>, Error> {
+    if state.project.placement != Placement::Shared {
+        return Ok(Vec::new());
+    }
+    let (sides, _, _) = sources::shared_sides(store, Some(GraphRange::SinceAccept), state)?;
+    let revisions = review::interdiff(&sides, state);
+    let changes = review::accepted_changes(state, &sides, &revisions, None);
+    let by_hand: Vec<AcceptedChange<'_>> = changes
+        .into_iter()
+        .filter(|change| match change.kind {
+            AcceptedKind::AcceptedByHand(_) => true,
+            // What a tool's write left waiting, and a file deleted, are
+            // the review's to list: neither is an acceptance.
+            AcceptedKind::Revised { .. }
+            | AcceptedKind::Removed { .. }
+            | AcceptedKind::Merged { .. }
+            | AcceptedKind::Deleted { .. }
+            | AcceptedKind::Accepted { .. } => false,
+        })
+        .collect();
+    Ok(accepted_items(store, true, &by_hand))
+}
+
+/// The graph's directory as a command run from the code root names it:
+/// its path there, or its whole path where it lies elsewhere; `None` where
+/// that path is no text, which no printed command can spell.
+fn graph_dir(store: &Store) -> Option<String> {
     let dir = store.root();
     let dir = dir.strip_prefix(store.code_root()).unwrap_or(dir);
-    let dir = match dir.as_os_str().is_empty() {
-        true => ".".to_owned(),
-        false => dir.to_string_lossy().replace('\\', "/"),
-    };
-    let plain = |c: char| c.is_ascii_alphanumeric() || matches!(c, '.' | '_' | '-' | '/');
-    match dir.chars().all(plain) {
-        true => dir,
-        false => format!("'{}'", dir.replace('\'', "'\\''")),
+    match dir.as_os_str().is_empty() {
+        true => Some(".".to_owned()),
+        false => dir.to_str().map(|dir| dir.replace('\\', "/")),
     }
 }
 

@@ -151,6 +151,7 @@ src/git/patch.rs: . src > git::patch
 src/git/process.rs: . src > git::process
 src/git/raw.rs: . src > git::raw
 src/git/renames.rs: . src > git::renames
+src/git/restored.rs: . src > git::restored
 src/git/revisions.rs: . src > git::revisions
 src/git/testing.rs: . src > git::testing
 src/lib.rs: . src > 
@@ -275,6 +276,7 @@ src/store/graph/ownership.rs: . src > store::graph::ownership
 src/store/graph/placement.rs: . src > store::graph::placement
 src/store/graph/query.rs: . src > store::graph::query
 src/store/graph/state.rs: . src > store::graph::state
+src/store/graph/strictness.rs: . src > store::graph::strictness
 src/store/graph/validate.rs: . src > store::graph::validate
 src/store/graph/waiting.rs: . src > store::graph::waiting
 src/store/mod.rs: . src > store
@@ -307,6 +309,7 @@ src/store/write/journal.rs: . src > store::write::journal
 src/store/write/lock.rs: . src > store::write::lock
 src/store/write/message.rs: . src > store::write::message
 src/store/write/migrate.rs: . src > store::write::migrate
+src/store/write/moves.rs: . src > store::write::moves
 src/store/write/mod.rs: . src > store::write
 src/store/write/past.rs: . src > store::write::past
 src/store/write/recovery.rs: . src > store::write::recovery
@@ -354,6 +357,7 @@ src/tools/review/items.rs: . src > tools::review::items
 src/tools/review/mod.rs: . src > tools::review
 src/tools/review/report.rs: . src > tools::review::report
 src/tools/review/tool.rs: . src > tools::review::tool
+src/tools/shell.rs: . src > tools::shell
 src/tools/spec/args.rs: . src > tools::spec::args
 src/tools/spec/invalid.rs: . src > tools::spec::invalid
 src/tools/spec/kinds.rs: . src > tools::spec::kinds

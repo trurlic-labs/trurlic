@@ -14,7 +14,7 @@ import { afterPosition, readAll } from './pages.js';
 
 /** An item of `S`, a section of the review. @template {'files' | 'touched' | 'hunks' | 'accepted_changes'} S @typedef {NonNullable<ReviewResult[S]>['items'][number]} ItemOf */
 
-/** What the tree marks of a file the change touched. @typedef {'written' | 'uncovered'} Touch */
+/** What the tree marks of a file the change touched. @typedef {'written' | 'uncovered' | 'unindexed'} Touch */
 
 /**
  * The items of `section` of the review, every page, in its order, or the
@@ -33,16 +33,19 @@ async function itemsOf(section, path) {
 }
 
 /**
- * Each file the change touched, by path: `uncovered` where the coverage
- * lists code of it no decision covers, `written` otherwise.
+ * Each file the change touched, by path: `unindexed` where the coverage
+ * lists it as a file the index holds none of, `uncovered` where it lists
+ * code of it no decision covers, `written` otherwise.
  * @returns {Promise<Map<string, Touch> | Stop>}
  */
 export async function touchedFiles() {
   const [files, coverage] = await Promise.all([itemsOf('files'), readAll('/api/review', { section: 'coverage' }, afterPosition)]);
   if (files.kind !== 'result') return files;
   if (coverage.kind !== 'result') return coverage;
-  const uncovered = new Set(coverage.results.flatMap((page) => page.coverage?.files.items ?? []).map((file) => file.path));
-  return new Map(files.items.map((file) => [file.path, uncovered.has(file.path) ? 'uncovered' : 'written']));
+  const listed = coverage.results.flatMap((page) => page.coverage?.files.items ?? []);
+  /** @type {Map<string, Touch>} */
+  const touches = new Map(listed.map((file) => [file.path, file.unindexed === undefined ? 'uncovered' : 'unindexed']));
+  return new Map(files.items.map((file) => [file.path, touches.get(file.path) ?? 'written']));
 }
 
 /**

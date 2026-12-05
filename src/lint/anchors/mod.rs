@@ -19,11 +19,16 @@
 //! another worktree. A symbol that names definitions of several paths is
 //! ambiguous; a resolved symbol that is one plain name, not the whole path
 //! of what it names, which [`WEAK_FILES`] or more files of its kind define,
-//! is weak. A symbol that names one path's definitions of several kinds, a
-//! field and its getter, is no finding: the index makes them one place on
-//! purpose. Findings sort by kind, the most severe first, then by decision,
-//! part and anchor. A stale anchor carries its repair when the tree and
-//! git's history show one ([`repair`]).
+//! is weak. A symbol that resolves through a path it only ends, where
+//! git's history shows a change of its file that removed the definitions
+//! of its whole path, is replaced, whatever the decision's status: it
+//! names other code than it was written for, and its repair is the path it
+//! names now, whole, which no op writes unless listed. A symbol that names
+//! one path's definitions of several kinds, a field and its getter, is no
+//! finding: the index makes them one place on purpose. Findings sort by
+//! kind, the most severe first, then by decision, part and anchor. A stale
+//! anchor carries its repair when the tree and git's history show one
+//! ([`repair`]).
 //!
 //! A test a decision's proof names is judged as one of its anchors is, the
 //! test of a proof a revision proposes as a decision never accepted's,

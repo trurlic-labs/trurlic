@@ -20,6 +20,7 @@ mod part;
 mod registry;
 mod result;
 mod review;
+pub(crate) mod shell;
 mod spec;
 mod stamp;
 mod status;
@@ -35,13 +36,14 @@ pub(crate) use accept::{
 pub(crate) use accept::{Choice, FormAnswer};
 pub(crate) use apply::{APPLY, AcceptedChange, Answer, Change, Duplicates, SharedAnchor};
 pub(crate) use brief::{BRIEF, depth_names};
-pub(crate) use gate::gate;
+pub(crate) use gate::{Unjudged, gate};
 pub(crate) use map::{DECISIONS, FRAME, MAP, SEARCH};
 pub(crate) use registry::{TOOLS, listed};
 pub(crate) use result::{ResultKind, ToolError, ToolResult};
 pub(crate) use review::{
-    AcceptedItem, DependentItem, FileItem, HunkItem, REVIEW, ReviewReport, ReviewSummary,
-    RevisionItem, TouchItem, TouchedItem, UncoveredItem, full_review, review_sections,
+    AcceptedItem, DependentItem, FileItem, HunkItem, LeftOutCause, REVIEW, ReviewReport,
+    ReviewSummary, RevisionItem, TouchItem, TouchedItem, UncoveredItem, full_review,
+    review_sections,
 };
 #[cfg(test)]
 pub(crate) use spec::result_schema;

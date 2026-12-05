@@ -18,7 +18,9 @@
 //! a range of commits, the index or the work tree changed, with the lines
 //! of each file (`diff.rs`, `raw.rs`, `beside.rs`, `patch.rs`); how the index, read in a hook
 //! from the index of the commit being made, or a commit's tree differs
-//! from the disk (`held.rs`); and its history ([`renames`]). "No work tree" is an
+//! from the disk (`held.rs`); which files taken out of the index git
+//! would stage again as `HEAD` holds them (`restored.rs`); and its history
+//! ([`renames`]). "No work tree" is an
 //! answer, `None`, never a parsed message; a missing binary is
 //! [`Error::GitMissing`](crate::Error). None of them runs inside a graph
 //! directory: the graph's own repository is [`graph`]'s alone.
@@ -32,6 +34,7 @@ mod layout;
 mod patch;
 mod process;
 mod raw;
+mod restored;
 mod revisions;
 #[cfg(test)]
 pub(crate) mod testing;
@@ -47,4 +50,5 @@ pub(crate) use layout::{
     work_tree_of, worktrees,
 };
 pub(crate) use patch::Lines;
+pub(crate) use restored::restored;
 pub(crate) use revisions::{changed_since, head, head_and_index, merge_base};

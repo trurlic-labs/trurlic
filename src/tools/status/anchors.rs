@@ -6,9 +6,10 @@
 //! another worktree holds (pending) from one none does (stale): it names
 //! either one unresolved, "does not resolve in this tree", and leaves the
 //! verdict, and the planned anchors of decisions never accepted, to
-//! `trurlic check`, which runs git. A malformed, ambiguous, unverified
-//! or weak anchor needs no git, and is the finding `check` gives, but for
-//! the severity `check` alone judges.
+//! `trurlic check`, which runs git; so is a replaced anchor, which only
+//! git's history shows. A malformed, ambiguous, unverified or weak anchor
+//! needs no git, and is the finding `check` gives, but for the severity
+//! `check` alone judges.
 //!
 //! An anchor finding has one shape in every result that gives one, this
 //! section's, `check`'s, a decision's anchors and a frame's: an
@@ -58,6 +59,8 @@ impl AnchorCounts {
                 Kind::Unverified(_) => &mut counts.unverified,
                 Kind::NotTest(_) => &mut counts.not_test,
                 Kind::Weak(_) => &mut counts.weak,
+                // Only git's history shows one, which `status` never asks.
+                Kind::Replaced(_) => continue,
             };
             *count += 1;
         }
@@ -128,13 +131,15 @@ const KINDS: &str = "`stale`: it names nothing in this tree and no other worktre
      pending, which only `trurlic check` tells apart; `malformed`: a symbol out of the grammar \
      or on a directory; `not_test`: named by a proof, it names a definition outside test code, \
      or only ones in it that are no test, a helper of a test module among them; `ambiguous`: its symbol names definitions of \
-     several paths; `unverified`: its file is of a kind no resolver reads or cannot be indexed, \
+     several paths; `replaced`: it resolves through a path its symbol only ends, where git's \
+     history shows a change of its file that removed the definitions of its whole path; \
+     `unverified`: its file is of a kind no resolver reads or cannot be indexed, \
      or, named by a proof, its language has forms of a test the index does not read or an \
      attribute the index does not expand is on it; `weak`: its \
      symbol is one name, not the whole path of what it names, that 10 or more files of its \
      kind define; `pending`: it names nothing here and another worktree holds what it names; \
-     `planned`: it names nothing here, on a decision never accepted. `stale` and `pending` \
-     only where git was asked, `unresolved` only where it was not.";
+     `planned`: it names nothing here, on a decision never accepted. `stale`, `pending` and \
+     `replaced` only where git was asked, `unresolved` only where it was not.";
 
 pub(in crate::tools) const SEVERITY: Tag<Severity> = Tag {
     all: &Severity::ALL,
@@ -153,8 +158,9 @@ impl<S: Judgement> Output for AnchorFinding<S> {
         let not_resolving = "Whether the anchor counts as not resolving in this tree, as a \
                              `map` list counts it: a kind `trurlic check` fails on, `stale`, \
                              `malformed`, `not_test` or `ambiguous`, or `unresolved`, which it \
-                             finds stale or pending. A `pending` one resolves in another worktree; an \
-                             `unverified`, `weak` or `planned` one is no fault of the anchor.";
+                             finds stale or pending. A `pending` one resolves in another worktree, a \
+                             `replaced` one here; an `unverified`, `weak` or `planned` one is no \
+                             fault of the anchor.";
         fields.required("not_resolving", not_resolving, &Bool, |finding| {
             if finding.kind.is_not_resolving() {
                 &true
@@ -163,13 +169,14 @@ impl<S: Judgement> Output for AnchorFinding<S> {
             }
         });
         let severity = "Where git was asked, `trurlic check`: `error` for `stale`, \
-                        `malformed`, `not_test` and `ambiguous`, which fail it; `warning` for `unverified` and `weak`; \
-                        `note` for `pending` and `planned`.";
+                        `malformed`, `not_test` and `ambiguous`, which fail it; `warning` for \
+                        `replaced`, `unverified` and `weak`; `note` for `pending` and `planned`.";
         fields.optional("severity", severity, &SEVERITY, |finding| {
             finding.severity.severity()
         });
         let repair = "Present on a stale anchor the tree and git's history show moved: the \
-                      anchor `repair_anchors` replaces it by.";
+                      anchor `repair_anchors` replaces it by; and on a replaced anchor: the path \
+                      it names now, whole, which `repair_anchors` writes only where listed.";
         fields.optional("repair", repair, &Str, |finding| finding.repair.as_deref());
     }
 }

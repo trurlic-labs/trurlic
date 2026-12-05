@@ -1,22 +1,30 @@
 component = "store"
-choice = "[hooks] commit in project.toml is report or block, report when absent, and the commit gate reads it from the project.toml on disk"
-reason = "Whether a finding refuses a commit is a rule of the team, so it is in the graph that every clone shares, not in a hook file under .git. Report is the default, so a hook installed in a project whose check already fails does not stop every commit. Store::commit_gate reads the project.toml on disk, so a commit that stages a new mode is judged by the mode in force. When project.toml does not parse, the gate prints that it did not check the commit and lets it through."
+choice = "[hooks] commit is report or block, report when absent, and a commit is judged by the stricter of HEAD's project.toml and its own: the stricter mode, and every component either ask_first lists"
+reason = "Whether a finding refuses a commit is a team rule, kept in the graph every clone shares, not under .git. Report is the default, so a hook installed where check already fails stops no commit. A commit is judged by its own project.toml held to HEAD's, so it never lowers its bar: the stricter mode refuses, and a decision asks first where either side lists its component, unless the commit's graph lacks it. Where the graph is held is a fact of git that no placement a commit states changes; one that takes the graph out is judged by the disk's, held to HEAD's. A change of either table or of placement prints a project.toml line. A HEAD file that does not read states its defaults. A failure before the sides are read is judged by the stricter of HEAD's and the disk's mode, else let through with a line."
 alternatives = [
     "A flag on the hook's command line or an environment variable: the mode differs between clones, outside the graph that the team reviews",
     "Block by default: a hook installed in a project whose check already fails stops every commit",
-    "Read the mode from the staged project.toml: a commit could turn off its own gate",
+    "Read project.toml at HEAD alone: the commit that turns block on is judged by report, with whatever it carries",
+    "Take a project.toml the gate cannot read as report, or as block: a commit that breaks the file beside a violation passes a gate that blocked, or a project that reports refuses commits once its file broke",
+    "Judge a commit by the disk's or its own project.toml alone, or place its graph by the placement either states: a commit that stages report, takes a component out of ask_first or states shared beside a violation chooses its own judge",
 ]
 status = "accepted"
-accepted_via = "elicitation"
-origin = "decision cleanup"
+accepted_via = "ui"
+origin = "what git holds, not the placement a commit states, says where its graph is judged"
 created = "2026-12-03T14:16:48.159652734Z"
 anchors = [
+    { file = "src/sources/diff/graph_files.rs", symbol = "GraphFiles::hold" },
+    { file = "src/sources/diff/graph_files.rs", symbol = "head_commit_gate" },
+    { file = "src/sources/diff/graph_files.rs", symbol = "placed" },
     { file = "src/store/format/canonical.rs", symbol = "Hooks::<Canonical>::emit" },
+    { file = "src/store/graph/strictness.rs", symbol = "ProjectState::hold_to" },
+    { file = "src/store/graph/strictness.rs", symbol = "Strictness::stated_in" },
     { file = "src/store/model/hooks.rs", symbol = "CommitGate" },
     { file = "src/store/model/hooks.rs", symbol = "Hooks" },
     { file = "src/store/write/access.rs", symbol = "Store::commit_gate" },
+    { file = "src/tools/gate.rs", symbol = "gate" },
 ]
 
 [proof.test]
-file = "src/store/model/hooks.rs"
-symbol = "tests::the_commit_gate_reports_unless_the_table_says_block"
+file = "tests/integration/hook.rs"
+symbol = "a_commit_that_stages_report_beside_a_break_is_refused_where_head_blocks"

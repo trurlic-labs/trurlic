@@ -18,7 +18,9 @@ mod interdiff;
 mod touched;
 
 pub(crate) use accepted::{AcceptedChange, AcceptedKind, accepted_changes};
-pub(crate) use coverage::{Blank, Coverage, Hunk, NewLines, Run, coverage, hunks};
+pub(crate) use coverage::{
+    Blank, Coverage, Hunks, LeftOut, NewLines, Run, Unindexed, coverage, hunks,
+};
 pub(crate) use dependents::dependents;
 pub(crate) use interdiff::{Fields, Gone, GraphSides, Revision, RevisionKind, interdiff, recorded};
 pub(crate) use touched::{
@@ -38,7 +40,9 @@ pub(crate) mod tests {
     const REVIEW: AllowList = AllowList {
         modules: &["review", "code"],
         store_items: &[
+            "AcceptedText",
             "Anchor",
+            "ByHand",
             "Decision",
             "ProjectState",
             "Proof",
@@ -47,6 +51,7 @@ pub(crate) mod tests {
             "RemovalKind",
             "Status",
             "StatusName",
+            "Text",
             "Waits",
         ],
         std_items: &[],

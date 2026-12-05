@@ -14,8 +14,9 @@ pub(crate) struct Hooks {
 
 /// What the commit gate does with a staged commit that `check` would fail
 /// on, or that touches a pending change of a decision that asks the owner
-/// first.
-#[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Deserialize)]
+/// first. The modes are ordered by strictness, `Report` before `Block`, so
+/// the stricter of two is their `max`.
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq, PartialOrd, Ord, Deserialize)]
 #[serde(rename_all = "snake_case")]
 pub(crate) enum CommitGate {
     /// Print what it finds and let the commit through.

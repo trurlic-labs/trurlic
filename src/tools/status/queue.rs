@@ -32,13 +32,14 @@ use std::cell::RefCell;
 use std::cmp::Reverse;
 use std::collections::{BTreeMap, BTreeSet};
 
+use crate::review::Fields;
 use crate::store::{
     ASKS_FIRST, Decision, HELD_BY, ProjectState, Proof, ProofKind, Removal, Timestamp, Waiting,
     Waits,
 };
 use crate::tools::paging::cut;
 use crate::tools::result::ToolError;
-use crate::tools::spec::output::{Bool, Count, Items, Nested, Str, Tag};
+use crate::tools::spec::output::{Bool, Count, Items, Nested, Str, Tag, Texts};
 use crate::tools::spec::tool::Outcome;
 use crate::tools::spec::{Output, Shown, to_value};
 use crate::tools::truncate::json_len;
@@ -55,8 +56,10 @@ pub(crate) struct QueueItem {
     pub(crate) component: String,
     /// The proposed choice.
     pub(crate) choice: String,
-    /// The choice the owner accepted, on a revision alone.
+    /// The choice the owner accepted, on a revision that changes it.
     pub(crate) accepted_choice: Option<String>,
+    /// The fields a revision changes of the accepted text, by name.
+    pub(crate) changed: Vec<String>,
     pub(crate) origin: Option<String>,
     pub(crate) asks_first: bool,
     pub(crate) revised: bool,
@@ -191,21 +194,25 @@ fn item(
     waiting: Waiting<'_>,
     dependent_count: usize,
 ) -> QueueItem {
-    let (accepted_choice, removal) = match waiting.waits {
+    let (revised, removal) = match waiting.waits {
         Waits::Proposal => (None, None),
-        Waits::Revision(text) => (Some(&text.choice), None),
+        Waits::Revision(accepted) => (Some(Fields::revised(accepted, decision)), None),
         Waits::Removal(removal) => (None, Some(removal)),
     };
+    let accepted_choice = revised.as_ref().and_then(|fields| fields.choice);
     // clone: the report outlives the state it reads.
     QueueItem {
         decision: name.to_owned(),
         key: state.text_key(name, decision).to_string(),
         component: decision.component.clone(),
         choice: decision.choice.clone(),
-        accepted_choice: accepted_choice.cloned(),
+        accepted_choice: accepted_choice.map(|[accepted, _]| accepted.to_owned()),
+        changed: revised.as_ref().map_or_else(Vec::new, |fields| {
+            fields.names().into_iter().map(str::to_owned).collect()
+        }),
         origin: waiting.origin.map(str::to_owned),
         asks_first: waiting.asks_first,
-        revised: accepted_choice.is_some(),
+        revised: revised.is_some(),
         held_by: decision.proofs().governing.map(Proof::kind),
         // clone: the report outlives the state; the origin is the item's,
         // which a page may cut.
@@ -323,6 +330,12 @@ impl Entry {
     }
 }
 
+/// What `changed` holds wherever a result carries it: of a queue item, and
+/// of an accepted decision a change revised.
+pub(in crate::tools) const CHANGED: &str = "On a revision: the fields it changes of the \
+                                            accepted text, each as a decision file keys it, \
+                                            `choice`, `reason`, `alternatives` or `proof`.";
+
 /// A text of a queue item no limit bounds, which a page may cut.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 enum Text {
@@ -390,10 +403,14 @@ impl Output for QueueItem {
         let component = "Its component, or `project`.";
         fields.required("component", component, &Str, |item| &item.component);
         fields.required("choice", "The proposed choice.", &Str, |item| &item.choice);
-        let accepted = "On a revision of an accepted decision: the choice the owner accepted, \
-                        kept beside the proposed one until the owner answers.";
+        let accepted = "On a revision of an accepted decision that changes its choice: the \
+                        choice the owner accepted, kept beside the proposed one until the owner \
+                        answers.";
         fields.optional("accepted_choice", accepted, &Str, |item| {
             item.accepted_choice.as_deref()
+        });
+        fields.optional("changed", CHANGED, &Texts, |item| {
+            (!item.changed.is_empty()).then_some(&item.changed)
         });
         let origin = "The change that put it in the queue, as `apply` was given it: the one \
                       that proposed its removal, else the one that last wrote its text.";

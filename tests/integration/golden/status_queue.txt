@@ -9,6 +9,7 @@ queue: 6 waiting (1 ask first, 1 revised, 0 removal(s)); 2 accepted with nothing
     key 21ed326a6a3c1a9ef907d83123bdfd81
   revised `b` (store, 2026-06-01T00:00:00Z, 0 dependent(s), origin `change two`): Choice of b
     accepted: The accepted choice
+    changed: choice; reason; alternatives
     key c5d9bdea7e85f88be54c9e09398c920c
   proposed `c` (store, 2026-06-01T00:00:00Z, 1 dependent(s), origin `change one`): Choice of c
     key 022d2444ae44a0ba18ac706ad151b7d6

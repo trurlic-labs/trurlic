@@ -31,7 +31,7 @@ pub(crate) use quality::{DecisionField, Level, Pattern, Quality, WordRange};
 pub(crate) use schema::{
     AcceptedText, AcceptedVia, COMPONENTS_DIR, Component, DECISIONS_DIR, Decision,
     PROJECT_COMPONENT, PROJECT_FILE, Project, Removal, RemovalKind, STATE_DIR, STORE_DIR, Status,
-    StatusName,
+    StatusName, Text,
 };
 pub use schema::{FORMAT_VERSION, Placement};
 pub(in crate::store) use text::fault;

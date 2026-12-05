@@ -4,7 +4,7 @@
 
 use std::collections::{BTreeMap, BTreeSet};
 
-use crate::code::{CodeFacts, Resolution};
+use crate::code::{CodeFacts, Resolution, Target};
 use crate::store::{Anchor, Decision, Proof};
 
 use super::finding::{Class, Part, Repair, Worktree};
@@ -102,13 +102,27 @@ impl<'s, 'f> Here<'s, 'f> {
             })
             .collect()
     }
+
+    /// The anchors that resolve to the definitions of a path their symbol
+    /// only ends, of a decision of any status, the test of a proof among
+    /// them: those git's history is asked whether their file lost their
+    /// whole path.
+    pub(crate) fn suffixed(&self) -> BTreeSet<&'s Anchor> {
+        let resolved = self.resolutions.iter().filter(|(anchor, resolution)| {
+            let symbol = matches!(resolution, Resolution::Resolved(Target::Symbol(_)));
+            symbol && !self.facts.defines_whole(anchor)
+        });
+        resolved.map(|(&anchor, _)| anchor).collect()
+    }
 }
 
 /// What the repository's git says beyond the calling tree, which `check`
 /// reads and `status` does not: the other worktrees read, in the shell's
 /// order, with the first that holds each anchor [`Here::unresolved`] gave,
-/// and those none holds, which are stale; and the repair of each stale
-/// anchor git's history shows ([`repair`](super::repair)).
+/// and those none holds, which are stale; the repair of each stale
+/// anchor git's history shows ([`repair`](super::repair)); and the
+/// anchors [`Here::suffixed`] gave whose file it shows lost their whole
+/// path, which are replaced.
 #[derive(Debug)]
 pub(crate) struct Asked<'s> {
     read: Vec<Elsewhere>,
@@ -116,6 +130,7 @@ pub(crate) struct Asked<'s> {
     holders: BTreeMap<&'s Anchor, usize>,
     stale: BTreeSet<&'s Anchor>,
     pub(super) repairs: BTreeMap<&'s Anchor, Repair>,
+    pub(super) replaced: BTreeSet<&'s Anchor>,
     /// Why a read of git's history failed, which leaves each stale anchor
     /// it did not repair unrepaired.
     pub(super) unrepaired: Option<String>,
@@ -130,6 +145,7 @@ impl<'s> Asked<'s> {
             holders: BTreeMap::new(),
             stale: unresolved,
             repairs: BTreeMap::new(),
+            replaced: BTreeSet::new(),
             unrepaired: None,
         }
     }
@@ -179,6 +195,12 @@ impl<'s> Asked<'s> {
     /// stale anchors.
     pub(crate) fn with_repairs(self, repairs: BTreeMap<&'s Anchor, Repair>) -> Self {
         Self { repairs, ..self }
+    }
+
+    /// These findings with `replaced`, the anchors git's history shows
+    /// replaced.
+    pub(crate) fn with_replaced(self, replaced: BTreeSet<&'s Anchor>) -> Self {
+        Self { replaced, ..self }
     }
 
     /// These findings with `why`, the failure of a read of git's history,

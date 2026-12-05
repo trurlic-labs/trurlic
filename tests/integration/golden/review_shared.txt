@@ -1,7 +1,7 @@
 Review of the working tree against HEAD: 1 changed path, 4 decisions touched.
 The graph's history is read after <commit>.
 
-accepted decisions changed, waiting for the owner or deleted:
+accepted decisions changed, waiting for the owner, deleted or accepted:
   deleted deleted
     accepted: Choice of deleted
     held by commit <commit>
@@ -15,6 +15,7 @@ accepted decisions changed, waiting for the owner or deleted:
   revised revised (origin "work")
     accepted: Choice of revised
     proposed: The revised choice
+    changed: choice
     restore: trurlic accept revised, answering reject
 
 kept (accepted, on trust; asks the owner first)

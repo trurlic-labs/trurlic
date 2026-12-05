@@ -1,7 +1,14 @@
 //! What a change did to the decisions themselves: each decision it
 //! added, removed, merged into another or revised, compared field by field
-//! between the two sides of the graph, and each with the `origin` it
-//! carries, by which a report groups them.
+//! between the two sides of the graph, and each with the origin the side
+//! after records for it, by which a report groups them.
+//!
+//! The side after records an origin for what wrote one: a removal's own
+//! `origin`, and a decision's where the change added it or changed its
+//! text, its proof included, as every write of text sets it. A deleted file
+//! and a revision of name, anchors, edges, component or status alone record
+//! none: the `origin` the decision holds then names whatever change last
+//! wrote its text.
 //!
 //! A decision whose file the change gave a `[removal]` is removed, its
 //! removal waiting for the owner; one whose file the change deleted is
@@ -9,14 +16,17 @@
 //! or an `accept` deleted it. A decision removed whose every anchor
 //! another decision the change revised or added gained, or whose removal
 //! names it, is merged into that one; one whose file git paired with a
-//! file of another name is renamed, its fields compared across the two
-//! names. A revision that changes nothing a reader judges (its `created`,
-//! its `origin`, its file's layout) is no item. A file on the side before
-//! that is no decision is listed as unread.
+//! file of another name, or under `shared` the graph's history moved to
+//! one, is renamed, its fields compared across the two names. A revision
+//! that changes nothing a reader judges (its `created`, its `origin`, its
+//! file's layout) is no item. A file on the side before that is no
+//! decision is listed as unread.
 
 use std::collections::{BTreeMap, BTreeSet};
 
-use crate::store::{Anchor, Decision, ProjectState, RemovalKind, StatusName};
+use crate::store::{
+    AcceptedText, Anchor, ByHand, Decision, ProjectState, RemovalKind, StatusName, Text,
+};
 
 /// The decisions a change changed, as the side before holds them, and
 /// which names it changed on the side after.
@@ -37,13 +47,24 @@ pub(crate) struct GraphSides {
     pub(crate) holders: BTreeMap<String, String>,
     /// The names whose file an `accept` of the change deleted.
     pub(crate) confirmed: BTreeSet<String>,
+    /// Where a shared graph's history tells a hand edit from a tool's
+    /// write, each name whose accepted text a hand edit of the change
+    /// wrote, with where to restore it from. `None` where the sides cannot
+    /// tell an `accept` from a hand edit, as the project's diff cannot.
+    pub(crate) by_hand: Option<BTreeMap<String, ByHand>>,
 }
 
 impl GraphSides {
+    /// Whether the sides hold the writes of one origin alone: a shared
+    /// graph's commits of that origin, the side after at its last.
+    pub(crate) fn is_of_one_origin(&self) -> bool {
+        self.after.is_some()
+    }
+
     /// The decision of the file `name` on the side after, governing or
     /// removed, where the change wrote it: from `after`, or from `state`,
     /// the graph loaded.
-    fn now<'s>(&'s self, state: &'s ProjectState, name: &str) -> Option<&'s Decision> {
+    pub(super) fn now<'s>(&'s self, state: &'s ProjectState, name: &str) -> Option<&'s Decision> {
         if !self.changed.contains(name) {
             return None;
         }
@@ -58,8 +79,8 @@ impl GraphSides {
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub(crate) struct Revision<'s> {
     pub(crate) name: &'s str,
-    /// The `origin` it carries after the change, or before where it is
-    /// gone.
+    /// The origin the side after records for it; `None` where it records
+    /// none.
     pub(crate) origin: Option<&'s str>,
     pub(crate) kind: RevisionKind<'s>,
 }
@@ -140,7 +161,36 @@ impl<T> Delta<T> {
     }
 }
 
-impl Fields<'_> {
+impl<'s> Fields<'s> {
+    /// The fields the text of `decision`, a revision, changes of
+    /// `accepted`, the text the owner accepted that it keeps: what the
+    /// owner's answer takes or rejects.
+    pub(crate) fn revised(accepted: &'s AcceptedText, decision: &'s Decision) -> Self {
+        text_fields(Text::kept(accepted), Text::of(decision))
+    }
+
+    /// The name of each field it changed, as a decision file keys it, in
+    /// the order of its fields.
+    pub(crate) fn names(&self) -> Vec<&'static str> {
+        let changed = [
+            ("choice", self.choice.is_some()),
+            ("reason", self.reason),
+            ("alternatives", !self.alternatives.is_empty()),
+            ("proof", self.proof),
+            ("component", self.component.is_some()),
+            ("anchors", !self.anchors.is_empty()),
+            ("depends_on", !self.depends_on.is_empty()),
+            ("status", self.status.is_some()),
+        ];
+        let changed = changed.into_iter().filter(|(_, changed)| *changed);
+        changed.map(|(name, _)| name).collect()
+    }
+
+    /// Whether it changed the text, the fields whose write sets `origin`.
+    fn changes_text(&self) -> bool {
+        self.choice.is_some() || self.reason || !self.alternatives.is_empty() || self.proof
+    }
+
     fn is_empty(&self) -> bool {
         self.choice.is_none()
             && !self.reason
@@ -176,8 +226,8 @@ pub(crate) fn interdiff<'s>(sides: &'s GraphSides, state: &'s ProjectState) -> V
 }
 
 /// What the change `sides` made of the decision `name`, with the origin
-/// it is grouped under; `None` where it made nothing of it, or where
-/// `name` is one of `renamed_from`, listed under the name it now has.
+/// the side after records for it; `None` where it made nothing of it, or
+/// where `name` is one of `renamed_from`, listed under the name it now has.
 fn revision<'s>(
     name: &'s str,
     sides: &'s GraphSides,
@@ -206,7 +256,7 @@ fn revision<'s>(
                 Some(removal) => removal_into(&removal.kind),
                 None => merged_into(name, old, sides, state),
             };
-            (old.origin.as_deref(), removed(old, into, gone))
+            (None, removed(old, into, gone))
         }
         (Some(Some(old)), Some(new)) if old.removal.is_none() && new.removal.is_some() => {
             let into = new.removal.as_ref().and_then(|r| removal_into(&r.kind));
@@ -218,10 +268,8 @@ fn revision<'s>(
             if fields.is_empty() && from.is_none() {
                 return None;
             }
-            (
-                new.origin.as_deref(),
-                RevisionKind::Revised { from, fields },
-            )
+            let origin = new.origin.as_deref().filter(|_| fields.changes_text());
+            (origin, RevisionKind::Revised { from, fields })
         }
     };
     Some(revision)
@@ -292,18 +340,27 @@ fn merged_into<'s>(
         .map(|(survivor, _)| survivor.as_str())
 }
 
-/// The fields `new` changed of `old`.
-fn fields<'s>(old: &'s Decision, new: &'s Decision) -> Fields<'s> {
-    let changed = |a: &'s str, b: &'s str| (a != b).then_some([a, b]);
-    let (old_status, new_status) = (old.status.kind(), new.status.kind());
+/// The fields of the text `new` changed of `old`, the others unchanged:
+/// the one comparison of two texts that a revision of the change and a
+/// revision of an accepted text are both read by.
+fn text_fields<'s>(old: Text<'s>, new: Text<'s>) -> Fields<'s> {
     Fields {
-        choice: changed(&old.choice, &new.choice),
+        choice: (old.choice != new.choice).then_some([old.choice, new.choice]),
         reason: old.reason != new.reason,
         alternatives: delta(
             old.alternatives.iter().map(String::as_str),
             new.alternatives.iter().map(String::as_str),
         ),
         proof: old.proof != new.proof,
+        ..Fields::default()
+    }
+}
+
+/// The fields `new` changed of `old`.
+fn fields<'s>(old: &'s Decision, new: &'s Decision) -> Fields<'s> {
+    let changed = |a: &'s str, b: &'s str| (a != b).then_some([a, b]);
+    let (old_status, new_status) = (old.status.kind(), new.status.kind());
+    Fields {
         component: changed(&old.component, &new.component),
         anchors: delta(
             old.anchors.iter().map(Anchor::to_string),
@@ -314,6 +371,7 @@ fn fields<'s>(old: &'s Decision, new: &'s Decision) -> Fields<'s> {
             new.depends_on.iter().map(String::as_str),
         ),
         status: (old_status != new_status).then_some([old_status, new_status]),
+        ..text_fields(Text::of(old), Text::of(new))
     }
 }
 
@@ -410,10 +468,7 @@ mod tests {
         let mut state = empty_state();
         let after = [
             ("revised", decision("new", &["src/b.rs"], Some("b"))),
-            (
-                "survivor",
-                decision("s", &["src/m.rs", "src/s.rs"], Some("b")),
-            ),
+            ("survivor", decision("s", &["src/m.rs", "src/s.rs"], None)),
             ("added", decision("added", &[], Some("a"))),
             ("new-name", decision("r", &[], None)),
             ("broken", decision("fixed", &[], None)),
@@ -459,9 +514,9 @@ mod tests {
                 (None, "gone"),
                 (None, "merged"),
                 (None, "new-name"),
+                (None, "survivor"),
                 (Some("a"), "added"),
                 (Some("b"), "revised"),
-                (Some("b"), "survivor"),
                 (Some("c"), "stopped"),
                 (Some("c"), "waits"),
             ]
@@ -499,6 +554,69 @@ mod tests {
         assert_eq!(fields.anchors.removed, ["src/a.rs"]);
         assert!(!fields.reason && !fields.proof && fields.status.is_none());
         assert_eq!(recorded(&found), BTreeSet::from(["added"]));
+    }
+
+    /// A revision names the origin its side after records: that of a text
+    /// the change wrote, never the one a deleted file or a revision of
+    /// anchors alone leaves from an earlier text.
+    #[test]
+    fn a_revision_names_only_the_origin_its_side_after_records() {
+        let before = BTreeMap::from([
+            (
+                "rewritten".to_owned(),
+                Some(decision("old", &[], Some("earlier"))),
+            ),
+            (
+                "reanchored".to_owned(),
+                Some(decision("same", &[], Some("earlier"))),
+            ),
+            (
+                "deleted".to_owned(),
+                Some(decision("gone", &[], Some("earlier"))),
+            ),
+        ]);
+        let mut state = empty_state();
+        state.place("rewritten".to_owned(), decision("new", &[], Some("later")));
+        let reanchored = decision("same", &["src/a.rs"], Some("earlier"));
+        state.place("reanchored".to_owned(), reanchored);
+        let sides = GraphSides {
+            before,
+            changed: ["rewritten", "reanchored", "deleted"]
+                .map(str::to_owned)
+                .into(),
+            ..GraphSides::default()
+        };
+
+        let found = interdiff(&sides, &state);
+
+        let origins: Vec<(&str, Option<&str>)> = found.iter().map(|r| (r.name, r.origin)).collect();
+        assert_eq!(
+            origins,
+            [
+                ("deleted", None),
+                ("reanchored", None),
+                ("rewritten", Some("later"))
+            ]
+        );
+    }
+
+    /// A revision of the reason alone, read against the text the owner
+    /// accepted, changes no choice and is named by that field alone.
+    #[test]
+    fn a_revision_of_the_reason_alone_names_the_reason_and_no_choice() {
+        let revision = decision("same", &[], None);
+        let accepted = AcceptedText {
+            choice: "same".to_owned(),
+            reason: "The reason the owner accepted".to_owned(),
+            alternatives: Vec::new(),
+            via: None,
+            proof: None,
+        };
+
+        let fields = Fields::revised(&accepted, &revision);
+
+        assert_eq!(fields.choice, None);
+        assert_eq!(fields.names(), ["reason"]);
     }
 
     /// Where the side after is not the graph loaded, its decisions are

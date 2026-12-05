@@ -285,6 +285,24 @@ pub fn graph_git(graph: &Path, args: &[&str]) -> String {
     String::from_utf8(git(graph, args).stdout).unwrap()
 }
 
+/// Commit every file of the shared graph at `graph` to its history as the
+/// owner's `accept`, so the decisions written there by hand read as ones
+/// the owner accepted.
+pub fn accept_in_history(graph: &Path) {
+    git(graph, &["add", "--all"]);
+    git(
+        graph,
+        &[
+            "commit",
+            "--quiet",
+            "--no-verify",
+            "--allow-empty",
+            "-m",
+            "accept",
+        ],
+    );
+}
+
 /// The commit messages of the repository of the graph directory `graph`,
 /// newest first, each without its final line break.
 pub fn graph_log(graph: &Path) -> Vec<String> {

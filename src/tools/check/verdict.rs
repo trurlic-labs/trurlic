@@ -1,6 +1,7 @@
 //! What `trurlic check` finds, gathered once: every issue of the graph and
 //! of its placement, a `[quality]` pattern that does not compile, a shared
-//! graph's history findings, the files not in canonical form, the anchor
+//! graph's history findings and the accepted texts its history tells a
+//! hand edit wrote, the files not in canonical form, the anchor
 //! findings with the other worktrees asked, the findings of the rules the
 //! decisions hold, and the other worktrees that went unread. Each is kept
 //! as the item a result lists, with its severity: in the shape `status`
@@ -13,10 +14,11 @@ use std::fmt;
 
 use crate::Error;
 use crate::lint::Severity;
-use crate::lint::anchors::{Checked, Finding, FindingLine};
+use crate::lint::anchors::{Checked, Finding, FindingLine, KindName};
 use crate::lint::rules::RuleFinding;
 use crate::sources::{self, CheckedTree, UnreadLine, UnreadWorktree};
 use crate::store::{Issue, Placement, PlacementFacts, ProjectState, Store};
+use crate::tools::review::{AcceptedItem, accepted_by_hand};
 use crate::tools::spec::output::{Count, Str, Tag};
 use crate::tools::spec::{Output, Shown};
 use crate::tools::status::{AnchorItem, HistoryItem, IssueItem, history_item, issue_item};
@@ -43,6 +45,9 @@ pub(super) enum Item {
     /// What a shared graph's own history lacks: an error for a lock left
     /// on its index, which refuses every write, else a warning.
     History(Judged<HistoryItem>),
+    /// An accepted text a shared graph's history tells a hand edit wrote,
+    /// with the command that restores its file: an error.
+    Accepted(Judged<AcceptedItem>),
     /// A file not in canonical form: a warning.
     NonCanonical(Judged<FileItem>),
     /// An anchor finding, its severity in it.
@@ -97,6 +102,7 @@ impl Item {
             Self::Issue(issue) | Self::Placement(issue) => issue.severity,
             Self::Pattern(pattern) => pattern.severity,
             Self::History(finding) => finding.severity,
+            Self::Accepted(accepted) => accepted.severity,
             Self::NonCanonical(file) => file.severity,
             Self::Anchor(anchor) => anchor.finding.severity,
             Self::Rule(rule) => rule.finding.severity,
@@ -110,6 +116,7 @@ impl Item {
             Self::Issue(issue) | Self::Placement(issue) => Cow::Borrowed(&issue.item.message),
             Self::Pattern(pattern) => Cow::Borrowed(&pattern.item.message),
             Self::History(finding) => Cow::Borrowed(&finding.item.message),
+            Self::Accepted(accepted) => Cow::Owned(accepted.item.line()),
             Self::NonCanonical(file) => Cow::Owned(format!(
                 "{} is not in canonical form; run `trurlic fmt`",
                 file.item.file
@@ -147,6 +154,7 @@ impl Item {
             Self::History(finding) => finding.severity == Severity::Error,
             Self::Issue(_)
             | Self::Placement(_)
+            | Self::Accepted(_)
             | Self::NonCanonical(_)
             | Self::Anchor(_)
             | Self::Rule(_)
@@ -186,6 +194,7 @@ impl Verdict {
                     | Item::Placement(_)
                     | Item::Pattern(_)
                     | Item::History(_)
+                    | Item::Accepted(_)
                     | Item::NonCanonical(_)
                     | Item::Unread(_) => Some(&mut counts.graph_errors),
                 };
@@ -197,20 +206,26 @@ impl Verdict {
         counts
     }
 
-    /// The text that has an agent apply every repair the anchor findings
+    /// The text that has an agent apply every repair the stale anchors
     /// carry, through `apply`'s `repair_anchors`, the one template of it.
-    /// `None` when no finding carries one, or while an item refuses every
-    /// write, so `apply` could write none of them.
+    /// `None` when no stale anchor carries one, or while an item refuses
+    /// every write, so `apply` could write none of them. A replaced
+    /// anchor's repair is no stale one's: the op with no `repairs` writes
+    /// none of them.
     pub(super) fn repair_prompt(&self) -> Option<String> {
         if self.items.iter().any(Item::refuses_writes) {
             return None;
         }
         let repairs = self.items.iter().filter_map(|item| match item {
-            Item::Anchor(anchor) => anchor.finding.repair.as_ref(),
+            Item::Anchor(anchor) if anchor.finding.kind == KindName::Stale => {
+                anchor.finding.repair.as_ref()
+            }
+            Item::Anchor(_) => None,
             Item::Issue(_)
             | Item::Placement(_)
             | Item::Pattern(_)
             | Item::History(_)
+            | Item::Accepted(_)
             | Item::NonCanonical(_)
             | Item::Rule(_)
             | Item::Unread(_) => None,
@@ -247,21 +262,24 @@ pub(crate) fn verdict(
     placement: &PlacementFacts,
 ) -> Result<Verdict, Error> {
     let placed = state.placement_issues(store.root(), placement);
-    let history = history_items(store, state)?;
+    let mut history = history_items(store, state)?;
+    history.extend(accepted_items_by_hand(store, state)?);
     let found = sources::checked_tree(store, state);
     Ok(gathered(store, state, placed, history, found))
 }
 
 /// What `check` finds of a commit: of `state`, the graph it holds, and of
 /// `found`, what its code tree holds, all [`verdict`] finds but the
-/// placement and a shared graph's history, which are the repository's and
-/// the graph's own, no commit's.
+/// placement and what a shared graph's history lacks, which are the
+/// repository's and the graph's own, no commit's. A shared graph's
+/// history that cannot be read fails it.
 pub(crate) fn commit_verdict(
     store: &Store,
     state: &ProjectState,
     found: CheckedTree<'_>,
-) -> Verdict {
-    gathered(store, state, Vec::new(), Vec::new(), found)
+) -> Result<Verdict, Error> {
+    let accepted = accepted_items_by_hand(store, state)?;
+    Ok(gathered(store, state, Vec::new(), accepted, found))
 }
 
 /// The verdict of `state`, `placed` its placement issues, `history` its
@@ -332,6 +350,13 @@ fn history_items(store: &Store, state: &ProjectState) -> Result<Vec<Item>, Error
         })
     });
     Ok(items.collect())
+}
+
+/// Each accepted text of `state`, the graph of `store`, that its history
+/// tells a hand edit wrote ([`accepted_by_hand`]), an error.
+fn accepted_items_by_hand(store: &Store, state: &ProjectState) -> Result<Vec<Item>, Error> {
+    let items = accepted_by_hand(store, state)?.into_iter();
+    Ok(items.map(|item| Item::Accepted(error(item))).collect())
 }
 
 /// `item`, an error.

@@ -25,6 +25,7 @@ import { stopped } from './shell.js';
 const TOUCHED = {
   written: 'changed',
   uncovered: 'changed, with code no decision covers',
+  unindexed: 'changed, with no index: none of its lines is judged',
 };
 
 /**

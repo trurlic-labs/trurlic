@@ -165,6 +165,9 @@ function beyondAnchors(pages) {
     ['placement_issues', pages.flatMap((page) => page.placement_issues).map(issueRow)],
     ['patterns', pages.flatMap((page) => page.patterns).map((pattern) => finding(pattern.severity, said(pattern.message), []))],
     ['history', pages.flatMap((page) => page.history).map((found) => finding(found.severity, said(found.message), [found.kind]))],
+    ['accepted', pages.flatMap((page) => page.accepted)
+      .map((item) => finding(item.severity, h('span', { class: 'ch mono' }, visible(item.decision)),
+        [item.change, ...(item.restore === undefined ? [] : [visible(item.restore)])]))],
     ['non_canonical', pages.flatMap((page) => page.non_canonical)
       .map((file) => finding(file.severity, h('span', { class: 'ch mono' }, visible(file.file)), []))],
     ['unread_worktrees', pages.flatMap((page) => page.unread_worktrees)
@@ -349,7 +352,9 @@ function takenOf(queued, reviewed) {
       governs: item.governs, origin: item.origin, restore: item.restore, answer: item.answer, queued: undefined,
     }];
     switch (item.change) {
-      case 'revised': return [];
+      case 'revised':
+      case 'accepted':
+      case 'accepted_by_hand': return [];
       case 'removed':
       case 'merged':
       case 'deleted': return one(item.change);
