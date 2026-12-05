@@ -16,6 +16,7 @@ This project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.htm
 - **The commit gate under `sh -e`.** The line `trurlic install --git-hook` gives for a hook of yours, and the hooks it writes, refuse a commit on the gate's status 1 alone in a hook run with `-e`: a `trurlic` missing from `PATH` or any other status lets the hook go on.
 - **The commit gate's mode.** The stricter of `[hooks] commit` at `HEAD` and in the commit judges it, so a commit that stages `"report"` no longer passes a gate that blocks; a commit that changes the mode says so in a `hooks:` line.
 - **`review` agrees with git on a file taken out of the index and kept on disk.** It is no change where `git add` would stage `HEAD`'s mode and blob again, as git hashes it, so a file checked out under `core.autocrlf`, an `eol` attribute or a clean filter is no longer reported changed; a flipped execute bit is a change, and a link kept with its target is none.
+- `review` names each changed file the index holds none of, of a kind no resolver reads or one it refused, with its cause, and the hunks of any file its coverage leaves out say why (`left_out`): it counted such a file as lines outside every definition or as not code, and gave its hunks 0 uncovered lines.
 
 ## [0.4.0] — 2026-12-04
 

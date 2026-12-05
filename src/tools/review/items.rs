@@ -8,8 +8,8 @@ use std::collections::BTreeMap;
 use crate::lint::Severity;
 use crate::lint::anchors::{Checked, Finding};
 use crate::review::{
-    self, AcceptedChange, AcceptedKind, Change, CodeEdit, Edit, Fields, Gone, How, RevisionKind,
-    Touch, Touched, Touches, Unjudged, Unread,
+    self, AcceptedChange, AcceptedKind, Change, CodeEdit, Edit, Fields, Gone, How, LeftOut,
+    RevisionKind, Touch, Touched, Touches, Unindexed, Unjudged, Unread,
 };
 use crate::store::{Anchor, DECISIONS_DIR, Label, ProjectState};
 use crate::tools::status::{AnchorItem, counted, ranked};
@@ -256,6 +256,10 @@ pub(super) fn coverage_items(coverage: &review::Coverage) -> Vec<UncoveredItem> 
             })
             .collect(),
         omitted: 0,
+        unindexed: file.unindexed.map(|unindexed| match unindexed {
+            Unindexed::NoResolver => "is of a kind no resolver reads".to_owned(),
+            Unindexed::Refused(fault) => fault.to_string(),
+        }),
     });
     files.collect()
 }
@@ -268,22 +272,38 @@ pub(super) fn coverage_counts(coverage: review::Coverage) -> CoverageReport {
         test_definitions: coverage.test_definitions,
         outside: coverage.outside,
         not_code: coverage.not_code,
+        unindexed: coverage.unindexed,
         path_dependency: coverage.path_dependency,
         passed_over: coverage.passed_over,
         files: crate::tools::part::Listed::all(Vec::new()).cut(None, ""),
     }
 }
 
-pub(super) fn hunk_item(hunk: &review::Hunk) -> HunkItem {
+/// The items of `hunks`, each naming why the coverage leaves its file out,
+/// where it does.
+pub(super) fn hunk_items(hunks: &review::Hunks) -> Vec<HunkItem> {
     let run = |run: &review::Run| RunItem {
         start: run.start,
         count: run.count,
     };
-    HunkItem {
+    let left_out = hunks.left_out.map(left_out_word);
+    let items = hunks.hunks.iter().map(|hunk| HunkItem {
         start: hunk.run.start,
         count: hunk.run.count,
         uncovered: hunk.uncovered.iter().map(run).collect(),
         omitted: 0,
+        left_out,
+    });
+    items.collect()
+}
+
+/// Why the coverage leaves a file out, in the word of its count.
+const fn left_out_word(left_out: LeftOut) -> &'static str {
+    match left_out {
+        LeftOut::NotCode => "not_code",
+        LeftOut::Unindexed(_) => "unindexed",
+        LeftOut::PathDependency => "path_dependency",
+        LeftOut::PassedOver => "passed_over",
     }
 }
 

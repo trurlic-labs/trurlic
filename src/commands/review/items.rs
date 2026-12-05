@@ -9,7 +9,7 @@ use crate::tools::{
     TouchedItem, UncoveredItem,
 };
 
-use super::{count, left_out, short, v};
+use super::{count, left_out, left_out_words, short, v};
 
 /// One decision near the change: its name, marks and choice.
 pub(super) fn nearby_item(item: &TouchedItem) -> Result<()> {
@@ -24,11 +24,15 @@ pub(super) fn dependent(item: &DependentItem) -> Result<()> {
     out!("  {decision} ({hops} from {on}): {}", v(&item.choice))
 }
 
-/// One hunk of the side after, with its lines no decision covers.
+/// One hunk of the side after, with its lines no decision covers, or why
+/// the coverage leaves its file out, where none of them is judged.
 pub(super) fn hunk(item: &HunkItem) -> Result<()> {
+    let (start, lines) = (item.start, item.count);
+    if let Some(left_out) = item.left_out {
+        return out!("  +{start},{lines} ({})", left_out_words(left_out));
+    }
     let uncovered = item.uncovered.iter().map(|run| run.count).sum::<usize>();
     let runs = left_out(item.omitted, "run");
-    let (start, lines) = (item.start, item.count);
     out!("  +{start},{lines} ({uncovered} uncovered{runs})")
 }
 
@@ -137,9 +141,12 @@ pub(super) fn revision(item: &RevisionItem) -> Result<()> {
 }
 
 /// One changed file's definitions under no decision, and its changed lines
-/// outside every definition.
+/// outside every definition; or why the index holds none of it.
 pub(super) fn uncovered(file: &UncoveredItem) -> Result<()> {
     let added = if file.added { " (added)" } else { "" };
+    if let Some(cause) = &file.unindexed {
+        return out!("  {}{added}: unindexed, it {cause}", v(&file.path));
+    }
     out!("  {}{added}", v(&file.path))?;
     for definition in &file.definitions {
         let written = if definition.written { ", written" } else { "" };

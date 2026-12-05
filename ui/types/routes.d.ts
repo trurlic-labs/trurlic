@@ -918,7 +918,7 @@ export type ReviewResult = {
   coverage?: {
     /** The changed definitions of code that is not a test. */
     definitions: number;
-    /** Each file with uncovered code, by path. */
+    /** Each file with uncovered code, and each unindexed, by path. */
     files: {
       /** The items that fit, in order. */
       items: Array<{
@@ -943,6 +943,8 @@ export type ReviewResult = {
         outside_lines: number;
         /** Its path. */
         path: string;
+        /** Why the index holds none of it, a sentence; absent where it holds it. No line of it is judged, so it lists no definition and no line outside one. */
+        unindexed?: string;
       }>;
       /** Where the items left out are. */
       more?: string;
@@ -951,7 +953,7 @@ export type ReviewResult = {
       /** The section's items. */
       total: number;
     };
-    /** The changed paths the index does not read as code. */
+    /** The changed paths of a kind the index reads as data or prose. */
     not_code: number;
     /** The files with a changed line outside every definition. */
     outside: number;
@@ -963,6 +965,8 @@ export type ReviewResult = {
     test_definitions: number;
     /** Of them, those no symbol anchor covers. */
     uncovered: number;
+    /** The changed files the index holds none of, each listed in `files` with why: of a kind no resolver reads, or of code the index refused. */
+    unindexed: number;
   };
   /** The decisions that depend on a touched one within 2 edges, the nearest first. */
   dependents?: {
@@ -1010,6 +1014,8 @@ export type ReviewResult = {
     items: Array<{
       /** Its lines on the side after. */
       count: number;
+      /** Why the coverage leaves its file out, so no line of it is judged and `uncovered` is empty, in the word of its count: `not_code`, `unindexed`, `path_dependency` or `passed_over`; absent where its lines are judged. */
+      left_out?: "not_code" | "unindexed" | "path_dependency" | "passed_over";
       /** The entries of its lists left out, from their ends, so it fits a page alone. */
       omitted?: number;
       /** Its first line on the side after; where `count` is 0, the line before which lines were taken out. */

@@ -67,7 +67,8 @@
     "passed_over": 0,
     "path_dependency": 0,
     "test_definitions": 0,
-    "uncovered": 2
+    "uncovered": 2,
+    "unindexed": 0
   },
   "dependents": {
     "items": [

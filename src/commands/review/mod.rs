@@ -268,14 +268,15 @@ fn coverage(report: &ReviewReport) -> Result<()> {
         count(coverage.test_definitions, "test definition")
     )?;
     let left_out = [
-        (coverage.not_code, "not code"),
-        (coverage.path_dependency, "under a path dependency"),
-        (coverage.passed_over, "passed over by the walk"),
+        (coverage.not_code, "not_code"),
+        (coverage.unindexed, "unindexed"),
+        (coverage.path_dependency, "path_dependency"),
+        (coverage.passed_over, "passed_over"),
     ];
     let left_out: Vec<String> = left_out
         .iter()
         .filter(|(n, _)| *n > 0)
-        .map(|(n, why)| format!("{n} {why}"))
+        .map(|(n, why)| format!("{n} {}", left_out_words(why)))
         .collect();
     if !left_out.is_empty() {
         out!("  left out: {}", left_out.join(", "))?;
@@ -284,6 +285,18 @@ fn coverage(report: &ReviewReport) -> Result<()> {
         uncovered(file)?;
     }
     cut(&coverage.files, "coverage")
+}
+
+/// Why the coverage leaves a file out, by the key of its count, in the
+/// words of the text.
+fn left_out_words(key: &str) -> &str {
+    match key {
+        "not_code" => "not code",
+        "path_dependency" => "under a path dependency",
+        "passed_over" => "passed over by the walk",
+        // `unindexed`, its own words.
+        key => key,
+    }
 }
 
 /// The line that counts what `part` left out and names the call.

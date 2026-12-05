@@ -280,7 +280,7 @@ pub(super) const ACCEPTED_CHANGES: [&str; 4] = ["revised", "removed", "merged", 
 pub(super) const REMOVALS: [&str; 3] = ["waits", "confirmed", "deleted"];
 
 /// `word` as the report writes it: a [`Tag`] of words.
-const fn word(word: &'static str) -> &'static str {
+pub(super) const fn word(word: &'static str) -> &'static str {
     word
 }
 

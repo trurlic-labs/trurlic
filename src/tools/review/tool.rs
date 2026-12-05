@@ -23,7 +23,7 @@ use crate::tools::status::RulesItem;
 use super::fit::{Fit, Items, Judged, fitted_report};
 use super::items::{
     Restorer, accepted_item, anchor_items, coverage_counts, coverage_items, decision_items,
-    file_item, hunk_item, revision_item,
+    file_item, hunk_items, revision_item,
 };
 use super::report::{AcceptedItem, Report, RevisionItem, Summary};
 
@@ -35,29 +35,28 @@ pub(crate) static REVIEW: ToolSpec<ReviewArgs, Report> = ToolSpec {
     access: Access::ReadSide(review),
 };
 
-const DESCRIPTION: &str = "What a change did to the architecture: run it before handing a \
-change over. The change is the work tree against where its branch forked from the main work \
-tree's (HEAD itself there), untracked files included; `staged` the index against HEAD; `base` \
-another base; `range` `a..b` two commits. `paths` narrows it. Sections: `files`, the changed \
-paths; `rules`, each decision whose rule the side after breaks or leaves undecided (as \
-`status` section `rules` judges); `anchors`, the anchor findings on the changed paths as \
-`check` gives them; `touched`, each decision whose code the change touched (a symbol anchor's \
-definitions, or its proof's test, differ between the sides), with what holds it (`held_by`, \
-absent: on trust), its choice and what it rejected; `interdiff`, what the change did to the \
-decisions, by `origin`: under `tracked` over the change, under `shared` from the graph's \
-history after the last `accept`, or its first commit before any (`since` another commit of \
-it; `origin` alone, that origin's commits); `accepted_changes`, each accepted decision the \
-change gave a revision, removal or merge that waits for the owner, or whose file it deleted, \
-with the command that restores it; `nearby`, decisions reached by a file or directory anchor \
-alone; `dependents`, those depending on a touched one within 2 edges; `coverage`, the changed \
-definitions no symbol anchor covers, test code counted apart; `queue`, the owner's queue as \
-`status` counts it. `touched` and `accepted_changes` come first, within half the budget, a \
-touched decision too large cut to fit, its lists' entries left out counted in `omitted`; the \
-other sections share the rest. A section past the budget gives `omitted` and `more`; `section` \
-gives it alone the whole budget, paged by `from_position` from `next`, an item no page holds \
-counted in `too_large`. `section: \"hunks\"` with `path`: that file's changed lines, each with \
-its runs no decision covers. `origin` narrows `interdiff`, `accepted_changes` and `queue`. \
-Writes nothing but the index cache.";
+const DESCRIPTION: &str = "What a change did to the architecture: run it before handing a change \
+over. The change is the work tree against where its branch forked from the main work tree's (HEAD \
+itself there), untracked files included; `staged` the index against HEAD; `base` another base; \
+`range` `a..b` two commits. `paths` narrows it. Sections: `files`, the changed paths; `rules`, \
+each decision whose rule the side after breaks or leaves undecided (as `status` section `rules` \
+judges); `anchors`, the anchor findings on the changed paths as `check` gives them; `touched`, \
+each decision whose code the change touched (a symbol anchor's definitions, or its proof's test, \
+differ between the sides), with what holds it (`held_by`, absent: on trust), its choice and what \
+it rejected; `interdiff`, what the change did to the decisions, by `origin`: under `tracked` over \
+the change, under `shared` from the graph's history after the last `accept`, else its first \
+commit (`since` another commit of it; `origin` alone, that origin's commits); `accepted_changes`, \
+each accepted decision the change gave a revision, removal or merge that waits for the owner, or \
+whose file it deleted, with its restore; `nearby`, decisions reached by a file or directory \
+anchor alone; `dependents`, those depending on a touched one within 2 edges; `coverage`, the \
+changed definitions no symbol anchor covers, test code counted apart, and each file with no \
+index; `queue`, the owner's queue as `status` counts it. `touched` and `accepted_changes` come \
+first, within half the budget, a touched decision too large cut to fit, its lists' entries left \
+out counted in `omitted`; the other sections share the rest. A section past the budget gives \
+`omitted` and `more`; `section` gives it alone the whole budget, paged by `from_position` from \
+`next`, an item no page holds counted in `too_large`. `section: \"hunks\"` with `path`: that \
+file's changed lines, each with its runs no decision covers. `origin` narrows `interdiff`, \
+`accepted_changes` and `queue`. Writes nothing but the index cache.";
 
 /// The arguments of `review`, and the flags of `trurlic review`.
 #[derive(Debug)]
@@ -330,9 +329,7 @@ fn judged(
         rules: rules_items(side.rules, &state),
         anchors: anchor_items(&found.findings, &changes),
         coverage: coverage_items(&side.coverage),
-        hunks: side
-            .hunks
-            .map(|hunks| hunks.iter().map(hunk_item).collect()),
+        hunks: side.hunks.as_ref().map(hunk_items),
         ..decision_items(&state, &touches, accepted, interdiff, origin)
     };
     Ok(Judged {

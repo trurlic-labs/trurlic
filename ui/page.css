@@ -286,6 +286,7 @@ a.srow:hover > b { text-decoration: underline; text-underline-offset: 3px; }
 .tr .und + .mch, .tr .und + .tnone, .tr .und + .tdot, .tr .tdot + .mch, .tr .tdot + .tnone { margin-left: 6px; }
 .tdot { flex: none; width: 7px; height: 7px; border-radius: 50%; background: var(--spine); }
 .tdot.uncovered { background: var(--ask); box-shadow: 0 0 0 1px var(--ask-rim); }
+.tdot.unindexed { background: none; box-shadow: inset 0 0 0 1px var(--spine); }
 .tr .mch { height: 18px; font-size: 11px; }
 .tr:hover, .tr.path { background: var(--panel); color: var(--text); }
 .tr.sel { background: var(--raised); color: var(--text); box-shadow: inset 0 0 0 1px var(--line2); }

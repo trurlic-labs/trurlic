@@ -733,6 +733,58 @@ fn an_unmerged_file_is_reported_unmerged() {
     }
 }
 
+/// A file of code past the 1 MiB a Rust file is indexed within, and one
+/// of a kind no resolver reads, are each named unindexed with its cause,
+/// alike in the text, the JSON and the MCP tool: neither has a line
+/// outside every definition, and the hunks of each are unindexed.
+#[test]
+fn a_file_the_index_holds_none_of_is_named_unindexed_in_every_form() {
+    let project = on_both_functions();
+    project.source("src/big.rs", &"// filler\n".repeat(110_000));
+    project.source("kernels/add.cu", "__global__ void add() {}\n");
+    let (mut client, _) = McpClient::connect(&project);
+
+    let text = trurlic_ok(project.path(), &["review"]);
+    let reported = json(&project, &[]);
+    let tool = client.call_tool("review", json!({}));
+    let hunks = trurlic_ok(
+        project.path(),
+        &["review", "--section", "hunks", "--path", "src/big.rs"],
+    );
+
+    let coverage = &reported["coverage"];
+    assert_eq!(tool["coverage"], *coverage);
+    assert_eq!(
+        (&coverage["unindexed"], &coverage["outside"]),
+        (&2.into(), &0.into())
+    );
+    let named: Vec<(&str, &str)> = coverage["files"]["items"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .map(|file| {
+            (
+                file["path"].as_str().unwrap(),
+                file["unindexed"].as_str().unwrap(),
+            )
+        })
+        .collect();
+    let refused = "is 1100000 bytes, over the 1048576 its kind is indexed within";
+    assert_eq!(
+        named,
+        [
+            ("kernels/add.cu", "is of a kind no resolver reads"),
+            ("src/big.rs", refused)
+        ]
+    );
+    assert!(
+        text.contains(&format!("  src/big.rs (added): unindexed, it {refused}\n")),
+        "{text}"
+    );
+    assert!(!text.contains("outside every definition"), "{text}");
+    assert!(hunks.ends_with("\n  +1,110000 (unindexed)\n"), "{hunks}");
+}
+
 /// An anchored file made a symbolic link to a file outside the code root
 /// is a link in both reviews: no side reads what it names.
 #[cfg(unix)]

@@ -3982,7 +3982,7 @@
         "readOnlyHint": true,
         "title": "Review"
       },
-      "description": "What a change did to the architecture: run it before handing a change over. The change is the work tree against where its branch forked from the main work tree's (HEAD itself there), untracked files included; `staged` the index against HEAD; `base` another base; `range` `a..b` two commits. `paths` narrows it. Sections: `files`, the changed paths; `rules`, each decision whose rule the side after breaks or leaves undecided (as `status` section `rules` judges); `anchors`, the anchor findings on the changed paths as `check` gives them; `touched`, each decision whose code the change touched (a symbol anchor's definitions, or its proof's test, differ between the sides), with what holds it (`held_by`, absent: on trust), its choice and what it rejected; `interdiff`, what the change did to the decisions, by `origin`: under `tracked` over the change, under `shared` from the graph's history after the last `accept`, or its first commit before any (`since` another commit of it; `origin` alone, that origin's commits); `accepted_changes`, each accepted decision the change gave a revision, removal or merge that waits for the owner, or whose file it deleted, with the command that restores it; `nearby`, decisions reached by a file or directory anchor alone; `dependents`, those depending on a touched one within 2 edges; `coverage`, the changed definitions no symbol anchor covers, test code counted apart; `queue`, the owner's queue as `status` counts it. `touched` and `accepted_changes` come first, within half the budget, a touched decision too large cut to fit, its lists' entries left out counted in `omitted`; the other sections share the rest. A section past the budget gives `omitted` and `more`; `section` gives it alone the whole budget, paged by `from_position` from `next`, an item no page holds counted in `too_large`. `section: \"hunks\"` with `path`: that file's changed lines, each with its runs no decision covers. `origin` narrows `interdiff`, `accepted_changes` and `queue`. Writes nothing but the index cache.",
+      "description": "What a change did to the architecture: run it before handing a change over. The change is the work tree against where its branch forked from the main work tree's (HEAD itself there), untracked files included; `staged` the index against HEAD; `base` another base; `range` `a..b` two commits. `paths` narrows it. Sections: `files`, the changed paths; `rules`, each decision whose rule the side after breaks or leaves undecided (as `status` section `rules` judges); `anchors`, the anchor findings on the changed paths as `check` gives them; `touched`, each decision whose code the change touched (a symbol anchor's definitions, or its proof's test, differ between the sides), with what holds it (`held_by`, absent: on trust), its choice and what it rejected; `interdiff`, what the change did to the decisions, by `origin`: under `tracked` over the change, under `shared` from the graph's history after the last `accept`, else its first commit (`since` another commit of it; `origin` alone, that origin's commits); `accepted_changes`, each accepted decision the change gave a revision, removal or merge that waits for the owner, or whose file it deleted, with its restore; `nearby`, decisions reached by a file or directory anchor alone; `dependents`, those depending on a touched one within 2 edges; `coverage`, the changed definitions no symbol anchor covers, test code counted apart, and each file with no index; `queue`, the owner's queue as `status` counts it. `touched` and `accepted_changes` come first, within half the budget, a touched decision too large cut to fit, its lists' entries left out counted in `omitted`; the other sections share the rest. A section past the budget gives `omitted` and `more`; `section` gives it alone the whole budget, paged by `from_position` from `next`, an item no page holds counted in `too_large`. `section: \"hunks\"` with `path`: that file's changed lines, each with its runs no decision covers. `origin` narrows `interdiff`, `accepted_changes` and `queue`. Writes nothing but the index cache.",
       "inputSchema": {
         "additionalProperties": false,
         "properties": {
@@ -4255,7 +4255,7 @@
               },
               "files": {
                 "additionalProperties": false,
-                "description": "Each file with uncovered code, by path.",
+                "description": "Each file with uncovered code, and each unindexed, by path.",
                 "properties": {
                   "items": {
                     "description": "The items that fit, in order.",
@@ -4318,6 +4318,10 @@
                         "path": {
                           "description": "Its path.",
                           "type": "string"
+                        },
+                        "unindexed": {
+                          "description": "Why the index holds none of it, a sentence; absent where it holds it. No line of it is judged, so it lists no definition and no line outside one.",
+                          "type": "string"
                         }
                       },
                       "required": [
@@ -4352,7 +4356,7 @@
                 "type": "object"
               },
               "not_code": {
-                "description": "The changed paths the index does not read as code.",
+                "description": "The changed paths of a kind the index reads as data or prose.",
                 "minimum": 0,
                 "type": "integer"
               },
@@ -4380,6 +4384,11 @@
                 "description": "Of them, those no symbol anchor covers.",
                 "minimum": 0,
                 "type": "integer"
+              },
+              "unindexed": {
+                "description": "The changed files the index holds none of, each listed in `files` with why: of a kind no resolver reads, or of code the index refused.",
+                "minimum": 0,
+                "type": "integer"
               }
             },
             "required": [
@@ -4388,6 +4397,7 @@
               "test_definitions",
               "outside",
               "not_code",
+              "unindexed",
               "path_dependency",
               "passed_over",
               "files"
@@ -4522,6 +4532,16 @@
                       "description": "Its lines on the side after.",
                       "minimum": 0,
                       "type": "integer"
+                    },
+                    "left_out": {
+                      "description": "Why the coverage leaves its file out, so no line of it is judged and `uncovered` is empty, in the word of its count: `not_code`, `unindexed`, `path_dependency` or `passed_over`; absent where its lines are judged.",
+                      "enum": [
+                        "not_code",
+                        "unindexed",
+                        "path_dependency",
+                        "passed_over"
+                      ],
+                      "type": "string"
                     },
                     "omitted": {
                       "description": "The entries of its lists left out, from their ends, so it fits a page alone.",

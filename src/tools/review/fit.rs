@@ -476,6 +476,7 @@ mod tests {
             test_definitions: 0,
             outside: 0,
             not_code: 0,
+            unindexed: 0,
             path_dependency: 0,
             passed_over: 0,
             files: Listed::all(Vec::new()).frame(),
@@ -523,6 +524,7 @@ mod tests {
             outside_lines: 0,
             definitions: (0..definitions).map(definition).collect(),
             omitted: 0,
+            unindexed: None,
         }
     }
 
@@ -560,6 +562,7 @@ mod tests {
             count: 2 * runs,
             uncovered: (0..runs).map(run).collect(),
             omitted: 0,
+            left_out: None,
         }
     }
 

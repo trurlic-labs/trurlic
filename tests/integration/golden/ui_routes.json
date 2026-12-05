@@ -3042,7 +3042,7 @@
             },
             "files": {
               "additionalProperties": false,
-              "description": "Each file with uncovered code, by path.",
+              "description": "Each file with uncovered code, and each unindexed, by path.",
               "properties": {
                 "items": {
                   "description": "The items that fit, in order.",
@@ -3105,6 +3105,10 @@
                       "path": {
                         "description": "Its path.",
                         "type": "string"
+                      },
+                      "unindexed": {
+                        "description": "Why the index holds none of it, a sentence; absent where it holds it. No line of it is judged, so it lists no definition and no line outside one.",
+                        "type": "string"
                       }
                     },
                     "required": [
@@ -3139,7 +3143,7 @@
               "type": "object"
             },
             "not_code": {
-              "description": "The changed paths the index does not read as code.",
+              "description": "The changed paths of a kind the index reads as data or prose.",
               "minimum": 0,
               "type": "integer"
             },
@@ -3167,6 +3171,11 @@
               "description": "Of them, those no symbol anchor covers.",
               "minimum": 0,
               "type": "integer"
+            },
+            "unindexed": {
+              "description": "The changed files the index holds none of, each listed in `files` with why: of a kind no resolver reads, or of code the index refused.",
+              "minimum": 0,
+              "type": "integer"
             }
           },
           "required": [
@@ -3175,6 +3184,7 @@
             "test_definitions",
             "outside",
             "not_code",
+            "unindexed",
             "path_dependency",
             "passed_over",
             "files"
@@ -3309,6 +3319,16 @@
                     "description": "Its lines on the side after.",
                     "minimum": 0,
                     "type": "integer"
+                  },
+                  "left_out": {
+                    "description": "Why the coverage leaves its file out, so no line of it is judged and `uncovered` is empty, in the word of its count: `not_code`, `unindexed`, `path_dependency` or `passed_over`; absent where its lines are judged.",
+                    "enum": [
+                      "not_code",
+                      "unindexed",
+                      "path_dependency",
+                      "passed_over"
+                    ],
+                    "type": "string"
                   },
                   "omitted": {
                     "description": "The entries of its lists left out, from their ends, so it fits a page alone.",

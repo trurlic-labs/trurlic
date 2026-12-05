@@ -2,10 +2,10 @@
 //! decision covers, by file, and the hunks of one file.
 
 use crate::tools::part::Part;
-use crate::tools::spec::output::{Bool, Count, Items, Nested, Str};
+use crate::tools::spec::output::{Bool, Count, Items, Nested, Str, Tag};
 use crate::tools::spec::{Output, Shown};
 
-use super::report::OMITTED;
+use super::report::{OMITTED, word};
 
 /// The changed definitions no decision covers.
 pub(crate) struct CoverageReport {
@@ -14,6 +14,7 @@ pub(crate) struct CoverageReport {
     pub(crate) test_definitions: usize,
     pub(crate) outside: usize,
     pub(crate) not_code: usize,
+    pub(crate) unindexed: usize,
     pub(crate) path_dependency: usize,
     pub(crate) passed_over: usize,
     pub(crate) files: Part<UncoveredItem>,
@@ -27,6 +28,9 @@ pub(crate) struct UncoveredItem {
     pub(crate) definitions: Vec<DefinitionItem>,
     /// The entries of `definitions` left out to fit a page.
     pub(crate) omitted: usize,
+    /// Why the index holds none of it, a sentence; `None` where it holds
+    /// it.
+    pub(crate) unindexed: Option<String>,
 }
 
 /// A changed definition no decision covers.
@@ -45,6 +49,9 @@ pub(crate) struct HunkItem {
     pub(crate) uncovered: Vec<RunItem>,
     /// The entries of `uncovered` left out to fit a page.
     pub(crate) omitted: usize,
+    /// Why the coverage leaves its file out, one of [`LEFT_OUT`]; `None`
+    /// where its lines are judged.
+    pub(crate) left_out: Option<&'static str>,
 }
 
 /// Lines `start..start + count`.
@@ -53,53 +60,64 @@ pub(crate) struct RunItem {
     pub(crate) count: usize,
 }
 
+/// Why the coverage leaves a file out, each the key of its count.
+pub(super) const LEFT_OUT: [&str; 4] = ["not_code", "unindexed", "path_dependency", "passed_over"];
+
 /// A count of the coverage: its key, its text and where it is.
 type Counted = (&'static str, &'static str, fn(&CoverageReport) -> &usize);
 
+/// The counts of the coverage, in their order.
+const COUNTS: [Counted; 8] = [
+    (
+        "definitions",
+        "The changed definitions of code that is not a test.",
+        |c| &c.definitions,
+    ),
+    (
+        "uncovered",
+        "Of them, those no symbol anchor covers.",
+        |c| &c.uncovered,
+    ),
+    (
+        "test_definitions",
+        "The changed definitions of test code.",
+        |c| &c.test_definitions,
+    ),
+    (
+        "outside",
+        "The files with a changed line outside every definition.",
+        |c| &c.outside,
+    ),
+    (
+        "not_code",
+        "The changed paths of a kind the index reads as data or prose.",
+        |c| &c.not_code,
+    ),
+    (
+        "unindexed",
+        "The changed files the index holds none of, each listed in `files` with why: \
+         of a kind no resolver reads, or of code the index refused.",
+        |c| &c.unindexed,
+    ),
+    (
+        "path_dependency",
+        "The changed files under a crate depended on by path.",
+        |c| &c.path_dependency,
+    ),
+    (
+        "passed_over",
+        "The changed files of code the walk passes over.",
+        |c| &c.passed_over,
+    ),
+];
+
 impl Output for CoverageReport {
     fn declare(fields: &mut Shown<'_, Self>) {
-        let counts: [Counted; 7] = [
-            (
-                "definitions",
-                "The changed definitions of code that is not a test.",
-                |c| &c.definitions,
-            ),
-            (
-                "uncovered",
-                "Of them, those no symbol anchor covers.",
-                |c| &c.uncovered,
-            ),
-            (
-                "test_definitions",
-                "The changed definitions of test code.",
-                |c| &c.test_definitions,
-            ),
-            (
-                "outside",
-                "The files with a changed line outside every definition.",
-                |c| &c.outside,
-            ),
-            (
-                "not_code",
-                "The changed paths the index does not read as code.",
-                |c| &c.not_code,
-            ),
-            (
-                "path_dependency",
-                "The changed files under a crate depended on by path.",
-                |c| &c.path_dependency,
-            ),
-            (
-                "passed_over",
-                "The changed files of code the walk passes over.",
-                |c| &c.passed_over,
-            ),
-        ];
-        for (name, text, get) in counts {
+        for (name, text, get) in COUNTS {
             fields.required(name, text, &Count, get);
         }
         let files = Nested::<Part<UncoveredItem>>::new();
-        let text = "Each file with uncovered code, by path.";
+        let text = "Each file with uncovered code, and each unindexed, by path.";
         fields.required("files", text, &files, |c| &c.files);
     }
 }
@@ -118,6 +136,9 @@ impl Output for UncoveredItem {
         fields.optional("omitted", OMITTED, &Count, |u| {
             (u.omitted > 0).then_some(&u.omitted)
         });
+        let text = "Why the index holds none of it, a sentence; absent where it holds it. No \
+                    line of it is judged, so it lists no definition and no line outside one.";
+        fields.optional("unindexed", text, &Str, |u| u.unindexed.as_deref());
     }
 }
 
@@ -149,6 +170,14 @@ impl Output for HunkItem {
         fields.optional("omitted", OMITTED, &Count, |h| {
             (h.omitted > 0).then_some(&h.omitted)
         });
+        let text = "Why the coverage leaves its file out, so no line of it is judged and \
+                    `uncovered` is empty, in the word of its count: `not_code`, `unindexed`, \
+                    `path_dependency` or `passed_over`; absent where its lines are judged.";
+        let causes = Tag {
+            all: &LEFT_OUT,
+            name: word,
+        };
+        fields.optional("left_out", text, &causes, |h| h.left_out.as_ref());
     }
 }
 

@@ -50,7 +50,9 @@ use crate::git::renames::Blobs;
 use crate::git::{self, Base, Compared, DiffFacts, DotGit, Held, Lines, Mode, PathChange, Side};
 use crate::lint::anchors::{self as lint_anchors, Decisions};
 use crate::lint::rules::{self, DecisionRules, holds_rule};
-use crate::review::{self, Blank, Change, Coverage, Edit, GraphSides, Hunk, NewLines, Run, Unread};
+use crate::review::{
+    self, Blank, Change, Coverage, Edit, GraphSides, Hunks, NewLines, Run, Unread,
+};
 use crate::sources::anchors::{CheckedFindings, CheckedTree, checked_in, named, side_findings};
 use crate::sources::read::Reads;
 use crate::store::{GraphRange, ProjectState, Reached, STORE_DIR, Store};
@@ -318,7 +320,7 @@ impl ChangeSources {
 pub(crate) struct SideJudged<'s> {
     pub(crate) rules: Vec<DecisionRules<'s>>,
     pub(crate) coverage: Coverage,
-    pub(crate) hunks: Option<Vec<Hunk>>,
+    pub(crate) hunks: Option<Hunks>,
 }
 
 /// What a change wrote that its coverage reads: its paths, the lines it
