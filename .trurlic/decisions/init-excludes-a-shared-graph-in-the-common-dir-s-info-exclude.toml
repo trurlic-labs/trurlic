@@ -6,7 +6,8 @@ alternatives = [
     "No entry for a shared graph: git add --all commits the graph, and check then refuses it",
     "A .trurlic/.state/ line in the project's .gitignore: a clone without it commits the lock with git add .trurlic, and git reads no .gitignore that is a symlink, so a line appended through one ignores nothing",
 ]
-status = "proposed"
+status = "accepted"
+accepted_via = "ui"
 origin = "init leaves a whole graph or none, and one graph serves a tree"
 created = "2026-11-24T03:00:00Z"
 anchors = [
@@ -17,18 +18,5 @@ anchors = [
 ]
 
 [proof.test]
-file = "tests/integration/placement.rs"
-symbol = "init_shared_belongs_at_the_top_of_the_main_worktree"
-
-[accepted_text]
-choice = "init writes /.trurlic/ into the common dir's info/exclude for a shared graph in a work tree, and .trurlic/.state/ into the .gitignore beside a tracked graph"
-reason = "Git shows an untracked directory in every git status, and git add --all commits it. The common dir's info/exclude is no tracked file, and every worktree of the repository reads it. So the project's history never names a graph that the project does not version. The leading slash matches only the top of a work tree. A tracked graph keeps its lock and its journal in .state/, which git must not track. Outside a work tree init writes no entry."
-alternatives = [
-    "A /.trurlic/ line in the project's .gitignore: a tracked file names a graph that the project does not version, in every clone",
-    "No entry for a shared graph: git add --all commits the graph, and check then refuses it",
-]
-accepted_via = "elicitation"
-
-[accepted_text.proof.test]
 file = "tests/integration/placement.rs"
 symbol = "init_shared_belongs_at_the_top_of_the_main_worktree"

@@ -5,7 +5,8 @@ alternatives = [
     "Skip the history when git is missing: the history gets a gap that nothing reports",
     "Leave a half-made .trurlic/ directory after a failed init: the next init refuses it as existing",
 ]
-status = "proposed"
+status = "accepted"
+accepted_via = "ui"
 origin = "init leaves a whole graph or none, and one graph serves a tree"
 created = "2026-11-24T12:00:00Z"
 anchors = [
@@ -19,18 +20,5 @@ depends_on = [
 ]
 
 [proof.test]
-file = "tests/integration/history.rs"
-symbol = "a_missing_git_is_refused_at_init_and_at_a_write"
-
-[accepted_text]
-choice = "Without git, an init of a shared graph and every write to a shared graph fail with Error::GitMissing and leave the graph as it was"
-reason = "A shared graph keeps its history in git, so a missing git is never a silent skip. Store::create makes the repository before any graph file, and it removes the directory it made when a step fails. A second init then finds no half-made .trurlic/ directory. A write runs git status before it stages a file, so a missing git refuses the write before its commit point. A tracked graph reads and writes without git."
-alternatives = [
-    "Skip the history when git is missing: the history gets a gap that nothing reports",
-    "Leave a half-made .trurlic/ directory after a failed init: the next init refuses it as existing",
-]
-accepted_via = "elicitation"
-
-[accepted_text.proof.test]
 file = "tests/integration/history.rs"
 symbol = "a_missing_git_is_refused_at_init_and_at_a_write"

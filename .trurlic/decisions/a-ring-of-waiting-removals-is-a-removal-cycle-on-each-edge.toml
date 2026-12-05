@@ -6,7 +6,8 @@ alternatives = [
     "The cycles of depends_on through cycles: it takes a set of successors for each decision, built for one target each",
     "Refuse the ring at load: every read and check stops over a hand edit that check can name",
 ]
-status = "proposed"
+status = "accepted"
+accepted_via = "ui"
 origin = "a graph no write leaves fails check, and a read takes the lock it may only read"
 created = "2026-12-05T16:30:36.222092151Z"
 anchors = [

@@ -5,7 +5,8 @@ alternatives = [
     "Lay the graph out at .trurlic/ and remove it on failure: a killed init leaves a half-made graph that nothing repairs",
     "One fixed staging name swept by the next init: two calls meet there and need a lock, an identity check of the locked file and a second rename to referee it, and a stop inside that sweep still leaves a directory",
 ]
-status = "proposed"
+status = "accepted"
+accepted_via = "ui"
 origin = "init leaves a whole graph or none, and one graph serves a tree"
 created = "2026-12-05T16:25:47.071643441Z"
 anchors = [

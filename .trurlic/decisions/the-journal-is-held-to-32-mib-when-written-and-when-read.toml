@@ -6,7 +6,8 @@ alternatives = [
     "Cap the read alone: a write past the cap would commit a journal that no read takes, and every read after it would fail",
     "Cap the files a write names instead of the bytes: the bytes of a file differ by its name, so the read still needs its own cap",
 ]
-status = "proposed"
+status = "accepted"
+accepted_via = "ui"
 origin = "a kill inside the shared graph's history commit leaves no lock that refuses every write while check passes"
 created = "2026-12-05T16:38:47.322931134Z"
 anchors = [

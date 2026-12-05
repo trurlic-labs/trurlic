@@ -5,7 +5,8 @@ alternatives = [
     "Allow nested graphs, as for a monorepo: brief in the subtree loses the outer graph's decisions, and nothing asks for them",
     "Refuse only in a linked worktree that a shared main graph serves: init below a tracked graph nests a second graph in silence",
 ]
-status = "proposed"
+status = "accepted"
+accepted_via = "ui"
 origin = "init leaves a whole graph or none, and one graph serves a tree"
 created = "2026-12-05T16:25:47.071643441Z"
 anchors = [

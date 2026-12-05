@@ -8,7 +8,8 @@ alternatives = [
     "Copy every entry of .trurlic/ but .state/ and .git/: a FIFO there holds the migration under the exclusive lock, and a symlink or a socket leaves the copy short",
     "Build the backup at its final name: a run stopped during the copy leaves a partial directory named as a backup",
 ]
-status = "proposed"
+status = "accepted"
+accepted_via = "ui"
 origin = "a migration's backup is whole or absent, and waits on nothing"
 created = "2026-11-24T01:30:00Z"
 anchors = [
@@ -21,17 +22,3 @@ anchors = [
 [proof.test]
 file = "src/store/write/migrate.rs"
 symbol = "tests::a_partial_backup_a_stopped_run_left_is_removed_before_the_next"
-
-[accepted_text]
-choice = "migrate copies the store into a new .trurlic-backup-<UTC time> directory beside .trurlic/, writes its report there, and flushes both before the commit"
-reason = "What a migration takes out of the graph exists nowhere else afterwards, so the report must outlive the terminal and a power loss. The copy leaves out .state/ and the graph repository's .git/. A backup never lands in an earlier one, because a taken name gets -2, -3 and on. A failure before the commit point removes the new backup. After a WritePending the write lands, so the backup stays. The dry run writes nothing."
-alternatives = [
-    "Print the report only: what the graph loses lives only in scrollback",
-    "Write the report into .trurlic/: the store contains a file that is no node, versioned with the graph",
-    "Commit the old files to the graph's own repository: its history contains a format that no reader of it parses",
-]
-accepted_via = "elicitation"
-
-[accepted_text.proof.test]
-file = "tests/integration/migrate.rs"
-symbol = "format_0_4_1_migrates_and_passes_check"

@@ -6,7 +6,8 @@ alternatives = [
     "Detect it from git at init: a new graph has no files whose tracking git can report",
     "Leave every refusal to check: init makes a graph that the next check refuses",
 ]
-status = "proposed"
+status = "accepted"
+accepted_via = "ui"
 origin = "init leaves a whole graph or none, and one graph serves a tree"
 created = "2026-11-24T03:00:00Z"
 anchors = [
@@ -18,19 +19,5 @@ anchors = [
 ]
 
 [proof.test]
-file = "tests/integration/placement.rs"
-symbol = "init_tracked_needs_a_work_tree_whose_git_does_not_ignore_the_graph"
-
-[accepted_text]
-choice = "init requires --placement tracked or shared with no default, and refuses before it writes any placement that check would refuse"
-reason = "The placement states whether the project's git versions .trurlic/, so a default is wrong for one of the two cases. Project.placement has no default, so a load refuses a project.toml without it. init refuses a tracked graph outside a work tree or under an ignore rule. It refuses a shared graph in a work tree off the main worktree's top, because linked worktrees look for it only there. In a linked worktree that a shared main graph serves, init refuses any new graph as a second graph."
-alternatives = [
-    "Default to tracked: trurlic chooses how the graph is versioned without the owner",
-    "Detect it from git at init: a new graph has no files whose tracking git can report",
-    "Leave every refusal to check: init makes a graph that the next check refuses",
-]
-accepted_via = "elicitation"
-
-[accepted_text.proof.test]
 file = "tests/integration/placement.rs"
 symbol = "init_tracked_needs_a_work_tree_whose_git_does_not_ignore_the_graph"

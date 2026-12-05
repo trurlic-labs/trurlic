@@ -8,7 +8,8 @@ alternatives = [
     "Leave .git/index as it was: git status in the graph directory would show every write undone, and status would list its files as uncommitted",
     "Let gc --auto detach, as git commit left it: a git outlives the lock, and its pack-refs and reflog expire take HEAD.lock and the branch's lock while the next write moves HEAD",
 ]
-status = "proposed"
+status = "accepted"
+accepted_via = "ui"
 origin = "a kill inside the shared graph's history commit leaves no lock that refuses every write while check passes"
 created = "2026-11-24T12:00:00Z"
 anchors = [
@@ -26,18 +27,5 @@ depends_on = [
 ]
 
 [proof.test]
-file = "src/store/write/journal.rs"
-symbol = "tests::a_hand_edit_after_the_stop_stays_out_of_the_write_s_commit"
-
-[accepted_text]
-choice = "A shared write writes its staged files as blobs before its commit point, and its history commit sets the index from those blob ids"
-reason = "A hand edit made after a write stopped must not get the write's Origin, and a read can keep the history commit waiting with no end. So the journal names each blob id, and commit_history never stages the files as they are on disk then. An opener that finishes a stopped write first looks for its commit after the parent on the first-parent line. That commit's tree has the blobs and none of the removed files. So no write is committed twice. A blob that git lost is staged from the file on disk, with a warning."
-alternatives = [
-    "Stage the files as on disk after the renames: a hand edit made before the opener runs is committed as the write's",
-    "A write id in a trailer, looked up at HEAD: a reword drops it, and a hand commit after the write hides it",
-]
-accepted_via = "elicitation"
-
-[accepted_text.proof.test]
 file = "src/store/write/journal.rs"
 symbol = "tests::a_hand_edit_after_the_stop_stays_out_of_the_write_s_commit"

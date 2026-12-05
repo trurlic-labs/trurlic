@@ -6,7 +6,8 @@ alternatives = [
     "openat with O_NOFOLLOW and O_DIRECTORY on each directory, its files opened relative to that handle: it closes the swap, and needs unsafe code or a new dependency such as rustix",
     "Canonicalize each path and require it under the graph directory: a second walk of every name per read, with the swap after it as open as before",
 ]
-status = "proposed"
+status = "accepted"
+accepted_via = "ui"
 origin = "the store follows no symlink inside its graph directory"
 created = "2026-12-05T16:14:14.245978534Z"
 anchors = [

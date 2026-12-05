@@ -6,7 +6,8 @@ alternatives = [
     "Make them validation issues: validate runs on every read and write without git, and the history is not the graph",
     "Fail check only on a lock: a history commit that another failure keeps waiting would refuse every write while check passes",
 ]
-status = "proposed"
+status = "accepted"
+accepted_via = "ui"
 origin = "a kill inside the shared graph's history commit leaves no lock that refuses every write while check passes"
 created = "2026-11-24T12:00:00Z"
 anchors = [
@@ -22,18 +23,5 @@ depends_on = [
 ]
 
 [proof.test]
-file = "src/store/write/history.rs"
-symbol = "tests::findings_list_the_uncommitted_files_and_asking_writes_nothing"
-
-[accepted_text]
-choice = "Under shared, check and status report a missing repository, a leftover index.lock and uncommitted graph files as HistoryFinding values, and write nothing to the repository"
-reason = "The owner learns from them what the history lacks before a review reads it. check fails only on a leftover index.lock, because it refuses every write. The next write mends the other two, so they warn. git status runs with --no-optional-locks, so a read saves no refreshed index and a leftover lock does not stop it. Under tracked there is no finding, because the project's git keeps the history."
-alternatives = [
-    "Run git status plainly: it saves a refreshed index when it can lock it, so a read writes to the repository",
-    "Make them validation issues: validate runs on every read and write without git, and the history is not the graph",
-]
-accepted_via = "elicitation"
-
-[accepted_text.proof.test]
 file = "src/store/write/history.rs"
 symbol = "tests::findings_list_the_uncommitted_files_and_asking_writes_nothing"

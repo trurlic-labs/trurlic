@@ -6,7 +6,8 @@ alternatives = [
     "Stay proposed after a revision back to the accepted text: the owner must accept again a text that the owner accepted",
     "Keep the origin of the first record: the queue lists a later revision under the change that recorded the decision",
 ]
-status = "proposed"
+status = "accepted"
+accepted_via = "ui"
 origin = "a graph no write leaves fails check, and a read takes the lock it may only read"
 created = "2026-11-24T03:12:39.892717421Z"
 anchors = [
@@ -20,19 +21,5 @@ depends_on = [
 ]
 
 [proof.test]
-file = "src/store/apply/decision.rs"
-symbol = "tests::a_revision_of_an_accepted_text_is_proposed_until_it_returns"
-
-[accepted_text]
-choice = "An op that changes a decision's choice, reason, alternatives or proof sets its origin to the batch's, and makes an accepted decision proposed with its accepted text kept"
-reason = "The accepted text stays so that a rejected revision returns the decision as the owner accepted it. A later revision keeps the first accepted text, not an intermediate one. A revision back to exactly that text makes the decision accepted again, with its accepted_via. The origin names the change that last wrote the text, and the owner's queue groups proposals by it. A batch with no origin clears it. A change of the component, anchors or edges, a rename, a merge into the decision and a repair keep the origin and the status."
-alternatives = [
-    "Drop accepted_via while a revision is proposed: a revert gives back an acceptance with no record of how the owner gave it",
-    "Stay proposed after a revision back to the accepted text: the owner must accept again a text that the owner accepted",
-    "Keep the origin of the first record: the queue lists a later revision under the change that recorded the decision",
-]
-accepted_via = "elicitation"
-
-[accepted_text.proof.test]
 file = "src/store/apply/decision.rs"
 symbol = "tests::a_revision_of_an_accepted_text_is_proposed_until_it_returns"
