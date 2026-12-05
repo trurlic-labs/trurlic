@@ -252,11 +252,11 @@ pub enum Error {
 
     /// `init --placement tracked` where an ignore rule matches the graph.
     #[error(
-        "git ignores {}, so it cannot version a tracked graph; remove the rule that \
-         matches it, or run `trurlic init --placement shared`",
+        "git ignores {} by the rule `{rule}` (file, line and pattern), so it cannot version a \
+         tracked graph; remove that line, or run `trurlic init --placement shared`",
         graph.display()
     )]
-    GraphIgnored { graph: PathBuf },
+    GraphIgnored { graph: PathBuf, rule: String },
 
     /// `init --placement shared` in a work tree, away from the top of its
     /// repository's main worktree, `main`.

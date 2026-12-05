@@ -35,7 +35,13 @@ pub(crate) fn init(cwd: &Path, placement: Placement) -> Result<()> {
             tracked_allowed(&dir, in_work_tree)?;
             None
         }
-        Placement::Shared if in_work_tree => Some(shared_exclude(&dir)?),
+        // Before the graph: a stop after it would leave a graph git sees,
+        // and a line no graph follows excludes nothing.
+        Placement::Shared if in_work_tree => {
+            let path = shared_exclude(&dir)?;
+            exclude_graph(&path)?;
+            Some(path)
+        }
         Placement::Shared => None,
     };
     let name = dir
@@ -51,14 +57,11 @@ pub(crate) fn init(cwd: &Path, placement: Placement) -> Result<()> {
         (Placement::Shared, None) => {
             out!("Initialized .trurlic/ (shared), its history in .trurlic/.git")
         }
-        (Placement::Shared, Some(path)) => {
-            exclude_graph(&path)?;
-            out!(
-                "Initialized .trurlic/ (shared), its history in .trurlic/.git: kept out of the \
-                 project's git by {}",
-                path.display()
-            )
-        }
+        (Placement::Shared, Some(path)) => out!(
+            "Initialized .trurlic/ (shared), its history in .trurlic/.git: kept out of the \
+             project's git by {}",
+            path.display()
+        ),
     }
 }
 
@@ -86,12 +89,13 @@ fn tracked_allowed(dir: &Path, in_work_tree: bool) -> Result<()> {
         });
     }
     let project = Path::new(STORE_DIR).join(PROJECT_FILE);
-    if git::is_ignored(dir, &project)? {
-        return Err(Error::GraphIgnored {
+    match git::ignoring_rule(dir, &project)? {
+        Some(rule) => Err(Error::GraphIgnored {
             graph: dir.join(STORE_DIR),
-        });
+            rule,
+        }),
+        None => Ok(()),
     }
-    Ok(())
 }
 
 /// The `info/exclude` that keeps a shared graph in `dir` out of git,

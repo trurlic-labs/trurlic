@@ -936,7 +936,7 @@ fn init_tracked_needs_a_work_tree_whose_git_does_not_ignore_the_graph() {
     fs::write(ignoring.path().join(".gitignore"), ".trurlic/\n").unwrap();
     let stderr = trurlic_refused(ignoring.path(), &["init", "--placement", "tracked"]);
     assert!(
-        stderr.contains("so it cannot version a tracked graph"),
+        stderr.contains("by the rule `.gitignore:1:.trurlic/` (file, line and pattern)"),
         "{stderr}"
     );
 
@@ -1035,6 +1035,48 @@ fn a_tracked_graph_ignores_its_state_itself_and_the_project_s_files_stay() {
     );
     assert_eq!(project.read(".gitignore"), "/.state/\n");
     assert!(!project.path().join(".gitignore").exists());
+}
+
+/// A shared `init` in a work tree writes its `info/exclude` line before it
+/// makes the graph: one whose graph fails leaves the line, which excludes
+/// nothing, and no graph. A tracked `init` there is refused naming that
+/// line, and the next shared one makes the graph git never sees.
+#[test]
+fn a_shared_init_excludes_the_graph_before_it_makes_it() {
+    let project = Project::without_store();
+    git(
+        project.path(),
+        &["init", "--quiet", "--initial-branch=main"],
+    );
+    let tools = TempDir::new().unwrap();
+    let script = "case \" $* \" in *\" init \"*) exit 1 ;; esac\nexec \"$REAL\" \"$@\"";
+    let path = crate::harness::fake_git(tools.path(), script);
+
+    let failed = project
+        .command()
+        .args(["init", "--placement", "shared"])
+        .env("PATH", &path)
+        .output()
+        .unwrap();
+
+    assert!(!failed.status.success(), "{failed:?}");
+    assert!(!project.graph().exists());
+    let exclude = fs::read_to_string(project.path().join(".git/info/exclude")).unwrap();
+    let line = exclude
+        .lines()
+        .position(|line| line == "/.trurlic/")
+        .unwrap()
+        + 1;
+    let tracked = trurlic_refused(project.path(), &["init", "--placement", "tracked"]);
+    assert!(
+        tracked.contains(&format!(
+            "by the rule `.git/info/exclude:{line}:/.trurlic/`"
+        )),
+        "{tracked}"
+    );
+    project.run_ok(&["init", "--placement", "shared"]);
+    let status = git(project.path(), &["status", "--porcelain"]);
+    assert_eq!(String::from_utf8(status.stdout).unwrap(), "");
 }
 
 /// An `init` killed while it lays the graph out leaves no `.trurlic`, only
