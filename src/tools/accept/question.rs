@@ -1,12 +1,14 @@
 //! What `accept` asks the owner: each decision the call selects that
 //! waits for an answer, in the queue's order, with what the owner judges
-//! it by; and the names it cannot ask, each with why.
+//! it by; the names it cannot ask, each with why; and the refusal of the
+//! whole call while the graph holds an acceptance no `accept` wrote.
 
 use std::collections::BTreeSet;
 
 use crate::sources;
 use crate::store::{ProjectState, ProofKind, RemovalKind, Store, TextKey, text_faulty};
 use crate::tools::result::ToolError;
+use crate::tools::review::{AcceptedItem, accepted_by_hand};
 use crate::tools::spec::tool::Outcome;
 use crate::tools::status::{QueueItem, ranked};
 
@@ -72,12 +74,14 @@ pub(super) struct Questions {
 
 /// The questions `selection` makes of `state`, in the queue's order, with
 /// the planned anchors and tests read from the tree at `store`'s code root.
-/// An origin under which nothing waits is refused.
+/// Refused while the graph holds an acceptance by hand
+/// ([`check_acceptances`]), and for an origin under which nothing waits.
 pub(super) fn questions(
     store: &Store,
     state: &ProjectState,
     selection: &Selection,
 ) -> Outcome<Questions> {
+    check_acceptances(store, state)?;
     let origin = match selection {
         Selection::Names(_) => None,
         Selection::Origin(origin) => Some(origin.as_str()),
@@ -105,6 +109,18 @@ pub(super) fn questions(
     }
     questions.mark_planned(store, state);
     Ok(questions)
+}
+
+/// Refused while `state`, the graph of `store`, holds an acceptance its
+/// history, where `shared`, tells no `accept` wrote: an `accept` commit
+/// would seal it, as the stretch `check` judges starts after the last.
+pub(super) fn check_acceptances(store: &Store, state: &ProjectState) -> Outcome<()> {
+    let by_hand = accepted_by_hand(store, state)?;
+    if by_hand.is_empty() {
+        return Ok(());
+    }
+    let lines: Vec<String> = by_hand.iter().map(AcceptedItem::line).collect();
+    Err(ToolError::accepted_by_hand(&lines))
 }
 
 /// The names `selection` gives, none for an origin; refused when one is

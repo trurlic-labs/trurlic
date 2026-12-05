@@ -1310,7 +1310,7 @@
         "readOnlyHint": false,
         "title": "Accept"
       },
-      "description": "Puts what waits for the owner to the owner, in a form, and writes the answers: the one way the tools accept a decision. Give `names`, the decisions to ask about, or `origin`, every one the change of that origin put in the queue (`status` section `queue`). Each decision is shown with its choice as the recommendation, its alternatives, the start of its reason, what holds it (a rule, a test, or nothing: on trust) and, for a revision, the accepted choice; a removal or merge waiting is confirmed or kept. A decision that asks the owner first, a revision and a removal are each asked alone, first; under `origin` the other proposals are asked together, one answer for all or each alone. The forms are shown with no lock held; the answers are then written in one commit, and one whose decision's text changed since its form showed it is refused by name (`changed`), the rest written. A decision whose anchor or proof's test is not written yet is not accepted (`planned`), and one whose text breaks its rule is not shown (`text_fault`). An alternative the owner prefers is written nowhere: it comes back in `preferred` with a prompt to revise the decision to it. A declined form leaves its decisions waiting; a cancelled one ends the asking, the earlier answers written. Refused as `cannot_ask` when the client takes no form (elicitation): the owner answers with `trurlic accept` in a terminal or on the page `trurlic ui` serves.",
+      "description": "Puts what waits for the owner to the owner, in a form, and writes the answers: the one way the tools accept a decision. Give `names`, the decisions to ask about, or `origin`, every one the change of that origin put in the queue (`status` section `queue`). Each decision is shown with its choice as the recommendation, its alternatives, the start of its reason, what holds it (a rule, a test, or nothing: on trust) and, for a revision, the accepted choice; a removal or merge waiting is confirmed or kept. A decision that asks the owner first, a revision and a removal are each asked alone, first; under `origin` the other proposals are asked together, one answer for all or each alone. The forms are shown with no lock held; the answers are then written in one commit, and one whose decision's text changed since its form showed it is refused by name (`changed`), the rest written. A decision whose anchor or proof's test is not written yet is not accepted (`planned`), and one whose text breaks its rule is not shown (`text_fault`). An alternative the owner prefers is written nowhere: it comes back in `preferred` with a prompt to revise the decision to it. A declined form leaves its decisions waiting; a cancelled one ends the asking, the earlier answers written. Refused as `cannot_ask` when the client takes no form (elicitation): the owner answers with `trurlic accept` in a terminal or on the page `trurlic ui` serves. Under `shared`, refused as `accepted_by_hand`, before any form and again before the write, while the graph holds an acceptance no `accept` wrote, each named with its restore.",
       "inputSchema": {
         "additionalProperties": false,
         "oneOf": [
@@ -3986,7 +3986,7 @@
         "readOnlyHint": true,
         "title": "Review"
       },
-      "description": "What a change did to the architecture: run it before handing a change over. The change is the work tree against where its branch forked from the main work tree's (HEAD itself there), untracked files included; `staged` the index against HEAD; `base` another base; `range` `a..b` two commits. `paths` narrows it. Sections: `files`, the changed paths; `rules`, each decision whose rule the side after breaks or leaves undecided (as `status` section `rules` judges); `anchors`, the anchor findings on the changed paths as `check` gives them; `touched`, each decision whose code the change touched (a symbol anchor's definitions, or its proof's test, differ between the sides), with what holds it (`held_by`, absent: on trust), its choice and what it rejected; `interdiff`, what the change did to the decisions, by `origin`: under `tracked` over the change, under `shared` from the graph's history after the last `accept`, else its first commit (`since` another commit of it; `origin` alone, that origin's commits); `accepted_changes`, each accepted decision the change gave a revision, removal or merge that waits for the owner, or whose file it deleted, with its restore; `nearby`, decisions reached by a file or directory anchor alone; `dependents`, those depending on a touched one within 2 edges; `coverage`, the changed definitions no symbol anchor covers, test code counted apart, and each file with no index; `queue`, the owner's queue as `status` counts it. `touched` and `accepted_changes` come first, within half the budget, a touched decision too large cut to fit, its lists' entries left out counted in `omitted`; the other sections share the rest. A section past the budget gives `omitted` and `more`; `section` gives it alone the whole budget, paged by `from_position` from `next`, an item no page holds counted in `too_large`. `section: \"hunks\"` with `path`: that file's changed lines, each with its runs no decision covers. `origin` narrows `interdiff`, `accepted_changes` and `queue`. Writes nothing but the index cache.",
+      "description": "What a change did to the architecture: run it before handing a change over. The change is the work tree against where its branch forked from the main work tree's (HEAD itself there), untracked files included; `staged` the index against HEAD; `base` another base; `range` `a..b` two commits. `paths` narrows it. Sections: `files`, the changed paths; `rules`, each decision whose rule the side after breaks or leaves undecided (as `status` section `rules` judges); `anchors`, the anchor findings on the changed paths as `check` gives them; `touched`, each decision whose code the change touched (a symbol anchor's definitions, or its proof's test, differ between the sides), with what holds it (`held_by`, absent: on trust), its choice and what it rejected; `interdiff`, what the change did to the decisions, by `origin`: under `tracked` over the change, under `shared` from the graph's history after the last `accept`, else its first commit (`since` another commit of it; `origin` alone, that origin's commits); `accepted_changes`, each accepted decision the change gave a revision, removal or merge that waits for the owner, or deleted, and each it accepted, with its restore; `nearby`, decisions reached by a file or directory anchor alone; `dependents`, those depending on a touched one within 2 edges; `coverage`, the changed definitions no symbol anchor covers, test code counted apart, and each file with no index; `queue`, the owner's queue as `status` counts it. `touched` and `accepted_changes` come first, within half the budget, a touched decision too large cut to fit, its lists' entries left out counted in `omitted`; the other sections share the rest. A section past the budget gives `omitted` and `more`; `section` gives it alone the whole budget, paged by `from_position` from `next`, an item no page holds counted in `too_large`. `section: \"hunks\"` with `path`: that file's changed lines, each with its runs no decision covers. `origin` narrows `interdiff`, `accepted_changes` and `queue`. Writes nothing but the index cache.",
       "inputSchema": {
         "additionalProperties": false,
         "properties": {
@@ -4001,7 +4001,7 @@
             "type": "integer"
           },
           "origin": {
-            "description": "Narrow to the change of this origin. `interdiff`: under `shared` with no `since`, every revision of the graph's commits of this origin; else the revisions the side after records it for, a decision added or whose text changed with this `origin` and a removal proposed under it (a deleted file and a change of name, anchors, edges, component or status alone record none). `accepted_changes`: those waiting for the owner under it. `queue`: what waits under it, as `accept` and `status` read the queue with this `origin`.",
+            "description": "Narrow to the change of this origin. `interdiff`: under `shared` with no `since`, every revision of the graph's commits of this origin; else the revisions the side after records it for, a decision added or whose text changed with this `origin` and a removal proposed under it (a deleted file and a change of name, anchors, edges, component or status alone record none). `accepted_changes`: those under it, and each that records no origin, a deleted file or an acceptance by hand, which no origin hides. `queue`: what waits under it, as `accept` and `status` read the queue with this `origin`.",
             "maxLength": 200,
             "type": "string"
           },
@@ -4059,7 +4059,7 @@
         "properties": {
           "accepted_changes": {
             "additionalProperties": false,
-            "description": "The decisions the owner accepted whose file the change wrote with a revision or a removal that waits for the owner, and those whose file it deleted with no removal waiting, each with the command that restores the accepted text, by name.",
+            "description": "The decisions the owner accepted whose file the change wrote with a revision or a removal that waits for the owner, those whose file it deleted with no removal waiting, and those whose accepted text it changed, each with the command that restores the side before, by name.",
             "properties": {
               "items": {
                 "description": "The items that fit, in order.",
@@ -4067,7 +4067,7 @@
                   "additionalProperties": false,
                   "properties": {
                     "accepted_choice": {
-                      "description": "The choice the owner accepted.",
+                      "description": "The choice the owner accepted; of `accepted` and `accepted_by_hand`, the one its file now holds as accepted.",
                       "type": "string"
                     },
                     "answer": {
@@ -4075,12 +4075,14 @@
                       "type": "string"
                     },
                     "change": {
-                      "description": "`revised`, `removed` or `merged`, each waiting for the owner, or `deleted`: its file gone with no removal waiting.",
+                      "description": "`revised`, `removed` or `merged`, each waiting for the owner; `deleted`: its file gone with no removal waiting; `accepted`: its accepted text is one the side before did not hold, which under `tracked` an `accept` or a hand edit wrote, as the project's diff cannot tell them; `accepted_by_hand`: under `shared`, one that no `accept` of the graph's history wrote, which `trurlic check` fails on.",
                       "enum": [
                         "revised",
                         "removed",
                         "merged",
-                        "deleted"
+                        "deleted",
+                        "accepted",
+                        "accepted_by_hand"
                       ],
                       "type": "string"
                     },
@@ -4105,11 +4107,11 @@
                       "type": "string"
                     },
                     "origin": {
-                      "description": "The `origin` of the change: a removal's own, else the decision's; none for a deleted file.",
+                      "description": "The `origin` of the change: a removal's own, else the decision's; none for a deleted file or an acceptance by hand, listed under every `origin`.",
                       "type": "string"
                     },
                     "restore": {
-                      "description": "The command that brings the accepted text back, from the code root.",
+                      "description": "The command that brings the accepted text back, from the code root; of `accepted` and `accepted_by_hand`, the side before's file, or its deletion where the side before held none.",
                       "type": "string"
                     }
                   },

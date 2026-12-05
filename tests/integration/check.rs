@@ -17,7 +17,9 @@ use serde_json::{Map, Value, json};
 use tempfile::TempDir;
 
 use crate::golden::assert_golden;
-use crate::harness::{Project, anchored, decision, fake_git, git, record, trurlic};
+use crate::harness::{
+    Project, accept_in_history, anchored, decision, fake_git, git, record, trurlic,
+};
 
 /// A directory `check` runs in, kept alive with the directories it reads,
 /// the `PATH` it runs with when not the test's, and what its output may
@@ -104,8 +106,9 @@ fn sources(project: &Project) {
 }
 
 /// A shared graph in a repository on branch `main` that holds one of each
-/// part of the verdict: a decision of a component that does not exist; a
-/// file of the graph the project's index tracks; a `[quality]` pattern
+/// part of the verdict: a decision of a component that does not exist,
+/// accepted by a hand edit after the owner accepted the others; a file of
+/// the graph the project's index tracks; a `[quality]` pattern
 /// that does not compile; graph files its own history has not committed,
 /// one of them not in canonical form; an anchor of each kind, a stale one
 /// whose symbol a commit moved with its repair, and one pending on the
@@ -131,6 +134,7 @@ fn all_parts() -> Fixture {
     ] {
         anchored(&project, name, &[anchor], status);
     }
+    accept_in_history(&project.graph());
     project.write(
         "decisions/orphan-rule.toml",
         &decision(
@@ -214,6 +218,7 @@ fn repairable() -> Fixture {
     git(main, &["commit", "--quiet", "-m", "code"]);
     project.run_ok(&["init", "--placement", "shared"]);
     anchored(&project, "moved-rule", &["src/lib.rs::moved"], "accepted");
+    accept_in_history(&project.graph());
     project.source("src/lib.rs", &lib_without_moved());
     project.source("src/other.rs", "pub fn moved() {}\n");
     git(main, &["add", "--all"]);

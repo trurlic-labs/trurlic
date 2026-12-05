@@ -2,6 +2,15 @@
   "all_parts": {
     "exit_status": 1,
     "json": {
+      "accepted": [
+        {
+          "accepted_choice": "Orphan",
+          "change": "accepted_by_hand",
+          "decision": "orphan-rule",
+          "restore": "rm -f -- .trurlic/decisions/orphan-rule.toml",
+          "severity": "error"
+        }
+      ],
       "anchors": [
         {
           "anchor": "src/lib.rs::moved",
@@ -85,8 +94,8 @@
       "counts": {
         "anchor_errors": 3,
         "broken_errors": 0,
-        "errors": 6,
-        "graph_errors": 3,
+        "errors": 7,
+        "graph_errors": 4,
         "notes": 2,
         "unknown_node_errors": 0,
         "warnings": 5
@@ -129,7 +138,7 @@
         }
       ],
       "rules": [],
-      "total": 13,
+      "total": 14,
       "unread_worktrees": [
         {
           "cause": "`git merge-base <head> 1111111111111111111111111111111111111111` in <project> failed (exit status: 128): fatal: Not a valid commit name 1111111111111111111111111111111111111111",
@@ -142,6 +151,7 @@
   "consistent": {
     "exit_status": 0,
     "json": {
+      "accepted": [],
       "anchors": [],
       "counts": {
         "anchor_errors": 0,
@@ -176,6 +186,7 @@
   "index_locked": {
     "exit_status": 1,
     "json": {
+      "accepted": [],
       "anchors": [],
       "counts": {
         "anchor_errors": 0,
@@ -216,6 +227,7 @@
   "repairable": {
     "exit_status": 1,
     "json": {
+      "accepted": [],
       "anchors": [
         {
           "anchor": "src/lib.rs::moved",
@@ -255,6 +267,7 @@
   "warnings_and_notes": {
     "exit_status": 0,
     "json": {
+      "accepted": [],
       "anchors": [
         {
           "anchor": "src/later.rs",

@@ -10,10 +10,10 @@ use serde_json::{Map, Value};
 use crate::Error;
 use crate::discovery::discover;
 use crate::lint::rules::{DecisionRules, RuleResult};
-use crate::review::{self, AcceptedChange, Change, GraphSides};
+use crate::review::{self, AcceptedChange, AcceptedKind, Change, GraphSides};
 use crate::sources::{self, ChangeFacts, ChangeSources, Compare, Written};
 use crate::store::limits::MAX_ORIGIN_BYTES;
-use crate::store::{Decision, GraphRange, ProjectState, Reached, Store};
+use crate::store::{Decision, GraphRange, Placement, ProjectState, Reached, Store};
 use crate::tools::result::ToolError;
 use crate::tools::spec::kinds::{AnchorPath, Bool, Choice, List, Position, Text};
 use crate::tools::spec::tool::{Access, Destructive, Outcome, ToolSpec};
@@ -47,7 +47,7 @@ it rejected; `interdiff`, what the change did to the decisions, by `origin`: und
 the change, under `shared` from the graph's history after the last `accept`, else its first \
 commit (`since` another commit of it; `origin` alone, that origin's commits); `accepted_changes`, \
 each accepted decision the change gave a revision, removal or merge that waits for the owner, or \
-whose file it deleted, with its restore; `nearby`, decisions reached by a file or directory \
+deleted, and each it accepted, with its restore; `nearby`, decisions reached by a file or directory \
 anchor alone; `dependents`, those depending on a touched one within 2 edges; `coverage`, the \
 changed definitions no symbol anchor covers, test code counted apart, and each file with no \
 index; `queue`, the owner's queue as `status` counts it. `touched` and `accepted_changes` come \
@@ -160,7 +160,8 @@ impl Args for ReviewArgs {
                  revisions the side after records it for, a decision added or whose text \
                  changed with this `origin` and a removal proposed under it (a deleted file \
                  and a change of name, anchors, edges, component or status alone record \
-                 none). `accepted_changes`: those waiting for the owner under it. `queue`: \
+                 none). `accepted_changes`: those under it, and each that records no origin, a \
+                 deleted file or an acceptance by hand, which no origin hides. `queue`: \
                  what waits under it, as `accept` and `status` read the queue with this \
                  `origin`.",
                 &Text {
@@ -426,6 +427,38 @@ pub(in crate::tools) fn accepted_items(
         .iter()
         .map(|change| accepted_item(change, restorer));
     items.collect()
+}
+
+/// Each acceptance of `state`, the graph of `store`, that its history,
+/// where `shared`, tells no `accept` wrote: of the stretch after the last
+/// `accept`, or after the first commit where none is, as a review reads
+/// it by default, each with the command that restores the side before.
+/// None under `tracked`, where an `accept` and a hand edit write the same
+/// diff. A history that cannot be read fails it.
+pub(in crate::tools) fn accepted_by_hand(
+    store: &Store,
+    state: &ProjectState,
+) -> Result<Vec<AcceptedItem>, Error> {
+    if state.project.placement != Placement::Shared {
+        return Ok(Vec::new());
+    }
+    let (sides, _, _) = sources::shared_sides(store, Some(GraphRange::SinceAccept))?;
+    let revisions = review::interdiff(&sides, state);
+    let changes = review::accepted_changes(state, &sides, &revisions, None);
+    let by_hand: Vec<AcceptedChange<'_>> = changes
+        .into_iter()
+        .filter(|change| match change.kind {
+            AcceptedKind::AcceptedByHand { .. } => true,
+            // What a tool's write left waiting, and a file deleted, are
+            // the review's to list: neither is an acceptance.
+            AcceptedKind::Revised { .. }
+            | AcceptedKind::Removed { .. }
+            | AcceptedKind::Merged { .. }
+            | AcceptedKind::Deleted { .. }
+            | AcceptedKind::Accepted { .. } => false,
+        })
+        .collect();
+    Ok(accepted_items(store, true, &by_hand))
 }
 
 /// The graph's directory as a shell names it from the code root: its path

@@ -14,7 +14,8 @@ use serde_json::json;
 use tempfile::TempDir;
 
 use crate::harness::{
-    McpClient, Project, decision, git, graph_log, record, trurlic, trurlic_ok, trurlic_refused,
+    McpClient, Project, accept_in_history, decision, git, graph_log, record, trurlic, trurlic_ok,
+    trurlic_refused,
 };
 
 /// A main worktree at `main` with a graph holding the component `auth`
@@ -36,6 +37,7 @@ impl Trees {
         let trees = Self::repository();
         trurlic_ok(&trees.main, &["init", "--placement", "shared"]);
         trees.write_graph();
+        accept_in_history(&trees.graph());
         trees.add_linked();
         git(&trees.root, &["clone", "--quiet", "main", "clone"]);
         symlink(Path::new("../main/.trurlic"), &trees.clone.join(".trurlic"));
@@ -251,6 +253,10 @@ fn a_symbol_only_the_branch_defines_is_pending_on_its_branch() {
         )
         .unwrap();
         trurlic_ok(&trees.main, &["fmt"]);
+        // A shared graph has its history: there the owner accepts it.
+        if trees.graph().join(".git").is_dir() {
+            accept_in_history(&trees.graph());
+        }
         if trees.linked.join(".trurlic").is_dir() {
             fs::copy(
                 trees.graph().join("decisions/branch-rule.toml"),

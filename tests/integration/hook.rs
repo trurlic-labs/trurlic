@@ -493,7 +493,7 @@ fn an_accepted_decision_proposed_again_is_reported_and_never_refuses() {
         .replace("status = \"accepted\"", "status = \"proposed\"");
     let lines = format!(
         "{revised}anchors = [{{ file = \"src/a.rs\" }}]\n{RULE}\n\n[accepted_text]\nchoice = \
-         \"Module a names nothing\"\nreason = \"Recorded so the test has a decision to read\"\n"
+         \"Module a names nothing\"\nreason = \"Recorded so the test has a decision to read\"\n{RULE}\n"
     );
     project.write("decisions/a-names-nothing.toml", &lines);
     project.run_ok(&["fmt"]);

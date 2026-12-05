@@ -7,9 +7,15 @@
         "commit": "<commit>",
         "decision": "g-removed",
         "restore": "git restore --staged --worktree --source=<commit> -- .trurlic/decisions/g-removed.toml"
+      },
+      {
+        "accepted_choice": "Fresh stands alone",
+        "change": "accepted",
+        "decision": "h-added",
+        "restore": "git rm --cached --ignore-unmatch --quiet -- .trurlic/decisions/h-added.toml && rm -f -- .trurlic/decisions/h-added.toml"
       }
     ],
-    "total": 1
+    "total": 2
   },
   "anchors": {
     "items": [

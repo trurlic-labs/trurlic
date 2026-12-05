@@ -2,12 +2,20 @@
 //! interdiff under each placement, the accepted decisions whose change
 //! waits for the owner or whose file was deleted, each with its restore,
 //! and, under `shared`, the stretch of the graph's own history read: after
-//! the last `accept`, after `since`, or of one origin.
+//! the last `accept`, after `since`, or of one origin. And the accepted
+//! texts no tool may have written, as `review`, `trurlic check` and the
+//! commit gate (`trurlic hook pre-commit`) each judge them under each
+//! placement.
+
+use std::process::Output;
 
 use serde_json::{Value, json};
 
 use crate::golden::{assert_golden, redacted};
-use crate::harness::{Project, decision, git, graph_git, record, trurlic_ok, trurlic_refused};
+use crate::harness::{
+    McpClient, Project, accept_in_history, decision, git, graph_git, record, trurlic, trurlic_ok,
+    trurlic_refused,
+};
 
 const CODE: &str = "pub fn load() -> u32 {\n    1\n}\n\npub fn save() -> u32 {\n    2\n}\n";
 
@@ -60,17 +68,7 @@ fn staged(project: &Project, names: &[&str]) {
 /// history as the owner's `accept`.
 fn accepted(project: &Project, names: &[&str]) {
     staged(project, names);
-    git(
-        &project.graph(),
-        &[
-            "commit",
-            "--quiet",
-            "--no-verify",
-            "--allow-empty",
-            "-m",
-            "accept",
-        ],
-    );
+    accept_in_history(&project.graph());
 }
 
 /// Accepted decisions written by hand into the graph's first commit, as a
@@ -516,4 +514,341 @@ fn a_clean_tree_of_a_shared_graph_never_accepted_is_no_change() {
             first.trim()
         )
     );
+}
+
+/// The three acceptances a hand edit can make: the proposal `flipped` set
+/// accepted, the accepted `rewritten`'s choice rewritten in place, and
+/// `written`, a new file written accepted.
+fn accept_by_hand(project: &Project) {
+    let flipped = project.read("decisions/flipped.toml").replace(
+        "status = \"proposed\"",
+        "status = \"accepted\"\naccepted_via = \"cli\"",
+    );
+    project.write("decisions/flipped.toml", &flipped);
+    let rewritten = project
+        .read("decisions/rewritten.toml")
+        .replace("Choice of rewritten", "A choice no one accepted");
+    project.write("decisions/rewritten.toml", &rewritten);
+    project.write(
+        "decisions/written.toml",
+        &decision("project", "Choice of written", ""),
+    );
+}
+
+/// The decisions the three edits of [`accept_by_hand`] change, as `items`
+/// lists each under `change`.
+fn by_hand(change: &str) -> [String; 3] {
+    ["flipped", "rewritten", "written"].map(|name| format!("{change} \"{name}\""))
+}
+
+/// A tracked project's committed graph: the accepted `rewritten` and the
+/// proposal `flipped`, with `[hooks] commit` set to `mode`.
+fn tracked(mode: &str) -> Project {
+    let project = Project::init();
+    project.source("src/store.rs", CODE);
+    let anchors = "anchors = [{ file = \"src/store.rs\", symbol = \"load\" }]\n";
+    project.write(
+        "decisions/rewritten.toml",
+        &decision("project", "Choice of rewritten", anchors),
+    );
+    let proposal = decision("project", "Choice of flipped", anchors)
+        .replace("status = \"accepted\"", "status = \"proposed\"");
+    project.write("decisions/flipped.toml", &proposal);
+    let toml = project.read("project.toml");
+    project.write(
+        "project.toml",
+        &format!("{toml}\n[hooks]\ncommit = \"{mode}\"\n"),
+    );
+    project.run_ok(&["fmt"]);
+    commit(&project);
+    project
+}
+
+/// A shared graph: `rewritten` accepted, then the proposal `flipped`
+/// recorded through `apply`, with `[hooks] commit` set to `mode`.
+fn shared_with(mode: &str) -> Project {
+    let project = shared();
+    accepted(&project, &["rewritten"]);
+    apply(
+        &project,
+        "work",
+        &[record("flipped", "project", "Choice of flipped")],
+    );
+    let toml = project.read("project.toml");
+    project.write(
+        "project.toml",
+        &format!("{toml}\n[hooks]\ncommit = \"{mode}\"\n"),
+    );
+    project.run_ok(&["fmt"]);
+    project
+}
+
+/// `trurlic hook pre-commit` run in `project`, as git runs the hook.
+fn gate(project: &Project) -> Output {
+    trurlic(project.path())
+        .args(["hook", "pre-commit"])
+        .output()
+        .unwrap()
+}
+
+/// Run `command`, a restore a report gave, with `sh` in `project`.
+fn run_restore(project: &Project, command: &str) {
+    let output = std::process::Command::new("sh")
+        .args(["-c", command])
+        .current_dir(project.path())
+        .env("GIT_CONFIG_NOSYSTEM", "1")
+        .env("GIT_CONFIG_GLOBAL", "/dev/null")
+        .output()
+        .unwrap();
+    assert!(output.status.success(), "{command}: {output:?}");
+}
+
+/// `names` accepted by the owner through the form an eliciting client is
+/// sent, one call each, every form answered `accept`.
+fn accept_through_form(project: &Project, names: &[&str]) {
+    let capabilities = json!({ "elicitation": {} });
+    let (mut client, _) = McpClient::connect_declaring(project, &[], capabilities);
+    for name in names {
+        let call = client.next_id();
+        client.send(&json!({
+            "jsonrpc": "2.0", "id": call, "method": "tools/call",
+            "params": { "name": "accept", "arguments": { "names": [name] } },
+        }));
+        loop {
+            let message = client.receive();
+            if message["id"] == call {
+                assert_ne!(message["result"]["isError"], true, "{message}");
+                break;
+            }
+            assert_eq!(message["method"], "elicitation/create", "{message}");
+            client.send(&json!({
+                "jsonrpc": "2.0", "id": message["id"],
+                "result": { "action": "accept", "content": { "answer": "accept" } },
+            }));
+        }
+    }
+}
+
+/// Under `tracked` each acceptance a change makes by hand is listed as
+/// accepted in the change, with the command that brings back the side
+/// before: a `git restore` from the base, or the deletion of a file the
+/// base lacked; after them the change accepts nothing.
+#[test]
+fn under_tracked_each_acceptance_by_hand_is_listed_with_its_restore() {
+    let project = tracked("report");
+    let base = git(project.path(), &["rev-parse", "HEAD"]).stdout;
+    let base = String::from_utf8(base).unwrap();
+    accept_by_hand(&project);
+    git(project.path(), &["add", "--all"]);
+
+    let report = reviewed(&project, &["--staged"]);
+
+    assert_eq!(
+        items(&report, "accepted_changes", "change"),
+        by_hand("accepted"),
+        "{report}"
+    );
+    let changes = report["accepted_changes"]["items"].as_array().unwrap();
+    for change in &changes[..2] {
+        let name = change["decision"].as_str().unwrap();
+        let file = format!(".trurlic/decisions/{name}.toml");
+        let restore = format!(
+            "git restore --staged --worktree --source={} -- {file}",
+            base.trim()
+        );
+        assert_eq!(change["restore"], restore, "{change}");
+    }
+    assert_eq!(changes[1]["accepted_choice"], "A choice no one accepted");
+    for change in changes {
+        run_restore(&project, change["restore"].as_str().unwrap());
+    }
+    let restored = reviewed(&project, &["--staged"]);
+    assert_eq!(restored["summary"]["graph_files"], 0, "{restored}");
+}
+
+/// Under `tracked` the gate prints each acceptance a commit makes by hand
+/// and lets it through, under `block` as under `report`, and `check`,
+/// which reads one tree, passes: an `accept` writes the same diff.
+#[test]
+fn under_tracked_an_acceptance_by_hand_is_reported_and_never_refused() {
+    for mode in ["report", "block"] {
+        let project = tracked(mode);
+        accept_by_hand(&project);
+        git(project.path(), &["add", "--all"]);
+
+        let output = gate(&project);
+
+        let text = String::from_utf8_lossy(&output.stderr);
+        assert!(output.status.success(), "{mode}: {text}");
+        for name in ["flipped", "rewritten", "written"] {
+            let line = format!("accepted: `{name}` is accepted in this change");
+            assert!(text.contains(&line), "{mode}: {text}");
+        }
+        project.run_ok(&["check"]);
+    }
+}
+
+/// Under `tracked` an `accept` the change holds, of a proposal and of a
+/// revision recorded in the same change, is listed as accepted in it and
+/// never refuses the commit: the project's diff cannot tell it from a hand
+/// edit, nor a revision accepted from a choice rewritten.
+#[test]
+fn under_tracked_an_accept_in_the_change_is_reported_and_never_refused() {
+    let project = tracked("block");
+    apply(
+        &project,
+        "work",
+        &[json!({ "op": "revise", "name": "rewritten", "choice": "The revised choice" })],
+    );
+    accept_through_form(&project, &["flipped", "rewritten"]);
+    git(project.path(), &["add", "--all"]);
+
+    let report = reviewed(&project, &["--staged"]);
+    let output = gate(&project);
+
+    assert_eq!(
+        items(&report, "accepted_changes", "change"),
+        ["accepted \"flipped\"", "accepted \"rewritten\""],
+        "{report}"
+    );
+    let text = String::from_utf8_lossy(&output.stderr);
+    assert!(output.status.success(), "{text}");
+    assert!(
+        text.contains("`rewritten` is accepted in this change"),
+        "{text}"
+    );
+}
+
+/// Under `shared` each acceptance a hand edit makes fails `check` and is
+/// listed by `review` with its restore, before `trurlic fmt` commits it
+/// as `hand edit` and after; the restores bring back each file as a tool
+/// last wrote it, the proposal included, and `check` passes again.
+#[test]
+fn under_shared_an_acceptance_by_hand_fails_check_until_restored() {
+    let project = shared_with("report");
+    accept_by_hand(&project);
+
+    let uncommitted = project.run_refused(&["check"]);
+    project.run_ok(&["fmt"]);
+    let committed = project.run_refused(&["check"]);
+    let report = reviewed(&project, &[]);
+
+    for text in [&uncommitted, &committed] {
+        for name in ["flipped", "rewritten", "written"] {
+            let line = format!("error: `{name}` is accepted by a hand edit");
+            assert!(text.contains(&line), "{text}");
+        }
+    }
+    assert_eq!(
+        items(&report, "accepted_changes", "change"),
+        by_hand("accepted_by_hand"),
+        "{report}"
+    );
+    let changes = report["accepted_changes"]["items"].as_array().unwrap();
+    assert_eq!(
+        changes[2]["restore"],
+        "rm -f -- .trurlic/decisions/written.toml"
+    );
+    for change in changes {
+        run_restore(&project, change["restore"].as_str().unwrap());
+    }
+    project.run_ok(&["check"]);
+    assert!(
+        project
+            .read("decisions/flipped.toml")
+            .contains("status = \"proposed\"")
+    );
+    let restored = reviewed(&project, &[]);
+    assert_eq!(restored["accepted_changes"]["total"], 0, "{restored}");
+}
+
+/// Under `shared` the gate refuses an acceptance by hand where it blocks,
+/// and prints it and lets the commit through where it reports.
+#[test]
+fn under_shared_the_gate_refuses_an_acceptance_by_hand_where_it_blocks() {
+    for (mode, refused) in [("block", true), ("report", false)] {
+        let project = shared_with(mode);
+        accept_by_hand(&project);
+        project.source("src/store.rs", &CODE.replace("    1", "    10"));
+        git(project.path(), &["add", "--all"]);
+
+        let output = gate(&project);
+
+        let text = String::from_utf8_lossy(&output.stderr);
+        assert_eq!(
+            output.status.code(),
+            Some(i32::from(refused)),
+            "{mode}: {text}"
+        );
+        for name in ["flipped", "rewritten", "written"] {
+            let line = format!("error: `{name}` is accepted by a hand edit");
+            assert!(text.contains(&line), "{mode}: {text}");
+        }
+    }
+}
+
+/// Under `shared` an `accept` is never an acceptance by hand: a proposal
+/// and a revision accepted through the form pass `check`, and a review
+/// from before them, its stretch holding the `accept`, lists neither.
+#[test]
+fn under_shared_an_accept_is_never_an_acceptance_by_hand() {
+    let project = shared_with("block");
+    let before = graph_git(&project.graph(), &["rev-parse", "HEAD"]);
+    apply(
+        &project,
+        "work",
+        &[json!({ "op": "revise", "name": "rewritten", "choice": "The revised choice" })],
+    );
+
+    accept_through_form(&project, &["flipped", "rewritten"]);
+
+    project.run_ok(&["check"]);
+    let since = reviewed(&project, &["--since", before.trim()]);
+    assert_eq!(since["accepted_changes"]["total"], 0, "{since}");
+}
+
+/// Under `shared` an `accept` refuses while the graph holds an acceptance
+/// by hand, before any form, naming each with its restore, so no `accept`
+/// commit seals one; after the restores it writes and `check` passes.
+#[test]
+fn under_shared_an_accept_is_refused_until_each_acceptance_by_hand_is_restored() {
+    let project = shared_with("report");
+    apply(
+        &project,
+        "later",
+        &[record("later", "project", "Accepted later")],
+    );
+    accept_by_hand(&project);
+    project.run_ok(&["fmt"]);
+    let before = graph_git(&project.graph(), &["rev-parse", "HEAD"]);
+    let capabilities = json!({ "elicitation": {} });
+    let (mut client, _) = McpClient::connect_declaring(&project, &[], capabilities);
+
+    let refusal = client.call_tool_refusal("accept", json!({ "names": ["later"] }));
+
+    assert_eq!(refusal["kind"], "accepted_by_hand", "{refusal}");
+    let message = refusal["message"].as_str().unwrap();
+    for name in ["flipped", "rewritten", "written"] {
+        let line = format!("`{name}` is accepted by a hand edit");
+        assert!(message.contains(&line), "{message}");
+    }
+    let after = graph_git(&project.graph(), &["rev-parse", "HEAD"]);
+    assert_eq!(after, before);
+    let report = reviewed(&project, &[]);
+    let changes = report["accepted_changes"]["items"].as_array().unwrap();
+    for change in changes {
+        run_restore(&project, change["restore"].as_str().unwrap());
+    }
+    accept_through_form(&project, &["later"]);
+    project.run_ok(&["check"]);
+}
+
+/// A shared graph migrated with decisions already accepted in its first
+/// commit, its history holding no `accept`, passes `check`.
+#[test]
+fn a_shared_graph_migrated_with_accepted_decisions_passes_check() {
+    let project = shared();
+    migrated(&project, &["kept"]);
+
+    project.run_ok(&["check"]);
 }

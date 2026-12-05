@@ -1,11 +1,14 @@
 Review of the working tree against HEAD: 3 changed paths, 3 decisions touched.
 Besides: 3 files of the graph, which only an anchor that names it reaches.
 
-accepted decisions changed, waiting for the owner or deleted:
+accepted decisions changed, waiting for the owner, deleted or accepted:
   deleted g-removed
     accepted: Choice of g-removed
     held by commit <commit>
     restore: git restore --staged --worktree --source=<commit> -- .trurlic/decisions/g-removed.toml
+  accepted h-added
+    accepted: Fresh stands alone
+    restore: git rm --cached --ignore-unmatch --quiet -- .trurlic/decisions/h-added.toml && rm -f -- .trurlic/decisions/h-added.toml
 
 b-load (accepted, on trust)
   touched: `src/store.rs::load`, its code changed

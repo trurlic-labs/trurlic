@@ -49,6 +49,10 @@ enum ErrorKind {
     /// A change past the most a review reads of its lines: `message` says
     /// how to review it in parts.
     ChangeTooLarge,
+    /// An `accept` refused while a shared graph's history holds an
+    /// acceptance no `accept` wrote, which its commit would seal: `message`
+    /// names each and the command that restores it.
+    AcceptedByHand,
 }
 
 /// A refused call.
@@ -86,6 +90,19 @@ impl ToolError {
              in a terminal, or on the page `trurlic ui` serves"
         );
         Self::new(ErrorKind::CannotAsk, None, message)
+    }
+
+    /// An `accept` refused before it asks or writes, while the graph holds
+    /// the acceptances no `accept` wrote that `lines` state, each with its
+    /// restore.
+    pub(super) fn accepted_by_hand(lines: &[String]) -> Self {
+        let message = format!(
+            "the graph's history holds {} acceptance(s) no `accept` wrote, which this \
+             `accept` would seal in its commit: restore each, then answer again. {}",
+            lines.len(),
+            lines.join(". ")
+        );
+        Self::new(ErrorKind::AcceptedByHand, None, message)
     }
 
     const fn new(kind: ErrorKind, field: Option<String>, message: String) -> Self {

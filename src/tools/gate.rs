@@ -3,11 +3,13 @@
 //! a staged review reads it. The graph is the one the commit holds, and
 //! its code tree the one the index stages. Of them the gate gives all
 //! `check` would find were that side the calling tree, but the placement
-//! and a shared graph's history ([`check::commit_verdict`]). It adds each
-//! decision that asks the owner first whose pending change the commit
+//! and what a shared graph's history lacks ([`check::commit_verdict`]):
+//! under `shared`, an accepted text no `accept` wrote is an error. It adds
+//! each decision that asks the owner first whose pending change the commit
 //! touches, and, under `tracked`, each change of an accepted decision the
 //! commit makes, as the review lists them with their restore: a revision,
-//! a removal or a merge waiting for the owner, or a file deleted. An error
+//! a removal or a merge waiting for the owner, a file deleted, or an
+//! accepted text the side before did not hold. An error
 //! of `check` and a pending change refuse the commit where
 //! `[hooks] commit` blocks: the stricter of its mode at `HEAD` and the one
 //! the commit holds, so no commit lowers its own gate.
@@ -60,7 +62,8 @@ pub(crate) enum LineKind {
     /// commit touches.
     Pending,
     /// An accepted decision the commit revised, removed or merged, waiting
-    /// for the owner, or whose file it deleted.
+    /// for the owner, whose file it deleted, or whose accepted text the
+    /// side before did not hold.
     Accepted,
 }
 
@@ -151,7 +154,7 @@ fn findings(
     let touches = review::touched(&candidates, &changes, &sides, &BTreeSet::new());
     let found = sources.checked(store, &state, &sides.after);
     sources.finish(store);
-    let verdict = commit_verdict(store, &state, found);
+    let verdict = commit_verdict(store, &state, found)?;
     let mut lines: Vec<GateLine> = verdict
         .lines()
         .map(|(severity, line)| GateLine {
@@ -167,7 +170,7 @@ fn findings(
         let revisions = review::interdiff(&graph, &state);
         let accepted = review::accepted_changes(&state, &graph, &revisions, None);
         let items = accepted_items(store, shared, &accepted);
-        lines.extend(items.into_iter().map(accepted_line));
+        lines.extend(items.iter().map(accepted_line));
     }
     Ok(lines)
 }
@@ -245,23 +248,9 @@ fn pending(state: &ProjectState, touched: &Touched<'_>) -> Option<GateLine> {
 
 /// The line of `item`, an accepted decision the commit changed, with the
 /// command that restores what the owner accepted.
-fn accepted_line(item: AcceptedItem) -> GateLine {
-    let into = item
-        .into
-        .map_or_else(String::new, |into| format!(" into `{into}`"));
-    let origin = item.origin.map_or_else(String::new, |origin| {
-        format!(" under the origin {origin:?}")
-    });
-    let restore = match (item.restore, item.answer) {
-        (Some(restore), Some(answer)) => format!("; `{restore}`, answered {answer}, restores it"),
-        (Some(restore), None) => format!("; `{restore}` restores it"),
-        (None, _) => String::new(),
-    };
+fn accepted_line(item: &AcceptedItem) -> GateLine {
     GateLine {
         kind: LineKind::Accepted,
-        text: format!(
-            "`{}`, which the owner accepted, is {}{into}{origin}{restore}",
-            item.decision, item.change
-        ),
+        text: item.line(),
     }
 }

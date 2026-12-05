@@ -88,7 +88,7 @@ pub(crate) fn review(
 
 fn print(report: &ReviewReport) -> Result<()> {
     header(report)?;
-    let accepted = "\naccepted decisions changed, waiting for the owner or deleted:";
+    let accepted = "\naccepted decisions changed, waiting for the owner, deleted or accepted:";
     section(
         &report.accepted_changes,
         accepted,

@@ -21,7 +21,7 @@ Trurlic keeps a project's architecture decisions next to its code and holds codi
 
 - **Decisions as files.** One TOML file per decision in `.trurlic/`: the choice, the reason, the rejected alternatives, and the code it is anchored to.
 - **Delivered over MCP.** An agent reads the decisions on a file before it edits it, and records a new choice as a proposal.
-- **Only you accept.** A proposal becomes an accepted decision through your answer, never the agent's.
+- **Only you accept.** A proposal becomes an accepted decision through your answer, never the agent's. Under `shared` the graph's own history shows an acceptance no answer of yours wrote: `check` fails on it, and `accept` refuses until it is restored. Under `tracked` your answer and a hand edit of the file write the same diff, which no tool can tell apart: `review` and the commit gate list each acceptance a change holds for you to judge.
 - **Checked without a model.** `trurlic check` fails when an anchor no longer resolves or the code breaks a rule a decision states.
 
 Trurlic makes no LLM call. The reasoning is your agent's; the record and the checks are deterministic.

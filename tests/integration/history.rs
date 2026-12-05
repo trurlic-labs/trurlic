@@ -16,8 +16,11 @@ use crate::harness::{Project, decision, git, graph_git, graph_log, record};
 /// alternatives on one line: `trurlic fmt` rewrites it.
 const EDITED: &str = "decisions/sign-tokens.toml";
 
+/// A proposal written by hand: a hand edit that accepts nothing, which
+/// `check` would fail on.
 fn hand_edit(project: &Project) -> String {
-    let text = decision("project", "Sign tokens", "alternatives = [\"B\", \"A\"]\n");
+    let text = decision("project", "Sign tokens", "alternatives = [\"B\", \"A\"]\n")
+        .replace("status = \"accepted\"", "status = \"proposed\"");
     project.write(EDITED, &text);
     text
 }

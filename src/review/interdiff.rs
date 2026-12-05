@@ -44,6 +44,12 @@ pub(crate) struct GraphSides {
     pub(crate) holders: BTreeMap<String, String>,
     /// The names whose file an `accept` of the change deleted.
     pub(crate) confirmed: BTreeSet<String>,
+    /// Where a shared graph's history tells who wrote each file, the names
+    /// whose file an `accept` of the change wrote or deleted: an accepted
+    /// text of any other name that the side before did not hold, a hand
+    /// edit wrote. `None` where the sides cannot tell an `accept` from a
+    /// hand edit, as the project's diff cannot.
+    pub(crate) answered: Option<BTreeSet<String>>,
 }
 
 impl GraphSides {
@@ -56,7 +62,7 @@ impl GraphSides {
     /// The decision of the file `name` on the side after, governing or
     /// removed, where the change wrote it: from `after`, or from `state`,
     /// the graph loaded.
-    fn now<'s>(&'s self, state: &'s ProjectState, name: &str) -> Option<&'s Decision> {
+    pub(super) fn now<'s>(&'s self, state: &'s ProjectState, name: &str) -> Option<&'s Decision> {
         if !self.changed.contains(name) {
             return None;
         }

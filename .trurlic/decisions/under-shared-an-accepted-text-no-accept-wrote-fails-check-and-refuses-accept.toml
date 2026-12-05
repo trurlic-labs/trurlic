@@ -1,0 +1,30 @@
+component = "tools"
+choice = "Under shared, check fails on, and accept refuses before any form and under the lock, each accepted text no accept wrote after the last accept, or the first commit before any, with its restore"
+reason = "Each write of a tool is one commit named by its subject, and any other edit is a hand edit commit or waits on disk, so after the last accept no tool wrote an accepted text but a rename, which carries one, if no accept commit sealed a hand-written one. So accept refuses, before any form and again under the lock, while check raises one; a hand edit takes no lock, so one in the moment before the commit still lands. check reads that stretch as the review does by default, in a fixed number of git processes. The restore takes the file from before the first hand edit that changed it. A migrated graph holds its accepted decisions at the start; a file whose start reads as no decision, as across a migration before any accept, goes unjudged. Under tracked nothing tells an accept apart."
+alternatives = [
+    "Judge each hand edit commit of the whole history: a finding would outlive its restore, as the commit that made it stays",
+    "Judge each file after the last commit of a tool that wrote it: an apply after a hand edit keeps the hand-written accepted text and would clear it",
+    "A warning: an acceptance the owner never gave would pass check and the gate",
+    "Clear a finding at any later accept: an accept of an unrelated decision would seal a hand acceptance, and check would pass forever",
+    "Refuse accept only at the write: the owner would answer every form before learning that the call cannot write",
+]
+status = "proposed"
+origin = "an acceptance or an accepted text no tool wrote is reported, and refused where the history tells"
+created = "2026-12-05T11:26:51.680540197Z"
+anchors = [
+    { file = "src/review/accepted.rs", symbol = "AcceptedKind" },
+    { file = "src/store/write/past.rs", symbol = "Written::holder" },
+    { file = "src/tools/accept/question.rs", symbol = "check_acceptances" },
+    { file = "src/tools/result.rs", symbol = "ToolError::accepted_by_hand" },
+    { file = "src/tools/review/tool.rs", symbol = "accepted_by_hand" },
+]
+depends_on = [
+    "a-shared-review-reads-the-side-before-from-the-graph-history",
+    "a-shared-write-first-commits-hand-edits-as-hand-edit",
+    "review-lists-each-accepted-decision-a-change-changed-with-its-restore",
+    "the-owner-s-answers-are-the-only-write-that-accepts",
+]
+
+[proof.test]
+file = "tests/integration/review_graph.rs"
+symbol = "under_shared_an_acceptance_by_hand_fails_check_until_restored"

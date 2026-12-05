@@ -19,6 +19,7 @@ use crate::lint::Severity;
 use crate::store::Placement;
 use crate::tools::paging::{cut_to_fit, fill, position};
 use crate::tools::result::ToolError;
+use crate::tools::review::AcceptedItem;
 use crate::tools::spec::output::{Count, Items, Nested, Str};
 use crate::tools::spec::{Output, Shown, to_value};
 use crate::tools::status::{AnchorItem, HistoryItem, IssueItem, PLACEMENT};
@@ -39,6 +40,7 @@ pub(crate) struct CheckPage {
     placement_issues: Vec<Judged<IssueItem>>,
     patterns: Vec<Judged<PatternItem>>,
     history: Vec<Judged<HistoryItem>>,
+    accepted: Vec<Judged<AcceptedItem>>,
     non_canonical: Vec<Judged<FileItem>>,
     anchors: Vec<AnchorItem<Severity>>,
     rules: Vec<RuleItem>,
@@ -64,6 +66,7 @@ impl CheckPage {
             Item::Placement(issue) => self.placement_issues.push(issue),
             Item::Pattern(pattern) => self.patterns.push(pattern),
             Item::History(finding) => self.history.push(finding),
+            Item::Accepted(accepted) => self.accepted.push(accepted),
             Item::NonCanonical(file) => self.non_canonical.push(file),
             Item::Anchor(anchor) => self.anchors.push(anchor),
             Item::Rule(rule) => self.rules.push(rule),
@@ -87,6 +90,7 @@ pub(crate) fn page(verdict: Verdict, from: Option<usize>) -> Result<CheckPage, T
         placement_issues: Vec::new(),
         patterns: Vec::new(),
         history: Vec::new(),
+        accepted: Vec::new(),
         non_canonical: Vec::new(),
         anchors: Vec::new(),
         rules: Vec::new(),
@@ -119,6 +123,7 @@ fn bytes(item: &Item) -> usize {
         Item::Issue(issue) | Item::Placement(issue) => to_value(issue),
         Item::Pattern(pattern) => to_value(pattern),
         Item::History(finding) => to_value(finding),
+        Item::Accepted(accepted) => to_value(accepted),
         Item::NonCanonical(file) => to_value(file),
         Item::Anchor(anchor) => to_value(anchor),
         Item::Rule(rule) => to_value(rule),
@@ -136,6 +141,8 @@ fn texts(item: &mut Item) -> Vec<&mut String> {
         }
         Item::Pattern(pattern) => vec![&mut pattern.item.message],
         Item::History(finding) => vec![&mut finding.item.message],
+        // Never its restore, a command.
+        Item::Accepted(accepted) => vec![&mut accepted.item.accepted_choice],
         Item::NonCanonical(_) | Item::Rule(_) => Vec::new(),
         Item::Anchor(anchor) => vec![&mut anchor.finding.cause],
         Item::Unread(unread) => {
@@ -202,6 +209,11 @@ fn declare_lists(fields: &mut Shown<'_, CheckPage>) {
                    warnings the next write mends.";
     let kind = list::<Judged<HistoryItem>>();
     fields.required("history", history, &kind, |page| &page.history);
+    let accepted = "Under `shared`, each acceptance the graph's history tells no `accept` \
+                    wrote, after the last `accept` or the first commit before any, with the \
+                    command that restores the side before; each an error.";
+    let kind = list::<Judged<AcceptedItem>>();
+    fields.required("accepted", accepted, &kind, |page| &page.accepted);
     let non_canonical = "The graph's files not in canonical form, by path; each a warning, \
                          which `trurlic fmt` mends.";
     let kind = list::<Judged<FileItem>>();
@@ -311,11 +323,12 @@ mod tests {
     }
 
     /// The lists of a page, in the order [`listed`] reads them.
-    const PARTS: [&str; 8] = [
+    const PARTS: [&str; 9] = [
         "issues",
         "placement_issues",
         "patterns",
         "history",
+        "accepted",
         "non_canonical",
         "anchors",
         "rules",
@@ -329,10 +342,11 @@ mod tests {
             Item::Placement(_) => 1,
             Item::Pattern(_) => 2,
             Item::History(_) => 3,
-            Item::NonCanonical(_) => 4,
-            Item::Anchor(_) => 5,
-            Item::Rule(_) => 6,
-            Item::Unread(_) => 7,
+            Item::Accepted(_) => 4,
+            Item::NonCanonical(_) => 5,
+            Item::Anchor(_) => 6,
+            Item::Rule(_) => 7,
+            Item::Unread(_) => 8,
         }
     }
 
@@ -376,6 +390,7 @@ mod tests {
             Item::Issue(issue) | Item::Placement(issue) => to_value(&issue),
             Item::Pattern(pattern) => to_value(&pattern),
             Item::History(finding) => to_value(&finding),
+            Item::Accepted(accepted) => to_value(&accepted),
             Item::NonCanonical(file) => to_value(&file),
             Item::Anchor(anchor) => to_value(&anchor),
             Item::Rule(rule) => to_value(&rule),

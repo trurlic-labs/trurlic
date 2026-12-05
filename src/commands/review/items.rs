@@ -93,7 +93,8 @@ pub(super) fn accepted_change(item: &AcceptedItem) -> Result<()> {
         .into
         .as_deref()
         .map_or_else(String::new, |into| format!(" into {}", v(into)));
-    out!("  {} {}{into}{origin}", item.change, v(&item.decision))?;
+    let change = item.change.replace('_', " ");
+    out!("  {change} {}{into}{origin}", v(&item.decision))?;
     out!("    accepted: {}", v(&item.accepted_choice))?;
     if let Some(choice) = &item.choice {
         out!("    proposed: {}", v(choice))?;

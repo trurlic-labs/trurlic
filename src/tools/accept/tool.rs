@@ -41,7 +41,8 @@ breaks its rule is not shown (`text_fault`). An alternative the owner prefers is
 nowhere: it comes back in `preferred` with a prompt to revise the decision to it. A declined form leaves its decisions waiting; a cancelled one ends the asking, \
 the earlier answers written. Refused as `cannot_ask` when the client takes no form \
 (elicitation): the owner answers with `trurlic accept` in a terminal or on the page `trurlic \
-ui` serves.";
+ui` serves. Under `shared`, refused as `accepted_by_hand`, before any form and again before the \
+write, while the graph holds an acceptance no `accept` wrote, each named with its restore.";
 
 /// The most decisions one call names.
 const MAX_NAMES: usize = 100;
