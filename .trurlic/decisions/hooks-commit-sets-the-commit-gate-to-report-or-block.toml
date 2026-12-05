@@ -8,7 +8,8 @@ alternatives = [
     "Take a project.toml the gate cannot read as report, or as block: a commit that breaks the file beside a violation passes a gate that blocked, or a project that reports refuses commits once its file broke",
     "Judge a commit by the disk's or its own project.toml alone, or place its graph by the placement either states: a commit that stages report, takes a component out of ask_first or states shared beside a violation chooses its own judge",
 ]
-status = "proposed"
+status = "accepted"
+accepted_via = "ui"
 origin = "what git holds, not the placement a commit states, says where its graph is judged"
 created = "2026-12-03T14:16:48.159652734Z"
 anchors = [
@@ -25,21 +26,5 @@ anchors = [
 ]
 
 [proof.test]
-file = "tests/integration/hook.rs"
-symbol = "a_commit_that_stages_report_beside_a_break_is_refused_where_head_blocks"
-
-[accepted_text]
-choice = "[hooks] commit is report or block, report when absent, and a commit is judged by the stricter of HEAD's project.toml and its own: the stricter mode, and every component either ask_first lists"
-reason = "Whether a finding refuses a commit is a rule of the team, so it is in the graph every clone shares, not under .git. Report is the default, so a hook installed where check already fails stops no commit. Under tracked, a commit is judged by its own project.toml held to HEAD's, so no commit lowers its own bar: the stricter mode refuses, and a decision asks first where either side lists its component, unless the commit's graph lacks it. A commit that changes either table prints a project.toml line, and review reads the same held graph. A HEAD file or table that does not read states its defaults. Under shared, no commit of the project holds project.toml. A failure before the sides are read is judged by the stricter of HEAD's and the disk's mode; where neither reads, the gate lets the commit through with a line."
-alternatives = [
-    "A flag on the hook's command line or an environment variable: the mode differs between clones, outside the graph that the team reviews",
-    "Block by default: a hook installed in a project whose check already fails stops every commit",
-    "Judge a commit by the disk's or its own project.toml alone: a commit that stages report, or takes a component out of ask_first, beside a violation chooses its own judge",
-    "Read project.toml at HEAD alone: the commit that turns block on is judged by report, with whatever it carries",
-    "Take a project.toml the gate cannot read as report, or as block: a commit that breaks the file beside a violation passes a gate that blocked, or a project that reports refuses commits once its file broke",
-]
-accepted_via = "ui"
-
-[accepted_text.proof.test]
 file = "tests/integration/hook.rs"
 symbol = "a_commit_that_stages_report_beside_a_break_is_refused_where_head_blocks"
