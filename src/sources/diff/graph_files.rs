@@ -28,17 +28,18 @@ pub(super) fn placed(store: &Store) -> Result<(bool, bool)> {
     Ok((in_diff, placement == Some(Placement::Shared)))
 }
 
-/// The graph's two sides under `shared`, from `range` of its history, with
-/// the commit it starts after and whether its bound cut it; none, its
-/// history unread, where no `range` is asked.
+/// The graph's two sides under `shared`, from `range` of its history and
+/// `disk`, the graph on disk, with the commit it starts after and whether
+/// its bound cut it; none, its history unread, where no `range` is asked.
 pub(crate) fn shared_sides(
     store: &Store,
     range: Option<GraphRange<'_>>,
+    disk: &ProjectState,
 ) -> Result<(GraphSides, Option<String>, bool)> {
     let Some(range) = range else {
         return Ok((GraphSides::default(), None, false));
     };
-    let history = store.graph_history(range)?;
+    let history = store.graph_history(range, disk)?;
     let sides = GraphSides {
         before: history.before,
         after: history.after,
@@ -46,7 +47,7 @@ pub(crate) fn shared_sides(
         renamed: BTreeMap::new(),
         holders: history.holders,
         confirmed: history.confirmed,
-        answered: history.answered,
+        by_hand: history.by_hand,
     };
     Ok((sides, history.start, history.cut))
 }
@@ -260,7 +261,7 @@ impl GraphFiles {
             confirmed: BTreeSet::new(),
             // The project's diff holds what an `accept` wrote as it holds
             // a hand edit.
-            answered: None,
+            by_hand: None,
         }
     }
 }

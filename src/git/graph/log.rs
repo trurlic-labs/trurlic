@@ -1,8 +1,8 @@
 //! What the graph's repository says of its past, for a review of the
 //! graph's changes: the commits of a stretch of the branch with the files
 //! each changed, the commit of the last `accept`, the branch's first
-//! commit, how the files on disk differ from a commit, and the bytes of
-//! blobs.
+//! commit, how the files on disk differ from a commit, the files no
+//! commit holds, and the bytes of blobs.
 
 use std::collections::BTreeMap;
 use std::ffi::OsStr;
@@ -81,7 +81,8 @@ impl Repository {
     }
 
     /// The newest commit of the branch's first-parent line whose subject
-    /// is `subject`; `None` where none is, or the branch has no commit.
+    /// is `subject`; `None` where none is. Fails where the branch has no
+    /// commit.
     pub(crate) fn last_with_subject(&self, subject: &str) -> Result<Option<Oid>> {
         let pattern = format!("--grep=^{subject}$");
         let args = [
@@ -97,6 +98,25 @@ impl Repository {
             args: shown(&args),
             detail: "a line that is no object name",
         })
+    }
+
+    /// The branch's commit; `None` in a new repository, which has none:
+    /// `rev-parse --quiet` exits 1, and only then, where `HEAD` names no
+    /// commit.
+    pub(crate) fn branch_head(&self) -> Result<Option<Oid>> {
+        let args = ["rev-parse", "--verify", "--quiet", "HEAD^{commit}"].map(OsStr::new);
+        let stdout = match self.run(&args, None) {
+            Ok(stdout) => stdout,
+            Err(Error::GitFailed { status, .. }) if status.code() == Some(1) => return Ok(None),
+            Err(error) => return Err(error),
+        };
+        one_oid(&stdout)
+            .flatten()
+            .map(Some)
+            .ok_or_else(|| Error::GitOutput {
+                args: shown(&args),
+                detail: "a line that is no object name",
+            })
     }
 
     /// The first commit of the branch's first-parent line. Fails where git
@@ -127,10 +147,10 @@ impl Repository {
         })
     }
 
-    /// The files under `pathspec` whose bytes on disk differ from those of
-    /// `commit`, each with its blob there, and those no commit holds,
-    /// with none: one `diff-index` and one `ls-files`. A file whose bytes
-    /// git cannot tell from its stat alone may be listed though the same.
+    /// The files under `pathspec` the index holds whose bytes on disk
+    /// differ from those of `commit`, each with its blob there: one
+    /// `diff-index`. A file whose bytes git cannot tell from its stat alone
+    /// may be listed though the same.
     pub(crate) fn differ_from(&self, commit: &Oid, pathspec: &str) -> Result<Vec<FileBlobs>> {
         let args: Vec<&OsStr> = vec![
             OsStr::new("diff-index"),
@@ -151,17 +171,21 @@ impl Repository {
             // The disk's side: git names no blob for it.
             file.after = None;
         }
+        Ok(files)
+    }
+
+    /// The files under `pathspec` on disk that the index does not hold,
+    /// so no commit does: one `ls-files`.
+    pub(crate) fn untracked(&self, pathspec: &str) -> Result<Vec<FileBlobs>> {
         let others = ["ls-files", "-z", "--others", "--", pathspec].map(OsStr::new);
         let stdout = self.run(&others, None)?;
         let untracked = stdout.split(|&byte| byte == 0).filter(|p| !p.is_empty());
-        for path in untracked {
-            files.push(FileBlobs {
-                path: String::from_utf8_lossy(path).into_owned(),
-                before: None,
-                after: None,
-            });
-        }
-        Ok(files)
+        let files = untracked.map(|path| FileBlobs {
+            path: String::from_utf8_lossy(path).into_owned(),
+            before: None,
+            after: None,
+        });
+        Ok(files.collect())
     }
 
     /// The bytes of each of `blobs` the repository holds, by name, from one
@@ -398,8 +422,9 @@ mod tests {
         );
     }
 
-    /// The disk's differences from a commit list a file edited, one
-    /// deleted and one no commit holds; the blobs read back as their bytes.
+    /// The disk's differences from a commit list a file edited and one
+    /// deleted, and the untracked files one no commit holds; the blobs
+    /// read back as their bytes.
     #[test]
     fn the_disk_s_differences_from_a_commit_and_the_blobs_are_read() {
         let (tmp, repository, commits) = history();
@@ -408,6 +433,7 @@ mod tests {
         fs::write(dir.join("decisions/c.toml"), "c\n").unwrap();
 
         let differ = repository.differ_from(&commits[1], "decisions/").unwrap();
+        let untracked = repository.untracked("decisions/").unwrap();
 
         let mut paths: Vec<(&str, bool)> = differ
             .iter()
@@ -416,12 +442,10 @@ mod tests {
         paths.sort_unstable();
         assert_eq!(
             paths,
-            [
-                ("decisions/a.toml", true),
-                ("decisions/b.toml", true),
-                ("decisions/c.toml", false)
-            ]
+            [("decisions/a.toml", true), ("decisions/b.toml", true)]
         );
+        let untracked: Vec<&str> = untracked.iter().map(|f| f.path.as_str()).collect();
+        assert_eq!(untracked, ["decisions/c.toml"]);
         let blobs: Vec<&Oid> = differ.iter().filter_map(|f| f.before.as_ref()).collect();
         let read = repository.blobs(&blobs).unwrap();
         let mut texts: Vec<&[u8]> = read.values().map(Vec::as_slice).collect();

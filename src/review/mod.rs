@@ -42,6 +42,7 @@ pub(crate) mod tests {
         store_items: &[
             "AcceptedText",
             "Anchor",
+            "ByHand",
             "Decision",
             "ProjectState",
             "Proof",
@@ -50,6 +51,7 @@ pub(crate) mod tests {
             "RemovalKind",
             "Status",
             "StatusName",
+            "Text",
             "Waits",
         ],
         std_items: &[],

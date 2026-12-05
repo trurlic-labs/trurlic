@@ -1,6 +1,6 @@
 component = "tools"
 choice = "The commit gate judges the staged side as check does, less placement and the history findings, and under block refuses an error or a waiting ask-first decision the commit reaches"
-reason = "A gate that judged only what a commit touches would pass a change that breaks an anchor elsewhere, and check would then fail. Under block, a waiting decision that asks first refuses when the commit reaches it by an anchor, its proof's test or a nearby path. Under tracked, a changed accepted decision and an accepted text the commit holds are a line with its restore and never refuse, as an accept writes the same diff as a hand edit. Under shared, an accepted text no accept wrote is an error of check and refuses too. Warnings, notes and pending anchors never refuse. The graph is the one the commit holds, its project.toml included: a staged graph file that does not read, like a git or load failure, refuses under block, naming --no-verify. Under an amend, the decisions reached are those of the amend's own change."
+reason = "A gate that judged only what a commit touches would pass a change that breaks an anchor elsewhere, and check would then fail. Under block, a waiting decision that asks first refuses when the commit reaches it by an anchor, its proof's test or a nearby path. Under tracked, a changed accepted decision and an accepted text the commit holds are a line with its restore and never refuse, as an accept writes the same diff as a hand edit. Under shared, an accepted text a hand edit wrote is an error of check and refuses too. Warnings, notes and pending anchors never refuse. The graph is the one the commit holds, its project.toml included: a staged graph file that does not read, like a git or load failure, refuses under block, naming --no-verify. Under an amend, the decisions reached are those of the amend's own change."
 alternatives = [
     "Judge only the decisions the staged paths reach: a commit of only the graph, or a failure a rebase let in, would pass while check fails",
     "Refuse on warnings too: an unverified anchor would stop commits that nobody ruled on",
@@ -8,7 +8,7 @@ alternatives = [
     "Add the placement and the history findings of a shared graph: a missing repository or uncommitted graph files are facts of the repositories, not of a commit, and the next write mends them",
 ]
 status = "proposed"
-origin = "no commit lowers the project.toml it is judged by"
+origin = "an acceptance or an accepted text no tool wrote is reported, and refused where the history tells"
 created = "2026-12-03T14:16:48.159652734Z"
 anchors = [
     { file = "src/commands/hook.rs", symbol = "pre_commit" },

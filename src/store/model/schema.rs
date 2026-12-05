@@ -317,6 +317,56 @@ pub(crate) struct AcceptedText {
     pub(crate) proof: Option<Proof>,
 }
 
+/// The text of a decision the owner accepts: what an `accept` takes of a
+/// proposal and a revision keeps of the accepted decision.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub(crate) struct Text<'s> {
+    pub(crate) choice: &'s str,
+    pub(crate) reason: &'s str,
+    pub(crate) alternatives: &'s [String],
+    pub(crate) proof: Option<&'s Proof>,
+}
+
+impl<'s> Text<'s> {
+    /// The text `decision` holds.
+    #[must_use]
+    pub(crate) fn of(decision: &'s Decision) -> Self {
+        Self {
+            choice: &decision.choice,
+            reason: &decision.reason,
+            alternatives: &decision.alternatives,
+            proof: decision.proof.as_ref(),
+        }
+    }
+
+    /// The text `accepted`, kept by a revision, holds.
+    #[must_use]
+    pub(crate) fn kept(accepted: &'s AcceptedText) -> Self {
+        Self {
+            choice: &accepted.choice,
+            reason: &accepted.reason,
+            alternatives: &accepted.alternatives,
+            proof: accepted.proof.as_ref(),
+        }
+    }
+
+    /// The text `decision` holds as accepted: its own where it is
+    /// accepted, the one a revision keeps; `None` for a proposal never
+    /// accepted.
+    #[must_use]
+    pub(crate) fn accepted(decision: &'s Decision) -> Option<Self> {
+        match &decision.status {
+            Status::Accepted { .. } => Some(Self::of(decision)),
+            Status::Proposed {
+                accepted_text: Some(text),
+            } => Some(Self::kept(text)),
+            Status::Proposed {
+                accepted_text: None,
+            } => None,
+        }
+    }
+}
+
 /// A decision file as TOML states it, before its status is read.
 #[derive(Deserialize)]
 #[serde(deny_unknown_fields)]

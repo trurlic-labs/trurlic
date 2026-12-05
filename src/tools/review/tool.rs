@@ -160,10 +160,10 @@ impl Args for ReviewArgs {
                  revisions the side after records it for, a decision added or whose text \
                  changed with this `origin` and a removal proposed under it (a deleted file \
                  and a change of name, anchors, edges, component or status alone record \
-                 none). `accepted_changes`: those under it, and each that records no origin, a \
-                 deleted file or an acceptance by hand, which no origin hides. `queue`: \
-                 what waits under it, as `accept` and `status` read the queue with this \
-                 `origin`.",
+                 none). `accepted_changes`: what waits under it, and every deleted file and \
+                 acceptance, as none records an origin; under `shared` with no `since`, the \
+                 origin's commits hold no hand edit. `queue`: what waits under it, as `accept` \
+                 and `status` read the queue with this `origin`.",
                 &Text {
                     max_bytes: MAX_ORIGIN_BYTES,
                 },
@@ -423,22 +423,22 @@ pub(in crate::tools) fn accepted_items(
     accepted: &[AcceptedChange<'_>],
 ) -> Vec<AcceptedItem> {
     let graph_dir = graph_dir(store);
-    let restorer = match shared {
-        true => Restorer::Graph { dir: &graph_dir },
-        false => Restorer::Project { dir: &graph_dir },
-    };
+    let restorer = graph_dir.as_deref().map(|dir| match shared {
+        true => Restorer::Graph { dir },
+        false => Restorer::Project { dir },
+    });
     let items = accepted
         .iter()
         .map(|change| accepted_item(change, restorer));
     items.collect()
 }
 
-/// Each acceptance of `state`, the graph of `store`, that its history,
-/// where `shared`, tells no `accept` wrote: of the stretch after the last
+/// Each accepted text of `state`, the graph of `store`, that its history,
+/// where `shared`, tells a hand edit wrote: of the stretch after the last
 /// `accept`, or after the first commit where none is, as a review reads
-/// it by default, each with the command that restores the side before.
-/// None under `tracked`, where an `accept` and a hand edit write the same
-/// diff. A history that cannot be read fails it.
+/// it by default, each with the command that restores its file as it was
+/// before the hand edit. None under `tracked`, where an `accept` and a
+/// hand edit write the same diff. A history that cannot be read fails it.
 pub(in crate::tools) fn accepted_by_hand(
     store: &Store,
     state: &ProjectState,
@@ -446,13 +446,13 @@ pub(in crate::tools) fn accepted_by_hand(
     if state.project.placement != Placement::Shared {
         return Ok(Vec::new());
     }
-    let (sides, _, _) = sources::shared_sides(store, Some(GraphRange::SinceAccept))?;
+    let (sides, _, _) = sources::shared_sides(store, Some(GraphRange::SinceAccept), state)?;
     let revisions = review::interdiff(&sides, state);
     let changes = review::accepted_changes(state, &sides, &revisions, None);
     let by_hand: Vec<AcceptedChange<'_>> = changes
         .into_iter()
         .filter(|change| match change.kind {
-            AcceptedKind::AcceptedByHand { .. } => true,
+            AcceptedKind::AcceptedByHand(_) => true,
             // What a tool's write left waiting, and a file deleted, are
             // the review's to list: neither is an acceptance.
             AcceptedKind::Revised { .. }
@@ -465,20 +465,15 @@ pub(in crate::tools) fn accepted_by_hand(
     Ok(accepted_items(store, true, &by_hand))
 }
 
-/// The graph's directory as a shell names it from the code root: its path
-/// there, or its whole path where it lies elsewhere, quoted where a shell
-/// would split or expand it.
-fn graph_dir(store: &Store) -> String {
+/// The graph's directory as a command run from the code root names it:
+/// its path there, or its whole path where it lies elsewhere; `None` where
+/// that path is no text, which no printed command can spell.
+fn graph_dir(store: &Store) -> Option<String> {
     let dir = store.root();
     let dir = dir.strip_prefix(store.code_root()).unwrap_or(dir);
-    let dir = match dir.as_os_str().is_empty() {
-        true => ".".to_owned(),
-        false => dir.to_string_lossy().replace('\\', "/"),
-    };
-    let plain = |c: char| c.is_ascii_alphanumeric() || matches!(c, '.' | '_' | '-' | '/');
-    match dir.chars().all(plain) {
-        true => dir,
-        false => format!("'{}'", dir.replace('\'', "'\\''")),
+    match dir.as_os_str().is_empty() {
+        true => Some(".".to_owned()),
+        false => dir.to_str().map(|dir| dir.replace('\\', "/")),
     }
 }
 

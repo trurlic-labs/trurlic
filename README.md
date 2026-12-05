@@ -98,7 +98,7 @@ The agent works through five MCP tools:
 
 A proposed decision binds like an accepted one. A decision that asks you first is not built on until you answer: one a rule holds, and one of a component listed in `[ownership] ask_first` (by default the project-wide decisions, `project`).
 
-Only `accept` accepts. Under `shared` the graph's own history shows an acceptance no answer of yours wrote: `check` fails on it, and `accept` refuses until it is restored. Under `tracked` your answer and a hand edit of the file write the same diff, which no tool can tell apart: `review` and the commit gate list each acceptance a change holds for you to judge.
+Only `accept` accepts. Under `shared` the graph's own history shows an acceptance a hand edit of the files wrote: `check` fails on it, and `accept` refuses until it is restored. Whoever rewrites or removes that history itself is not told from you. Under `tracked` your answer and a hand edit of the file write the same diff, which no tool can tell apart: `review` and the commit gate list each acceptance a change holds for you to judge.
 
 Every tool result fits 24 KiB; a longer one is paged or names each cut in `truncated`.
 

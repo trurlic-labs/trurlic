@@ -15,6 +15,7 @@ use crate::sources::{self, ListedDecision, NodeDecision, Unlisted};
 use crate::store::{ASKS_FIRST, HELD_BY, ProjectState, ProofKind, StatusName, Store};
 use crate::tools::paging::{DecisionsPage, PagedDecision, cut, decisions_page};
 use crate::tools::result::ToolError;
+use crate::tools::shell;
 use crate::tools::spec::kinds::{Position, Text};
 use crate::tools::spec::output::{Bool, Count, Str, Tag, Texts};
 use crate::tools::spec::tool::{Access, Destructive, Outcome, ToolSpec};
@@ -76,8 +77,9 @@ fn decisions(
                 Unlisted::NoNode(address) => no_node(address),
                 Unlisted::File(address) => {
                     let message = format!(
-                        "`{address}` is a file: `trurlic map --json --frame {address}` lists the \
-                     decisions on it"
+                        "`{address}` is a file: `trurlic map --json --frame {}` lists the \
+                     decisions on it",
+                        shell::word(address)
                     );
                     ToolError::invalid("node", message)
                 }

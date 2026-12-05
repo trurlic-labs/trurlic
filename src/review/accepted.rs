@@ -2,25 +2,25 @@
 //! removal and merge of a decision file the change wrote that waits for
 //! the owner, the file keeping the accepted text; each accepted decision
 //! whose file the change deleted with no removal waiting, whose text only
-//! a commit still holds; and each accepted text of the side after that the
-//! side before held as no decision's accepted text, under its name or
-//! under one whose file the change took away, as a rename carries it.
-//! Where a shared graph's history tells an `accept` from a hand edit, such
-//! a text is listed only where a hand edit wrote it; the project's diff
-//! cannot tell them, so there every one is. What waits from before the
-//! change is the queue's, not the change's.
+//! a commit still holds; and each acceptance the change made. Where a
+//! shared graph's history tells a hand edit from a tool's write, an
+//! acceptance is one it tells a hand edit wrote; the project's diff
+//! cannot tell them, so there it is each accepted text of the side after
+//! that the side before held as no decision's accepted text, under its
+//! name or under one whose file the change took away, as a rename carries
+//! it. What waits from before the change is the queue's, not the change's.
 
-use crate::store::{Decision, ProjectState, RemovalKind, Status, Waits};
+use crate::store::{ByHand, Decision, ProjectState, RemovalKind, Status, Text, Waits};
 
-use super::interdiff::{Fields, Gone, GraphSides, Revision, RevisionKind, Text};
+use super::interdiff::{Fields, Gone, GraphSides, Revision, RevisionKind};
 
 /// One change of a decision the owner accepted.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub(crate) struct AcceptedChange<'s> {
     pub(crate) name: &'s str,
     /// The `origin` of the change: a removal's own, else the decision's;
-    /// `None` for a deleted file and an acceptance by hand, which no change
-    /// of a tool made.
+    /// `None` for a deleted file and an acceptance, which no origin's
+    /// write makes: an `accept` records none.
     pub(crate) origin: Option<&'s str>,
     /// The choice the owner accepted; of an acceptance, the one its file
     /// now holds as accepted.
@@ -54,23 +54,57 @@ pub(crate) enum AcceptedKind<'s> {
     /// which. `holder` is the revision that holds its file before the
     /// change; `None` where its name had no file there.
     Accepted { holder: Option<&'s str> },
-    /// As `Accepted`, where the graph's history tells that no `accept`
-    /// wrote it: a hand edit did.
-    AcceptedByHand { holder: Option<&'s str> },
+    /// Its accepted text is one a hand edit wrote, as the graph's history
+    /// tells.
+    AcceptedByHand(&'s ByHand),
 }
 
-/// The changes of accepted decisions the change `sides` made: the
-/// acceptances of the side after, what waits in `state`, the graph of the
-/// side after, of the files it changed, and what `revisions` says it
-/// deleted, by name. Where `origin` is given, those of another origin are
-/// left out; one that records none is listed under every origin, as a
-/// loss or an acceptance hidden by a filter is the worse error.
+/// The changes of accepted decisions the change `sides` made: its
+/// acceptances, what waits in `state`, the graph of the side after, of the
+/// files it changed, and what `revisions` says it deleted, by name. Where
+/// `origin` is given, those of another origin are left out; a deleted
+/// file and an acceptance record none, so every origin lists them.
 pub(crate) fn accepted_changes<'s>(
     state: &'s ProjectState,
     sides: &'s GraphSides,
     revisions: &[Revision<'s>],
     origin: Option<&str>,
 ) -> Vec<AcceptedChange<'s>> {
+    let acceptances = acceptances(state, sides);
+    // An acceptance is listed alone: its restore undoes what waits too.
+    let waits = state.decision_files().filter(|(name, _)| {
+        let accepted = acceptances
+            .iter()
+            .any(|change| change.name == name.as_str());
+        sides.changed.contains(*name) && !accepted
+    });
+    let waits = waits.filter_map(|(name, decision)| waiting(state, name, decision));
+    let mut changes: Vec<AcceptedChange<'s>> = waits.chain(deleted(sides, revisions)).collect();
+    changes.extend(acceptances);
+    changes.retain(|change| {
+        let own = change.origin;
+        origin.is_none_or(|origin| own.is_none_or(|own| own == origin))
+    });
+    changes.sort_by_key(|change| change.name);
+    changes
+}
+
+/// The acceptances the change `sides` made, `state` the graph of the side
+/// after: those its history tells a hand edit wrote, else each accepted
+/// text the side before did not hold ([`acceptance`]).
+fn acceptances<'s>(state: &'s ProjectState, sides: &'s GraphSides) -> Vec<AcceptedChange<'s>> {
+    if let Some(by_hand) = &sides.by_hand {
+        let listed = by_hand.iter().filter_map(|(name, hand)| {
+            let text = Text::accepted(state.decision_file(name)?)?;
+            Some(AcceptedChange {
+                name,
+                origin: None,
+                accepted_choice: text.choice,
+                kind: AcceptedKind::AcceptedByHand(hand),
+            })
+        });
+        return listed.collect();
+    }
     // A rename carries an accepted text to a name the side before lacked.
     let gone: Vec<Text<'s>> = sides
         .before
@@ -78,23 +112,15 @@ pub(crate) fn accepted_changes<'s>(
         .filter(|(name, _)| sides.now(state, name).is_none())
         .filter_map(|(_, old)| Text::accepted(old.as_ref()?))
         .collect();
-    // In the order of `changed`, by name.
-    let acceptances: Vec<AcceptedChange<'s>> = sides
-        .changed
-        .iter()
+    let listed = sides.changed.iter();
+    listed
         .filter_map(|name| acceptance(state, sides, name, &gone))
-        .collect();
-    // An acceptance is listed alone: its restore undoes what waits too.
-    let accepted = |name: &str| {
-        acceptances
-            .binary_search_by_key(&name, |change| change.name)
-            .is_ok()
-    };
-    let mut changes: Vec<AcceptedChange<'s>> = state
-        .decision_files()
-        .filter(|(name, _)| sides.changed.contains(*name) && !accepted(name))
-        .filter_map(|(name, decision)| waiting(state, name, decision))
-        .collect();
+        .collect()
+}
+
+/// The decisions the change `sides` deleted, as `revisions` lists them,
+/// that the owner had accepted, each with the revision that holds it.
+fn deleted<'s>(sides: &'s GraphSides, revisions: &[Revision<'s>]) -> Vec<AcceptedChange<'s>> {
     let deleted = revisions.iter().filter_map(|revision| {
         let (into, accepted) = match revision.kind {
             RevisionKind::Removed {
@@ -125,20 +151,14 @@ pub(crate) fn accepted_changes<'s>(
             },
         })
     });
-    changes.extend(deleted.chain(acceptances));
-    changes.retain(|change| {
-        let own = change.origin;
-        origin.is_none_or(|origin| own.is_none_or(|own| own == origin))
-    });
-    changes.sort_by_key(|change| change.name);
-    changes
+    deleted.collect()
 }
 
 /// The acceptance of the decision `name` the change `sides` made, `state`
-/// the graph of the side after: an accepted text there that its side
-/// before held as no accepted text, nor a name of `gone` did. `None` where
-/// there is none, where its side before is no decision, so no text to
-/// judge against, or where an `accept` of the change wrote its file.
+/// the graph of the side after, where the sides cannot tell who wrote it:
+/// an accepted text there that its side before held as no accepted text,
+/// nor a name of `gone` did. `None` where there is none, or where its side
+/// before is no decision, so no text to judge against.
 fn acceptance<'s>(
     state: &'s ProjectState,
     sides: &'s GraphSides,
@@ -155,21 +175,13 @@ fn acceptance<'s>(
     if before == Some(text) || gone.contains(&text) {
         return None;
     }
-    let holder = sides.holders.get(name).map(String::as_str);
-    // A hand edit is no change of a tool: it records no origin.
-    let (kind, origin) = match &sides.answered {
-        None => (
-            AcceptedKind::Accepted { holder },
-            decision.origin.as_deref(),
-        ),
-        Some(answered) if answered.contains(name) => return None,
-        Some(_) => (AcceptedKind::AcceptedByHand { holder }, None),
-    };
     Some(AcceptedChange {
         name,
-        origin,
+        origin: None,
         accepted_choice: text.choice,
-        kind,
+        kind: AcceptedKind::Accepted {
+            holder: sides.holders.get(name).map(String::as_str),
+        },
     })
 }
 
@@ -226,7 +238,7 @@ mod tests {
     use super::*;
     use crate::review::interdiff;
     use crate::store::testing::{empty_state, sample_decision};
-    use crate::store::{AcceptedText, Removal};
+    use crate::store::{AcceptedText, ByHand, Removal};
 
     fn accepted(choice: &str) -> Decision {
         let mut decision = sample_decision("store");
@@ -466,39 +478,37 @@ mod tests {
         );
     }
 
-    /// Where a shared graph's history tells who wrote each file, an
-    /// acceptance is a hand edit's, which records no origin and so is
-    /// listed under any, but of a file an `accept` of the change wrote,
-    /// which is no acceptance by hand whatever a hand edit did after.
+    /// Where a shared graph's history tells who wrote each file, the
+    /// acceptances are the hand edits it names, whose file holds an
+    /// accepted text, never those the sides compared would list; each
+    /// records no origin, so every origin lists it.
     #[test]
-    fn under_a_history_an_acceptance_no_accept_wrote_is_by_hand() {
+    fn under_a_history_the_acceptances_are_the_hand_edits_it_names() {
         let (state, mut sides) = six();
-        sides.answered = Some(["flipped".to_owned()].into());
+        let hand = |from: &str| ByHand {
+            from: from.to_owned(),
+            holder: Some("parent".to_owned()),
+        };
+        sides.by_hand = Some(BTreeMap::from([
+            ("gone".to_owned(), hand("gone")),
+            ("renamed".to_owned(), hand("old")),
+            ("unread".to_owned(), hand("unread")),
+        ]));
 
         let found = acceptances(&state, &sides);
 
         let revisions = interdiff(&sides, &state);
         let elsewhere = accepted_changes(&state, &sides, &revisions, Some("elsewhere"));
-        let names: Vec<(&str, Option<&str>)> =
-            elsewhere.iter().map(|c| (c.name, c.origin)).collect();
-        assert_eq!(names, [("rewritten", None), ("written", None)]);
-
-        let base = Some("base");
+        let (renamed, unread) = (hand("old"), hand("unread"));
         assert_eq!(
             found,
             [
-                (
-                    "rewritten",
-                    "rewritten anew",
-                    AcceptedKind::AcceptedByHand { holder: base }
-                ),
-                (
-                    "written",
-                    "w",
-                    AcceptedKind::AcceptedByHand { holder: None }
-                ),
+                ("renamed", "r", AcceptedKind::AcceptedByHand(&renamed)),
+                ("unread", "x", AcceptedKind::AcceptedByHand(&unread)),
             ]
         );
+        let names: Vec<&str> = elsewhere.iter().map(|change| change.name).collect();
+        assert_eq!(names, ["renamed", "unread"]);
     }
 
     /// A revision whose accepted text the change also rewrote is listed

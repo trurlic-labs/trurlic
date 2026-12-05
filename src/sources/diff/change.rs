@@ -159,7 +159,7 @@ pub(crate) fn change(
     let (mut state, unread) = side_after(store, &files.overlay(&blobs), compare)?;
     let strictness = files.hold(&mut state, &blobs);
     let (graph, graph_start, history_cut) = match (shared, &unread) {
-        (true, _) => shared_sides(store, range)?,
+        (true, _) => shared_sides(store, range, &state)?,
         (false, None) => (files.sides(&blobs, diff.base.as_deref()), None, false),
         // The disk's graph judges it, of which the base's decision files
         // are no side before.

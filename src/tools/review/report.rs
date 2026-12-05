@@ -69,7 +69,7 @@ pub(crate) struct AcceptedItem {
     /// `revised`, `removed` or `merged`, each waiting for the owner;
     /// `deleted`, its file gone with no removal waiting; `accepted`, an
     /// accepted text the side before did not hold, or `accepted_by_hand`,
-    /// one a shared graph's history tells no `accept` wrote.
+    /// one a shared graph's history tells a hand edit wrote.
     pub(crate) change: &'static str,
     pub(crate) accepted_choice: String,
     /// A revision's choice, which replaces the accepted one if taken,
@@ -316,14 +316,16 @@ impl Output for AcceptedItem {
     fn declare(fields: &mut Shown<'_, Self>) {
         fields.required("decision", "Its name.", &Str, |a| &a.decision);
         let text = "The `origin` of the change: a removal's own, else the decision's; none for \
-                    a deleted file or an acceptance by hand, listed under every `origin`.";
+                    a deleted file or an acceptance, which no origin's write makes, so every \
+                    `origin` lists them.";
         fields.optional("origin", text, &Str, |a| a.origin.as_deref());
         let text = "`revised`, `removed` or `merged`, each waiting for the owner; \
                     `deleted`: its file gone with no removal waiting; `accepted`: its accepted \
                     text is one the side before did not hold, which under `tracked` an \
                     `accept` or a hand edit wrote, as the project's diff cannot tell them; \
-                    `accepted_by_hand`: under `shared`, one that no `accept` of the graph's \
-                    history wrote, which `trurlic check` fails on.";
+                    `accepted_by_hand`: under `shared`, one the graph's history tells a hand \
+                    edit wrote, whatever a tool wrote over it since, which `trurlic check` \
+                    fails on.";
         let changes = Tag {
             all: &ACCEPTED_CHANGES,
             name: word,
@@ -346,8 +348,11 @@ impl Output for AcceptedItem {
         let text = "A deleted one's: the commit that still holds its file.";
         fields.optional("commit", text, &Str, |a| a.commit.as_deref());
         let text = "The command that brings the accepted text back, from the code root; of \
-                    `accepted` and `accepted_by_hand`, the side before's file, or its \
-                    deletion where the side before held none.";
+                    `accepted`, the side before's file, or its deletion where the side before \
+                    held none; of `accepted_by_hand`, the file the hand edit changed as it was \
+                    before, every write since undone, and the file a rename since took the \
+                    text to deleted. Each path, name and revision is one shell word, quoted where a \
+                    shell would read it otherwise.";
         fields.optional("restore", text, &Str, |a| a.restore.as_deref());
         let text = "The answer to give `restore` where it asks: `reject`.";
         fields.optional("answer", text, &Str, |a| a.answer);

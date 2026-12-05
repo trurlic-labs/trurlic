@@ -27,4 +27,4 @@ pub(in crate::store) use history::History;
 pub(crate) use history::HistoryFinding;
 pub(super) use lock::StoreLock;
 pub(in crate::store) use message::{CommitMessage, Tool};
-pub(crate) use past::GraphRange;
+pub(crate) use past::{ByHand, GraphRange};

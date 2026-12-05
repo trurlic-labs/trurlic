@@ -117,10 +117,11 @@ pub(super) enum ToolCommand {
         /// for, a decision added or whose text changed with this `origin`
         /// and a removal proposed under it (a deleted file and a change of
         /// name, anchors, edges, component or status alone record none).
-        /// The accepted decisions changed: those under it, and each that
-        /// records no origin, a deleted file or an acceptance by hand, which
-        /// no origin hides. The queue: what waits under it, as `accept` and
-        /// `status` read the queue.
+        /// The accepted decisions changed: what waits under it, and every
+        /// deleted file and acceptance, as none records an origin; under
+        /// `shared` with no `--since`, the origin's commits hold no hand
+        /// edit. The queue: what waits under it, as `accept` and `status`
+        /// read the queue.
         #[arg(long)]
         origin: Option<String>,
 

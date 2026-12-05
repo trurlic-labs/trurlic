@@ -20,6 +20,7 @@ mod part;
 mod registry;
 mod result;
 mod review;
+pub(crate) mod shell;
 mod spec;
 mod stamp;
 mod status;

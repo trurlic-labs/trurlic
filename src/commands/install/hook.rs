@@ -25,6 +25,7 @@ use crate::Error;
 use crate::console::out;
 use crate::git::{self, DotGit};
 use crate::store::replace_program;
+use crate::tools::shell;
 
 use super::super::hook::REFUSED;
 use super::protocol::has_marker;
@@ -221,7 +222,7 @@ fn read_hooks(root: &Path, gate: &str) -> Result<(PathBuf, Vec<Hook>), InstallEr
 fn owner_line(gate: &str) -> String {
     let run = match gate {
         "." => HOOK_COMMAND.to_owned(),
-        dir => gate_run(&format!("'{dir}'")),
+        dir => gate_run(&shell::word(dir)),
     };
     format!("{run} || {{ [ $? -ne {REFUSED} ] || exit {REFUSED}; }}")
 }

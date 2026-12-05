@@ -4,7 +4,7 @@
 //! its code tree the one the index stages. Of them the gate gives all
 //! `check` would find were that side the calling tree, but the placement
 //! and what a shared graph's history lacks ([`check::commit_verdict`]):
-//! under `shared`, an accepted text no `accept` wrote is an error. It adds
+//! under `shared`, an accepted text a hand edit wrote is an error. It adds
 //! each decision that asks the owner first whose pending change the commit
 //! touches, and, under `tracked`, each change of an accepted decision the
 //! commit makes, as the review lists them with their restore: a revision,
@@ -27,6 +27,7 @@ use crate::store::{CommitGate, Decision, ProjectState, RemovalKind, Store, Stric
 
 use super::check::commit_verdict;
 use super::review::{AcceptedItem, accepted_items};
+use super::shell;
 
 /// What the gate finds of a commit, a line each, in the order printed: a
 /// change of what `project.toml` judges it by, then `check`'s findings by
@@ -268,8 +269,9 @@ fn pending(state: &ProjectState, touched: &Touched<'_>) -> Option<GateLine> {
         kind: LineKind::Pending,
         text: format!(
             "`{name}` asks the owner first and waits for the owner's answer to {what}, while \
-             the commit reaches {}; the owner answers with `trurlic accept {name}`",
-            anchors.join(", ")
+             the commit reaches {}; the owner answers with `trurlic accept {}`",
+            anchors.join(", "),
+            shell::word(name)
         ),
     })
 }

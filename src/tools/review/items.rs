@@ -11,7 +11,8 @@ use crate::review::{
     self, AcceptedChange, AcceptedKind, Change, CodeEdit, Edit, Fields, Gone, How, LeftOut,
     RevisionKind, Touch, Touched, Touches, Unindexed, Unjudged, Unread,
 };
-use crate::store::{Anchor, DECISIONS_DIR, Label, ProjectState};
+use crate::store::{Anchor, ByHand, DECISIONS_DIR, Label, ProjectState};
+use crate::tools::shell;
 use crate::tools::status::{AnchorItem, counted, ranked};
 
 use super::code::{CoverageReport, DefinitionItem, HunkItem, LeftOutCause, RunItem, UncoveredItem};
@@ -21,9 +22,9 @@ use super::report::{
     TouchedItem,
 };
 
-/// Where a decision file deleted is restored from: the project's own
-/// repository under `tracked`, or the graph's under `shared`, in the
-/// graph directory `dir` names from the code root.
+/// Where a decision file is restored from: the project's own repository
+/// under `tracked`, or the graph's under `shared`, in the graph directory
+/// `dir` names from the code root, as it is, unquoted.
 #[derive(Debug, Clone, Copy)]
 pub(super) enum Restorer<'a> {
     Project { dir: &'a str },
@@ -35,11 +36,12 @@ pub(super) enum Restorer<'a> {
 const BOTH: &str = "--staged --worktree";
 
 /// `change` as `accepted_changes` lists it, with the command that restores
-/// the text the owner accepted: `trurlic accept` answered `reject` where
-/// the change waits, a `git restore` from the revision that holds the file
-/// where it was deleted, and for an acceptance the command that brings
-/// back the side before ([`side_before`]).
-pub(super) fn accepted_item(change: &AcceptedChange<'_>, restorer: Restorer<'_>) -> AcceptedItem {
+/// what the owner accepted ([`restore_of`]).
+pub(super) fn accepted_item(
+    change: &AcceptedChange<'_>,
+    restorer: Option<Restorer<'_>>,
+) -> AcceptedItem {
+    let (restore, answer) = restore_of(change, restorer);
     let mut item = AcceptedItem {
         decision: change.name.to_owned(),
         origin: change.origin.map(str::to_owned),
@@ -50,8 +52,8 @@ pub(super) fn accepted_item(change: &AcceptedChange<'_>, restorer: Restorer<'_>)
         into: None,
         governs: None,
         commit: None,
-        restore: Some(format!("trurlic accept {}", change.name)),
-        answer: Some("reject"),
+        restore,
+        answer,
     };
     match change.kind {
         AcceptedKind::Revised { ref fields } => {
@@ -73,21 +75,48 @@ pub(super) fn accepted_item(change: &AcceptedChange<'_>, restorer: Restorer<'_>)
             item.change = "deleted";
             item.into = into.map(str::to_owned);
             item.commit = holder.map(str::to_owned);
-            item.answer = None;
-            item.restore = holder.map(|holder| restore(change.name, holder, restorer));
         }
-        AcceptedKind::Accepted { holder } => {
-            item.change = "accepted";
-            item.answer = None;
-            item.restore = Some(side_before(change.name, holder, restorer));
-        }
-        AcceptedKind::AcceptedByHand { holder } => {
-            item.change = "accepted_by_hand";
-            item.answer = None;
-            item.restore = Some(side_before(change.name, holder, restorer));
-        }
+        AcceptedKind::Accepted { .. } => item.change = "accepted",
+        AcceptedKind::AcceptedByHand(_) => item.change = "accepted_by_hand",
     }
     item
+}
+
+/// The command that restores what `change` changed of the text the owner
+/// accepted, and the answer it asks for: `trurlic accept` answered
+/// `reject` where the change waits; a `git restore` of a deleted file from
+/// the revision that holds it; for an acceptance, the file as the side
+/// before held it, and for one by hand, as it was before the hand edit,
+/// every write since undone. None where no revision holds the file, or
+/// where there is no `restorer`, as for a graph directory no shell word
+/// spells.
+fn restore_of(
+    change: &AcceptedChange<'_>,
+    restorer: Option<Restorer<'_>>,
+) -> (Option<String>, Option<&'static str>) {
+    let name = change.name;
+    match change.kind {
+        AcceptedKind::Revised { .. }
+        | AcceptedKind::Removed { .. }
+        | AcceptedKind::Merged { .. } => {
+            let accept = format!("trurlic accept {}", shell::word(name));
+            (Some(accept), Some("reject"))
+        }
+        AcceptedKind::Deleted { holder, .. } => {
+            let restored = restorer.zip(holder);
+            (
+                restored.map(|(restorer, holder)| restorer.restore(name, holder)),
+                None,
+            )
+        }
+        AcceptedKind::Accepted { holder } => (
+            restorer.map(|restorer| restorer.side_before(name, holder)),
+            None,
+        ),
+        AcceptedKind::AcceptedByHand(hand) => {
+            (restorer.map(|restorer| restorer.by_hand(name, hand)), None)
+        }
+    }
 }
 
 impl AcceptedItem {
@@ -107,9 +136,8 @@ impl AcceptedItem {
                 restore("restores the side before")
             ),
             "accepted_by_hand" => format!(
-                "`{decision}` is accepted by a hand edit: no `accept` of the graph's history \
-                 wrote its accepted text{}",
-                restore("restores the side before")
+                "`{decision}` is accepted by a hand edit, as the graph's history tells{}",
+                restore("restores its file as it was before that edit, every write since undone")
             ),
             // A revision, a removal or a merge that waits, or a deletion.
             change => {
@@ -129,32 +157,60 @@ impl AcceptedItem {
     }
 }
 
-/// The command that brings back the file of the decision `name` as the
-/// side before held it: its `git restore` from `holder`, or where no file
-/// of its name was there, its deletion, out of the project's index too
-/// under `tracked`. A shared graph's index is never judged: the disk is.
-fn side_before(name: &str, holder: Option<&str>, restorer: Restorer<'_>) -> String {
-    let Some(holder) = holder else {
-        return match restorer {
-            Restorer::Project { dir } => {
-                let file = format!("{dir}/{DECISIONS_DIR}/{name}.toml");
+impl Restorer<'_> {
+    /// The `git restore` of the file of the decision `name` from `holder`,
+    /// the revision that holds it, in the repository this names.
+    fn restore(self, name: &str, holder: &str) -> String {
+        let source = shell::word(&format!("--source={holder}"));
+        match self {
+            Self::Project { dir } => {
+                let file = shell::word(&format!("{dir}/{DECISIONS_DIR}/{name}.toml"));
+                format!("git restore {BOTH} {source} -- {file}")
+            }
+            Self::Graph { dir } => {
+                let file = shell::word(&format!("{DECISIONS_DIR}/{name}.toml"));
+                format!(
+                    "git -C {} restore {BOTH} {source} -- {file}",
+                    shell::word(dir)
+                )
+            }
+        }
+    }
+
+    /// The deletion of the file of the decision `name`, out of the
+    /// project's index too under `tracked`. A shared graph's index is never
+    /// judged: the disk is.
+    fn remove(self, name: &str) -> String {
+        match self {
+            Self::Project { dir } => {
+                let file = shell::word(&format!("{dir}/{DECISIONS_DIR}/{name}.toml"));
                 format!("git rm --cached --ignore-unmatch --quiet -- {file} && rm -f -- {file}")
             }
-            Restorer::Graph { dir } => format!("rm -f -- {dir}/{DECISIONS_DIR}/{name}.toml"),
-        };
-    };
-    restore(name, holder, restorer)
-}
-
-/// The `git restore` of the file of the decision `name` from `holder`, the
-/// commit that holds it, in the repository `restorer` names.
-fn restore(name: &str, holder: &str, restorer: Restorer<'_>) -> String {
-    match restorer {
-        Restorer::Project { dir } => {
-            format!("git restore {BOTH} --source={holder} -- {dir}/{DECISIONS_DIR}/{name}.toml")
+            Self::Graph { dir } => {
+                let file = shell::word(&format!("{dir}/{DECISIONS_DIR}/{name}.toml"));
+                format!("rm -f -- {file}")
+            }
         }
-        Restorer::Graph { dir } => {
-            format!("git -C {dir} restore {BOTH} --source={holder} -- {DECISIONS_DIR}/{name}.toml")
+    }
+
+    /// The command that brings back the file of the decision `name` as
+    /// `holder` held it, or where it held none, its deletion.
+    fn side_before(self, name: &str, holder: Option<&str>) -> String {
+        match holder {
+            Some(holder) => self.restore(name, holder),
+            None => self.remove(name),
+        }
+    }
+
+    /// The command that undoes `hand`, the hand edit that wrote the
+    /// accepted text of the decision `name`: the file it changed back as it
+    /// was before, and where a rename since took the text to `name`, that
+    /// file deleted.
+    fn by_hand(self, name: &str, hand: &ByHand) -> String {
+        let before = self.side_before(&hand.from, hand.holder.as_deref());
+        match hand.from == name {
+            true => before,
+            false => format!("{before} && {}", self.remove(name)),
         }
     }
 }

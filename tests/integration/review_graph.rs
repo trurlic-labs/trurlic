@@ -582,15 +582,21 @@ fn a_clean_tree_of_a_shared_graph_never_accepted_is_no_change() {
     );
 }
 
+/// The proposal `name` set accepted by hand.
+fn flip(project: &Project, name: &str) {
+    let file = format!("decisions/{name}.toml");
+    let flipped = project.read(&file).replace(
+        "status = \"proposed\"",
+        "status = \"accepted\"\naccepted_via = \"cli\"",
+    );
+    project.write(&file, &flipped);
+}
+
 /// The three acceptances a hand edit can make: the proposal `flipped` set
 /// accepted, the accepted `rewritten`'s choice rewritten in place, and
 /// `written`, a new file written accepted.
 fn accept_by_hand(project: &Project) {
-    let flipped = project.read("decisions/flipped.toml").replace(
-        "status = \"proposed\"",
-        "status = \"accepted\"\naccepted_via = \"cli\"",
-    );
-    project.write("decisions/flipped.toml", &flipped);
+    flip(project, "flipped");
     let rewritten = project
         .read("decisions/rewritten.toml")
         .replace("Choice of rewritten", "A choice no one accepted");
@@ -672,13 +678,23 @@ fn run_restore(project: &Project, command: &str) {
 /// `names` accepted by the owner through the form an eliciting client is
 /// sent, one call each, every form answered `accept`.
 fn accept_through_form(project: &Project, names: &[&str]) {
+    let calls: Vec<Value> = names
+        .iter()
+        .map(|name| json!({ "names": [name] }))
+        .collect();
+    answer_through_form(project, &calls);
+}
+
+/// `accept` called with each of `calls`, its arguments, through an
+/// eliciting client, every form answered `accept`.
+fn answer_through_form(project: &Project, calls: &[Value]) {
     let capabilities = json!({ "elicitation": {} });
     let (mut client, _) = McpClient::connect_declaring(project, &[], capabilities);
-    for name in names {
+    for arguments in calls {
         let call = client.next_id();
         client.send(&json!({
             "jsonrpc": "2.0", "id": call, "method": "tools/call",
-            "params": { "name": "accept", "arguments": { "names": [name] } },
+            "params": { "name": "accept", "arguments": arguments },
         }));
         loop {
             let message = client.receive();
@@ -917,4 +933,239 @@ fn a_shared_graph_migrated_with_accepted_decisions_passes_check() {
     migrated(&project, &["kept"]);
 
     project.run_ok(&["check"]);
+}
+
+/// An `apply` op that records `name` proved by the test `proves` of
+/// `tests/t.rs`.
+fn proved(name: &str) -> Value {
+    let mut op = record(name, "project", &format!("Choice of {name}"));
+    op["proof"] = json!({ "test": { "file": "tests/t.rs", "symbol": "proves" } });
+    op
+}
+
+/// [`shared_with`] whose project also holds the test `proves` in
+/// `tests/t.rs`, committed, and the proposal `proved` it proves.
+fn shared_proved(mode: &str) -> Project {
+    let project = shared_with(mode);
+    project.source("tests/t.rs", "#[test]\nfn proves() {}\n");
+    commit(&project);
+    apply(&project, "work", &[proved("proved")]);
+    project
+}
+
+/// `tests/t.rs` moved to `tests/u.rs` and committed, then every repair
+/// `check` finds applied: the proof of `proved` follows its test.
+fn repair_moved_test(project: &Project) {
+    git(project.path(), &["mv", "tests/t.rs", "tests/u.rs"]);
+    commit(project);
+    apply(project, "repair", &[json!({ "op": "repair_anchors" })]);
+    assert!(project.read("decisions/proved.toml").contains("tests/u.rs"));
+}
+
+/// The decisions `check` names as accepted by a hand edit, from its
+/// output `text`.
+fn named_by_hand(text: &str) -> Vec<&str> {
+    let lines = text.lines().filter_map(|line| {
+        let rest = line.trim_start().strip_prefix("error: `")?;
+        let (name, rest) = rest.split_once('`')?;
+        rest.starts_with(" is accepted by a hand edit")
+            .then_some(name)
+    });
+    lines.collect()
+}
+
+/// Under `shared` a tool's write over an accepted text is no acceptance
+/// by hand: a repair that moves an accepted decision's proof to its
+/// test's new file leaves `check` passing, `accept` of another proposal
+/// writing, and the gate, where it blocks, letting a commit through.
+#[test]
+fn under_shared_a_repair_of_an_accepted_proof_is_no_acceptance_by_hand() {
+    let project = shared_proved("block");
+    accept_through_form(&project, &["proved"]);
+
+    repair_moved_test(&project);
+
+    project.run_ok(&["check"]);
+    accept_through_form(&project, &["flipped"]);
+    project.source("src/store.rs", &CODE.replace("    1", "    10"));
+    git(project.path(), &["add", "--all"]);
+    let output = gate(&project);
+    assert!(output.status.success(), "{output:?}");
+}
+
+/// Under `shared` a tool's write over an accepted text a hand edit wrote
+/// leaves it by hand: a repair of the proof of a proposal flipped by hand
+/// still fails `check`, and the restore, which takes the file from before
+/// the hand edit, the repair undone too, clears it.
+#[test]
+fn under_shared_a_tool_s_write_over_a_hand_acceptance_leaves_it_by_hand() {
+    let project = shared_proved("report");
+    flip(&project, "proved");
+
+    repair_moved_test(&project);
+
+    let text = project.run_refused(&["check"]);
+    assert_eq!(named_by_hand(&text), ["proved"], "{text}");
+    let report = reviewed(&project, &[]);
+    let restore = &report["accepted_changes"]["items"][0]["restore"];
+    run_restore(&project, restore.as_str().unwrap());
+    let restored = project.read("decisions/proved.toml");
+    assert!(restored.contains("status = \"proposed\""), "{restored}");
+    let text = trurlic(project.path()).arg("check").output().unwrap();
+    let text = String::from_utf8_lossy(&text.stderr);
+    assert_eq!(named_by_hand(&text), [] as [&str; 0], "{text}");
+}
+
+/// Under `shared` a hand acceptance undone by hand is none, whatever a
+/// tool wrote after: a proposal flipped, committed as `hand edit`, flipped
+/// back by hand and committed by a later `apply` passes `check`.
+#[test]
+fn under_shared_a_hand_acceptance_undone_by_hand_is_none() {
+    let project = shared_with("report");
+    let proposal = project.read("decisions/flipped.toml");
+    flip(&project, "flipped");
+    project.run_ok(&["fmt"]);
+
+    project.write("decisions/flipped.toml", &proposal);
+    apply(
+        &project,
+        "later",
+        &[record("later", "project", "Recorded later")],
+    );
+
+    project.run_ok(&["check"]);
+}
+
+/// Under `shared` a hand acceptance committed as `hand edit` stays one
+/// after a tool's write of another decision.
+#[test]
+fn under_shared_a_hand_acceptance_outlives_a_later_write() {
+    let project = shared_with("report");
+    flip(&project, "flipped");
+    project.run_ok(&["fmt"]);
+
+    apply(
+        &project,
+        "later",
+        &[record("later", "project", "Recorded later")],
+    );
+
+    let text = project.run_refused(&["check"]);
+    assert_eq!(named_by_hand(&text), ["flipped"], "{text}");
+}
+
+/// Under `shared` a rename through `apply` carries a hand acceptance to
+/// the new name, and its restore brings back the proposal under its old
+/// name and deletes the new one, after which `check` passes.
+#[test]
+fn under_shared_a_rename_carries_a_hand_acceptance_to_the_new_name() {
+    let project = shared_with("report");
+    flip(&project, "flipped");
+
+    apply(
+        &project,
+        "rename",
+        &[json!({ "op": "rename", "name": "flipped", "to": "renamed" })],
+    );
+
+    let text = project.run_refused(&["check"]);
+    assert_eq!(named_by_hand(&text), ["renamed"], "{text}");
+    let report = reviewed(&project, &[]);
+    let restore = &report["accepted_changes"]["items"][0]["restore"];
+    run_restore(&project, restore.as_str().unwrap());
+    assert!(!project.node("decisions/renamed.toml").exists());
+    let restored = project.read("decisions/flipped.toml");
+    assert!(restored.contains("status = \"proposed\""), "{restored}");
+    project.run_ok(&["check"]);
+}
+
+/// Under `shared` an origin's stretch holds that origin's writes alone,
+/// none a hand edit: a decision recorded, accepted and revised under one
+/// origin is listed as a revision waiting, never as accepted by hand.
+#[test]
+fn under_shared_an_origin_lists_no_acceptance_by_hand() {
+    let project = shared();
+    apply(
+        &project,
+        "feature",
+        &[record("x-rule", "project", "Choice of x")],
+    );
+    answer_through_form(&project, &[json!({ "origin": "feature" })]);
+    apply(
+        &project,
+        "feature",
+        &[json!({ "op": "revise", "name": "x-rule", "choice": "Choice of x, revised" })],
+    );
+
+    let report = reviewed(&project, &["--origin", "feature"]);
+
+    assert_eq!(
+        items(&report, "accepted_changes", "change"),
+        ["revised \"x-rule\""],
+        "{report}"
+    );
+}
+
+/// Under `tracked` an origin hides no acceptance: an `accept` and a hand
+/// edit write the same diff, and neither is any origin's write, so a
+/// proposal recorded under one origin and set accepted is listed under
+/// another.
+#[test]
+fn under_tracked_an_origin_hides_no_acceptance() {
+    let project = tracked("report");
+    apply(
+        &project,
+        "work",
+        &[record("later", "project", "Recorded later")],
+    );
+    commit(&project);
+    flip(&project, "later");
+
+    let report = reviewed(&project, &["--base", "HEAD", "--origin", "unrelated"]);
+
+    assert_eq!(
+        items(&report, "accepted_changes", "change"),
+        ["accepted \"later\""],
+        "{report}"
+    );
+}
+
+/// Each restore a report prints is one shell command whatever the name it
+/// restores holds: run by `sh`, the restores of decisions whose file names
+/// hold a `;`, a quote, a space and a `$(...)` restore those files and
+/// run nothing else.
+#[test]
+fn a_restore_runs_nothing_but_the_restore_whatever_the_name() {
+    let project = shared_with("report");
+    let names = ["x;touch PWNED", "it's a $(touch PWNED) name"];
+    for name in names {
+        let text = decision("project", "Choice of a strange name", "")
+            .replace("status = \"accepted\"", "status = \"proposed\"");
+        project.write(&format!("decisions/{name}.toml"), &text);
+    }
+    project.run_ok(&["fmt"]);
+    for name in names {
+        flip(&project, name);
+    }
+    project.run_ok(&["fmt"]);
+    project.write(
+        "decisions/new;touch PWNED.toml",
+        &decision("project", "Choice written accepted", ""),
+    );
+
+    let report = reviewed(&project, &[]);
+
+    let changes = report["accepted_changes"]["items"].as_array().unwrap();
+    assert_eq!(changes.len(), 3, "{report}");
+    for change in changes {
+        run_restore(&project, change["restore"].as_str().unwrap());
+    }
+    for name in names {
+        let restored = project.read(&format!("decisions/{name}.toml"));
+        assert!(restored.contains("status = \"proposed\""), "{restored}");
+    }
+    assert!(!project.node("decisions/new;touch PWNED.toml").exists());
+    for dir in [project.path(), &project.graph()] {
+        assert!(!dir.join("PWNED").exists());
+    }
 }

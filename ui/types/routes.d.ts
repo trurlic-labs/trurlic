@@ -67,13 +67,13 @@ export type CheckQuery = {
 
 /** What `/api/check` answers. */
 export type CheckResult = {
-  /** Under `shared`, each acceptance the graph's history tells no `accept` wrote, after the last `accept` or the first commit before any, with the command that restores the side before; each an error. */
+  /** Under `shared`, each accepted text the graph's history tells a hand edit wrote, after the last `accept` or the first commit before any, with the command that restores its file as it was before that edit; each an error. */
   accepted: Array<{
     /** The choice the owner accepted; of `accepted` and `accepted_by_hand`, the one its file now holds as accepted. */
     accepted_choice: string;
     /** The answer to give `restore` where it asks: `reject`. */
     answer?: string;
-    /** `revised`, `removed` or `merged`, each waiting for the owner; `deleted`: its file gone with no removal waiting; `accepted`: its accepted text is one the side before did not hold, which under `tracked` an `accept` or a hand edit wrote, as the project's diff cannot tell them; `accepted_by_hand`: under `shared`, one that no `accept` of the graph's history wrote, which `trurlic check` fails on. */
+    /** `revised`, `removed` or `merged`, each waiting for the owner; `deleted`: its file gone with no removal waiting; `accepted`: its accepted text is one the side before did not hold, which under `tracked` an `accept` or a hand edit wrote, as the project's diff cannot tell them; `accepted_by_hand`: under `shared`, one the graph's history tells a hand edit wrote, whatever a tool wrote over it since, which `trurlic check` fails on. */
     change: "revised" | "removed" | "merged" | "deleted" | "accepted" | "accepted_by_hand";
     /** On a revision: the fields it changes of the accepted text, each as a decision file keys it, `choice`, `reason`, `alternatives` or `proof`. */
     changed?: Array<string>;
@@ -87,9 +87,9 @@ export type CheckResult = {
     governs?: boolean;
     /** The decision a merge folds it into, or a removal moves its edges to. */
     into?: string;
-    /** The `origin` of the change: a removal's own, else the decision's; none for a deleted file or an acceptance by hand, listed under every `origin`. */
+    /** The `origin` of the change: a removal's own, else the decision's; none for a deleted file or an acceptance, which no origin's write makes, so every `origin` lists them. */
     origin?: string;
-    /** The command that brings the accepted text back, from the code root; of `accepted` and `accepted_by_hand`, the side before's file, or its deletion where the side before held none. */
+    /** The command that brings the accepted text back, from the code root; of `accepted`, the side before's file, or its deletion where the side before held none; of `accepted_by_hand`, the file the hand edit changed as it was before, every write since undone, and the file a rename since took the text to deleted. Each path, name and revision is one shell word, quoted where a shell would read it otherwise. */
     restore?: string;
     /** `error`, which fails `trurlic check`, or `warning`. */
     severity: "error" | "warning";
@@ -860,7 +860,7 @@ export type ReviewQuery = {
   base?: string;
   /** With `section`: the position of the first item to list, a previous call's `next`. */
   from_position?: number;
-  /** Narrow to the change of this origin. `interdiff`: under `shared` with no `since`, every revision of the graph's commits of this origin; else the revisions the side after records it for, a decision added or whose text changed with this `origin` and a removal proposed under it (a deleted file and a change of name, anchors, edges, component or status alone record none). `accepted_changes`: those under it, and each that records no origin, a deleted file or an acceptance by hand, which no origin hides. `queue`: what waits under it, as `accept` and `status` read the queue with this `origin`. */
+  /** Narrow to the change of this origin. `interdiff`: under `shared` with no `since`, every revision of the graph's commits of this origin; else the revisions the side after records it for, a decision added or whose text changed with this `origin` and a removal proposed under it (a deleted file and a change of name, anchors, edges, component or status alone record none). `accepted_changes`: what waits under it, and every deleted file and acceptance, as none records an origin; under `shared` with no `since`, the origin's commits hold no hand edit. `queue`: what waits under it, as `accept` and `status` read the queue with this `origin`. */
   origin?: string;
   /** With `section: "hunks"`, which needs it: the changed file whose hunks to give. */
   path?: string;
@@ -886,7 +886,7 @@ export type ReviewResult = {
       accepted_choice: string;
       /** The answer to give `restore` where it asks: `reject`. */
       answer?: string;
-      /** `revised`, `removed` or `merged`, each waiting for the owner; `deleted`: its file gone with no removal waiting; `accepted`: its accepted text is one the side before did not hold, which under `tracked` an `accept` or a hand edit wrote, as the project's diff cannot tell them; `accepted_by_hand`: under `shared`, one that no `accept` of the graph's history wrote, which `trurlic check` fails on. */
+      /** `revised`, `removed` or `merged`, each waiting for the owner; `deleted`: its file gone with no removal waiting; `accepted`: its accepted text is one the side before did not hold, which under `tracked` an `accept` or a hand edit wrote, as the project's diff cannot tell them; `accepted_by_hand`: under `shared`, one the graph's history tells a hand edit wrote, whatever a tool wrote over it since, which `trurlic check` fails on. */
       change: "revised" | "removed" | "merged" | "deleted" | "accepted" | "accepted_by_hand";
       /** On a revision: the fields it changes of the accepted text, each as a decision file keys it, `choice`, `reason`, `alternatives` or `proof`. */
       changed?: Array<string>;
@@ -900,9 +900,9 @@ export type ReviewResult = {
       governs?: boolean;
       /** The decision a merge folds it into, or a removal moves its edges to. */
       into?: string;
-      /** The `origin` of the change: a removal's own, else the decision's; none for a deleted file or an acceptance by hand, listed under every `origin`. */
+      /** The `origin` of the change: a removal's own, else the decision's; none for a deleted file or an acceptance, which no origin's write makes, so every `origin` lists them. */
       origin?: string;
-      /** The command that brings the accepted text back, from the code root; of `accepted` and `accepted_by_hand`, the side before's file, or its deletion where the side before held none. */
+      /** The command that brings the accepted text back, from the code root; of `accepted`, the side before's file, or its deletion where the side before held none; of `accepted_by_hand`, the file the hand edit changed as it was before, every write since undone, and the file a rename since took the text to deleted. Each path, name and revision is one shell word, quoted where a shell would read it otherwise. */
       restore?: string;
     }>;
     /** Where the items left out are. */

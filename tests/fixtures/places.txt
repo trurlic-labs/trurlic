@@ -356,6 +356,7 @@ src/tools/review/items.rs: . src > tools::review::items
 src/tools/review/mod.rs: . src > tools::review
 src/tools/review/report.rs: . src > tools::review::report
 src/tools/review/tool.rs: . src > tools::review::tool
+src/tools/shell.rs: . src > tools::shell
 src/tools/spec/args.rs: . src > tools::spec::args
 src/tools/spec/invalid.rs: . src > tools::spec::invalid
 src/tools/spec/kinds.rs: . src > tools::spec::kinds

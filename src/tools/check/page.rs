@@ -172,7 +172,8 @@ impl Output for CheckPage {
                      notes. An item longer than a page has its longest texts cut, each ending \
                      `... [N bytes cut]`.";
         fields.required("total", total, &Count, |page| &page.total);
-        declare_lists(fields);
+        declare_graph_lists(fields);
+        declare_tree_lists(fields);
         let prompt = "The text to give an agent so it applies every repair through `apply`'s \
                       `repair_anchors`: present when a stale anchor carries a repair and no \
                       item refuses every write. On every page.";
@@ -189,9 +190,9 @@ impl Output for CheckPage {
     }
 }
 
-/// The lists of a [`CheckPage`], one a part of the verdict, each holding
-/// the page's items of that part.
-fn declare_lists(fields: &mut Shown<'_, CheckPage>) {
+/// The lists of a [`CheckPage`] that the graph and its own history fill,
+/// one a part of the verdict, each holding the page's items of that part.
+fn declare_graph_lists(fields: &mut Shown<'_, CheckPage>) {
     let issues = "The graph's validation issues, sorted; each an error.";
     let kind = list::<Judged<IssueItem>>();
     fields.required("issues", issues, &kind, |page| &page.issues);
@@ -209,9 +210,9 @@ fn declare_lists(fields: &mut Shown<'_, CheckPage>) {
                    warnings the next write mends.";
     let kind = list::<Judged<HistoryItem>>();
     fields.required("history", history, &kind, |page| &page.history);
-    let accepted = "Under `shared`, each acceptance the graph's history tells no `accept` \
+    let accepted = "Under `shared`, each accepted text the graph's history tells a hand edit \
                     wrote, after the last `accept` or the first commit before any, with the \
-                    command that restores the side before; each an error.";
+                    command that restores its file as it was before that edit; each an error.";
     let kind = list::<Judged<AcceptedItem>>();
     fields.required("accepted", accepted, &kind, |page| &page.accepted);
     let non_canonical = "The graph's files not in canonical form, by path; each a warning, \
@@ -220,6 +221,11 @@ fn declare_lists(fields: &mut Shown<'_, CheckPage>) {
     fields.required("non_canonical", non_canonical, &kind, |page| {
         &page.non_canonical
     });
+}
+
+/// The lists of a [`CheckPage`] that the code tree fills, as
+/// [`declare_graph_lists`] declares the graph's.
+fn declare_tree_lists(fields: &mut Shown<'_, CheckPage>) {
     let anchors = "The anchors that do not plainly resolve, the other worktrees asked: by \
                    severity, then kind, decision and anchor.";
     let kind = list::<AnchorItem<Severity>>();

@@ -14,7 +14,7 @@ use crate::console::out;
 use crate::store::{Removal, RemovalKind, visible};
 use crate::tools::{
     AnchorCounts, Cut, LintItem, OriginCount, PairCounts, Part, PatternCounts, QualityCounts,
-    QueueCounts, QueueItem, Report, STATUS, ToolError,
+    QueueCounts, QueueItem, Report, STATUS, ToolError, shell,
 };
 
 use super::{Format, answer};
@@ -156,9 +156,10 @@ pub(super) fn read_on(section: &str, origin: Option<&str>, next: Option<&str>) -
         return Ok(());
     };
     let under = origin.map_or_else(String::new, |origin| {
-        format!(" --origin '{}'", origin.replace('\'', r"'\''"))
+        format!(" --origin {}", shell::word(origin))
     });
-    out!("  `trurlic status --section {section}{under} --from {next}` lists on from `{next}`")
+    let from = shell::word(next);
+    out!("  `trurlic status --section {section}{under} --from {from}` lists on from `{next}`")
 }
 
 /// One item of the queue: its flags, name, component, when it was
@@ -384,7 +385,8 @@ fn paired(pairs: &PairCounts) -> Result<()> {
 fn next_page(patterns: &PatternCounts) -> Result<()> {
     match &patterns.next {
         Some(next) => {
-            out!("  `trurlic status --section lint --from {next}` reads on from `{next}`")
+            let from = shell::word(next);
+            out!("  `trurlic status --section lint --from {from}` reads on from `{next}`")
         }
         None => Ok(()),
     }

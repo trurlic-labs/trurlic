@@ -1,7 +1,7 @@
 //! What `trurlic check` finds, gathered once: every issue of the graph and
 //! of its placement, a `[quality]` pattern that does not compile, a shared
-//! graph's history findings and the acceptances its history tells no
-//! `accept` wrote, the files not in canonical form, the anchor
+//! graph's history findings and the accepted texts its history tells a
+//! hand edit wrote, the files not in canonical form, the anchor
 //! findings with the other worktrees asked, the findings of the rules the
 //! decisions hold, and the other worktrees that went unread. Each is kept
 //! as the item a result lists, with its severity: in the shape `status`
@@ -45,8 +45,8 @@ pub(super) enum Item {
     /// What a shared graph's own history lacks: an error for a lock left
     /// on its index, which refuses every write, else a warning.
     History(Judged<HistoryItem>),
-    /// An acceptance a shared graph's history tells no `accept` wrote,
-    /// with the command that restores the side before: an error.
+    /// An accepted text a shared graph's history tells a hand edit wrote,
+    /// with the command that restores its file: an error.
     Accepted(Judged<AcceptedItem>),
     /// A file not in canonical form: a warning.
     NonCanonical(Judged<FileItem>),
@@ -352,8 +352,8 @@ fn history_items(store: &Store, state: &ProjectState) -> Result<Vec<Item>, Error
     Ok(items.collect())
 }
 
-/// Each acceptance of `state`, the graph of `store`, that its history
-/// tells no `accept` wrote ([`accepted_by_hand`]), an error.
+/// Each accepted text of `state`, the graph of `store`, that its history
+/// tells a hand edit wrote ([`accepted_by_hand`]), an error.
 fn accepted_items_by_hand(store: &Store, state: &ProjectState) -> Result<Vec<Item>, Error> {
     let items = accepted_by_hand(store, state)?.into_iter();
     Ok(items.map(|item| Item::Accepted(error(item))).collect())

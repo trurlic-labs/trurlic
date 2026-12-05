@@ -7,7 +7,7 @@ exit status: Some(1)
     (
     ^
 error: unclosed group
-  error: `orphan-rule` is accepted by a hand edit: no `accept` of the graph's history wrote its accepted text; `rm -f -- .trurlic/decisions/orphan-rule.toml` restores the side before
+  error: `orphan-rule` is accepted by a hand edit, as the graph's history tells; `rm -f -- .trurlic/decisions/orphan-rule.toml` restores its file as it was before that edit, every write since undone
   error: anchor `src/lib.rs::moved` of `moved-rule` is stale: its file defines nothing its symbol names; repair: `src/other.rs::moved`
   error: anchor `src/lib.rs::a::<B` of `malformed-rule` is malformed: its symbol has an angle bracket that does not pair
   error: anchor `src/lib.rs::pages` of `ambiguous-rule` is ambiguous: its symbol names definitions of 2 paths

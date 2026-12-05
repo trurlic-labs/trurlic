@@ -1,7 +1,7 @@
 //! What `accept` asks the owner: each decision the call selects that
 //! waits for an answer, in the queue's order, with what the owner judges
 //! it by; the names it cannot ask, each with why; and the refusal of the
-//! whole call while the graph holds an acceptance no `accept` wrote.
+//! whole call while the graph holds an accepted text a hand edit wrote.
 
 use std::collections::BTreeSet;
 
@@ -115,8 +115,8 @@ pub(super) fn questions(
     Ok(questions)
 }
 
-/// Refused while `state`, the graph of `store`, holds an acceptance its
-/// history, where `shared`, tells no `accept` wrote: an `accept` commit
+/// Refused while `state`, the graph of `store`, holds an accepted text its
+/// history, where `shared`, tells a hand edit wrote: an `accept` commit
 /// would seal it, as the stretch `check` judges starts after the last.
 pub(super) fn check_acceptances(store: &Store, state: &ProjectState) -> Outcome<()> {
     let by_hand = accepted_by_hand(store, state)?;

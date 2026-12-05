@@ -80,7 +80,7 @@ An arrow names the modules the module's non-test code may name, as `MAP` in `lib
 | A remove or merge and the `[removal]` that waits for the owner / the owner's answers, the one write that accepts / the key of the text answered | `store/apply/removal.rs` / `store/apply/answer.rs` / `store/format/key.rs` |
 | Commit, journal, recovery | `store/write/commit.rs`, `journal.rs`, `recovery.rs` |
 | The lock / the order its waiters take it in, a ticket each | `store/write/lock.rs` / `store/write/waiters.rs` |
-| Shared-graph history / its past as a review reads it: since a commit, of an origin, after the last accept | `store/write/history.rs`, `git/graph/` / `store/write/past.rs` (`GraphRange`), `git/graph/log.rs` |
+| Shared-graph history / its past as a review reads it: since a commit, of an origin, after the last accept, else its first commit / each accepted text a hand edit of it wrote, walked step by step, and where its restore takes the file from / judged by `check`, the gate and `accept` | `store/write/history.rs`, `git/graph/` / `store/write/past.rs` (`GraphRange`), `git/graph/log.rs` / `store/write/past.rs` (`Walk`, `ByHand`) / `tools/review/tool.rs` (`accepted_by_hand`), `tools/accept/question.rs` (`check_acceptances`) |
 | Format version check / migration registry / carrying one out | `store/format/standing.rs` / `store/format/migration/` / `store/write/migrate.rs` |
 | Size and count limits | `store/model/limits.rs` |
 | A file's read by a name another process could replace, judged on its handle (all but `git`'s `info/attributes` and `apply`'s batch file): no FIFO waited on, and for the page's text, a file of a review's side on disk, a file `install` reads and the lock file no symlink followed at its name (`libc`'s flags on Unix) | `store/format/regular.rs` |
@@ -88,6 +88,7 @@ An arrow names the modules the module's non-test code may name, as `MAP` in `lib
 | `[ownership] ask_first` / whether a decision asks the owner first / what of a decision waits for the owner | `store/model/ownership.rs` / `store/graph/ownership.rs` / `store/graph/waiting.rs` |
 | Tool specs (schema = parser) | `tools/spec/` |
 | Refusal JSON, result fitting | `tools/result.rs`, `tools/truncate.rs` |
+| A path, name or revision in a command printed for the user to run, as one shell word | `tools/shell.rs` |
 | `accept`: the owner as a surface reaches them / the questions and their forms / the asking and the one write / the form as an MCP client gets it / on a terminal / the answers a surface gives as data, the page's | `tools/accept/owner.rs` / `tools/accept/question.rs`, `form.rs` / `tools/accept/answer.rs` / `mcp/form.rs` / `commands/accept.rs` / `tools/accept/given.rs` |
 | Tool registry (`brief`, `apply`, `accept`, `status`, `review`) / its MCP listing and result envelope | `tools/registry.rs` / `mcp/listing.rs`, `mcp/envelope.rs` |
 | The decisions on a set of paths, in the order a brief lists them / `brief`'s arguments, labels and pages | `store/graph/query.rs` (`decisions_on`), `Anchor::reach` in `store/model/anchor.rs` / `tools/brief/` |
