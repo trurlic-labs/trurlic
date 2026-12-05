@@ -935,7 +935,7 @@
         "properties": {
           "collisions": {
             "additionalProperties": false,
-            "description": "What the batch shares with the graph it joined, looked for once it is written: warnings, never refusals.",
+            "description": "What the batch shares with the graph it joined, and its anchors on paths git ignores, looked for once it is written: warnings, never refusals.",
             "properties": {
               "accepted_changed": {
                 "description": "Each decision the owner accepted once whose choice, reason, alternatives or proof the batch changed, or that it removed or merged into another, in the order of the ops. A decision never accepted is none.",
@@ -959,6 +959,28 @@
                   "required": [
                     "decision",
                     "change"
+                  ],
+                  "type": "object"
+                },
+                "type": "array"
+              },
+              "ignored_anchors": {
+                "description": "Each anchor a decision a record, a revise or a merge of the batch wrote holds after the batch and lacked before it, whose path git ignores in this tree, in the order of the ops. No clone holds such a file, and no other worktree but where it was made: `check` there calls the anchor pending while a worktree holds the file, and stale once none does.",
+                "items": {
+                  "additionalProperties": false,
+                  "properties": {
+                    "anchor": {
+                      "description": "The anchor, `file` or `file::symbol`.",
+                      "type": "string"
+                    },
+                    "decision": {
+                      "description": "The decision the batch gave the anchor, by its name after the batch.",
+                      "type": "string"
+                    }
+                  },
+                  "required": [
+                    "decision",
+                    "anchor"
                   ],
                   "type": "object"
                 },
@@ -1006,6 +1028,11 @@
               },
               "more_accepted_changed": {
                 "description": "Accepted decisions changed and not listed: `status` with `section: \"queue\"` lists every revision and removal waiting for the owner.",
+                "minimum": 0,
+                "type": "integer"
+              },
+              "more_ignored_anchors": {
+                "description": "Anchors on paths git ignores not listed.",
                 "minimum": 0,
                 "type": "integer"
               },

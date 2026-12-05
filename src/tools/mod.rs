@@ -34,7 +34,9 @@ pub(crate) use accept::{
 };
 #[cfg(test)]
 pub(crate) use accept::{Choice, FormAnswer};
-pub(crate) use apply::{APPLY, AcceptedChange, Answer, Change, Duplicates, SharedAnchor};
+pub(crate) use apply::{
+    APPLY, AcceptedChange, Answer, Change, Collisions, Duplicates, SharedAnchor,
+};
 pub(crate) use brief::{BRIEF, depth_names};
 pub(crate) use gate::{Unjudged, gate};
 pub(crate) use map::{DECISIONS, FRAME, MAP, SEARCH};

@@ -21,6 +21,7 @@ anchors = [
     { file = "src/sources/read/walk.rs", symbol = "is_walked_place" },
     { file = "src/sources/read/walk.rs", symbol = "manifests_above" },
     { file = "src/sources/read/walk.rs", symbol = "tree_sources" },
+    { file = "src/sources/read/walk.rs", symbol = "walk" },
 ]
 
 [proof.test]

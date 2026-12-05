@@ -40,8 +40,9 @@ impl Output for Answer {
             &answer.applied.ops
         });
         declare_warnings(fields);
-        let collisions = "What the batch shares with the graph it joined, looked for once it is \
-                          written: warnings, never refusals.";
+        let collisions = "What the batch shares with the graph it joined, and its anchors on \
+                          paths git ignores, looked for once it is written: warnings, never \
+                          refusals.";
         let kind = Nested::<Collisions>::new();
         fields.optional("collisions", collisions, &kind, |answer| {
             (!answer.collisions.is_empty()).then_some(&answer.collisions)
@@ -132,6 +133,7 @@ pub(super) fn fit(mut applied: Applied, found: Collisions, left: Vec<Left>) -> A
             more_accepted_changed: found.accepted_changed.len(),
             more_shared_anchors: found.shared_anchors.len(),
             more_likely_duplicates: found.likely_duplicates.len(),
+            more_ignored_anchors: found.ignored_anchors.len(),
             ..Collisions::default()
         },
         repaired: Vec::new(),
@@ -154,13 +156,15 @@ pub(super) fn fit(mut applied: Applied, found: Collisions, left: Vec<Left>) -> A
         collisions.likely_duplicates,
         collisions.more_likely_duplicates,
     ) = fitting(found.likely_duplicates, &mut room);
+    (collisions.ignored_anchors, collisions.more_ignored_anchors) =
+        fitting(found.ignored_anchors, &mut room);
     (answer.repaired, answer.more_repaired) = fitting(repaired, &mut room);
     (answer.left, answer.more_left) = fitting(left, &mut room);
     answer
 }
 
 /// The lists [`fit`] fills.
-const LISTS: usize = 5;
+const LISTS: usize = 6;
 
 /// The bytes of a list's key and brackets beyond its items, at the
 /// longest key: `,"likely_duplicates":[]`.
@@ -288,7 +292,9 @@ mod tests {
         MAX_ALTERNATIVE_BYTES, MAX_BATCH_OPS, MAX_LIST_ITEMS, MAX_NAME_BYTES, MAX_TEXT_FIELD_BYTES,
     };
     use crate::store::{Anchor, WarnMatch, WarningKind};
-    use crate::tools::apply::collisions::{AcceptedChange, Change, HOLDERS, SharedAnchor};
+    use crate::tools::apply::collisions::{
+        AcceptedChange, Change, HOLDERS, IgnoredAnchor, SharedAnchor,
+    };
     use crate::tools::apply::duplicates::{Duplicates, NEAREST, Nearest};
 
     /// The longest result a batch can have fits the result budget whole.
@@ -311,9 +317,10 @@ mod tests {
     /// an anchor at their limits beside three names, takes about 1.2 KB, and
     /// a batch gives thousands. The accepted decisions changed, one per op
     /// at most (revised, removed or merged), the repairs written and the
-    /// stale anchors left take more still. So these lists fill what room is
-    /// left, in that order, and five counts of at most 20 digits, three in
-    /// the collisions' object, count the others, about 220 bytes. About
+    /// stale anchors left take more still, and so does an anchor on a path
+    /// git ignores, one per anchor given. So these lists fill what room is
+    /// left, in that order, and six counts of at most 20 digits, four in
+    /// the collisions' object, count the others, about 270 bytes. About
     /// 24.4 KB of the 24 KiB: the room left holds no item of these lists,
     /// and every item is counted.
     #[test]
@@ -444,12 +451,17 @@ mod tests {
             decision: name(),
             change: Change::Revised,
         };
+        let ignored = IgnoredAnchor {
+            decision: name(),
+            anchor: anchor().to_string(),
+        };
         // Each op gives its decision a whole list of anchors.
         let given = MAX_BATCH_OPS * MAX_LIST_ITEMS;
         let found = Collisions {
             accepted_changed: vec![changed; MAX_BATCH_OPS],
             shared_anchors: vec![shared; given],
             likely_duplicates: vec![warned; MAX_BATCH_OPS],
+            ignored_anchors: vec![ignored; given],
             ..Collisions::default()
         };
         // An op with no `repairs` repairs every decision that holds
@@ -468,12 +480,13 @@ mod tests {
             collisions.accepted_changed.len() + collisions.more_accepted_changed,
             collisions.shared_anchors.len() + collisions.more_shared_anchors,
             collisions.likely_duplicates.len() + collisions.more_likely_duplicates,
+            collisions.ignored_anchors.len() + collisions.more_ignored_anchors,
             answer.repaired.len() + answer.more_repaired,
             answer.left.len() + answer.more_left,
         ];
         assert_eq!(
             accounted,
-            [MAX_BATCH_OPS, given, MAX_BATCH_OPS, repairs, repairs]
+            [MAX_BATCH_OPS, given, MAX_BATCH_OPS, given, repairs, repairs]
         );
     }
 

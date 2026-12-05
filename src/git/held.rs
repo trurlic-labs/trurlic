@@ -66,16 +66,20 @@ pub(crate) struct Held {
 }
 
 impl Held {
+    /// Whether `path` is a submodule's gitlink or lies inside one, where
+    /// the disk stands for the tree.
+    pub(crate) fn is_in_submodule(&self, path: &str) -> bool {
+        let mut above = path.match_indices('/').filter_map(|(at, _)| path.get(..at));
+        self.gitlinks.contains(path) || above.any(|up| self.gitlinks.contains(up))
+    }
+
     /// Whether the tree holds `path`: lists it or a file below it, or
     /// holds it inside a submodule.
     pub(crate) fn holds(&self, path: &str) -> bool {
         let below = format!("{path}/");
-        let inside = path
-            .match_indices('/')
-            .any(|(at, _)| path.get(..at).is_some_and(|up| self.gitlinks.contains(up)));
         // clone: a range of `String`s is bounded by one.
         self.tracked.contains(path)
-            || inside
+            || self.is_in_submodule(path)
             || self
                 .tracked
                 .range(below.clone()..)

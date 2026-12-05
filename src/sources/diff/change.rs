@@ -68,7 +68,7 @@ use crate::{Error, Result};
 use super::graph_files::{
     GraphFiles, Placed, PlacementChange, StrictnessChange, placed, shared_sides, side_after,
 };
-use super::held::side_facts;
+use super::held::{Holding, side_facts};
 use super::sides::{before, on_disk, read_blobs};
 
 /// The change a review reads.
@@ -271,7 +271,12 @@ impl ChangeSources {
         let anchored = named.map(|named| named.anchor.file());
         let held = self.tracked.as_ref();
         let anchored = anchored.filter(|path| held.is_none_or(|held| held.holds(path)));
-        let after = side_facts(store, &mut self.reads, &self.held, &self.blobs, anchored);
+        let holding = Holding {
+            files: &self.held,
+            blobs: &self.blobs,
+            listed: held,
+        };
+        let after = side_facts(store, &mut self.reads, &holding, anchored);
         let (before, restored) = before(store, &self.diff, paths)?;
         Ok((Sides { before, after }, restored))
     }

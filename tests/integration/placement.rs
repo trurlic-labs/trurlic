@@ -383,6 +383,41 @@ fn a_worktree_that_did_not_change_the_file_since_the_fork_makes_nothing_pending(
     assert!(!stderr.contains("pending"), "{stderr}");
 }
 
+/// A file git ignores is in the work tree it was made in alone: an anchor
+/// on it is pending in a linked worktree, which lacks the file, while the
+/// main worktree holds it, and the main worktree's `check` passes.
+#[test]
+fn an_anchor_on_a_file_git_ignores_is_pending_where_another_worktree_holds_it() {
+    let tmp = TempDir::new().unwrap();
+    let root = tmp.path().canonicalize().unwrap();
+    let main = root.join("main");
+    anchored_repository(&main);
+    fs::write(main.join(".gitignore"), "dist/\n").unwrap();
+    fs::create_dir_all(main.join("dist")).unwrap();
+    fs::write(main.join("dist/bundle.js"), "export function start() {}\n").unwrap();
+    let anchor = "anchors = [\n    { file = \"dist/bundle.js\", symbol = \"start\" },\n]\n";
+    let ignored = decision("project", "A bundle rule", anchor);
+    fs::write(main.join(".trurlic/decisions/bundle.toml"), ignored).unwrap();
+    trurlic_ok(&main, &["fmt"]);
+    git(&main, &["add", "--all"]);
+    git(&main, &["commit", "--quiet", "-m", "bundle"]);
+    git(
+        &main,
+        &["worktree", "add", "--quiet", "-b", "feature", "../linked"],
+    );
+
+    let (code, _, stderr) = checked(&root.join("linked"));
+
+    let pending = format!(
+        "  note: anchor `dist/bundle.js::start` of `bundle` is pending: nothing is at its path \
+         here; it resolves in the worktree at {} on branch `main`\n",
+        main.display()
+    );
+    assert_eq!(code, Some(0), "{stderr}");
+    assert_eq!(stderr, pending);
+    assert_eq!(checked(&main).0, Some(0));
+}
+
 /// A deletion the calling tree committed is never hidden by a worktree
 /// whose line forked before it and still holds the code, whatever else
 /// that worktree changed in the file: an edit not committed, or a commit

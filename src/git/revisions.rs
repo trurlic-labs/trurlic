@@ -96,8 +96,9 @@ pub(crate) fn head_and_index(dir: &Path) -> Result<HeadAndIndex> {
 
 /// Which of `paths`, relative to `dir`, differ in the work tree at `dir`
 /// from commit `base`: committed there since, staged or edited and not
-/// committed, or untracked and not ignored. `git diff --name-only`, no
-/// rename paired, then `git ls-files --others --exclude-standard`, each
+/// committed, or untracked, ignored or not, as no commit holds a file git
+/// ignores. `git diff --name-only`, no rename paired, then
+/// `git ls-files --others` with no ignore rule read, each
 /// with every path a literal pathspec and without optional locks; a path
 /// that is not UTF-8 names no anchor and is left out.
 pub(crate) fn changed_since(dir: &Path, base: &str, paths: &[&str]) -> Result<BTreeSet<String>> {
@@ -117,14 +118,7 @@ pub(crate) fn changed_since(dir: &Path, base: &str, paths: &[&str]) -> Result<BT
         base,
         "--",
     ];
-    let untracked = [
-        "--no-optional-locks",
-        "ls-files",
-        "-z",
-        "--others",
-        "--exclude-standard",
-        "--",
-    ];
+    let untracked = ["--no-optional-locks", "ls-files", "-z", "--others", "--"];
     let mut changed = BTreeSet::new();
     for options in [&diff[..], &untracked[..]] {
         let mut args: Vec<&OsStr> = options.iter().map(OsStr::new).collect();
@@ -177,7 +171,7 @@ mod tests {
     /// The commit each worktree's HEAD names; the fork of two lines is
     /// their merge base, the older commit itself when one holds the other;
     /// and what a work tree changed since a commit, uncommitted edits and
-    /// untracked files included, ignored files and other paths left out.
+    /// untracked files included, ignored ones too, other paths left out.
     #[test]
     fn worktrees_name_their_commits_and_the_fork_is_asked_of_the_graph() {
         let tmp = TempDir::new().unwrap();
@@ -217,7 +211,7 @@ mod tests {
         let changed = changed_since(&linked, &first, &asked).unwrap();
         assert_eq!(
             changed,
-            BTreeSet::from(["a.rs".to_owned(), "b.rs".to_owned(), "new.rs".to_owned()])
+            BTreeSet::from(["a.rs", "b.rs", "ignored.rs", "new.rs"].map(str::to_owned))
         );
     }
 }

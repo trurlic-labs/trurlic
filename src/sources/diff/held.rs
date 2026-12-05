@@ -15,29 +15,46 @@
 use std::collections::BTreeMap;
 
 use crate::code::CodeFacts;
+use crate::git::Held;
 use crate::git::renames::Blobs;
 use crate::sources::read::{Reads, Scope, read_tree};
 use crate::store::Store;
 
 use super::sides::{Read, entries};
 
-/// The facts of a side's tree: the walk `reads` holds, with each of
-/// `held`, a file and the blob the side holds in place of the disk's, read
-/// from `blobs`, and the paths of `anchored`.
-pub(super) fn side_facts<'a, P: AsRef<str>>(
+/// What a side holds in place of the disk: each file the walk takes that
+/// it holds otherwise, with its blob, read from `blobs`; and the paths it
+/// lists, `None` for the work tree's side, which is the disk.
+pub(super) struct Holding<'a> {
+    pub(super) files: &'a [(String, String)],
+    pub(super) blobs: &'a Blobs,
+    pub(super) listed: Option<&'a Held>,
+}
+
+/// The facts of a side's tree: the walk `reads` holds, with each file
+/// `holding` holds in place of the disk's, and the paths of `anchored`, a
+/// directory among them judged by what the side lists.
+pub(super) fn side_facts<'a>(
     store: &Store,
     reads: &mut Reads,
-    held: &[(P, P)],
-    blobs: &Blobs,
+    holding: &Holding<'_>,
     anchored: impl Iterator<Item = &'a str>,
 ) -> CodeFacts {
     let root = store.code_root();
-    let (mut entries_read, mut walked) = read_tree(store, root, Scope::Tree, anchored, reads);
-    let files = held
+    let scope = holding.listed.map_or(Scope::Tree, Scope::Held);
+    let (mut entries_read, mut walked) = read_tree(store, root, scope, anchored, reads);
+    let files = holding
+        .files
         .iter()
-        .map(|(path, id)| (path.as_ref(), Read::Blob(id.as_ref())));
-    let from_held = entries(store, reads, blobs, &BTreeMap::new(), files.collect());
-    walked.extend(held.iter().map(|(path, _)| path.as_ref().to_owned()));
+        .map(|(path, id)| (path.as_str(), Read::Blob(id.as_str())));
+    let from_held = entries(
+        store,
+        reads,
+        holding.blobs,
+        &BTreeMap::new(),
+        files.collect(),
+    );
+    walked.extend(holding.files.iter().map(|(path, _)| path.to_owned()));
     entries_read.extend(from_held);
     CodeFacts::new(entries_read, walked)
 }
@@ -55,7 +72,7 @@ mod tests {
     use super::*;
     use crate::lint::rules::{DecisionRules, RuleResult};
     use crate::sources::anchors::named;
-    use crate::sources::{Compare, change, tree_rules};
+    use crate::sources::{Compare, change, tree_findings, tree_rules};
     use crate::store::testing::{empty_state, rule, sample_decision, setup_store};
     use crate::store::{Anchor, ProjectState, Status};
 
@@ -178,6 +195,105 @@ mod tests {
             (on_disk, staged),
             (RuleResult::UnknownNode, RuleResult::UnknownNode)
         );
+    }
+
+    /// A directory left on disk holding only what the walk passes over, a
+    /// file git no longer tracks taken out of it, is no directory an
+    /// anchor names, on the disk as on the staged side: a clone would not
+    /// hold it.
+    #[test]
+    fn a_directory_left_with_only_passed_over_files_resolves_on_neither_side() {
+        let repository = TempDir::new().unwrap();
+        let dir = repository.path();
+        fs::create_dir_all(dir.join("src/sub/__pycache__")).unwrap();
+        fs::write(dir.join("src/a.py"), "def a():\n    pass\n").unwrap();
+        fs::write(dir.join("src/sub/b.py"), "def b():\n    pass\n").unwrap();
+        git(dir, &["init", "--quiet"]);
+        git(dir, &["add", "--all"]);
+        git(dir, &["commit", "--quiet", "-m", "c"]);
+        git(dir, &["rm", "--quiet", "src/sub/b.py"]);
+        fs::write(dir.join("src/sub/__pycache__/b.pyc"), "").unwrap();
+        let graph = TempDir::new().unwrap();
+        let cache = setup_store(graph.path());
+        let store = Store::reached_from(cache.root().to_path_buf(), dir.to_path_buf());
+        let mut decision = sample_decision("project");
+        decision.status = Status::Accepted { via: None };
+        decision.anchors = [Anchor::new("src/sub".into(), None).unwrap()].into();
+        let mut state = empty_state();
+        state.decisions.insert("on-sub".to_owned(), decision);
+
+        let on_disk = tree_findings(&store, &state.decisions).len();
+        let (_, mut sources) = change(&store, Compare::Staged { base: None }, &[], None).unwrap();
+        let every = named(&state.decisions);
+        let (sides, _) = sources.sides(&store, &every, &BTreeSet::new()).unwrap();
+        let staged = sources
+            .checked(&store, &state, &sides.after)
+            .anchors
+            .findings
+            .len();
+
+        assert_eq!((on_disk, staged), (1, 1));
+    }
+
+    /// The staged side judges a directory by what the index holds, never by
+    /// the disk, as a checkout of the index does: one whose only file was
+    /// deleted from disk and not from the index resolves, one whose only
+    /// file was staged and then deleted from disk resolves, and one whose
+    /// only file is on disk and not staged does not.
+    #[test]
+    fn the_staged_side_judges_a_directory_by_what_the_index_holds_as_its_checkout_does() {
+        let repository = TempDir::new().unwrap();
+        let dir = repository.path();
+        for sub in ["kept", "staged", "unstaged"] {
+            fs::create_dir_all(dir.join("src").join(sub)).unwrap();
+        }
+        fs::write(dir.join("src/a.py"), "def a():\n    pass\n").unwrap();
+        fs::write(dir.join("src/kept/b.py"), "def b():\n    pass\n").unwrap();
+        git(dir, &["init", "--quiet"]);
+        git(dir, &["add", "--all"]);
+        git(dir, &["commit", "--quiet", "-m", "c"]);
+        fs::remove_file(dir.join("src/kept/b.py")).unwrap();
+        fs::write(dir.join("src/staged/c.py"), "def c():\n    pass\n").unwrap();
+        git(dir, &["add", "src/staged/c.py"]);
+        fs::remove_file(dir.join("src/staged/c.py")).unwrap();
+        fs::write(dir.join("src/unstaged/d.py"), "def d():\n    pass\n").unwrap();
+        let checkout = TempDir::new().unwrap();
+        let prefix = format!("{}/", checkout.path().display());
+        git(
+            dir,
+            &["checkout-index", "--all", &format!("--prefix={prefix}")],
+        );
+        let mut state = empty_state();
+        for sub in ["kept", "staged", "unstaged"] {
+            let mut decision = sample_decision("project");
+            decision.status = Status::Accepted { via: None };
+            let anchor = Anchor::new(format!("src/{sub}"), None).unwrap();
+            decision.anchors = [anchor].into();
+            state.decisions.insert(sub.to_owned(), decision);
+        }
+        let graph = TempDir::new().unwrap();
+        let cache = setup_store(graph.path());
+        let store =
+            |root: &Path| Store::reached_from(cache.root().to_path_buf(), root.to_path_buf());
+
+        let (_, mut sources) =
+            change(&store(dir), Compare::Staged { base: None }, &[], None).unwrap();
+        let every = named(&state.decisions);
+        let (sides, _) = sources
+            .sides(&store(dir), &every, &BTreeSet::new())
+            .unwrap();
+        let checked = sources.checked(&store(dir), &state, &sides.after);
+        let staged: Vec<&str> = checked
+            .anchors
+            .findings
+            .iter()
+            .map(|f| f.decision)
+            .collect();
+        let checked_out = tree_findings(&store(checkout.path()), &state.decisions);
+        let checked_out: Vec<&str> = checked_out.iter().map(|f| f.decision).collect();
+
+        assert_eq!(staged, ["unstaged"]);
+        assert_eq!(checked_out, staged);
     }
 
     /// A file inside a submodule, which the index and a commit hold as one

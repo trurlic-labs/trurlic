@@ -3,13 +3,13 @@ choice = "A missing anchor is stale or pending on a decision ever accepted and u
 reason = "Each cause needs a different fix. On a decision ever accepted a missing anchor is pending when another worktree resolves it, else stale, and check fails. On a decision never accepted it is unresolved, a note: a decision may be recorded before its code, and a new decision can anchor a path deleted long ago, so no history read tells a stale anchor of a proposal from code to come. check names the commit that git's history shows deleted its code, read as for the repairs, and gives no repair. Only git tells these causes apart, so status, which reads no history and no other worktree, calls every missing anchor unresolved. A symbol out of the grammar or on a directory can never resolve, so it is malformed. A file that no resolver reads or that cannot be indexed is unverified. A symbol on several paths is ambiguous, an error."
 alternatives = [
     "One stale kind for every cause: a file that no resolver reads would fail check although its code exists",
-    "Report stale in status too: status runs no git, so it cannot tell that no other worktree has the code",
     "Warn of a symbol whose path has definitions of several kinds: no spelling removes the warning for a field, so a decision about the data warns for ever",
     "Keep a kind of its own that says the code of a missing anchor of a decision never accepted is still to be written: it says so where git's history shows the code deleted, and check passes on it in silence",
     "Fail check on a missing anchor of a decision never accepted whose code git's history shows deleted: a new decision on a path deleted long ago then fails check and blocks each commit until its code is written",
+    "Report stale in status too: status reads no other worktree, so it cannot tell that no other worktree has the code",
 ]
 status = "proposed"
-origin = "a missing anchor of a decision never accepted is unresolved, accept's refusal included"
+origin = "an anchor's verdict agrees across checkouts"
 created = "2026-11-24T10:39:08.594384541Z"
 anchors = [
     { file = "src/lint/anchors/finding.rs", symbol = "Class::of" },
