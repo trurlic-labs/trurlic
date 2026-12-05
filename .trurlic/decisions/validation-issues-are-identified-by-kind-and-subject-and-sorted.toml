@@ -1,14 +1,13 @@
 component = "store"
 choice = "A validation issue is identified by its IssueKind and its subject, and ProjectState::validate returns the issues sorted once, at its exit"
-reason = "The message is for people and can change while the issue stays the same, so no code matches on it. validate sorts by kind, subject and message, so the order of the checks never reaches check output or the comparison of a write. A cycle is one strongly connected component of two or more decisions. An iterative Tarjan search finds it, so a chain of any length runs at a fixed stack depth. A one-node loop is a SelfEdge issue."
+reason = "The message is for people and can change while the issue stays the same, so no code matches on it. validate sorts by kind, subject and message, so the order of the checks never reaches check output or the comparison of a write. A depends_on cycle is one strongly connected component of two or more decisions. An iterative Tarjan search finds it, so a chain of any length runs at a fixed stack depth. A one-node loop is a SelfEdge issue. A ring of waiting removals is one removal_cycle issue on each of its edges instead, since each edge is the [removal] of one file, which the owner keeps or confirms alone."
 alternatives = [
     "Identify issues by message: counts and file names in a message make one issue compare unequal across validations",
     "Sort in each check: every check stays sorted by convention, and a new check can add an unstable order",
-    "One issue per decision on a cycle: a cycle of n decisions gives n errors, and no issue lists the members together",
+    "One issue per decision on a depends_on cycle: a cycle of n decisions gives n errors, and no issue lists the members together",
 ]
-status = "accepted"
-accepted_via = "elicitation"
-origin = "decision cleanup"
+status = "proposed"
+origin = "a graph no write leaves fails check, and a read takes the lock it may only read"
 created = "2026-10-02T12:57:55.359394005Z"
 anchors = [
     { file = "src/store/graph/cycles.rs", symbol = "cycles" },
@@ -19,5 +18,19 @@ anchors = [
 ]
 
 [proof.test]
+file = "tests/integration/invalid_graph.rs"
+symbol = "check_reports_each_issue_once_and_identically_on_every_run"
+
+[accepted_text]
+choice = "A validation issue is identified by its IssueKind and its subject, and ProjectState::validate returns the issues sorted once, at its exit"
+reason = "The message is for people and can change while the issue stays the same, so no code matches on it. validate sorts by kind, subject and message, so the order of the checks never reaches check output or the comparison of a write. A cycle is one strongly connected component of two or more decisions. An iterative Tarjan search finds it, so a chain of any length runs at a fixed stack depth. A one-node loop is a SelfEdge issue."
+alternatives = [
+    "Identify issues by message: counts and file names in a message make one issue compare unequal across validations",
+    "Sort in each check: every check stays sorted by convention, and a new check can add an unstable order",
+    "One issue per decision on a cycle: a cycle of n decisions gives n errors, and no issue lists the members together",
+]
+accepted_via = "elicitation"
+
+[accepted_text.proof.test]
 file = "tests/integration/invalid_graph.rs"
 symbol = "check_reports_each_issue_once_and_identically_on_every_run"

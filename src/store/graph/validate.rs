@@ -94,8 +94,9 @@ impl ProjectState {
 
     /// Each decision's component exists, each `depends_on` and the
     /// decision a pending removal names is a decision that governs, not its
-    /// own, and every text it holds meets `store::model::text`; a removed
-    /// decision's file is held to them as well, so the owner can keep it.
+    /// own, a proposed revision is no longer its accepted text, and every
+    /// text it holds meets `store::model::text`; a removed decision's file
+    /// is held to them as well, so the owner can keep it.
     fn check_decisions(&self, issues: &mut Vec<Issue>) {
         for (name, decision) in self.decision_files() {
             let component = &decision.component;
@@ -121,12 +122,25 @@ impl ProjectState {
                 };
                 self.check_edge(issues, name, target, key);
             }
+            if decision.accepted_again().is_some() {
+                issues.push(issue(
+                    IssueKind::UnchangedRevision,
+                    name,
+                    format!(
+                        "{}: its proposed text is the `accepted_text` it keeps, which no write \
+                         leaves proposed; revise its text, or the owner accepts it again",
+                        decision_file(name)
+                    ),
+                ));
+            }
             check_text(issues, name, decision);
         }
     }
 
     /// The edge `from -> to` of the key `key` names a decision that
-    /// governs, not `from`.
+    /// governs, not `from`; a removal's, also none whose waiting removals
+    /// lead back to `from`: the owner could confirm no member of that ring,
+    /// as a confirmation refuses a target whose removal waits.
     fn check_edge(&self, issues: &mut Vec<Issue>, from: &str, to: &str, key: &str) {
         let file = decision_file(from);
         let subject = format!("{from} -> {to} ({key})");
@@ -152,7 +166,41 @@ impl ProjectState {
                 &subject,
                 format!("{file}: `{key}` names `{to}`, which is no decision"),
             ));
+        } else if missing == IssueKind::RemovalTargetMissing && self.is_in_removal_ring(from) {
+            issues.push(issue(
+                IssueKind::RemovalCycle,
+                &subject,
+                format!(
+                    "{file}: `{key}` names `{to}`, whose waiting removal leads back to `{from}`; \
+                     the owner can confirm no removal of the ring until one is kept"
+                ),
+            ));
         }
+    }
+
+    /// Whether the waiting removal of the governing decision `name` leads
+    /// back to it through the waiting removals of the governing decisions
+    /// it reaches. Each decision has one target at most, so the walk is one
+    /// path: a ring through `name` returns to it within as many steps as
+    /// there are decisions, and a path that ends, or runs into a ring
+    /// without `name`, does not.
+    fn is_in_removal_ring(&self, name: &str) -> bool {
+        let mut at = self.removal_target(name);
+        for _ in 0..self.decisions.len() {
+            match at {
+                Some(target) if target == name => return true,
+                Some(target) => at = self.removal_target(target),
+                None => return false,
+            }
+        }
+        false
+    }
+
+    /// The decision the waiting removal of the governing decision `name`
+    /// goes to; `None` where it waits for none or goes to none.
+    fn removal_target(&self, name: &str) -> Option<&str> {
+        let removal = self.decisions.get(name)?.removal.as_ref()?;
+        removal.kind.target()
     }
 
     /// Each name `[ownership] ask_first` lists is `project` or a
@@ -356,6 +404,143 @@ mod tests {
             issues[0].message,
             "decisions/a.toml: `depends_on` names `b`, whose removal waits for the owner"
         );
+    }
+
+    /// A graph of decisions that govern, each `(name, target)` waiting to
+    /// merge into its target, or, for a name that starts with `r`, to be
+    /// removed with its edges pointed at it.
+    fn waiting(removals: &[(&str, &str)]) -> ProjectState {
+        let mut state = empty_state();
+        for &(name, target) in removals {
+            let kind = match name.starts_with('r') {
+                true => RemovalKind::Remove {
+                    repoint_to: Some(target.into()),
+                },
+                false => RemovalKind::Merge {
+                    into: target.into(),
+                },
+            };
+            let mut decision = sample_decision(PROJECT_COMPONENT);
+            decision.removal = Some(crate::store::model::Removal {
+                origin: None,
+                stopped: false,
+                kind,
+            });
+            state.decisions.insert(name.into(), decision);
+        }
+        for &(_, target) in removals {
+            state
+                .decisions
+                .entry(target.into())
+                .or_insert_with(|| sample_decision(PROJECT_COMPONENT));
+        }
+        state
+    }
+
+    /// Each of `edges` as the kind and subject of a ring's edge's issue.
+    fn ring(edges: &[&str]) -> Vec<(IssueKind, String)> {
+        let edge = |subject: &&str| (IssueKind::RemovalCycle, (*subject).to_owned());
+        edges.iter().map(edge).collect()
+    }
+
+    /// Two decisions that govern, each waiting to merge into the other:
+    /// the owner's confirmation of either refuses its target's waiting
+    /// removal, so each edge is one of a ring.
+    #[test]
+    fn two_decisions_each_waiting_to_merge_into_the_other_are_a_ring() {
+        let state = waiting(&[("a", "b"), ("b", "a")]);
+
+        let issues = state.validate();
+
+        assert_eq!(
+            kinds(&state),
+            ring(&["a -> b (removal.merge_into)", "b -> a (removal.merge_into)"])
+        );
+        assert_eq!(
+            issues[0].message,
+            "decisions/a.toml: `removal.merge_into` names `b`, whose waiting removal leads back \
+             to `a`; the owner can confirm no removal of the ring until one is kept"
+        );
+    }
+
+    /// A ring of three, merges and a remove alike, is one issue on each of
+    /// its edges.
+    #[test]
+    fn a_ring_of_three_waiting_removals_is_an_issue_on_each_edge() {
+        let state = waiting(&[("a", "b"), ("b", "rc"), ("rc", "a")]);
+
+        assert_eq!(
+            kinds(&state),
+            ring(&[
+                "a -> b (removal.merge_into)",
+                "b -> rc (removal.merge_into)",
+                "rc -> a (removal.repoint_to)",
+            ])
+        );
+    }
+
+    /// A decision whose waiting removal runs into a ring it is not on is
+    /// no member: the ring's edges are the issues, its own edge none.
+    #[test]
+    fn a_chain_into_a_ring_reports_the_ring_alone() {
+        let state = waiting(&[("d", "a"), ("a", "b"), ("b", "a")]);
+
+        assert_eq!(
+            kinds(&state),
+            ring(&["a -> b (removal.merge_into)", "b -> a (removal.merge_into)"])
+        );
+    }
+
+    /// A chain that ends at a decision that waits for no removal is valid:
+    /// the owner confirms it from its far end.
+    #[test]
+    fn a_chain_of_waiting_removals_that_ends_is_valid() {
+        let state = waiting(&[("a", "b"), ("b", "rc"), ("rc", "d")]);
+
+        assert_eq!(state.validate(), []);
+    }
+
+    /// A revision whose text, its proof included, is the accepted text it
+    /// keeps: a write back to that text accepts the decision again.
+    #[test]
+    fn a_revision_that_holds_its_accepted_text_is_an_issue() {
+        let mut state = empty_state();
+        let mut decision = sample_decision(PROJECT_COMPONENT);
+        decision.proof = Some(crate::store::testing::test_proof("tests/a.rs", "holds"));
+        decision.status = Status::Proposed {
+            accepted_text: Some(crate::store::model::AcceptedText {
+                choice: decision.choice.clone(),
+                reason: decision.reason.clone(),
+                alternatives: decision.alternatives.clone(),
+                via: None,
+                proof: decision.proof.clone(),
+            }),
+        };
+        state.decisions.insert("a".into(), decision);
+
+        assert_eq!(
+            kinds(&state),
+            [(IssueKind::UnchangedRevision, "a".to_owned())]
+        );
+    }
+
+    /// The proof is text of the decision: a revision of it alone is one.
+    #[test]
+    fn a_revision_of_its_proof_alone_is_no_issue() {
+        let mut state = empty_state();
+        let mut decision = sample_decision(PROJECT_COMPONENT);
+        decision.status = Status::Proposed {
+            accepted_text: Some(crate::store::model::AcceptedText {
+                choice: decision.choice.clone(),
+                reason: decision.reason.clone(),
+                alternatives: decision.alternatives.clone(),
+                via: None,
+                proof: Some(crate::store::testing::test_proof("tests/a.rs", "holds")),
+            }),
+        };
+        state.decisions.insert("a".into(), decision);
+
+        assert_eq!(state.validate(), []);
     }
 
     #[test]

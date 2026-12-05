@@ -498,6 +498,25 @@ mod tests {
         assert_eq!(taken.rule.as_str(), "name_taken");
     }
 
+    /// A waiting merge is a dependent of its survivor: a remove of the
+    /// survivor with no heir is refused, naming it, so no write leaves
+    /// `merge_into` naming a decision that is gone.
+    #[test]
+    fn a_remove_with_no_heir_of_a_waiting_merge_s_survivor_is_refused() {
+        let tmp = TempDir::new().unwrap();
+        let store = graph(tmp.path());
+        let keys = crate::store::testing::sample_decision("project");
+        let file = crate::store::graph::NodeFile::Decision("keys".into());
+        crate::store::testing::write_node(&store, &file, &keys);
+        let waits = apply(&store, vec![merge("sign", "keys")]).unwrap();
+        assert_eq!(waits.ops[0].removal, Some(Pending::Governs));
+
+        let refusal = refused(&store, vec![remove("sign", None)]);
+
+        let names = vec!["keys".to_owned(), "rotate".to_owned()];
+        assert_eq!(refusal.rule, Rule::Dependents { names });
+    }
+
     /// An accepted decision whose revision is proposed was accepted once:
     /// its remove waits for the owner, and its file keeps the accepted
     /// text.

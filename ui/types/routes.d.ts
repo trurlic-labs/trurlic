@@ -147,7 +147,7 @@ export type CheckResult = {
   /** The graph's validation issues, sorted; each an error. */
   issues: Array<{
     /** The issue's kind. */
-    kind: "name_invalid" | "name_reserved" | "name_shared" | "component_missing" | "dependency_missing" | "removal_target_missing" | "ask_first_missing" | "self_edge" | "depends_on_cycle" | "invalid_choice" | "invalid_reason" | "invalid_alternative" | "invalid_origin" | "invalid_description" | "tracked_unversioned" | "tracked_ignored" | "shared_versioned" | "shared_off_main" | "second_graph";
+    kind: "name_invalid" | "name_reserved" | "name_shared" | "component_missing" | "dependency_missing" | "removal_target_missing" | "ask_first_missing" | "self_edge" | "depends_on_cycle" | "removal_cycle" | "invalid_choice" | "invalid_reason" | "invalid_alternative" | "invalid_origin" | "invalid_description" | "unchanged_revision" | "tracked_unversioned" | "tracked_ignored" | "shared_versioned" | "shared_off_main" | "second_graph";
     /** The file at fault, then the fault. */
     message: string;
     /** `error`, which fails `trurlic check`, or `warning`. */
@@ -178,7 +178,7 @@ export type CheckResult = {
   /** Each way git contradicts the placement, and a second graph beside a shared one; each an error. */
   placement_issues: Array<{
     /** The issue's kind. */
-    kind: "name_invalid" | "name_reserved" | "name_shared" | "component_missing" | "dependency_missing" | "removal_target_missing" | "ask_first_missing" | "self_edge" | "depends_on_cycle" | "invalid_choice" | "invalid_reason" | "invalid_alternative" | "invalid_origin" | "invalid_description" | "tracked_unversioned" | "tracked_ignored" | "shared_versioned" | "shared_off_main" | "second_graph";
+    kind: "name_invalid" | "name_reserved" | "name_shared" | "component_missing" | "dependency_missing" | "removal_target_missing" | "ask_first_missing" | "self_edge" | "depends_on_cycle" | "removal_cycle" | "invalid_choice" | "invalid_reason" | "invalid_alternative" | "invalid_origin" | "invalid_description" | "unchanged_revision" | "tracked_unversioned" | "tracked_ignored" | "shared_versioned" | "shared_off_main" | "second_graph";
     /** The file at fault, then the fault. */
     message: string;
     /** `error`, which fails `trurlic check`, or `warning`. */
@@ -1928,7 +1928,7 @@ export type StatusResult = {
     /** The items that fit, in order. */
     items: Array<{
       /** The issue's kind. */
-      kind: "name_invalid" | "name_reserved" | "name_shared" | "component_missing" | "dependency_missing" | "removal_target_missing" | "ask_first_missing" | "self_edge" | "depends_on_cycle" | "invalid_choice" | "invalid_reason" | "invalid_alternative" | "invalid_origin" | "invalid_description" | "tracked_unversioned" | "tracked_ignored" | "shared_versioned" | "shared_off_main" | "second_graph";
+      kind: "name_invalid" | "name_reserved" | "name_shared" | "component_missing" | "dependency_missing" | "removal_target_missing" | "ask_first_missing" | "self_edge" | "depends_on_cycle" | "removal_cycle" | "invalid_choice" | "invalid_reason" | "invalid_alternative" | "invalid_origin" | "invalid_description" | "unchanged_revision" | "tracked_unversioned" | "tracked_ignored" | "shared_versioned" | "shared_off_main" | "second_graph";
       /** The file at fault, then the fault. */
       message: string;
       /** What it is about, the same however its message reads: a node's name, an edge as `from -> to (depends_on)`, a cycle's members by name, comma-separated, or the graph directory of a placement issue. */

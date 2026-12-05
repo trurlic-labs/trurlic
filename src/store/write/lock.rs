@@ -14,8 +14,8 @@
 //! maps each platform's contention error (`EWOULDBLOCK`,
 //! `ERROR_LOCK_VIOLATION`) to [`TryLockError::WouldBlock`].
 
-use std::fs::{File, TryLockError};
-use std::io::{Read, Seek, SeekFrom, Write};
+use std::fs::{File, OpenOptions, TryLockError};
+use std::io::{ErrorKind, Read, Seek, SeekFrom, Write};
 use std::time::{Duration, Instant};
 
 use crate::{Error, Result};
@@ -98,25 +98,46 @@ impl Store {
     /// Acquire the shared lock after every process that waited for the
     /// lock before this one, waiting up to 5 seconds in all.
     pub(super) fn lock_shared(&self) -> Result<SharedLock> {
-        let mut file = self.open_lock_file()?;
+        let mut file = self.open_lock_file_to_read()?;
         self.wait_for(&mut file, File::try_lock_shared)?;
         Ok(SharedLock { _held: Held(file) })
     }
 
-    /// Read+write rather than append: Windows refuses to lock a handle
-    /// opened for append only. Opening a FIFO for both does not block, and
-    /// a lock file that is no regular file is refused before it is locked
-    /// or read: a read of a FIFO would wait for a writer forever. A symlink
-    /// at its name is refused where the platform tells one, before the
-    /// holder's PID would truncate the file it leads to, and so is a
-    /// `.state/` that is a symlink ([`make_dir`]), before anything is made
-    /// in the directory it leads to.
+    /// The lock file opened to read and write, made where it is missing,
+    /// for the holder of the exclusive lock to write its PID into. Read and
+    /// write rather than append: Windows refuses to lock a handle opened
+    /// for append only.
     fn open_lock_file(&self) -> Result<File> {
-        make_dir(&self.state_dir())?;
-        let path = self.lock_path();
         let mut options = File::options();
         options.read(true).write(true).create(true).truncate(false);
-        let file = open_nofollow(&mut options, &path).map_err(|failure| failure.at(&path))?;
+        self.opened_lock_file(&mut options)
+    }
+
+    /// The lock file opened to read alone, which is all a shared lock
+    /// needs: a lock file, or a `.state/` holding it, that this process may
+    /// only read still serves a read. One that is missing is made as
+    /// [`open_lock_file`](Self::open_lock_file) makes it, which a `.state/`
+    /// this process may not write refuses.
+    fn open_lock_file_to_read(&self) -> Result<File> {
+        match self.opened_lock_file(File::options().read(true)) {
+            Err(Error::Io { source, .. }) if source.kind() == ErrorKind::NotFound => {
+                self.open_lock_file()
+            }
+            opened => opened,
+        }
+    }
+
+    /// The lock file opened with `options`, with no FIFO waited on, and
+    /// refused before it is locked or read where it is no regular file: a
+    /// read of a FIFO would wait for a writer forever. A symlink at its
+    /// name is refused where the platform tells one, before the holder's
+    /// PID would truncate the file it leads to, and so is a `.state/` that
+    /// is a symlink ([`make_dir`]), before anything is made in the
+    /// directory it leads to.
+    fn opened_lock_file(&self, options: &mut OpenOptions) -> Result<File> {
+        make_dir(&self.state_dir())?;
+        let path = self.lock_path();
+        let file = open_nofollow(options, &path).map_err(|failure| failure.at(&path))?;
         if file.metadata().map_err(Error::io(&path))?.is_file() {
             Ok(file)
         } else {
@@ -472,6 +493,33 @@ mod tests {
             );
         }
         assert_eq!(fs::read_dir(&outside).unwrap().count(), 0);
+    }
+
+    /// A shared lock needs no write: a lock file, and a `.state/` holding
+    /// it, that the process may only read still serve a read.
+    #[cfg(unix)]
+    #[test]
+    fn a_read_takes_its_lock_where_the_lock_file_or_its_directory_is_read_only() {
+        use std::os::unix::fs::PermissionsExt;
+        let mode = |path: &std::path::Path, mode| {
+            fs::set_permissions(path, fs::Permissions::from_mode(mode)).unwrap();
+        };
+        let tmp = TempDir::new().unwrap();
+        let store = setup_store(tmp.path());
+        drop(store.lock().unwrap());
+        mode(&store.lock_path(), 0o444);
+        if File::options().write(true).open(store.lock_path()).is_ok() {
+            // Run as root, which writes any file.
+            return;
+        }
+
+        let in_file = store.lock_shared().map(drop);
+        mode(&store.state_dir(), 0o555);
+        let in_directory = store.lock_shared().map(drop);
+        mode(&store.state_dir(), 0o755);
+
+        assert!(in_file.is_ok(), "{in_file:?}");
+        assert!(in_directory.is_ok(), "{in_directory:?}");
     }
 
     #[test]
