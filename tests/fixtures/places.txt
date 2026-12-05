@@ -309,6 +309,7 @@ src/store/write/journal.rs: . src > store::write::journal
 src/store/write/lock.rs: . src > store::write::lock
 src/store/write/message.rs: . src > store::write::message
 src/store/write/migrate.rs: . src > store::write::migrate
+src/store/write/moves.rs: . src > store::write::moves
 src/store/write/mod.rs: . src > store::write
 src/store/write/past.rs: . src > store::write::past
 src/store/write/recovery.rs: . src > store::write::recovery

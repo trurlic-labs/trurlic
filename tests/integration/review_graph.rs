@@ -340,7 +340,7 @@ fn under_shared_a_range_says_today_s_decisions_judge_it() {
 /// Under `tracked` a decision renamed is its revision, keyed at the base
 /// by the name it had there: the interdiff of the staged change, where
 /// git pairs the two files, lists it revised and renamed, never as a
-/// decision the change recorded.
+/// decision the change recorded, and no accepted decision changed.
 #[test]
 fn a_tracked_decision_renamed_is_revised_from_its_old_name() {
     let project = Project::init();
@@ -365,6 +365,7 @@ fn a_tracked_decision_renamed_is_revised_from_its_old_name() {
     assert_eq!(interdiff[0]["decision"], "renamed", "{report}");
     assert_eq!(interdiff[0]["kind"], "revised", "{report}");
     assert_eq!(interdiff[0]["renamed_from"], "kept", "{report}");
+    assert_eq!(report["accepted_changes"]["total"], 0, "{report}");
 }
 
 /// Where the project's git holds the graph, a `placement = "shared"` the
@@ -1186,4 +1187,129 @@ fn a_restore_runs_nothing_but_the_restore_whatever_the_name() {
     for dir in [project.path(), &project.graph()] {
         assert!(!dir.join("PWNED").exists());
     }
+}
+
+/// What `report` lists of the graph: its interdiff items, each as
+/// `<kind> <decision> <renamed_from>`, and the total of its accepted
+/// changes.
+fn graph_listed(report: &Value) -> (Vec<String>, u64) {
+    let items = report["interdiff"]["items"].as_array().unwrap();
+    let item = |item: &Value| {
+        let (kind, from) = (&item["kind"], &item["renamed_from"]);
+        format!("{kind} {} {from}", item["decision"])
+    };
+    let total = report["accepted_changes"]["total"].as_u64().unwrap();
+    (items.iter().map(item).collect(), total)
+}
+
+/// A shared graph whose `kept` the owner accepted, and the commit of
+/// that `accept`.
+fn shared_kept() -> (Project, String) {
+    let project = shared();
+    accepted(&project, &["kept"]);
+    let accept = graph_git(&project.graph(), &["rev-parse", "HEAD"]);
+    (project, accept.trim().to_owned())
+}
+
+/// Under `shared` an accepted decision renamed through `apply` is listed
+/// once, revised from its old name, and changes no accepted decision, as
+/// under `tracked`: after the last `accept`, under the rename's origin and
+/// after `since`, though a second rename, under another origin, chains on.
+#[test]
+fn under_shared_a_rename_through_apply_is_a_revision_from_its_old_name() {
+    let (project, accept) = shared_kept();
+    let rename = |origin, name, to| {
+        let op = json!({ "op": "rename", "name": name, "to": to });
+        apply(&project, origin, &[op]);
+    };
+    rename("rename", "kept", "renamed");
+    let once = reviewed(&project, &["--origin", "rename"]);
+    rename("again", "renamed", "named-again");
+
+    let reports = [
+        reviewed(&project, &[]),
+        reviewed(&project, &["--since", &accept]),
+    ];
+
+    let revised = |name: &str| (vec![format!("\"revised\" \"{name}\" \"kept\"")], 0);
+    assert_eq!(graph_listed(&once), revised("renamed"), "{once}");
+    for report in &reports {
+        assert_eq!(graph_listed(report), revised("named-again"), "{report}");
+    }
+}
+
+/// Under `shared` a proposal never accepted renamed through `apply` reads
+/// as under `tracked`: revised from its old name though the batch also
+/// rewrote its choice, as its `created` tells; recorded and renamed within
+/// the stretch, it is added under its new name alone.
+#[test]
+fn under_shared_a_proposal_renamed_and_revised_in_one_batch_is_revised_from_its_old_name() {
+    let project = shared();
+    apply(
+        &project,
+        "one",
+        &[record("fresh", "project", "Choice of fresh")],
+    );
+    let recorded = graph_git(&project.graph(), &["rev-parse", "HEAD"]);
+    apply(
+        &project,
+        "two",
+        &[
+            json!({ "op": "rename", "name": "fresh", "to": "renamed" }),
+            json!({ "op": "revise", "name": "renamed", "choice": "Choice of renamed" }),
+        ],
+    );
+
+    let since = reviewed(&project, &["--since", recorded.trim()]);
+    let whole = reviewed(&project, &[]);
+
+    let (listed, _) = graph_listed(&since);
+    assert_eq!(listed, ["\"revised\" \"renamed\" \"fresh\""], "{since}");
+    let item = &since["interdiff"]["items"][0];
+    assert_eq!(item["choice_before"], "Choice of fresh", "{since}");
+    let (listed, _) = graph_listed(&whole);
+    assert_eq!(listed, ["\"added\" \"renamed\" null"], "{whole}");
+}
+
+/// Under `shared` a file of an accepted decision moved by hand on disk,
+/// its text kept, is a rename too, and changes no accepted decision.
+#[test]
+fn under_shared_an_accepted_decision_moved_by_hand_is_a_revision_from_its_old_name() {
+    let (project, _) = shared_kept();
+    let graph = project.graph().join("decisions");
+    std::fs::rename(graph.join("kept.toml"), graph.join("moved.toml")).unwrap();
+
+    let report = reviewed(&project, &[]);
+
+    let listed = (vec!["\"revised\" \"moved\" \"kept\"".to_owned()], 0);
+    assert_eq!(graph_listed(&report), listed, "{report}");
+}
+
+/// Under `shared` an accepted decision renamed through `apply`, its new
+/// file then deleted by hand, is listed deleted under its old name, and
+/// its restore, run by `sh`, brings back the graph as it was before the
+/// change: `check` passes and no file holds the new name.
+#[test]
+fn under_shared_a_renamed_decision_deleted_by_hand_is_restored_under_its_old_name() {
+    let (project, _) = shared_kept();
+    apply(
+        &project,
+        "rename",
+        &[json!({ "op": "rename", "name": "kept", "to": "renamed" })],
+    );
+    std::fs::remove_file(project.node("decisions/renamed.toml")).unwrap();
+
+    let report = reviewed(&project, &[]);
+
+    assert_eq!(
+        items(&report, "accepted_changes", "change"),
+        ["deleted \"kept\""],
+        "{report}"
+    );
+    let restore = &report["accepted_changes"]["items"][0]["restore"];
+    run_restore(&project, restore.as_str().unwrap());
+    let restored = project.read("decisions/kept.toml");
+    assert!(restored.contains("status = \"accepted\""), "{restored}");
+    assert!(!project.node("decisions/renamed.toml").exists());
+    project.run_ok(&["check"]);
 }

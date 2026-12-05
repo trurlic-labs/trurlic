@@ -16,10 +16,11 @@
 //! or an `accept` deleted it. A decision removed whose every anchor
 //! another decision the change revised or added gained, or whose removal
 //! names it, is merged into that one; one whose file git paired with a
-//! file of another name is renamed, its fields compared across the two
-//! names. A revision that changes nothing a reader judges (its `created`,
-//! its `origin`, its file's layout) is no item. A file on the side before
-//! that is no decision is listed as unread.
+//! file of another name, or under `shared` the graph's history moved to
+//! one, is renamed, its fields compared across the two names. A revision
+//! that changes nothing a reader judges (its `created`, its `origin`, its
+//! file's layout) is no item. A file on the side before that is no
+//! decision is listed as unread.
 
 use std::collections::{BTreeMap, BTreeSet};
 

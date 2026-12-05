@@ -1,6 +1,6 @@
 component = "tools"
 choice = "Under shared, check fails on, and accept refuses before any form and under the lock, each accepted text a hand edit wrote since the last accept, or the first commit, that no step undid"
-reason = "A tool's write is one commit named by its subject; any other edit is a hand edit commit or waits on disk. The read walks, step by step, only the names a hand edit touched and where renames took them: a hand edit that leaves a file an accepted text it did not hold as accepted marks it; a tool's write keeps the mark, and a rename, matched by its text or created, carries it; a step that gives the file a text no hand edit wrote, or an accept, clears it. accept refuses before any form and again under the lock, so no accept commit seals one; a hand edit in the moment before that commit still lands. The restore takes the file from before the marking edit. What is told is an edit of the files: whoever rewrites or removes the history is not told from the owner."
+reason = "A tool's write is one commit named by its subject; any other edit is a hand edit commit or waits on disk. The read walks, step by step, only the names a hand edit touched and where moves took them: a hand edit that leaves a file an accepted text it did not hold as accepted marks it; a tool's write keeps the mark, and a move to a new name carries it; a step that gives the file a text no hand edit wrote, or an accept, clears it. accept refuses before any form and again under the lock, so no accept commit seals one; a hand edit in the moment before that commit still lands. The restore takes the file from before the marking edit. What is told is an edit of the files: whoever rewrites or removes the history is not told from the owner."
 alternatives = [
     "Judge each hand edit commit of the whole history: a finding would outlive its restore, as the commit that made it stays",
     "A warning: an acceptance the owner never gave would pass check and the gate",
@@ -8,9 +8,8 @@ alternatives = [
     "Refuse accept only at the write: the owner would answer every form before learning that the call cannot write",
     "Judge each file against the stretch's start, or after the last tool's commit that wrote it: a repair of an accepted proof would read as by hand with nothing to clear it, or a write after a hand edit would clear it",
 ]
-status = "accepted"
-accepted_via = "ui"
-origin = "an acceptance or an accepted text no tool wrote is reported, and refused where the history tells"
+status = "proposed"
+origin = "under shared a rename through apply is a revision from its old name"
 created = "2026-12-05T11:26:51.680540197Z"
 anchors = [
     { file = "src/review/accepted.rs", symbol = "AcceptedKind" },
@@ -25,8 +24,25 @@ depends_on = [
     "a-shared-write-first-commits-hand-edits-as-hand-edit",
     "review-lists-each-accepted-decision-a-change-changed-with-its-restore",
     "the-owner-s-answers-are-the-only-write-that-accepts",
+    "under-shared-a-step-moved-a-decision-where-a-new-file-holds-what-one-it-took-away-held",
 ]
 
 [proof.test]
+file = "tests/integration/review_graph.rs"
+symbol = "under_shared_an_acceptance_by_hand_fails_check_until_restored"
+
+[accepted_text]
+choice = "Under shared, check fails on, and accept refuses before any form and under the lock, each accepted text a hand edit wrote since the last accept, or the first commit, that no step undid"
+reason = "A tool's write is one commit named by its subject; any other edit is a hand edit commit or waits on disk. The read walks, step by step, only the names a hand edit touched and where renames took them: a hand edit that leaves a file an accepted text it did not hold as accepted marks it; a tool's write keeps the mark, and a rename, matched by its text or created, carries it; a step that gives the file a text no hand edit wrote, or an accept, clears it. accept refuses before any form and again under the lock, so no accept commit seals one; a hand edit in the moment before that commit still lands. The restore takes the file from before the marking edit. What is told is an edit of the files: whoever rewrites or removes the history is not told from the owner."
+alternatives = [
+    "Judge each hand edit commit of the whole history: a finding would outlive its restore, as the commit that made it stays",
+    "A warning: an acceptance the owner never gave would pass check and the gate",
+    "Clear a finding at any later accept: an accept of an unrelated decision would seal a hand acceptance, and check would pass forever",
+    "Refuse accept only at the write: the owner would answer every form before learning that the call cannot write",
+    "Judge each file against the stretch's start, or after the last tool's commit that wrote it: a repair of an accepted proof would read as by hand with nothing to clear it, or a write after a hand edit would clear it",
+]
+accepted_via = "ui"
+
+[accepted_text.proof.test]
 file = "tests/integration/review_graph.rs"
 symbol = "under_shared_an_acceptance_by_hand_fails_check_until_restored"

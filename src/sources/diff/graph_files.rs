@@ -122,7 +122,7 @@ pub(crate) fn shared_sides(
         before: history.before,
         after: history.after,
         changed: history.changed,
-        renamed: BTreeMap::new(),
+        renamed: history.renamed,
         holders: history.holders,
         confirmed: history.confirmed,
         by_hand: history.by_hand,

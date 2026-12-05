@@ -1,0 +1,24 @@
+component = "store"
+choice = "Under shared, a step of the history moved a decision where it took one file away and added one with the same decision, accepted text or, for a tool's step, created, each the other's one match"
+reason = "Under shared the project's diff holds no graph file, so git pairs no decision's old file with its new one. An accepted decision renamed through apply would then read as deleted, with a restore that brings back a second file of one text. A rename through apply keeps the file's bytes, and its created whatever else its batch rewrote; a hand step is matched by its text alone, so a file written by hand with a copied created carries no mark. A rule that matches several files pairs none, as two decisions of one batch share created. review's renames chain the moves from a name the side before held to one the side after holds, where neither side holds the other name; the walk of hand acceptances carries a mark by them. Only the blobs a commit took away and added where it did both are read."
+alternatives = [
+    "Leave renames empty under shared: a renamed accepted decision is listed deleted, and its restore brings back a second file of one text",
+    "Write each rename into the apply commit's message: the histories written before carry none, and a move by hand still needs a rule that reads the files",
+    "Pair files by git's rename detection over the graph's log: it pairs by bytes alike, so a rename whose batch rewrote the text goes unpaired and two decisions much alike are paired",
+    "Pair an ambiguous match by name order or by the first match: two decisions of one batch renamed together could be swapped, and one's mark carried to the other",
+]
+status = "proposed"
+origin = "under shared a rename through apply is a revision from its old name"
+created = "2026-12-05T15:05:46.323025486Z"
+anchors = [
+    { file = "src/store/write/moves.rs", symbol = "Moves" },
+    { file = "src/store/write/moves.rs", symbol = "Renames" },
+    { file = "src/store/write/moves.rs", symbol = "moved" },
+]
+depends_on = [
+    "a-shared-review-reads-the-side-before-from-the-graph-history",
+]
+
+[proof.test]
+file = "tests/integration/review_graph.rs"
+symbol = "under_shared_a_rename_through_apply_is_a_revision_from_its_old_name"

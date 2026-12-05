@@ -13,12 +13,15 @@
 //! hand edit wrote a text its file did not hold as accepted and no step
 //! since gave the file back a text that no hand edit wrote: what the
 //! owner accepted, what a tool wrote from it, or what an `accept` wrote. A
-//! tool's write changes no text's standing, and a rename carries it to
-//! the new name. A file whose start reads as no decision, as across a
+//! tool's write changes no text's standing, and a move ([`Moves`])
+//! carries it to the new name; the moves of the stretch's steps chain into
+//! its renames. A file whose start reads as no decision, as across a
 //! migration, goes unjudged. The history tells an edit of the files, never
 //! a rewrite of the history itself. The walk's cost is proportional to the
 //! commits and blobs of the names a hand edit touched and of those renames
-//! took them to, none for a stretch without one.
+//! took them to, none for a stretch without one; the moves read the blobs
+//! a commit took away and added where it did both, none for a stretch
+//! without a rename.
 
 use std::collections::{BTreeMap, BTreeSet};
 
@@ -30,6 +33,7 @@ use crate::store::model::{DECISIONS_DIR, Decision, Text};
 
 use super::history::HAND_EDIT;
 use super::message::Tool;
+use super::moves::{Moves, Writer, moving, name};
 
 /// The most commits of the graph's history one read walks, as the walk of
 /// git's history for a rename does.
@@ -59,10 +63,15 @@ pub(crate) struct GraphHistory {
     pub(crate) after: Option<BTreeMap<String, Decision>>,
     /// The names whose file the stretch wrote or deleted.
     pub(crate) changed: BTreeSet<String>,
+    /// By each name the side after holds a file under, the name in
+    /// `before` that the stretch's moves carried it from, where the side
+    /// after holds no file under that name and `before` none under this.
+    pub(crate) renamed: BTreeMap<String, String>,
     /// The revision of the graph's repository that holds each name's file
     /// as a tool last wrote it before a hand edit: for a stretch to the
     /// disk, the parent of the oldest `hand edit` commit of the stretch
-    /// that changed it, else the newest commit that did, else the start;
+    /// that changed it, else the newest commit that did, or its parent
+    /// where that commit took it away, else the start;
     /// for an origin, the parent of its first commit that changed it. A
     /// name whose file that revision lacks has none.
     pub(crate) holders: BTreeMap<String, String>,
@@ -108,9 +117,19 @@ impl Store {
             GraphRange::Origin(origin) => {
                 let pathspec = format!("{DECISIONS_DIR}/");
                 let log = repository.log(None, &pathspec, MAX_HISTORY_COMMITS)?;
-                let (history, blobs) = of_origin(&log.commits, origin, log.cut);
-                let read = Read::of(&repository, blobs.values())?;
-                return Ok(read.sides(history, blobs));
+                // The newest first.
+                let ours: Vec<&LogCommit> = log
+                    .commits
+                    .iter()
+                    .filter(|commit| commit.origin.as_deref() == Some(origin))
+                    .collect();
+                let (history, blobs) = of_origin(&ours, log.cut);
+                let moving = moving(ours.iter().copied()).map(Some);
+                let read = Read::of(&repository, blobs.values().chain(moving))?;
+                let moves = Moves::of_commits(ours.iter().rev().copied(), &read.decisions);
+                let mut history = read.sides(history, blobs);
+                history.renamed = moves.renamed(&history.before);
+                return Ok(history);
             }
             GraphRange::Since(revision) => repository.commit_of(revision)?,
             GraphRange::SinceAccept => match repository.last_with_subject(Tool::Accept.as_str())? {
@@ -195,21 +214,12 @@ impl Blobs {
     }
 }
 
-/// The name of the decision whose file is `path`, from the graph's root.
-fn name(path: &str) -> Option<&str> {
-    let stem = path
-        .strip_prefix(DECISIONS_DIR)?
-        .strip_prefix('/')?
-        .strip_suffix(".toml")?;
-    (!stem.contains('/')).then_some(stem)
-}
-
 /// The stretch of `repository`'s history after `start` to the disk, `head`
 /// the branch's commit and `disk` the graph on disk: a `log` of its
 /// commits, a `diff-index` from `start`, one from `head` where the stretch
 /// changed a decision file, an `ls-files`, and one `cat-file` of the blobs
-/// the sides and the walk of the names a hand edit could have marked
-/// ([`candidates`]) name.
+/// the sides, the walk of the names a hand edit could have marked
+/// ([`candidates`]) and the moves ([`moving`]) name.
 fn to_disk(
     repository: &Repository,
     start: &Oid,
@@ -231,21 +241,33 @@ fn to_disk(
         Some(files) => (files, differ.get(tracked..).unwrap_or_default()),
         None => (&differ, &[]),
     };
-    let unsettled = from_head.iter().chain(untracked);
-    let candidates = candidates(&log.commits, unsettled.filter_map(|file| name(&file.path)));
+    let unsettled: Vec<&FileBlobs> = from_head.iter().chain(untracked).collect();
+    let names = unsettled.iter().filter_map(|file| name(&file.path));
+    let candidates = candidates(&log.commits, names);
     let (history, blobs) = after_start(start, &log, &differ);
-    let stepped = stepped(&log.commits, &candidates).map(Some);
-    let read = Read::of(repository, blobs.values().chain(stepped))?;
+    let stepped = stepped(&log.commits, &candidates);
+    // The disk's step moves from the branch's commit's blobs.
+    let at_head = unsettled.iter().filter_map(|file| file.before.as_ref());
+    let moving = stepped.chain(moving(log.commits.iter())).chain(at_head);
+    let read = Read::of(repository, blobs.values().chain(moving.map(Some)))?;
+    let head = head.to_string();
+    let moves = Moves::of_commits(log.commits.iter().rev(), &read.decisions).with_disk(
+        &head,
+        &unsettled,
+        &read.decisions,
+        disk,
+    );
     let stretch = Stretch {
         log: &log.commits,
         differ: &differ,
-        head: head.to_string(),
+        head,
+        moves: &moves,
     };
     let by_hand = Walk::over(candidates).marked(&stretch, &read, disk);
-    Ok(GraphHistory {
-        by_hand: Some(by_hand),
-        ..read.sides(history, blobs)
-    })
+    let mut history = read.sides(history, blobs);
+    history.by_hand = Some(by_hand);
+    history.renamed = moves.renamed(&history.before);
+    Ok(history)
 }
 
 /// The stretch after `start` to the disk: `log`, its commits, and the
@@ -310,28 +332,24 @@ fn writes(log: &[LogCommit]) -> BTreeMap<&str, Written<'_>> {
 impl Written<'_> {
     /// The revision that holds the file as a tool last wrote it before a
     /// hand edit: the parent of the oldest `hand edit`, else the newest
-    /// commit; `None` where it holds no file there.
+    /// commit, or its parent where it took the file away, as a rename
+    /// does; `None` where it holds no file there.
     fn holder(&self) -> Option<String> {
+        let parent = |commit: &LogCommit| format!("{}^", commit.id);
         match self.hand {
-            Some((commit, file)) => file.before.is_some().then(|| format!("{}^", commit.id)),
-            None => {
-                let (commit, file) = self.newest;
-                file.after.is_some().then(|| commit.id.to_string())
-            }
+            Some((commit, file)) => file.before.is_some().then(|| parent(commit)),
+            None => match self.newest {
+                (commit, FileBlobs { after: Some(_), .. }) => Some(commit.id.to_string()),
+                (commit, file) => file.before.is_some().then(|| parent(commit)),
+            },
         }
     }
 }
 
-/// The stretch of the commits of `log` whose `Origin:` is `origin`: each
-/// name's blob before the first of them that changed it and after the
+/// The stretch of `ours`, the commits of one origin, the newest first:
+/// each name's blob before the first of them that changed it and after the
 /// last, the commit's parent holding the side before.
-fn of_origin(log: &[LogCommit], origin: &str, cut: bool) -> (GraphHistory, Blobs) {
-    // The newest first: the first seen gives the side after, the last the
-    // side before.
-    let ours: Vec<&LogCommit> = log
-        .iter()
-        .filter(|commit| commit.origin.as_deref() == Some(origin))
-        .collect();
+fn of_origin(ours: &[&LogCommit], cut: bool) -> (GraphHistory, Blobs) {
     let mut history = GraphHistory {
         after: Some(BTreeMap::new()),
         by_hand: Some(BTreeMap::new()),
@@ -385,31 +403,6 @@ pub(crate) struct ByHand {
     pub(crate) holder: Option<String>,
 }
 
-/// What wrote a step of the stretch.
-#[derive(Debug, Clone, PartialEq, Eq)]
-enum Writer {
-    /// The owner's answers.
-    Accept,
-    /// Any other tool.
-    Tool,
-    /// A `hand edit` commit, a commit no tool made, or the disk, whose
-    /// side before the revision `parent` holds.
-    Hand { parent: String },
-}
-
-impl Writer {
-    /// The writer of `commit`, by its subject.
-    fn of(commit: &LogCommit) -> Self {
-        match Tool::of_subject(&commit.subject) {
-            Some(Tool::Accept) => Self::Accept,
-            Some(Tool::Init | Tool::Fmt | Tool::Migrate | Tool::Apply) => Self::Tool,
-            None => Self::Hand {
-                parent: format!("{}^", commit.id),
-            },
-        }
-    }
-}
-
 /// A decision file as a step leaves it.
 #[derive(Debug, Clone, Copy)]
 enum File<'d> {
@@ -436,13 +429,6 @@ struct Step<'d> {
     after: File<'d>,
 }
 
-/// A text a step took away with its file, and the hand edit that wrote
-/// it, which a new file holding it carries on.
-struct Gone<'d> {
-    decision: &'d Decision,
-    by_hand: Option<ByHand>,
-}
-
 /// A stretch to the disk, as its walk reads it.
 struct Stretch<'d> {
     /// Its commits, the newest first.
@@ -452,6 +438,8 @@ struct Stretch<'d> {
     differ: &'d [FileBlobs],
     /// The branch's commit, which the disk's own step starts from.
     head: String,
+    /// What each of its steps moved.
+    moves: &'d Moves<'d>,
 }
 
 /// The names a hand edit of the stretch whose commits are `log`, the
@@ -547,14 +535,20 @@ impl<'d> Walk<'d> {
             return BTreeMap::new();
         }
         for commit in stretch.log.iter().rev() {
-            self.commit(commit, read);
+            self.commit(commit, read, stretch.moves.of_commit(&commit.id));
         }
         self.disk(stretch, read, disk);
         self.by_hand()
     }
 
-    /// The step of `commit`, its files of the candidates read from `read`.
-    fn commit(&mut self, commit: &'d LogCommit, read: &'d Read) {
+    /// The step of `commit`, its files of the candidates read from `read`,
+    /// which moved what `moved` names.
+    fn commit(
+        &mut self,
+        commit: &'d LogCommit,
+        read: &'d Read,
+        moved: Option<&BTreeMap<&'d str, &'d str>>,
+    ) {
         let steps = commit.files.iter().filter_map(|file| {
             let name = name(&file.path).filter(|name| self.candidates.contains(name))?;
             Some(Step {
@@ -565,7 +559,7 @@ impl<'d> Walk<'d> {
         });
         let steps: Vec<Step<'d>> = steps.collect();
         if !steps.is_empty() {
-            self.step(&Writer::of(commit), &steps);
+            self.step(&Writer::of(commit), &steps, moved);
         }
     }
 
@@ -594,27 +588,37 @@ impl<'d> Walk<'d> {
         // clone: a hand edit's writer owns the revision its mark restores
         // from.
         let parent = stretch.head.clone();
-        self.step(&Writer::Hand { parent }, &steps);
+        self.step(
+            &Writer::Hand { parent },
+            &steps,
+            Some(stretch.moves.of_disk()),
+        );
     }
 
-    /// The step `steps` of `writer`.
-    fn step(&mut self, writer: &Writer, steps: &[Step<'d>]) {
+    /// The step `steps` of `writer`, which moved what `moved` names.
+    fn step(
+        &mut self,
+        writer: &Writer,
+        steps: &[Step<'d>],
+        moved: Option<&BTreeMap<&'d str, &'d str>>,
+    ) {
         for step in steps {
             if !self.held.contains_key(step.name) {
                 self.start(step.name, step.start);
             }
         }
-        let gone: Vec<Gone<'d>> = steps
+        // By each decision the step took away, its standing, which the file
+        // it moved to carries on.
+        let gone: BTreeMap<&str, Option<ByHand>> = steps
             .iter()
             .filter(|step| matches!(step.after, File::Absent))
             .filter_map(|step| {
                 let held = self.held.get(step.name)?;
-                let File::Decision(decision) = held.file else {
+                let File::Decision(_) = held.file else {
                     return None;
                 };
                 // clone: the text's standing passes to the file it moves to.
-                let by_hand = held.by_hand.clone();
-                Some(Gone { decision, by_hand })
+                Some((step.name, held.by_hand.clone()))
             })
             .collect();
         for step in steps {
@@ -625,7 +629,11 @@ impl<'d> Walk<'d> {
                     file: File::Absent,
                     by_hand: None,
                 },
-                File::Decision(decision) => self.written(writer, step.name, decision, &gone),
+                File::Decision(decision) => {
+                    let from = moved.and_then(|moved| moved.get(step.name));
+                    let carried = from.and_then(|from| gone.get(from));
+                    self.written(writer, step.name, decision, carried)
+                }
             };
             self.held.insert(step.name, held);
         }
@@ -648,15 +656,15 @@ impl<'d> Walk<'d> {
     }
 
     /// `name`'s file once a step of `writer` wrote `decision` to it,
-    /// `gone` the texts the step took away.
+    /// `carried` the standing of the decision the step moved it from.
     fn written(
         &mut self,
         writer: &Writer,
         name: &'d str,
         decision: &'d Decision,
-        gone: &[Gone<'d>],
+        carried: Option<&Option<ByHand>>,
     ) -> Held<'d> {
-        let by_hand = self.standing(writer, name, decision, gone);
+        let by_hand = self.standing(writer, name, decision, carried);
         if let (None, Some(text)) = (&by_hand, Text::accepted(decision)) {
             let sound = self.sound.entry(name).or_default();
             if *writer == Writer::Accept {
@@ -671,13 +679,14 @@ impl<'d> Walk<'d> {
     }
 
     /// The hand edit that wrote the accepted text of `decision`, written to
-    /// `name`'s file by a step of `writer`; `None` where none did.
+    /// `name`'s file by a step of `writer`, `carried` the standing of the
+    /// decision the step moved it from; `None` where none did.
     fn standing(
         &self,
         writer: &Writer,
         name: &str,
         decision: &Decision,
-        gone: &[Gone<'d>],
+        carried: Option<&Option<ByHand>>,
     ) -> Option<ByHand> {
         let text = Text::accepted(decision)?;
         let sound = self
@@ -688,21 +697,14 @@ impl<'d> Walk<'d> {
             return None;
         }
         let held = self.held.get(name)?;
-        // A new file holding a text a step took away is that text moved: a
-        // tool's rename keeps the decision's `created` whatever else its
-        // batch rewrote.
-        let moved = gone.iter().find(|gone| {
-            Text::accepted(gone.decision) == Some(text)
-                || (*writer == Writer::Tool && gone.decision.created == decision.created)
-        });
         // clone: each mark passes on to the file the step leaves, and the
         // walk keeps the one it read.
         match (writer, held.file) {
             // A start that reads as no decision leaves nothing to judge by.
             (_, File::Unread) | (Writer::Accept, _) => None,
             (Writer::Tool, File::Decision(_)) => held.by_hand.clone(),
-            (Writer::Tool | Writer::Hand { .. }, File::Absent) if moved.is_some() => {
-                moved.and_then(|gone| gone.by_hand.clone())
+            (Writer::Tool | Writer::Hand { .. }, File::Absent) if carried.is_some() => {
+                carried.cloned().flatten()
             }
             (Writer::Tool, File::Absent) => None,
             (Writer::Hand { parent }, File::Absent | File::Decision(_)) => {
@@ -761,8 +763,9 @@ mod tests {
 
     /// Each file a stretch changed is held where a tool last wrote it
     /// before a hand edit: the parent of the oldest `hand edit` that
-    /// changed it, else the newest commit that did, else the start; one
-    /// that revision lacks, as a file a hand edit added, has no holder.
+    /// changed it, else the newest commit that did, or its parent where
+    /// that commit took it away, else the start; one that revision lacks,
+    /// as a file a hand edit added, has no holder.
     #[test]
     fn a_holder_holds_a_file_as_a_tool_last_wrote_it_before_a_hand_edit() {
         // The newest first.
@@ -781,6 +784,7 @@ mod tests {
                     Tool::Apply.as_str(),
                     vec![
                         file("flipped", None, Some('a')),
+                        file("moved", Some('b'), None),
                         file("recorded", None, Some('e')),
                         file("rewritten", Some('d'), Some('e')),
                     ],
@@ -795,6 +799,7 @@ mod tests {
         };
         let differ: Vec<FileBlobs> = [
             ("flipped", None),
+            ("moved", Some('b')),
             ("recorded", None),
             ("rewritten", Some('f')),
             ("untouched", Some('f')),
@@ -817,6 +822,7 @@ mod tests {
             holders,
             [
                 ("flipped", parent('3').as_str()),
+                ("moved", parent('2').as_str()),
                 ("recorded", oid('2').to_string().as_str()),
                 ("rewritten", parent('1').as_str()),
                 ("untouched", oid('0').to_string().as_str()),
@@ -849,10 +855,18 @@ mod tests {
         let read = Read {
             decisions: decisions.into_iter().map(|(id, d)| (oid(id), d)).collect(),
         };
+        let head = oid('f').to_string();
+        let moves = Moves::of_commits(log.iter().rev(), &read.decisions).with_disk(
+            &head,
+            &[],
+            &read.decisions,
+            disk,
+        );
         let stretch = Stretch {
             log,
             differ: &[],
-            head: oid('f').to_string(),
+            head,
+            moves: &moves,
         };
         Walk::over(candidates(log, std::iter::empty())).marked(&stretch, &read, disk)
     }
@@ -865,7 +879,9 @@ mod tests {
     struct History {
         log: Vec<LogCommit>,
         differ: Vec<FileBlobs>,
-        unsettled: Vec<String>,
+        /// The files on disk that differ from the branch's commit, each
+        /// with its blob there.
+        unsettled: Vec<FileBlobs>,
         read: Read,
         disk: ProjectState,
     }
@@ -968,17 +984,12 @@ mod tests {
                 }
             }
             let mut disk = empty_state();
-            let mut unsettled = Vec::new();
             for (name, blob) in Self::NAMES.iter().zip(&on_disk) {
                 if let Some(blob) = blob {
                     disk.place((*name).to_owned(), Self::decision(*blob));
                 }
             }
-            for (index, name) in Self::NAMES.iter().enumerate() {
-                if on_disk[index] != now[index] {
-                    unsettled.push((*name).to_owned());
-                }
-            }
+            let unsettled = Self::changed(&now, &on_disk);
             let differ = Self::changed(&start, &on_disk);
             let decisions = (0..18).map(|blob| (Self::blob(blob), Self::decision(blob)));
             Self {
@@ -1007,10 +1018,15 @@ mod tests {
 
         /// What the walk over `names` marks.
         fn marked(&self, names: BTreeSet<&str>) -> BTreeMap<String, ByHand> {
+            let head = "head".to_owned();
+            let unsettled: Vec<&FileBlobs> = self.unsettled.iter().collect();
+            let moves = Moves::of_commits(self.log.iter().rev(), &self.read.decisions);
+            let moves = moves.with_disk(&head, &unsettled, &self.read.decisions, &self.disk);
             let stretch = Stretch {
                 log: &self.log,
                 differ: &self.differ,
-                head: "head".to_owned(),
+                head,
+                moves: &moves,
             };
             Walk::over(names).marked(&stretch, &self.read, &self.disk)
         }
@@ -1026,7 +1042,7 @@ mod tests {
         let (mut marked, mut narrowed) = (0, 0);
         for round in 0..10_000 {
             let history = History::seeded(&mut rng);
-            let unsettled = history.unsettled.iter().map(String::as_str);
+            let unsettled = history.unsettled.iter().filter_map(|file| name(&file.path));
             let candidates = candidates(&history.log, unsettled);
 
             let every = history.marked(History::NAMES.into_iter().collect());

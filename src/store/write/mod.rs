@@ -15,6 +15,7 @@ mod journal;
 mod lock;
 mod message;
 mod migrate;
+mod moves;
 mod past;
 mod recovery;
 mod waiters;
