@@ -364,8 +364,7 @@ function held(proof, judgment, tested, proved) {
   }
   if (rule === undefined) throw new Error('status gave a proof that is neither a rule nor a test');
   const unknown = new Set(judgment?.unknown_nodes ?? []);
-  const causes = (judgment?.undecided ?? []).map((cause) => `${cause.count} ${cause.cause}`).join(', ');
-  const result = judgment ? `${RESULT[judgment.result]}${causes ? `: ${causes}` : ''}` : '';
+  const result = judgment ? RESULT[judgment.result] : '';
   /** @param {string} entry */
   const entryRow = (entry) => (unknown.has(entry)
     ? h('p', { class: 'srow unres' }, h('b', {}, visible(entry)), h('span', { class: 'fd' }, h('b', {}, 'unknown node')))

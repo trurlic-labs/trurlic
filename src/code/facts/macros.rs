@@ -7,11 +7,12 @@
 //! `macro_rules!` stands among the crate's `mod`s and their `#[macro_use]`.
 //! That order is not read. The invocation names the one file of its crate
 //! that defines a macro of the name, an edge too many where the scope
-//! finds another, and is unknown where several files do. A name no file
-//! of the crate defines, a macro of `std` or of another crate, names
-//! nothing; so does a name the invoking file defines itself, which its
-//! index leaves out. A path into the crate's root module names the one
-//! file whose `#[macro_export]` macro of the name puts it there. A
+//! finds another, and one of them where several files do, which an edge
+//! leaves unresolved. A name no file of the crate defines, a macro of
+//! `std` or of another crate, names nothing; so does a name the invoking
+//! file defines itself, which its index leaves out. A path into the
+//! crate's root module names the file whose `#[macro_export]` macro of the
+//! name puts it there, or one of them where several files do. A
 //! definition in test code, or in a file the tree makes test code whole,
 //! is none, as code outside test code cannot invoke it.
 
@@ -72,35 +73,25 @@ impl<'i> Macros<'i> {
         Self { crates, defined }
     }
 
-    /// The file whose macro `file` invokes by its name alone, `name`: the
-    /// one file of its crates that defines a macro of the name, `Some(None)`
-    /// where several do; `None` where none does.
-    pub(super) fn invoked(&self, file: &str, name: &'i str) -> Option<Option<&'i str>> {
-        let roots = self.crates.get(file)?;
-        let defined = roots
-            .iter()
-            .filter_map(|&root| self.defined.get(&(root, name)));
-        one_of(defined.flat_map(BTreeMap::keys).copied())
+    /// The files whose macro `file` invokes by its name alone, `name`:
+    /// those of its crates that define a macro of the name, sorted, each
+    /// once; one of them where several do, and none where none does.
+    pub(super) fn invoked(&self, file: &str, name: &'i str) -> Vec<&'i str> {
+        let roots = self.crates.get(file).into_iter().flatten();
+        let defined = roots.filter_map(|&root| self.defined.get(&(root, name)));
+        let files: BTreeSet<&'i str> = defined.flat_map(BTreeMap::keys).copied().collect();
+        files.into_iter().collect()
     }
 
-    /// The file whose macro `name` names in the root module of the crate
-    /// of `root`, where `#[macro_export]` puts it: the one file that
-    /// exports a macro of the name, `Some(None)` where several do; `None`
+    /// The files whose macro `name` names in the root module of the crate
+    /// of `root`, where `#[macro_export]` puts it: those that export a
+    /// macro of the name, sorted; one of them where several do, and none
     /// where none does.
-    pub(super) fn exported(&self, root: &'i str, name: &'i str) -> Option<Option<&'i str>> {
-        let defined = self.defined.get(&(root, name))?;
-        let exported = defined.iter().filter(|(_, exported)| **exported);
-        one_of(exported.map(|(file, _)| *file))
+    pub(super) fn exported(&self, root: &'i str, name: &'i str) -> Vec<&'i str> {
+        let defined = self.defined.get(&(root, name)).into_iter().flatten();
+        let exported = defined.filter(|(_, exported)| **exported);
+        exported.map(|(file, _)| *file).collect()
     }
-}
-
-/// The one file of `files`, however often named, `Some(None)` for
-/// several; `None` for none.
-fn one_of<'i>(files: impl Iterator<Item = &'i str>) -> Option<Option<&'i str>> {
-    let files: BTreeSet<&str> = files.collect();
-    let mut files = files.into_iter();
-    let first = files.next()?;
-    Some(files.next().is_none().then_some(first))
 }
 
 #[cfg(test)]
@@ -126,7 +117,8 @@ mod tests {
     }
 
     /// What the non-test code of each Rust file of `files` names: its
-    /// file and line, and the node named or why it is unknown.
+    /// file and line, and the node named, the files it may name or why it
+    /// is unknown.
     fn names(files: &[(&str, &str)]) -> Vec<String> {
         let facts = facts(files, &[]);
         let tree = CodeTree::of(&facts, []);
@@ -158,7 +150,7 @@ mod tests {
     fn a_bare_invocation_of_a_macro_one_file_of_the_crate_defines_names_that_file() {
         let files = crate_of([INVOKES, DEFINES, NONE, NONE]);
 
-        assert_eq!(names(&files), ["src/a.rs:2 Ok(\"src/b.rs\")"]);
+        assert_eq!(names(&files), ["src/a.rs:2 Node(\"src/b.rs\")"]);
         assert_eq!(edges(&files), ["src/a.rs -> src/b.rs 1"]);
     }
 
@@ -169,7 +161,10 @@ mod tests {
 
         assert_eq!(
             names(&files),
-            ["src/a.rs:2 Ok(\"src/b.rs\")", "src/c.rs:3 Ok(\"src/b.rs\")"]
+            [
+                "src/a.rs:2 Node(\"src/b.rs\")",
+                "src/c.rs:3 Node(\"src/b.rs\")"
+            ]
         );
         assert_eq!(
             edges(&files),
@@ -178,11 +173,17 @@ mod tests {
     }
 
     #[test]
-    fn a_macro_several_files_of_the_crate_define_is_unknown_by_name_or_by_path() {
-        for (defines, invokes) in [(DEFINES, INVOKES), (EXPORTS, INVOKES_BY_PATH)] {
+    fn a_macro_several_files_of_the_crate_define_names_one_of_them_by_name_or_by_path() {
+        for (defines, invokes, spelled) in [
+            (DEFINES, INVOKES, "mm!"),
+            (EXPORTS, INVOKES_BY_PATH, "crate::mm"),
+        ] {
             let files = crate_of([invokes, defines, defines, NONE]);
 
-            assert_eq!(names(&files), ["src/a.rs:2 Err(UnknownName)"], "{invokes}");
+            let one_of = format!(
+                "src/a.rs:2 OneOf {{ files: [\"src/b.rs\", \"src/c.rs\"], spelled: \"{spelled}\" }}"
+            );
+            assert_eq!(names(&files), [one_of], "{invokes}");
             assert_eq!(edges(&files), ["src/a.rs -> ? 1"], "{invokes}");
         }
     }
@@ -202,6 +203,6 @@ mod tests {
             "#[cfg(test)]\nmod tests {\n    macro_rules! mm {\n        () => {};\n    }\n}\n";
         let files = crate_of([INVOKES, DEFINES, in_tests, DEFINES]);
 
-        assert_eq!(names(&files), ["src/a.rs:2 Ok(\"src/b.rs\")"]);
+        assert_eq!(names(&files), ["src/a.rs:2 Node(\"src/b.rs\")"]);
     }
 }

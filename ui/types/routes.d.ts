@@ -195,7 +195,7 @@ export type CheckResult = {
     /** What the rule finds. */
     finding: {
       entry?: never;
-      /** `broken`: a name the code of a judged node writes outside what the rule allows, in `offence`; `unknown_node`: an entry that names no node of the code tree, in `entry`; `undecided`: names whose node the index cannot tell, counted by cause in `undecided`. */
+      /** `broken`: a name the code of a judged node writes outside what the rule allows, in `offence`; `unknown_node`: an entry that names no node of the code tree, in `entry`; `undecided`: a name the rule cannot judge, or a file whose names are all so, in `undecided`. */
       kind: "broken" | "unknown_node" | "undecided";
       /** The offending name, on `broken`. */
       offence: {
@@ -214,7 +214,7 @@ export type CheckResult = {
     } | {
       /** The entry, on `unknown_node`. */
       entry: string;
-      /** `broken`: a name the code of a judged node writes outside what the rule allows, in `offence`; `unknown_node`: an entry that names no node of the code tree, in `entry`; `undecided`: names whose node the index cannot tell, counted by cause in `undecided`. */
+      /** `broken`: a name the code of a judged node writes outside what the rule allows, in `offence`; `unknown_node`: an entry that names no node of the code tree, in `entry`; `undecided`: a name the rule cannot judge, or a file whose names are all so, in `undecided`. */
       kind: "broken" | "unknown_node" | "undecided";
       offence?: never;
       /** `error` for `broken` and `unknown_node`, `warning` for `undecided`, of the rule that governs a decision ever accepted; else `note`. */
@@ -222,18 +222,24 @@ export type CheckResult = {
       undecided?: never;
     } | {
       entry?: never;
-      /** `broken`: a name the code of a judged node writes outside what the rule allows, in `offence`; `unknown_node`: an entry that names no node of the code tree, in `entry`; `undecided`: names whose node the index cannot tell, counted by cause in `undecided`. */
+      /** `broken`: a name the code of a judged node writes outside what the rule allows, in `offence`; `unknown_node`: an entry that names no node of the code tree, in `entry`; `undecided`: a name the rule cannot judge, or a file whose names are all so, in `undecided`. */
       kind: "broken" | "unknown_node" | "undecided";
       offence?: never;
       /** `error` for `broken` and `unknown_node`, `warning` for `undecided`, of the rule that governs a decision ever accepted; else `note`. */
       severity: "error" | "warning" | "note";
-      /** The names of no node the index can tell, by cause, on `undecided`. */
-      undecided: Array<{
-        /** `unknown_name`, a path whose named node the resolver cannot tell; `refused_file`, a source file the index refused; `unread_language`, a source file of a language whose imports the index does not read; `unknown_crate`, a crate whose manifest is unread or a dependency's crate the walk does not hold. */
+      /** The name the rule cannot judge, on `undecided`. */
+      undecided: {
+        /** `unknown_name`, a path whose named node the resolver cannot tell, or a name of one of several files (`cfg` twins, a macro several files define) of which the rule allows some alone; `refused_file`, a source file the index refused; `unread_language`, a source file of a language whose imports the index does not read; `unknown_crate`, a crate whose manifest is unread or a dependency's crate the walk does not hold. */
         cause: string;
-        /** The names of that cause, a file whose names are all unknown counted once. */
-        count: number;
-      }>;
+        /** The file that writes it, by its path from the code root. */
+        file: string;
+        /** The line that writes it: an import's last segment, a dependency's key. Absent, with `name`, for a file whose names are all unknown. */
+        line?: number;
+        /** The name as the file spells it: a path's segments joined by `::`, a macro invoked by its name alone with its `!`, a dependency's key. */
+        name?: string;
+        /** The judged node whose code writes the name, by its address. */
+        node: string;
+      };
     };
     /** `governing`, the rule that governs the decision: its own, or on a revision of an accepted decision the accepted one; `revised`, the rule such a revision proposes, where it is another. */
     rule: "governing" | "revised";
@@ -1199,18 +1205,24 @@ export type ReviewResult = {
           /** The judged node whose code writes the name, by its address. */
           node: string;
         }>;
-        /** The offences and unknown entries left out: `trurlic check` lists every one. */
+        /** The offences, unknown entries and undecided names left out: `trurlic check` lists every one. */
         omitted?: number;
         /** The first of `broken`, a name its code writes outside what the rule allows; `unknown_node`, an entry that names no node of the code tree; `undecided`, a name whose node the index cannot tell; else `held`. */
         result: "broken" | "unknown_node" | "undecided" | "held";
         /** How `trurlic check` reports `result`: `error`, which fails it, `warning` or `note`. Absent where the rule holds. */
         severity?: "error" | "warning" | "note";
-        /** How many names under the judged nodes have no node the index can tell, by cause. */
+        /** The first names under the judged nodes the rule cannot judge, and files whose names are all so, by judged node, file, line and name. */
         undecided: Array<{
-          /** `unknown_name`, a path whose named node the resolver cannot tell; `refused_file`, a source file the index refused; `unread_language`, a source file of a language whose imports the index does not read; `unknown_crate`, a crate whose manifest is unread or a dependency's crate the walk does not hold. */
+          /** `unknown_name`, a path whose named node the resolver cannot tell, or a name of one of several files (`cfg` twins, a macro several files define) of which the rule allows some alone; `refused_file`, a source file the index refused; `unread_language`, a source file of a language whose imports the index does not read; `unknown_crate`, a crate whose manifest is unread or a dependency's crate the walk does not hold. */
           cause: string;
-          /** The names of that cause, a file whose names are all unknown counted once. */
-          count: number;
+          /** The file that writes it, by its path from the code root. */
+          file: string;
+          /** The line that writes it: an import's last segment, a dependency's key. Absent, with `name`, for a file whose names are all unknown. */
+          line?: number;
+          /** The name as the file spells it: a path's segments joined by `::`, a macro invoked by its name alone with its `!`, a dependency's key. */
+          name?: string;
+          /** The judged node whose code writes the name, by its address. */
+          node: string;
         }>;
         /** The first entries of the rule that name no node of the code tree, sorted. */
         unknown_nodes: Array<string>;
@@ -1228,18 +1240,24 @@ export type ReviewResult = {
           /** The judged node whose code writes the name, by its address. */
           node: string;
         }>;
-        /** The offences and unknown entries left out: `trurlic check` lists every one. */
+        /** The offences, unknown entries and undecided names left out: `trurlic check` lists every one. */
         omitted?: number;
         /** The first of `broken`, a name its code writes outside what the rule allows; `unknown_node`, an entry that names no node of the code tree; `undecided`, a name whose node the index cannot tell; else `held`. */
         result: "broken" | "unknown_node" | "undecided" | "held";
         /** How `trurlic check` reports `result`: `error`, which fails it, `warning` or `note`. Absent where the rule holds. */
         severity?: "error" | "warning" | "note";
-        /** How many names under the judged nodes have no node the index can tell, by cause. */
+        /** The first names under the judged nodes the rule cannot judge, and files whose names are all so, by judged node, file, line and name. */
         undecided: Array<{
-          /** `unknown_name`, a path whose named node the resolver cannot tell; `refused_file`, a source file the index refused; `unread_language`, a source file of a language whose imports the index does not read; `unknown_crate`, a crate whose manifest is unread or a dependency's crate the walk does not hold. */
+          /** `unknown_name`, a path whose named node the resolver cannot tell, or a name of one of several files (`cfg` twins, a macro several files define) of which the rule allows some alone; `refused_file`, a source file the index refused; `unread_language`, a source file of a language whose imports the index does not read; `unknown_crate`, a crate whose manifest is unread or a dependency's crate the walk does not hold. */
           cause: string;
-          /** The names of that cause, a file whose names are all unknown counted once. */
-          count: number;
+          /** The file that writes it, by its path from the code root. */
+          file: string;
+          /** The line that writes it: an import's last segment, a dependency's key. Absent, with `name`, for a file whose names are all unknown. */
+          line?: number;
+          /** The name as the file spells it: a path's segments joined by `::`, a macro invoked by its name alone with its `!`, a dependency's key. */
+          name?: string;
+          /** The judged node whose code writes the name, by its address. */
+          node: string;
         }>;
         /** The first entries of the rule that name no node of the code tree, sorted. */
         unknown_nodes: Array<string>;
@@ -1763,18 +1781,24 @@ export type StatusResult = {
           /** The judged node whose code writes the name, by its address. */
           node: string;
         }>;
-        /** The offences and unknown entries left out: `trurlic check` lists every one. */
+        /** The offences, unknown entries and undecided names left out: `trurlic check` lists every one. */
         omitted?: number;
         /** The first of `broken`, a name its code writes outside what the rule allows; `unknown_node`, an entry that names no node of the code tree; `undecided`, a name whose node the index cannot tell; else `held`. */
         result: "broken" | "unknown_node" | "undecided" | "held";
         /** How `trurlic check` reports `result`: `error`, which fails it, `warning` or `note`. Absent where the rule holds. */
         severity?: "error" | "warning" | "note";
-        /** How many names under the judged nodes have no node the index can tell, by cause. */
+        /** The first names under the judged nodes the rule cannot judge, and files whose names are all so, by judged node, file, line and name. */
         undecided: Array<{
-          /** `unknown_name`, a path whose named node the resolver cannot tell; `refused_file`, a source file the index refused; `unread_language`, a source file of a language whose imports the index does not read; `unknown_crate`, a crate whose manifest is unread or a dependency's crate the walk does not hold. */
+          /** `unknown_name`, a path whose named node the resolver cannot tell, or a name of one of several files (`cfg` twins, a macro several files define) of which the rule allows some alone; `refused_file`, a source file the index refused; `unread_language`, a source file of a language whose imports the index does not read; `unknown_crate`, a crate whose manifest is unread or a dependency's crate the walk does not hold. */
           cause: string;
-          /** The names of that cause, a file whose names are all unknown counted once. */
-          count: number;
+          /** The file that writes it, by its path from the code root. */
+          file: string;
+          /** The line that writes it: an import's last segment, a dependency's key. Absent, with `name`, for a file whose names are all unknown. */
+          line?: number;
+          /** The name as the file spells it: a path's segments joined by `::`, a macro invoked by its name alone with its `!`, a dependency's key. */
+          name?: string;
+          /** The judged node whose code writes the name, by its address. */
+          node: string;
         }>;
         /** The first entries of the rule that name no node of the code tree, sorted. */
         unknown_nodes: Array<string>;
@@ -1792,18 +1816,24 @@ export type StatusResult = {
           /** The judged node whose code writes the name, by its address. */
           node: string;
         }>;
-        /** The offences and unknown entries left out: `trurlic check` lists every one. */
+        /** The offences, unknown entries and undecided names left out: `trurlic check` lists every one. */
         omitted?: number;
         /** The first of `broken`, a name its code writes outside what the rule allows; `unknown_node`, an entry that names no node of the code tree; `undecided`, a name whose node the index cannot tell; else `held`. */
         result: "broken" | "unknown_node" | "undecided" | "held";
         /** How `trurlic check` reports `result`: `error`, which fails it, `warning` or `note`. Absent where the rule holds. */
         severity?: "error" | "warning" | "note";
-        /** How many names under the judged nodes have no node the index can tell, by cause. */
+        /** The first names under the judged nodes the rule cannot judge, and files whose names are all so, by judged node, file, line and name. */
         undecided: Array<{
-          /** `unknown_name`, a path whose named node the resolver cannot tell; `refused_file`, a source file the index refused; `unread_language`, a source file of a language whose imports the index does not read; `unknown_crate`, a crate whose manifest is unread or a dependency's crate the walk does not hold. */
+          /** `unknown_name`, a path whose named node the resolver cannot tell, or a name of one of several files (`cfg` twins, a macro several files define) of which the rule allows some alone; `refused_file`, a source file the index refused; `unread_language`, a source file of a language whose imports the index does not read; `unknown_crate`, a crate whose manifest is unread or a dependency's crate the walk does not hold. */
           cause: string;
-          /** The names of that cause, a file whose names are all unknown counted once. */
-          count: number;
+          /** The file that writes it, by its path from the code root. */
+          file: string;
+          /** The line that writes it: an import's last segment, a dependency's key. Absent, with `name`, for a file whose names are all unknown. */
+          line?: number;
+          /** The name as the file spells it: a path's segments joined by `::`, a macro invoked by its name alone with its `!`, a dependency's key. */
+          name?: string;
+          /** The judged node whose code writes the name, by its address. */
+          node: string;
         }>;
         /** The first entries of the rule that name no node of the code tree, sorted. */
         unknown_nodes: Array<string>;
@@ -2063,18 +2093,24 @@ export type StatusResult = {
           /** The judged node whose code writes the name, by its address. */
           node: string;
         }>;
-        /** The offences and unknown entries left out: `trurlic check` lists every one. */
+        /** The offences, unknown entries and undecided names left out: `trurlic check` lists every one. */
         omitted?: number;
         /** The first of `broken`, a name its code writes outside what the rule allows; `unknown_node`, an entry that names no node of the code tree; `undecided`, a name whose node the index cannot tell; else `held`. */
         result: "broken" | "unknown_node" | "undecided" | "held";
         /** How `trurlic check` reports `result`: `error`, which fails it, `warning` or `note`. Absent where the rule holds. */
         severity?: "error" | "warning" | "note";
-        /** How many names under the judged nodes have no node the index can tell, by cause. */
+        /** The first names under the judged nodes the rule cannot judge, and files whose names are all so, by judged node, file, line and name. */
         undecided: Array<{
-          /** `unknown_name`, a path whose named node the resolver cannot tell; `refused_file`, a source file the index refused; `unread_language`, a source file of a language whose imports the index does not read; `unknown_crate`, a crate whose manifest is unread or a dependency's crate the walk does not hold. */
+          /** `unknown_name`, a path whose named node the resolver cannot tell, or a name of one of several files (`cfg` twins, a macro several files define) of which the rule allows some alone; `refused_file`, a source file the index refused; `unread_language`, a source file of a language whose imports the index does not read; `unknown_crate`, a crate whose manifest is unread or a dependency's crate the walk does not hold. */
           cause: string;
-          /** The names of that cause, a file whose names are all unknown counted once. */
-          count: number;
+          /** The file that writes it, by its path from the code root. */
+          file: string;
+          /** The line that writes it: an import's last segment, a dependency's key. Absent, with `name`, for a file whose names are all unknown. */
+          line?: number;
+          /** The name as the file spells it: a path's segments joined by `::`, a macro invoked by its name alone with its `!`, a dependency's key. */
+          name?: string;
+          /** The judged node whose code writes the name, by its address. */
+          node: string;
         }>;
         /** The first entries of the rule that name no node of the code tree, sorted. */
         unknown_nodes: Array<string>;
@@ -2092,18 +2128,24 @@ export type StatusResult = {
           /** The judged node whose code writes the name, by its address. */
           node: string;
         }>;
-        /** The offences and unknown entries left out: `trurlic check` lists every one. */
+        /** The offences, unknown entries and undecided names left out: `trurlic check` lists every one. */
         omitted?: number;
         /** The first of `broken`, a name its code writes outside what the rule allows; `unknown_node`, an entry that names no node of the code tree; `undecided`, a name whose node the index cannot tell; else `held`. */
         result: "broken" | "unknown_node" | "undecided" | "held";
         /** How `trurlic check` reports `result`: `error`, which fails it, `warning` or `note`. Absent where the rule holds. */
         severity?: "error" | "warning" | "note";
-        /** How many names under the judged nodes have no node the index can tell, by cause. */
+        /** The first names under the judged nodes the rule cannot judge, and files whose names are all so, by judged node, file, line and name. */
         undecided: Array<{
-          /** `unknown_name`, a path whose named node the resolver cannot tell; `refused_file`, a source file the index refused; `unread_language`, a source file of a language whose imports the index does not read; `unknown_crate`, a crate whose manifest is unread or a dependency's crate the walk does not hold. */
+          /** `unknown_name`, a path whose named node the resolver cannot tell, or a name of one of several files (`cfg` twins, a macro several files define) of which the rule allows some alone; `refused_file`, a source file the index refused; `unread_language`, a source file of a language whose imports the index does not read; `unknown_crate`, a crate whose manifest is unread or a dependency's crate the walk does not hold. */
           cause: string;
-          /** The names of that cause, a file whose names are all unknown counted once. */
-          count: number;
+          /** The file that writes it, by its path from the code root. */
+          file: string;
+          /** The line that writes it: an import's last segment, a dependency's key. Absent, with `name`, for a file whose names are all unknown. */
+          line?: number;
+          /** The name as the file spells it: a path's segments joined by `::`, a macro invoked by its name alone with its `!`, a dependency's key. */
+          name?: string;
+          /** The judged node whose code writes the name, by its address. */
+          node: string;
         }>;
         /** The first entries of the rule that name no node of the code tree, sorted. */
         unknown_nodes: Array<string>;

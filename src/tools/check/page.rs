@@ -11,11 +11,11 @@
 //! in the count of the bytes it left out, its other fields whole: those
 //! are bounded, a name and a rule's paths by the file system, an anchor
 //! and a repair by the anchor's limits, a rule's entry by the path
-//! grammar's, a kind and a severity by their names, a rule's causes by
-//! their four names.
+//! grammar's, a kind, a severity and a rule's cause by their names.
 
 use crate::budget::MAX_TOOL_RESULT_BYTES;
 use crate::lint::Severity;
+use crate::lint::rules::{RuleFinding, Undecided};
 use crate::store::Placement;
 use crate::tools::paging::{cut_to_fit, fill, position};
 use crate::tools::result::ToolError;
@@ -133,7 +133,8 @@ fn bytes(item: &Item) -> usize {
 }
 
 /// The texts of `item` a page may cut: each but a name, a path under the
-/// graph, a kind, an anchor, a repair or a rule's finding.
+/// graph, a kind, an anchor, a repair or a rule's finding but the name an
+/// undecided one spells.
 fn texts(item: &mut Item) -> Vec<&mut String> {
     match item {
         Item::Issue(issue) | Item::Placement(issue) => {
@@ -143,7 +144,16 @@ fn texts(item: &mut Item) -> Vec<&mut String> {
         Item::History(finding) => vec![&mut finding.item.message],
         // Never its restore, a command.
         Item::Accepted(accepted) => vec![&mut accepted.item.accepted_choice],
-        Item::NonCanonical(_) | Item::Rule(_) => Vec::new(),
+        Item::NonCanonical(_) => Vec::new(),
+        Item::Rule(rule) => match &mut rule.finding.found {
+            RuleFinding::Undecided(Undecided {
+                written: Some(written),
+                ..
+            }) => vec![&mut written.name],
+            RuleFinding::Broken(_) | RuleFinding::UnknownNode(_) | RuleFinding::Undecided(_) => {
+                Vec::new()
+            }
+        },
         Item::Anchor(anchor) => vec![&mut anchor.finding.cause],
         Item::Unread(unread) => {
             let worktree = unread.item.worktree.as_mut();

@@ -1,15 +1,15 @@
 //! What the rules the decisions hold find, as `check` lists it: one item a
-//! finding, an offending name, an entry that names no node or a rule's
-//! undecided names, by decision and by which of its rules found it, the
+//! finding, an offending name, an entry that names no node or a name the
+//! rule cannot judge, by decision and by which of its rules found it, the
 //! finding one object under `finding` with its severity, as an anchor's
 //! is. `status` lists the same findings grouped by decision, the offence
-//! and the cause count of one shape in both.
+//! and the undecided name of one shape in both.
 
 use std::fmt;
 
 use crate::lint::Severity;
-use crate::lint::rules::{Breach, CauseCount, DecisionRules, RuleFinding, RuleResult};
-use crate::tools::spec::output::{Items, Nested, Str, Tag};
+use crate::lint::rules::{Breach, DecisionRules, RuleFinding, RuleResult, Undecided};
+use crate::tools::spec::output::{Nested, Str, Tag};
 use crate::tools::spec::{Output, Shown};
 use crate::tools::status::SEVERITY;
 
@@ -83,16 +83,21 @@ impl fmt::Display for RuleItem {
                 f,
                 "{rule} of `{decision}` names `{entry}`, which is no node of the code tree"
             ),
-            RuleFinding::Undecided(causes) => {
-                let causes: Vec<String> = causes
-                    .iter()
-                    .map(|count| format!("{} `{}`", count.count, count.cause))
-                    .collect();
-                write!(
-                    f,
-                    "{rule} of `{decision}` is undecided: what its nodes name is unknown, {}",
-                    causes.join(", ")
-                )
+            RuleFinding::Undecided(undecided) => {
+                let (file, cause) = (&undecided.file, undecided.cause);
+                match &undecided.written {
+                    Some(written) => write!(
+                        f,
+                        "{rule} of `{decision}` is undecided: what `{file}:{}` names by `{}` \
+                         is unknown, `{cause}`",
+                        written.line, written.name
+                    ),
+                    None => write!(
+                        f,
+                        "{rule} of `{decision}` is undecided: what `{file}` names is unknown, \
+                         `{cause}`"
+                    ),
+                }
             }
         }
     }
@@ -130,8 +135,8 @@ impl Output for FoundItem {
     fn declare(fields: &mut Shown<'_, Self>) {
         let kind = "`broken`: a name the code of a judged node writes outside what the rule \
                     allows, in `offence`; `unknown_node`: an entry that names no node of the \
-                    code tree, in `entry`; `undecided`: names whose node the index cannot \
-                    tell, counted by cause in `undecided`.";
+                    code tree, in `entry`; `undecided`: a name the rule cannot judge, or a \
+                    file whose names are all so, in `undecided`.";
         fields.required("kind", kind, &FOUND, |item| item.found.result());
         let severity = "`error` for `broken` and `unknown_node`, `warning` for `undecided`, \
                         of the rule that governs a decision ever accepted; else `note`.";
@@ -147,12 +152,10 @@ impl Output for FoundItem {
             RuleFinding::UnknownNode(entry) => Some(entry),
             RuleFinding::Broken(_) | RuleFinding::Undecided(_) => None,
         });
-        let undecided = "The names of no node the index can tell, by cause, on `undecided`.";
-        let kind = Items {
-            item: Nested::<CauseCount>::new(),
-        };
+        let undecided = "The name the rule cannot judge, on `undecided`.";
+        let kind = Nested::<Undecided>::new();
         fields.optional("undecided", undecided, &kind, |item| match &item.found {
-            RuleFinding::Undecided(causes) => Some(causes),
+            RuleFinding::Undecided(undecided) => Some(undecided),
             RuleFinding::Broken(_) | RuleFinding::UnknownNode(_) => None,
         });
         fields.one_of(&["offence", "entry", "undecided"]);

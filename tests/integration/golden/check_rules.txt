@@ -6,10 +6,11 @@ exit status: Some(1)
   error: rule of `revised` is broken: `src/a.rs:1` names `src/b.rs`, outside what `src/a.rs` may name
   error: rule of `revised` is broken: `src/c.rs:2` names `src/b.rs`, outside what `src/c.rs` may name
   error: rule of `unknown` names `src/gone.rs`, which is no node of the code tree
-  warning: rule of `mixed` is undecided: what its nodes name is unknown, 1 `unread_language`
-  warning: rule of `undecided` is undecided: what its nodes name is unknown, 1 `unread_language`
+  warning: rule of `mixed` is undecided: what `scripts/tool.py` names is unknown, `unread_language`
+  warning: rule of `undecided` is undecided: what `scripts/tool.py` names is unknown, `unread_language`
+  warning: rule of `undecided` is undecided: what `src/d.rs:3` names by `crate::$m::run` is unknown, `unknown_name`
   note: rule of `planned` is broken: `src/a.rs:1` names `src/b.rs`, outside what `src/a.rs` may name
   note: revised rule of `revised` names `src/nowhere`, which is no node of the code tree
-  note: rule of `undecided-planned` is undecided: what its nodes name is unknown, 1 `unread_language`
+  note: rule of `undecided-planned` is undecided: what `scripts/tool.py` names is unknown, `unread_language`
   note: rule of `unknown-proposed` names `src/gone`, which is no node of the code tree
 error: 5 consistency error(s) found

@@ -9,16 +9,20 @@
 //! Each judged node is judged alone, by its own list, whatever other
 //! judged node it lies under or holds. What its files name is the tree's
 //! (`names.rs`), each name once at its line. A name its node holds is no
-//! offence; one no allowed node holds is, at its file and line; one whose
-//! node is unknown leaves the rule undecided, counted by cause, and the
-//! judged node it lies under is named. An entry that names no node at or
+//! offence; one no allowed node holds is, at its file and line. A name of
+//! one of several files (`cfg` twins, a macro several files define) is an
+//! offence at each where none is held, and no offence where each is. One
+//! whose node is unknown, or whose files are held in part, leaves the rule
+//! undecided, at its judged node, file
+//! and line with its spelling and cause, as does a file whose names are
+//! unknown whole, at the file alone. An entry that names no node at or
 //! under which the walk took a file, such as an anchored path alone, is
 //! judged nowhere and allows nothing, so a tree with anchored paths judges
 //! as the walk's alone does.
 
-use std::collections::{BTreeMap, BTreeSet};
+use std::collections::BTreeSet;
 
-use super::names::{Cause, Names};
+use super::names::{Cause, Name, NameNode, Names};
 use super::path::{ancestors, is_below};
 use super::tree::{CodeTree, Node, Shape, address_of};
 
@@ -42,10 +46,9 @@ pub(crate) struct Judgment<'e, 'i> {
     /// Each name that breaks the rule, sorted, each once a node, file,
     /// line and node named.
     pub(crate) broken: Vec<Offence<'i>>,
-    /// How many names under the judged nodes are unknown, by cause.
-    pub(crate) undecided: BTreeMap<Cause, usize>,
-    /// The address of each judged node one of those names lies under.
-    pub(crate) undecided_nodes: BTreeSet<&'i str>,
+    /// Each name under the judged nodes the rule cannot judge, and each
+    /// file whose names are unknown whole, sorted, each once.
+    pub(crate) undecided: Vec<Undecided<'i>>,
     /// The entries that name no node of the tree, sorted, each once.
     pub(crate) unknown_nodes: Vec<&'e str>,
 }
@@ -60,6 +63,27 @@ pub(crate) struct Offence<'i> {
     pub(crate) line: usize,
     /// The address of the node it names.
     pub(crate) named: &'i str,
+}
+
+/// A name a judged node's code writes that the rule cannot judge, or a
+/// file of it whose names are unknown whole.
+#[derive(Debug, Clone, PartialEq, Eq, PartialOrd, Ord)]
+pub(crate) struct Undecided<'i> {
+    /// The address of the judged node.
+    pub(crate) node: &'i str,
+    /// The path of the file that writes it.
+    pub(crate) file: &'i str,
+    /// The name and its line; `None` for a file whose names are unknown
+    /// whole.
+    pub(crate) written: Option<Written>,
+    pub(crate) cause: Cause,
+}
+
+/// A name as its file spells it, and the line that writes it.
+#[derive(Debug, Clone, PartialEq, Eq, PartialOrd, Ord)]
+pub(crate) struct Written {
+    pub(crate) line: usize,
+    pub(crate) name: String,
 }
 
 /// The nodes a judged node may name: those at or under an allowed node's
@@ -115,6 +139,8 @@ impl<'i> CodeTree<'i> {
         }
         judgment.broken.sort_unstable();
         judgment.broken.dedup();
+        judgment.undecided.sort_unstable();
+        judgment.undecided.dedup();
         judgment.unknown_nodes.sort_unstable();
         judgment.unknown_nodes.dedup();
         judgment
@@ -130,24 +156,62 @@ impl<'i> CodeTree<'i> {
         judgment: &mut Judgment<'_, 'i>,
     ) {
         for file in self.held_files(node) {
-            let mut undecided = |cause: Cause| {
-                *judgment.undecided.entry(cause).or_default() += 1;
-                judgment.undecided_nodes.insert(node.address());
-            };
-            if let Some(cause) = names.unknown.get(file) {
-                undecided(*cause);
+            if let Some(&cause) = names.unknown.get(file) {
+                judgment.undecided.push(Undecided {
+                    node: node.address(),
+                    file,
+                    written: None,
+                    cause,
+                });
             }
             for name in names.written.get(file).into_iter().flatten() {
-                match name.node {
-                    Err(cause) => undecided(cause),
-                    Ok(path) if self.holds(node, path) || allowed.holds(path) => {}
-                    Ok(path) => judgment.broken.push(Offence {
-                        node: node.address(),
-                        file,
-                        line: name.line,
-                        named: address_of(path),
-                    }),
+                self.judge_name((node, file), allowed, name, judgment);
+            }
+        }
+    }
+
+    /// Add to `judgment` what `name`, which `file` under `node` writes,
+    /// finds: an offence at each node it may name where neither `node`
+    /// nor `allowed` holds one of them; else an undecided name where its
+    /// node is unknown, or where they hold some of the files it may name
+    /// alone.
+    fn judge_name(
+        &self,
+        (node, file): (Node<'i>, &'i str),
+        allowed: &Allowed<'i>,
+        name: &Name<'i>,
+        judgment: &mut Judgment<'_, 'i>,
+    ) {
+        let forbidden = |path: &str| !self.holds(node, path) && !allowed.holds(path);
+        let offence = |path: &&'i str| Offence {
+            node: node.address(),
+            file,
+            line: name.line,
+            named: address_of(path),
+        };
+        let undecided = |cause, spelled: &str| Undecided {
+            node: node.address(),
+            file,
+            written: Some(Written {
+                line: name.line,
+                name: spelled.to_owned(),
+            }),
+            cause,
+        };
+        match &name.node {
+            NameNode::Node(path) if forbidden(path) => judgment.broken.push(offence(path)),
+            NameNode::Node(_) => {}
+            NameNode::OneOf { files, spelled } => {
+                match files.iter().filter(|path| forbidden(path)).count() {
+                    0 => {}
+                    all if all == files.len() => judgment.broken.extend(files.iter().map(offence)),
+                    _ => judgment
+                        .undecided
+                        .push(undecided(Cause::UnknownName, spelled)),
                 }
+            }
+            NameNode::Unknown { cause, spelled } => {
+                judgment.undecided.push(undecided(*cause, spelled));
             }
         }
     }
@@ -186,11 +250,8 @@ impl<'i> CodeTree<'i> {
 
 #[cfg(test)]
 mod tests {
-    use std::collections::{BTreeMap, BTreeSet};
-
     use super::super::entry::{Entry, FileFault};
     use super::super::judge::Judge;
-    use super::super::names::Cause;
     use super::{CodeTree, Judgment, RuleEntries};
     use crate::code::index::{FileKind, IndexFault};
     use crate::code::testing::{facts, fixture};
@@ -219,10 +280,13 @@ mod tests {
             let at = format!("{}:{}", offence.file, offence.line);
             format!("{} {at} -> {}", offence.node, offence.named)
         });
-        let undecided = judgment
-            .undecided
-            .iter()
-            .map(|(cause, count)| format!("undecided {cause:?} {count}"));
+        let undecided = judgment.undecided.iter().map(|undecided| {
+            let at = match &undecided.written {
+                Some(written) => format!("{}:{} {}", undecided.file, written.line, written.name),
+                None => undecided.file.to_owned(),
+            };
+            format!("undecided {} {at} {:?}", undecided.node, undecided.cause)
+        });
         let unknown = judgment
             .unknown_nodes
             .iter()
@@ -353,7 +417,10 @@ mod tests {
     fn a_name_the_resolver_cannot_tell_leaves_a_rule_undecided() {
         assert_eq!(
             judged_in_base(&workspace(), &["meta.rs"], &[], false),
-            ["undecided UnknownName 1"]
+            [
+                "undecided crates/base/src/meta.rs crates/base/src/meta.rs:3 crate::$m::run \
+                 UnknownName"
+            ]
         );
     }
 
@@ -369,7 +436,7 @@ mod tests {
     fn a_tree_of_a_language_whose_imports_are_unread_is_undecided() {
         assert_eq!(
             judged(&workspace(), (&["scripts"], &[], false)),
-            ["undecided UnreadLanguage 1"]
+            ["undecided scripts scripts/tool.py UnreadLanguage"]
         );
     }
 
@@ -386,7 +453,7 @@ mod tests {
                 "crates/app crates/app/src/cli.rs:4 -> crates/base",
                 "crates/app crates/app/src/cli.rs:5 -> crates/kit",
                 "crates/kit crates/kit/Cargo.toml:5 -> crates/base",
-                "undecided UnknownName 1",
+                "undecided crates/base crates/base/src/meta.rs:3 crate::$m::run UnknownName",
             ]
         );
     }
@@ -397,7 +464,7 @@ mod tests {
 
         assert_eq!(
             judged(&workspace(), (&layered, &[], true)),
-            ["undecided UnknownName 1"]
+            ["undecided crates/base crates/base/src/meta.rs:3 crate::$m::run UnknownName"]
         );
     }
 
@@ -451,7 +518,7 @@ mod tests {
     }
 
     #[test]
-    fn an_undecided_name_names_the_judged_node_it_lies_under() {
+    fn a_file_whose_names_are_unknown_whole_is_undecided_under_its_judged_node_at_no_line() {
         let files = [
             ("Cargo.toml", "[package]\nname = \"a\"\n"),
             ("src/lib.rs", "mod x;\n"),
@@ -468,7 +535,10 @@ mod tests {
 
         let judgment = Judge::of(&tree).judge(&rule);
 
-        assert_eq!(judgment.undecided_nodes, BTreeSet::from(["scripts"]));
+        assert_eq!(
+            spelled(&judgment),
+            ["undecided scripts scripts/tool.py UnreadLanguage"]
+        );
     }
 
     #[test]
@@ -495,18 +565,21 @@ mod tests {
                 names_only: &[],
                 ordered: false,
             };
-            Judge::of(&tree).judge(&rule).undecided
+            spelled(&Judge::of(&tree).judge(&rule))
         };
 
-        assert_eq!(judge("src/x.rs"), BTreeMap::from([(Cause::RefusedFile, 1)]));
+        assert_eq!(
+            judge("src/x.rs"),
+            ["undecided src/x.rs src/x.rs RefusedFile"]
+        );
         assert_eq!(
             judge("Cargo.toml"),
-            BTreeMap::from([(Cause::UnknownCrate, 1)])
+            ["undecided Cargo.toml Cargo.toml UnknownCrate"]
         );
         // Which crates `b` may be is the unread manifest's to say.
         assert_eq!(
             judge("src/lib.rs"),
-            BTreeMap::from([(Cause::UnknownCrate, 1)])
+            ["undecided src/lib.rs src/lib.rs:2 b::g UnknownCrate"]
         );
     }
 
@@ -533,6 +606,106 @@ mod tests {
         assert_eq!(
             judged(&claimed_directory(), (&["src/x"], &[], false)),
             ["src/x src/x.rs:3 -> src/z.rs"]
+        );
+    }
+
+    /// A crate whose module `sys` two files hold, `cfg` twins, each
+    /// defining `f`, and whose `user.rs` names it.
+    fn cfg_twins() -> Vec<(String, String)> {
+        let files = [
+            ("Cargo.toml", "[package]\nname = \"a\"\n"),
+            (
+                "src/lib.rs",
+                "#[cfg(unix)]\n#[path = \"unix.rs\"]\nmod sys;\n#[cfg(not(unix))]\n\
+                 #[path = \"other.rs\"]\nmod sys;\nmod user;\n",
+            ),
+            ("src/unix.rs", "pub fn f() {}\n"),
+            ("src/other.rs", "pub fn f() {}\n"),
+            ("src/user.rs", "fn g() {\n    crate::sys::f();\n}\n"),
+        ];
+        files
+            .map(|(path, text)| (path.to_owned(), text.to_owned()))
+            .to_vec()
+    }
+
+    #[test]
+    fn a_name_whose_every_cfg_twin_the_rule_forbids_breaks_it_at_its_line() {
+        assert_eq!(
+            judged(&cfg_twins(), (&["src/user.rs"], &[], false)),
+            [
+                "src/user.rs src/user.rs:2 -> src/other.rs",
+                "src/user.rs src/user.rs:2 -> src/unix.rs",
+            ]
+        );
+    }
+
+    #[test]
+    fn a_name_whose_cfg_twins_the_rule_allows_in_part_is_undecided_at_its_line() {
+        assert_eq!(
+            judged(&cfg_twins(), (&["src/user.rs"], &["src/unix.rs"], false)),
+            ["undecided src/user.rs src/user.rs:2 crate::sys::f UnknownName"]
+        );
+    }
+
+    /// A crate whose `a.rs` invokes `mm!`, which `b.rs` and `c.rs` both
+    /// define.
+    fn macro_definers() -> Vec<(String, String)> {
+        let defines = "macro_rules! mm {\n    () => {};\n}\n";
+        let files = [
+            ("Cargo.toml", "[package]\nname = \"a\"\n"),
+            ("src/lib.rs", "mod b;\nmod c;\nmod a;\n"),
+            ("src/a.rs", "pub fn f() {\n    mm!();\n}\n"),
+            ("src/b.rs", defines),
+            ("src/c.rs", defines),
+        ];
+        files
+            .map(|(path, text)| (path.to_owned(), text.to_owned()))
+            .to_vec()
+    }
+
+    #[test]
+    fn a_macro_whose_every_definer_the_rule_forbids_breaks_it_at_its_line() {
+        assert_eq!(
+            judged(&macro_definers(), (&["src/a.rs"], &[], false)),
+            [
+                "src/a.rs src/a.rs:2 -> src/b.rs",
+                "src/a.rs src/a.rs:2 -> src/c.rs",
+            ]
+        );
+    }
+
+    #[test]
+    fn a_macro_whose_definers_the_rule_allows_in_part_is_undecided_at_its_line() {
+        assert_eq!(
+            judged(&macro_definers(), (&["src/a.rs"], &["src/b.rs"], false)),
+            ["undecided src/a.rs src/a.rs:2 mm! UnknownName"]
+        );
+    }
+
+    #[test]
+    fn a_name_whose_every_cfg_twin_the_rule_allows_holds() {
+        let names_only = ["src/other.rs", "src/unix.rs"];
+
+        assert_eq!(
+            judged(&cfg_twins(), (&["src/user.rs"], &names_only, false)),
+            Vec::<String>::new()
+        );
+    }
+
+    #[test]
+    fn a_dependency_on_a_crate_the_walk_does_not_hold_is_undecided_at_its_key() {
+        let files = [
+            (
+                "Cargo.toml",
+                "[package]\nname = \"a\"\n[dependencies]\nfar = { path = \"../far\" }\n",
+            ),
+            ("src/lib.rs", "pub fn f() {}\n"),
+        ]
+        .map(|(path, text)| (path.to_owned(), text.to_owned()));
+
+        assert_eq!(
+            judged(&files, (&["Cargo.toml"], &[], false)),
+            ["undecided Cargo.toml Cargo.toml:4 far UnknownCrate"]
         );
     }
 

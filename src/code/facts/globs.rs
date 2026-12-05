@@ -76,7 +76,7 @@ impl<'i> Resolver<'_, 'i> {
                 Position::Unresolved => {
                     opaque |= match target.naming {
                         Naming::Outward(_) => false,
-                        Naming::Open | Naming::File(_) | Naming::Unknown => true,
+                        Naming::Open | Naming::File(_) | Naming::OneOf(_) | Naming::Unknown => true,
                     };
                     continue;
                 }

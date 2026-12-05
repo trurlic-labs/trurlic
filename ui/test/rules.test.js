@@ -12,7 +12,12 @@ test('an unknown entry is about the entry', () => {
   deepEqual(about({ kind: 'unknown_node', severity: 'note', entry: 'src/gone' }), ['src/gone']);
 });
 
-test('undecided names are about each cause with its count, in the order given', () => {
-  const undecided = [{ cause: 'unknown_name', count: 3 }, { cause: 'unread_language', count: 1 }];
-  deepEqual(about({ kind: 'undecided', severity: 'warning', undecided }), ['3 unknown_name', '1 unread_language']);
+test('an undecided name is about its file and line, the name it writes, the judged node and the cause', () => {
+  const undecided = { file: 'src/c.rs', line: 4, name: 'crate::sys::f', node: 'src', cause: 'unknown_name' };
+  deepEqual(about({ kind: 'undecided', severity: 'warning', undecided }), ['src/c.rs:4', 'writes crate::sys::f', 'judged src', 'unknown_name']);
+});
+
+test('a file whose names are all unknown is about the file, the judged node and the cause', () => {
+  const undecided = { file: 'scripts/tool.py', node: 'scripts', cause: 'unread_language' };
+  deepEqual(about({ kind: 'undecided', severity: 'warning', undecided }), ['scripts/tool.py', 'judged scripts', 'unread_language']);
 });

@@ -49,8 +49,7 @@ pub(in crate::commands) fn ruled(item: &RulesItem) -> Result<()> {
 }
 
 /// What a rule finds, of `label`: its result and the severity `check`
-/// gives it, then a line each offence, unknown entry and cause of its
-/// undecided names.
+/// gives it, then a line each offence, unknown entry and undecided name.
 fn judged(label: &str, judged: &JudgmentItem) -> Result<()> {
     let result = judged.result.as_str();
     match judged.severity {
@@ -69,8 +68,16 @@ fn judged(label: &str, judged: &JudgmentItem) -> Result<()> {
     for entry in &judged.unknown_nodes {
         out!("    `{}` is no node of the code tree", visible(entry))?;
     }
-    for count in &judged.undecided {
-        out!("    unknown: {} `{}`", count.count, visible(count.cause))?;
+    for undecided in &judged.undecided {
+        let (file, cause) = (visible(&undecided.file), undecided.cause);
+        match &undecided.written {
+            Some(written) => out!(
+                "    what `{file}:{}` names by `{}` is unknown, `{cause}`",
+                written.line,
+                visible(&written.name)
+            )?,
+            None => out!("    what `{file}` names is unknown, `{cause}`")?,
+        }
     }
     match judged.omitted {
         0 => Ok(()),

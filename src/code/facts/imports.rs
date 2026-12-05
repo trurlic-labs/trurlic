@@ -82,10 +82,13 @@ pub(super) fn file_edges<'i>(
         }
         let macros = &resolver.names.macros;
         for invocation in &index.rust.invocations {
-            if let Some(to) = macros.invoked(file, &invocation.name) {
-                // An invocation is code that depends on the macro.
-                add(to, &ImportKind::Code, invocation.role);
-            }
+            let to = match macros.invoked(file, &invocation.name).as_slice() {
+                [] => continue,
+                [to] => Some(*to),
+                [_, _, ..] => None,
+            };
+            // An invocation is code that depends on the macro.
+            add(to, &ImportKind::Code, invocation.role);
         }
         if !tally.is_empty() {
             edges.insert(file, tally.into_values().collect());
@@ -138,8 +141,22 @@ pub(super) enum Naming<'i> {
     File(&'i str),
     /// A name out of the crate, whatever follows.
     Outward(&'i str),
+    /// One of several files the reading cannot choose between, whatever
+    /// follows.
+    OneOf(Candidates<'i>),
     /// Nothing it can tell, whatever follows.
     Unknown,
+}
+
+/// Where the files a path may name lie, where they are several.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub(super) enum Candidates<'i> {
+    /// The files that hold this module as `cfg` twins, of which a build
+    /// holds one.
+    Holders(ModuleKey<'i>),
+    /// The files that export a macro of `name` to the root module of the
+    /// crate of `root` (`macros.rs`).
+    Exported { root: &'i str, name: &'i str },
 }
 
 /// What a step reaches: its position and what its path names so far. A
@@ -367,6 +384,18 @@ impl<'t, 'i> Resolver<'t, 'i> {
         only(self.holders_of(module).iter().map(|(file, _)| *file))
     }
 
+    /// What a path that ends in `module` names: its one file, one of the
+    /// files that hold it as `cfg` twins, or nothing it can tell where no
+    /// file holds it.
+    pub(super) fn naming_of(&self, module: ModuleKey<'i>) -> Naming<'i> {
+        let holders = self.holders_of(module);
+        match only(holders.iter().map(|(file, _)| *file)) {
+            Some(file) => Naming::File(file),
+            None if holders.is_empty() => Naming::Unknown,
+            None => Naming::OneOf(Candidates::Holders(module)),
+        }
+    }
+
     /// The holders of `module`.
     pub(super) fn holders_of(&self, module: ModuleKey<'i>) -> &'t [Holder<'i>] {
         let modules = self.modules;
@@ -465,7 +494,7 @@ impl<'t, 'i> Resolver<'t, 'i> {
     ) -> Advance<'i> {
         let open = |own: Naming<'i>| match naming {
             Naming::Open => own,
-            Naming::File(_) | Naming::Outward(_) | Naming::Unknown => naming,
+            Naming::File(_) | Naming::Outward(_) | Naming::OneOf(_) | Naming::Unknown => naming,
         };
         match self.step_into(file, module, segment) {
             Ok((position, own)) => Advance::Known(At {
@@ -484,14 +513,14 @@ impl<'t, 'i> Resolver<'t, 'i> {
 
     /// Where `segment` in `module` goes in a path of `file`, and what it
     /// names there; `Err` with the step of a binding not yet reached. A
-    /// name one file defines and another binds names neither.
+    /// name one file of the module defines and another binds names one of
+    /// the two, `cfg` twins.
     fn step_into(
         &self,
         file: &'i str,
         module: ModuleKey<'i>,
         segment: &'i str,
     ) -> Result<(Position<'i>, Naming<'i>), StepKey<'i>> {
-        let named_by = |holder: Option<&'i str>| holder.map_or(Naming::Unknown, Naming::File);
         Ok(match self.meaning(module, segment) {
             Meaning::Led(led) => (Position::Module(led), Naming::Open),
             Meaning::AboveRoot | Meaning::Metavariable | Meaning::Hollow => {
@@ -508,28 +537,44 @@ impl<'t, 'i> Resolver<'t, 'i> {
                 (bound.position, through(file, binding, bound.naming))
             }
             Meaning::Name(Held::BoundSeveral(holder)) => {
-                let other = holder.filter(|holder| *holder != file);
-                (Position::Unresolved, named_by(other))
+                let naming = match holder {
+                    Some(holder) if holder == file => Naming::Unknown,
+                    Some(holder) => Naming::File(holder),
+                    None => Naming::OneOf(Candidates::Holders(module)),
+                };
+                (Position::Unresolved, naming)
             }
-            Meaning::Name(Held::Neither) => match self.exported(module, segment) {
-                Some(Some(file)) => (Position::Item { file, types: false }, Naming::File(file)),
-                Some(None) => (Position::Unresolved, Naming::Unknown),
-                None => (Position::Unresolved, named_by(self.only_file(module))),
-            },
+            Meaning::Name(Held::Neither) => self.neither(module, segment),
         })
     }
 
-    /// The file whose `#[macro_export]` macro `segment` names in `module`,
-    /// where it is a crate's root module (`Macros::exported`); `None`
-    /// where it names none.
-    fn exported(&self, (root, path): ModuleKey<'i>, segment: &'i str) -> Option<Option<&'i str>> {
-        let macros = &self.names.macros;
-        (path == ModulePath::ROOT).then(|| macros.exported(root, segment))?
+    /// Where `segment`, which `module` neither defines nor binds, goes,
+    /// and what it names: in a crate's root module, the file whose
+    /// `#[macro_export]` macro of the name puts it there, or one of them
+    /// (`Macros::exported`); else what a path that ends in `module` names.
+    fn neither(&self, module: ModuleKey<'i>, segment: &'i str) -> (Position<'i>, Naming<'i>) {
+        let (root, path) = module;
+        let exported = match path == ModulePath::ROOT {
+            true => self.names.macros.exported(root, segment),
+            false => Vec::new(),
+        };
+        match exported.as_slice() {
+            [] => (Position::Unresolved, self.naming_of(module)),
+            [file] => (Position::Item { file, types: false }, Naming::File(file)),
+            [_, _, ..] => {
+                let candidates = Candidates::Exported {
+                    root,
+                    name: segment,
+                };
+                (Position::Unresolved, Naming::OneOf(candidates))
+            }
+        }
     }
 
     /// Where `segment`, which `module` defines in its file `holder` or in
     /// several (`None`), goes, and what it names: the item, named by its
-    /// file but where another file of the module binds it.
+    /// file; where several files of the module define or bind it, one of
+    /// them, `cfg` twins.
     fn defined(
         &self,
         module: ModuleKey<'i>,
@@ -537,7 +582,10 @@ impl<'t, 'i> Resolver<'t, 'i> {
         holder: Option<&'i str>,
     ) -> (Position<'i>, Naming<'i>) {
         let Some(holder) = holder else {
-            return (Position::Unresolved, Naming::Unknown);
+            return (
+                Position::Unresolved,
+                Naming::OneOf(Candidates::Holders(module)),
+            );
         };
         let types = self.is_type(module, segment);
         let position = Position::Item {
@@ -545,7 +593,7 @@ impl<'t, 'i> Resolver<'t, 'i> {
             types,
         };
         match self.bound_elsewhere(module, segment, holder) {
-            true => (position, Naming::Unknown),
+            true => (position, Naming::OneOf(Candidates::Holders(module))),
             false => (position, Naming::File(holder)),
         }
     }

@@ -1,6 +1,6 @@
 component = "code"
-choice = "A macro invoked by its name alone names the one file of its crate whose macro_rules! has the name, crate::name! the one whose #[macro_export] macro has it, and several such files leave it unknown"
-reason = "rustc finds a macro invoked by its name alone by textual scope: the order of a crate's mods, macro_rules! items and #[macro_use]. That order is not read, as an edge too many is reported and can be read, while an edge too few is a rule that holds where the code breaks it. A crate is the roots its files' modules are keyed by. A name no file of the crate defines, a macro of std or of a dependency, names nothing and costs no finding. The index keeps each name once a role, at its first line, and leaves out a name its own file defines where the invocation sees the definition, so a file's own macro is no edge. A definition in test code, or in a file the tree makes test code whole, is none. The macros of a file the index refused are not seen."
+choice = "A macro invoked by its name alone names the file of its crate whose macro_rules! has the name, crate::name! the file whose #[macro_export] macro has it, and one of them where several files do"
+reason = "rustc finds a macro invoked by its name alone by textual scope: the order of a crate's mods, macro_rules! items and #[macro_use]. That order is not read: an edge too many can be read, while an edge too few is a rule that holds where the code breaks it. Where several files define or export the name, it names one of them, judged as cfg twins are; an edge leaves it unresolved. A crate is the roots its files' modules are keyed by. A macro of std or of a dependency names nothing. The index keeps each name once a role, at its first line, without one its own file defines where the invocation sees it. A definition in test code, or in a file the tree makes test code whole, is none. The macros of a refused file are not seen."
 alternatives = [
     "Read textual scope, the order of mods and #[macro_use]: a second reading of a crate's module order for one kind of name, and each form it misses is an edge too few",
     "Leave a bare invocation unread: a rule that forbids the file holding the macro holds where the code names it",
@@ -9,10 +9,10 @@ alternatives = [
     "Leave every name unknown in a crate with a file the index refused: each std macro leaves its rules undecided, though the refused file most likely defines none",
 ]
 status = "proposed"
-origin = "a macro invoked by its name alone, or by crate:: where #[macro_export] puts it, names the file that defines it"
+origin = "an undecided rule lists each name it cannot judge at its file and line, and a name whose every cfg twin a rule forbids breaks it"
 created = "2026-12-05T19:40:09.711392501Z"
 anchors = [
-    { file = "src/code/facts/imports.rs", symbol = "Resolver::exported" },
+    { file = "src/code/facts/imports.rs", symbol = "Resolver::neither" },
     { file = "src/code/facts/macros.rs", symbol = "Macros" },
     { file = "src/code/index/import.rs", symbol = "Invocation" },
     { file = "src/code/parse/rust/imports.rs", symbol = "add_invocations" },

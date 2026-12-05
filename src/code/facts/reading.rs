@@ -44,7 +44,11 @@
 //! first segment of a `use` that a crate goes by, which rustc refuses
 //! where a glob brings it too: that one is read in the crates. Of a module
 //! several files hold, `cfg` twins, a path reads what its own file holds,
-//! and a name only another holds is unknown (`twins.rs`).
+//! and a name only another holds is unknown (`twins.rs`). A path that
+//! ends in such a module, or at a name several of its files define or
+//! bind, or none, names one of them: the one a build holds. So does a
+//! path to a macro several files export to the crate's root
+//! (`macros.rs`).
 //!
 //! In the crates, a name an `extern crate` at the target's root binds is
 //! that crate, and `extern crate self`'s the root. The name a crate's
@@ -59,7 +63,8 @@ use std::collections::BTreeSet;
 
 use super::held::Holder;
 use super::imports::{
-    Advance, At, Held, Meaning, Naming, Position, Reader, Resolver, StepKey, only, through,
+    Advance, At, Candidates, Held, Meaning, Naming, Position, Reader, Resolver, StepKey, only,
+    through,
 };
 use super::modules::ModuleKey;
 use super::places::ModulePath;
@@ -69,14 +74,14 @@ use crate::code::index::{
 
 /// A path a file's code writes, outside its test code, as a rule over the
 /// edges reads it: the line of its last segment, and what it names.
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+#[derive(Debug, Clone, PartialEq, Eq)]
 pub(crate) struct Named<'i> {
     pub(crate) line: usize,
     pub(crate) node: NamedNode<'i>,
 }
 
 /// What a path names, as the reading states it.
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+#[derive(Debug, Clone, PartialEq, Eq)]
 pub(crate) enum NamedNode<'i> {
     /// The file of its named node.
     File(&'i str),
@@ -84,6 +89,10 @@ pub(crate) enum NamedNode<'i> {
     /// crate is so named: the facts read the name against the file's
     /// manifest.
     Outward(&'i str),
+    /// One of these files, sorted, which the reading cannot choose
+    /// between: `cfg` twins of one module, or the files that export one
+    /// macro.
+    OneOf(Vec<&'i str>),
     /// Nothing it can tell.
     Unknown,
 }
@@ -109,24 +118,49 @@ impl<'i> Resolver<'_, 'i> {
             ImportKind::Code => false,
         };
         let at = self.reach((file, import.last));
-        let named = match (at.naming, at.position) {
-            (Naming::File(file), _) => Some(file),
-            (Naming::Outward(name), _) => return NamedNode::Outward(name),
-            (Naming::Unknown, _) => None,
-            (Naming::Open, Position::Module(module)) => self.only_file(module),
+        let naming = match (at.naming, at.position) {
+            (Naming::Open, Position::Module(module)) => self.naming_of(module),
             (Naming::Open, Position::ModuleOrItem { child, of, name }) => {
                 match (glob, self.held(of, name)) {
                     // A glob's path is the module, and so is a name the
                     // module above holds as nothing but the module.
-                    (true, _) | (false, Held::Neither) => self.only_file(child),
-                    (false, _) => self.only_file(of).or_else(|| self.holder(of, name)),
+                    (true, _) | (false, Held::Neither) => self.naming_of(child),
+                    (false, _) => match self.naming_of(of) {
+                        naming @ Naming::OneOf(_) => {
+                            self.holder(of, name).map_or(naming, Naming::File)
+                        }
+                        // One file, or none.
+                        naming => naming,
+                    },
                 }
             }
             // An item or nowhere is never open (`At`).
-            (Naming::Open, Position::Item { file, .. }) => Some(file),
-            (Naming::Open, Position::Unresolved) => None,
+            (Naming::Open, Position::Item { file, .. }) => Naming::File(file),
+            (Naming::Open, Position::Unresolved) => Naming::Unknown,
+            (
+                naming
+                @ (Naming::File(_) | Naming::Outward(_) | Naming::OneOf(_) | Naming::Unknown),
+                _,
+            ) => naming,
         };
-        named.map_or(NamedNode::Unknown, NamedNode::File)
+        match naming {
+            Naming::File(file) => NamedNode::File(file),
+            Naming::Outward(name) => NamedNode::Outward(name),
+            Naming::OneOf(candidates) => NamedNode::OneOf(self.candidates(candidates)),
+            Naming::Open | Naming::Unknown => NamedNode::Unknown,
+        }
+    }
+
+    /// The files `candidates` stand for, sorted, each once.
+    fn candidates(&self, candidates: Candidates<'i>) -> Vec<&'i str> {
+        match candidates {
+            Candidates::Holders(module) => {
+                let files = self.holders_of(module).iter().map(|(file, _)| *file);
+                let files: BTreeSet<&'i str> = files.collect();
+                files.into_iter().collect()
+            }
+            Candidates::Exported { root, name } => self.names.macros.exported(root, name),
+        }
     }
 
     /// The one file of `module`'s that defines or binds `name`.
@@ -383,8 +417,11 @@ impl<'i> Resolver<'_, 'i> {
                 false => Hit::Found(at),
             },
             // A binding of this file that reaches nothing the index can
-            // tell: the steps after it would name the node.
-            (Position::Unresolved, Naming::Open | Naming::Unknown) => Hit::Unknown,
+            // tell, or one of several files it cannot tell a type of from
+            // a value: the steps after it would name the node.
+            (Position::Unresolved, Naming::Open | Naming::OneOf(_) | Naming::Unknown) => {
+                Hit::Unknown
+            }
         })
     }
 
@@ -519,6 +556,7 @@ fn read_from(index: &FileIndex, step: usize) -> Option<ReadFrom> {
 
 #[cfg(test)]
 mod tests {
+    use super::super::names::NameNode;
     use super::super::tree::CodeTree;
     use crate::code::testing::facts;
 
@@ -565,7 +603,7 @@ mod tests {
         written
             .flat_map(|(file, names)| {
                 let names = names.iter();
-                names.map(move |name| format!("{file}:{} {:?}", name.line, name.node))
+                names.map(move |name| format!("{file}:{} {}", name.line, spelled(&name.node)))
             })
             .collect()
     }
@@ -582,7 +620,11 @@ mod tests {
             .iter()
             .flat_map(|(file, names)| {
                 names.iter().map(move |name| {
-                    let to = name.node.unwrap_or("?");
+                    let to = match &name.node {
+                        NameNode::Node(path) => (*path).to_owned(),
+                        NameNode::OneOf { files, .. } => files.join(" or "),
+                        NameNode::Unknown { .. } => "?".to_owned(),
+                    };
                     format!("{file}:{} {to}", name.line)
                 })
             })
@@ -593,6 +635,16 @@ mod tests {
     fn imports_of(files: &[(&str, &str)]) -> Vec<String> {
         let facts = facts(files, &[]);
         CodeTree::of(&facts, []).spelled_imports()
+    }
+
+    /// What `node` names: its path's `Ok`, or the cause it is unknown by
+    /// in an `Err`.
+    fn spelled(node: &NameNode<'_>) -> String {
+        match node {
+            NameNode::Node(path) => format!("Ok({path:?})"),
+            NameNode::OneOf { files, .. } => format!("OneOf({files:?})"),
+            NameNode::Unknown { cause, .. } => format!("Err({cause:?})"),
+        }
     }
 
     /// `app`'s manifest with a second dependency, `other`.
@@ -1462,14 +1514,14 @@ mod tests {
     }
 
     #[test]
-    fn a_name_one_file_of_a_module_defines_and_another_binds_is_unknown() {
+    fn a_name_one_file_of_a_module_defines_and_another_binds_names_one_of_the_two() {
         let files = twins(
             "pub struct A;\n",
             "pub use crate::cli::A;\n",
             "fn f() {\n    crate::m::A;\n}\n",
         );
 
-        assert!(named_of(&files).contains(&"src/user.rs:2 ?".to_owned()));
+        assert!(named_of(&files).contains(&"src/user.rs:2 src/m.rs or src/twin.rs".to_owned()));
     }
 
     #[test]
@@ -1509,10 +1561,10 @@ mod tests {
     }
 
     #[test]
-    fn a_module_two_files_hold_names_neither_for_a_name_neither_holds() {
+    fn a_name_neither_file_of_a_module_holds_names_one_of_the_two() {
         let files = twins("\n", "\n", "fn f() {\n    crate::m::C;\n}\n");
 
-        assert!(named_of(&files).contains(&"src/user.rs:2 ?".to_owned()));
+        assert!(named_of(&files).contains(&"src/user.rs:2 src/m.rs or src/twin.rs".to_owned()));
     }
 
     #[test]

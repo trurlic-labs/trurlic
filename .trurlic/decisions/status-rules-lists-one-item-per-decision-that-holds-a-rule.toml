@@ -1,14 +1,13 @@
 component = "tools"
 choice = "status section rules lists one item per decision that has a rule, with what its governing rule finds and, apart, what a revision's rule finds"
-reason = "The owner reads what supports each decision, so the section lists decisions, not imports. A result is the first of broken, unknown_node and undecided that applies, else held. An item lists at most ten offences and ten unknown entries of each rule and counts the rest, because check lists every one. The section reads the code tree, so status computes it only when section names it."
+reason = "The owner reads what supports each decision, so the section lists decisions, not imports. A result is the first of broken, unknown_node and undecided that applies, else held. An item lists at most ten offences, ten unknown entries and ten undecided names of each rule and counts the rest in omitted, because check lists every one. The section reads the code tree, so status computes it only when section names it."
 alternatives = [
     "One item per offending import, as check lists them: one broken rule would fill every page",
     "Every offence of a rule in its item: one rule broken at hundreds of lines would be too large for a page",
     "The rules in the default report: they read every source file of the tree, which most status calls do not need",
 ]
-status = "accepted"
-accepted_via = "elicitation"
-origin = "decision cleanup"
+status = "proposed"
+origin = "an undecided rule lists each name it cannot judge at its file and line, and a name whose every cfg twin a rule forbids breaks it"
 created = "2026-12-02T16:51:39.511894250Z"
 anchors = [
     { file = "src/tools/part.rs", symbol = "Listed::page" },
@@ -23,5 +22,19 @@ depends_on = [
 ]
 
 [proof.test]
+file = "tests/integration/rules.rs"
+symbol = "status_lists_each_decision_that_holds_a_rule_with_what_its_rules_find"
+
+[accepted_text]
+choice = "status section rules lists one item per decision that has a rule, with what its governing rule finds and, apart, what a revision's rule finds"
+reason = "The owner reads what supports each decision, so the section lists decisions, not imports. A result is the first of broken, unknown_node and undecided that applies, else held. An item lists at most ten offences and ten unknown entries of each rule and counts the rest, because check lists every one. The section reads the code tree, so status computes it only when section names it."
+alternatives = [
+    "One item per offending import, as check lists them: one broken rule would fill every page",
+    "Every offence of a rule in its item: one rule broken at hundreds of lines would be too large for a page",
+    "The rules in the default report: they read every source file of the tree, which most status calls do not need",
+]
+accepted_via = "elicitation"
+
+[accepted_text.proof.test]
 file = "tests/integration/rules.rs"
 symbol = "status_lists_each_decision_that_holds_a_rule_with_what_its_rules_find"

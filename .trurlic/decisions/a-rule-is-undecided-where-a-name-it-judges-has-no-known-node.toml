@@ -1,21 +1,37 @@
 component = "code"
+choice = "A rule is undecided, never held, where a name under a judged node has no node the facts can tell; each such name is listed at its file and line with its spelling and Cause"
+reason = "A verdict of held means nothing under the node names a forbidden node, so a name the facts cannot place keeps the rule from holding without breaking it. Each is listed at its judged node, file and line with its spelling and Cause, so the owner finds what keeps the rule undecided. A refused source file, a file of a language whose imports are not read and an unread manifest make all their names unknown, listed by file alone. A name of one of several files the reading cannot choose between, cfg twins of a module or the files that define or export one macro, breaks the rule at its line where the rule allows none of them, and leaves it undecided where it allows some. A glob name of another file's module names that module. A file of a kind with no resolver names nothing."
+alternatives = [
+    "Undecided wherever an import does not resolve: glob and macro names would leave most rules undecided while their node is known",
+    "Skip a source file that has no index: a rule would hold over a node whose names the facts never read",
+    "Count the unknown names by Cause alone: nobody can find the name that keeps a rule undecided",
+    "Leave a name of one of several files unknown: a rule that allows none of them would stay undecided, though every build breaks it",
+]
+status = "proposed"
+origin = "an undecided rule lists each name it cannot judge at its file and line, and a name whose every cfg twin a rule forbids breaks it"
+created = "2026-12-02T16:14:01.293502299Z"
+anchors = [
+    { file = "src/code/facts/imports.rs", symbol = "Resolver::naming_of" },
+    { file = "src/code/facts/names.rs", symbol = "Cause" },
+    { file = "src/code/facts/names.rs", symbol = "unknown_whole" },
+    { file = "src/code/facts/reading.rs", symbol = "Resolver::named" },
+    { file = "src/code/facts/rule.rs", symbol = "CodeTree::judge_name" },
+    { file = "src/code/facts/rule.rs", symbol = "Judgment" },
+]
+
+[proof.test]
+file = "src/code/facts/rule.rs"
+symbol = "tests::a_name_the_resolver_cannot_tell_leaves_a_rule_undecided"
+
+[accepted_text]
 choice = "A rule is undecided, never held, where a name under a judged node has no node the facts can tell; each such name is counted by Cause"
 reason = "A verdict of held means that nothing under the node names a forbidden node, so a name that the facts cannot place keeps the rule from holding without breaking it. A refused source file, a file of a language whose imports are not read and an unread manifest make all their names unknown. A glob or macro name of another file's module names that module, so the rule can judge it. A file of a kind with no resolver names nothing."
 alternatives = [
     "Undecided wherever an import does not resolve: glob and macro names would leave most rules undecided while their node is known",
     "Skip a source file that has no index: a rule would hold over a node whose names the facts never read",
 ]
-status = "accepted"
 accepted_via = "elicitation"
-origin = "decision cleanup"
-created = "2026-12-02T16:14:01.293502299Z"
-anchors = [
-    { file = "src/code/facts/names.rs", symbol = "Cause" },
-    { file = "src/code/facts/names.rs", symbol = "unknown_whole" },
-    { file = "src/code/facts/reading.rs", symbol = "Resolver::named" },
-    { file = "src/code/facts/rule.rs", symbol = "Judgment" },
-]
 
-[proof.test]
+[accepted_text.proof.test]
 file = "src/code/facts/rule.rs"
 symbol = "tests::a_name_the_resolver_cannot_tell_leaves_a_rule_undecided"

@@ -8,7 +8,7 @@
     "graph_errors": 0,
     "notes": 4,
     "unknown_node_errors": 1,
-    "warnings": 2
+    "warnings": 3
   },
   "exit_code": 1,
   "history": [],
@@ -88,12 +88,11 @@
       "finding": {
         "kind": "undecided",
         "severity": "warning",
-        "undecided": [
-          {
-            "cause": "unread_language",
-            "count": 1
-          }
-        ]
+        "undecided": {
+          "cause": "unread_language",
+          "file": "scripts/tool.py",
+          "node": "scripts"
+        }
       },
       "rule": "governing"
     },
@@ -102,12 +101,26 @@
       "finding": {
         "kind": "undecided",
         "severity": "warning",
-        "undecided": [
-          {
-            "cause": "unread_language",
-            "count": 1
-          }
-        ]
+        "undecided": {
+          "cause": "unread_language",
+          "file": "scripts/tool.py",
+          "node": "scripts"
+        }
+      },
+      "rule": "governing"
+    },
+    {
+      "decision": "undecided",
+      "finding": {
+        "kind": "undecided",
+        "severity": "warning",
+        "undecided": {
+          "cause": "unknown_name",
+          "file": "src/d.rs",
+          "line": 3,
+          "name": "crate::$m::run",
+          "node": "src/d.rs"
+        }
       },
       "rule": "governing"
     },
@@ -139,12 +152,11 @@
       "finding": {
         "kind": "undecided",
         "severity": "note",
-        "undecided": [
-          {
-            "cause": "unread_language",
-            "count": 1
-          }
-        ]
+        "undecided": {
+          "cause": "unread_language",
+          "file": "scripts/tool.py",
+          "node": "scripts"
+        }
       },
       "rule": "governing"
     },
@@ -158,6 +170,6 @@
       "rule": "governing"
     }
   ],
-  "total": 11,
+  "total": 12,
   "unread_worktrees": []
 }

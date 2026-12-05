@@ -1505,7 +1505,7 @@
         "readOnlyHint": true,
         "title": "Status"
       },
-      "description": "The decision graph at a glance: its counts, the `[quality]` rules (counted), its validation issues, what a shared graph's history lacks, the decisions of each component, and `lint`: each rule of the quality bar a stored decision breaks, the decisions with only file anchors, and the best pairs of likely duplicate decisions, counted by kind. The call judges the bar's limits and compares no pair. `section: \"lint\"` also compares the pairs within a work bound (`counts.lint.pairs`) and judges the bar's patterns, `warn` ones too, by decision name within a byte bound (`counts.lint.patterns.next`: where `from` reads on). A list past the budget gives `omitted` and `more`, where the rest is; `section` gives one section the whole budget. `origin` narrows counts and findings to its decisions. `section: \"anchors\"` alone reads the code tree: the anchors unresolved here (stale or pending; see `trurlic check`), malformed, not_test (a proof's test is none), ambiguous, unverified (an unread file or test) or weak (a bare name ten or more files define), each with its `part`, `anchor` or `proof`. `section: \"queue\"` alone: the proposed decisions in the owner's order, totals by flag and origin, paged by `from`. `section: \"rules\"` alone reads the code tree: each decision a rule holds, the result of its governing rule and apart a revised one (`broken`, by offending name; `unknown_node`; `undecided`, by cause; `held`) and its `check` severity, paged by `from`. A rule reads each `cfg` branch and target apart, no file no resolver reads. It misses macro output, `self`/`super` in `macro_rules!`, 2015 paths, methods, fields, the target-to-library link and registry crates; reads a value a `use` binds outside the crate or file as a type, falsely held where a glob or outer scope binds it as one; and reads past an outside glob or a block macro's `use`: either may break, never hold. `section: \"decision\"` with `name`: that decision whole with its edges, anchors and likely duplicates; `truncated` names each cut past the budget, the file holding all.",
+      "description": "The decision graph at a glance: its counts, the `[quality]` rules (counted), its validation issues, what a shared graph's history lacks, the decisions of each component, and `lint`: each rule of the quality bar a stored decision breaks, the decisions with only file anchors, and the best pairs of likely duplicate decisions, counted by kind. The call judges the bar's limits and compares no pair. `section: \"lint\"` also compares the pairs within a work bound (`counts.lint.pairs`) and judges the bar's patterns, `warn` ones too, by decision name within a byte bound (`counts.lint.patterns.next`: where `from` reads on). A list past the budget gives `omitted` and `more`, where the rest is; `section` gives one section the whole budget. `origin` narrows counts and findings to its decisions. `section: \"anchors\"` alone reads the code tree: the anchors unresolved here (stale or pending; see `trurlic check`), malformed, not_test (a proof's test is none), ambiguous, unverified (an unread file or test) or weak (a bare name ten or more files define), each with its `part`, `anchor` or `proof`. `section: \"queue\"` alone: the proposed decisions in the owner's order, totals by flag and origin, paged by `from`. `section: \"rules\"` alone reads the code tree: each decision a rule holds, the result of its governing rule and apart a revised one (`broken`, by offending name; `unknown_node`; `undecided`, by name; `held`) and its `check` severity, paged by `from`. A rule reads each `cfg` branch and target apart, no file no resolver reads. It misses macro output, `self`/`super` in `macro_rules!`, 2015 paths, methods, fields, the target-to-library link and registry crates; reads a value a `use` binds outside the crate or file as a type, falsely held where a glob or outer scope binds it as one; and reads past an outside glob or a block macro's `use`: either may break, never hold. `section: \"decision\"` with `name`: that decision whole with its edges, anchors and likely duplicates; `truncated` names each cut past the budget, the file holding all.",
       "inputSchema": {
         "additionalProperties": false,
         "properties": {
@@ -2764,7 +2764,7 @@
                         "type": "array"
                       },
                       "omitted": {
-                        "description": "The offences and unknown entries left out: `trurlic check` lists every one.",
+                        "description": "The offences, unknown entries and undecided names left out: `trurlic check` lists every one.",
                         "minimum": 0,
                         "type": "integer"
                       },
@@ -2788,23 +2788,36 @@
                         "type": "string"
                       },
                       "undecided": {
-                        "description": "How many names under the judged nodes have no node the index can tell, by cause.",
+                        "description": "The first names under the judged nodes the rule cannot judge, and files whose names are all so, by judged node, file, line and name.",
                         "items": {
                           "additionalProperties": false,
                           "properties": {
                             "cause": {
-                              "description": "`unknown_name`, a path whose named node the resolver cannot tell; `refused_file`, a source file the index refused; `unread_language`, a source file of a language whose imports the index does not read; `unknown_crate`, a crate whose manifest is unread or a dependency's crate the walk does not hold.",
+                              "description": "`unknown_name`, a path whose named node the resolver cannot tell, or a name of one of several files (`cfg` twins, a macro several files define) of which the rule allows some alone; `refused_file`, a source file the index refused; `unread_language`, a source file of a language whose imports the index does not read; `unknown_crate`, a crate whose manifest is unread or a dependency's crate the walk does not hold.",
                               "type": "string"
                             },
-                            "count": {
-                              "description": "The names of that cause, a file whose names are all unknown counted once.",
+                            "file": {
+                              "description": "The file that writes it, by its path from the code root.",
+                              "type": "string"
+                            },
+                            "line": {
+                              "description": "The line that writes it: an import's last segment, a dependency's key. Absent, with `name`, for a file whose names are all unknown.",
                               "minimum": 0,
                               "type": "integer"
+                            },
+                            "name": {
+                              "description": "The name as the file spells it: a path's segments joined by `::`, a macro invoked by its name alone with its `!`, a dependency's key.",
+                              "type": "string"
+                            },
+                            "node": {
+                              "description": "The judged node whose code writes the name, by its address.",
+                              "type": "string"
                             }
                           },
                           "required": [
-                            "cause",
-                            "count"
+                            "node",
+                            "file",
+                            "cause"
                           ],
                           "type": "object"
                         },
@@ -2864,7 +2877,7 @@
                         "type": "array"
                       },
                       "omitted": {
-                        "description": "The offences and unknown entries left out: `trurlic check` lists every one.",
+                        "description": "The offences, unknown entries and undecided names left out: `trurlic check` lists every one.",
                         "minimum": 0,
                         "type": "integer"
                       },
@@ -2888,23 +2901,36 @@
                         "type": "string"
                       },
                       "undecided": {
-                        "description": "How many names under the judged nodes have no node the index can tell, by cause.",
+                        "description": "The first names under the judged nodes the rule cannot judge, and files whose names are all so, by judged node, file, line and name.",
                         "items": {
                           "additionalProperties": false,
                           "properties": {
                             "cause": {
-                              "description": "`unknown_name`, a path whose named node the resolver cannot tell; `refused_file`, a source file the index refused; `unread_language`, a source file of a language whose imports the index does not read; `unknown_crate`, a crate whose manifest is unread or a dependency's crate the walk does not hold.",
+                              "description": "`unknown_name`, a path whose named node the resolver cannot tell, or a name of one of several files (`cfg` twins, a macro several files define) of which the rule allows some alone; `refused_file`, a source file the index refused; `unread_language`, a source file of a language whose imports the index does not read; `unknown_crate`, a crate whose manifest is unread or a dependency's crate the walk does not hold.",
                               "type": "string"
                             },
-                            "count": {
-                              "description": "The names of that cause, a file whose names are all unknown counted once.",
+                            "file": {
+                              "description": "The file that writes it, by its path from the code root.",
+                              "type": "string"
+                            },
+                            "line": {
+                              "description": "The line that writes it: an import's last segment, a dependency's key. Absent, with `name`, for a file whose names are all unknown.",
                               "minimum": 0,
                               "type": "integer"
+                            },
+                            "name": {
+                              "description": "The name as the file spells it: a path's segments joined by `::`, a macro invoked by its name alone with its `!`, a dependency's key.",
+                              "type": "string"
+                            },
+                            "node": {
+                              "description": "The judged node whose code writes the name, by its address.",
+                              "type": "string"
                             }
                           },
                           "required": [
-                            "cause",
-                            "count"
+                            "node",
+                            "file",
+                            "cause"
                           ],
                           "type": "object"
                         },
@@ -3774,7 +3800,7 @@
                           "type": "array"
                         },
                         "omitted": {
-                          "description": "The offences and unknown entries left out: `trurlic check` lists every one.",
+                          "description": "The offences, unknown entries and undecided names left out: `trurlic check` lists every one.",
                           "minimum": 0,
                           "type": "integer"
                         },
@@ -3798,23 +3824,36 @@
                           "type": "string"
                         },
                         "undecided": {
-                          "description": "How many names under the judged nodes have no node the index can tell, by cause.",
+                          "description": "The first names under the judged nodes the rule cannot judge, and files whose names are all so, by judged node, file, line and name.",
                           "items": {
                             "additionalProperties": false,
                             "properties": {
                               "cause": {
-                                "description": "`unknown_name`, a path whose named node the resolver cannot tell; `refused_file`, a source file the index refused; `unread_language`, a source file of a language whose imports the index does not read; `unknown_crate`, a crate whose manifest is unread or a dependency's crate the walk does not hold.",
+                                "description": "`unknown_name`, a path whose named node the resolver cannot tell, or a name of one of several files (`cfg` twins, a macro several files define) of which the rule allows some alone; `refused_file`, a source file the index refused; `unread_language`, a source file of a language whose imports the index does not read; `unknown_crate`, a crate whose manifest is unread or a dependency's crate the walk does not hold.",
                                 "type": "string"
                               },
-                              "count": {
-                                "description": "The names of that cause, a file whose names are all unknown counted once.",
+                              "file": {
+                                "description": "The file that writes it, by its path from the code root.",
+                                "type": "string"
+                              },
+                              "line": {
+                                "description": "The line that writes it: an import's last segment, a dependency's key. Absent, with `name`, for a file whose names are all unknown.",
                                 "minimum": 0,
                                 "type": "integer"
+                              },
+                              "name": {
+                                "description": "The name as the file spells it: a path's segments joined by `::`, a macro invoked by its name alone with its `!`, a dependency's key.",
+                                "type": "string"
+                              },
+                              "node": {
+                                "description": "The judged node whose code writes the name, by its address.",
+                                "type": "string"
                               }
                             },
                             "required": [
-                              "cause",
-                              "count"
+                              "node",
+                              "file",
+                              "cause"
                             ],
                             "type": "object"
                           },
@@ -3874,7 +3913,7 @@
                           "type": "array"
                         },
                         "omitted": {
-                          "description": "The offences and unknown entries left out: `trurlic check` lists every one.",
+                          "description": "The offences, unknown entries and undecided names left out: `trurlic check` lists every one.",
                           "minimum": 0,
                           "type": "integer"
                         },
@@ -3898,23 +3937,36 @@
                           "type": "string"
                         },
                         "undecided": {
-                          "description": "How many names under the judged nodes have no node the index can tell, by cause.",
+                          "description": "The first names under the judged nodes the rule cannot judge, and files whose names are all so, by judged node, file, line and name.",
                           "items": {
                             "additionalProperties": false,
                             "properties": {
                               "cause": {
-                                "description": "`unknown_name`, a path whose named node the resolver cannot tell; `refused_file`, a source file the index refused; `unread_language`, a source file of a language whose imports the index does not read; `unknown_crate`, a crate whose manifest is unread or a dependency's crate the walk does not hold.",
+                                "description": "`unknown_name`, a path whose named node the resolver cannot tell, or a name of one of several files (`cfg` twins, a macro several files define) of which the rule allows some alone; `refused_file`, a source file the index refused; `unread_language`, a source file of a language whose imports the index does not read; `unknown_crate`, a crate whose manifest is unread or a dependency's crate the walk does not hold.",
                                 "type": "string"
                               },
-                              "count": {
-                                "description": "The names of that cause, a file whose names are all unknown counted once.",
+                              "file": {
+                                "description": "The file that writes it, by its path from the code root.",
+                                "type": "string"
+                              },
+                              "line": {
+                                "description": "The line that writes it: an import's last segment, a dependency's key. Absent, with `name`, for a file whose names are all unknown.",
                                 "minimum": 0,
                                 "type": "integer"
+                              },
+                              "name": {
+                                "description": "The name as the file spells it: a path's segments joined by `::`, a macro invoked by its name alone with its `!`, a dependency's key.",
+                                "type": "string"
+                              },
+                              "node": {
+                                "description": "The judged node whose code writes the name, by its address.",
+                                "type": "string"
                               }
                             },
                             "required": [
-                              "cause",
-                              "count"
+                              "node",
+                              "file",
+                              "cause"
                             ],
                             "type": "object"
                           },
@@ -5007,7 +5059,7 @@
                           "type": "array"
                         },
                         "omitted": {
-                          "description": "The offences and unknown entries left out: `trurlic check` lists every one.",
+                          "description": "The offences, unknown entries and undecided names left out: `trurlic check` lists every one.",
                           "minimum": 0,
                           "type": "integer"
                         },
@@ -5031,23 +5083,36 @@
                           "type": "string"
                         },
                         "undecided": {
-                          "description": "How many names under the judged nodes have no node the index can tell, by cause.",
+                          "description": "The first names under the judged nodes the rule cannot judge, and files whose names are all so, by judged node, file, line and name.",
                           "items": {
                             "additionalProperties": false,
                             "properties": {
                               "cause": {
-                                "description": "`unknown_name`, a path whose named node the resolver cannot tell; `refused_file`, a source file the index refused; `unread_language`, a source file of a language whose imports the index does not read; `unknown_crate`, a crate whose manifest is unread or a dependency's crate the walk does not hold.",
+                                "description": "`unknown_name`, a path whose named node the resolver cannot tell, or a name of one of several files (`cfg` twins, a macro several files define) of which the rule allows some alone; `refused_file`, a source file the index refused; `unread_language`, a source file of a language whose imports the index does not read; `unknown_crate`, a crate whose manifest is unread or a dependency's crate the walk does not hold.",
                                 "type": "string"
                               },
-                              "count": {
-                                "description": "The names of that cause, a file whose names are all unknown counted once.",
+                              "file": {
+                                "description": "The file that writes it, by its path from the code root.",
+                                "type": "string"
+                              },
+                              "line": {
+                                "description": "The line that writes it: an import's last segment, a dependency's key. Absent, with `name`, for a file whose names are all unknown.",
                                 "minimum": 0,
                                 "type": "integer"
+                              },
+                              "name": {
+                                "description": "The name as the file spells it: a path's segments joined by `::`, a macro invoked by its name alone with its `!`, a dependency's key.",
+                                "type": "string"
+                              },
+                              "node": {
+                                "description": "The judged node whose code writes the name, by its address.",
+                                "type": "string"
                               }
                             },
                             "required": [
-                              "cause",
-                              "count"
+                              "node",
+                              "file",
+                              "cause"
                             ],
                             "type": "object"
                           },
@@ -5107,7 +5172,7 @@
                           "type": "array"
                         },
                         "omitted": {
-                          "description": "The offences and unknown entries left out: `trurlic check` lists every one.",
+                          "description": "The offences, unknown entries and undecided names left out: `trurlic check` lists every one.",
                           "minimum": 0,
                           "type": "integer"
                         },
@@ -5131,23 +5196,36 @@
                           "type": "string"
                         },
                         "undecided": {
-                          "description": "How many names under the judged nodes have no node the index can tell, by cause.",
+                          "description": "The first names under the judged nodes the rule cannot judge, and files whose names are all so, by judged node, file, line and name.",
                           "items": {
                             "additionalProperties": false,
                             "properties": {
                               "cause": {
-                                "description": "`unknown_name`, a path whose named node the resolver cannot tell; `refused_file`, a source file the index refused; `unread_language`, a source file of a language whose imports the index does not read; `unknown_crate`, a crate whose manifest is unread or a dependency's crate the walk does not hold.",
+                                "description": "`unknown_name`, a path whose named node the resolver cannot tell, or a name of one of several files (`cfg` twins, a macro several files define) of which the rule allows some alone; `refused_file`, a source file the index refused; `unread_language`, a source file of a language whose imports the index does not read; `unknown_crate`, a crate whose manifest is unread or a dependency's crate the walk does not hold.",
                                 "type": "string"
                               },
-                              "count": {
-                                "description": "The names of that cause, a file whose names are all unknown counted once.",
+                              "file": {
+                                "description": "The file that writes it, by its path from the code root.",
+                                "type": "string"
+                              },
+                              "line": {
+                                "description": "The line that writes it: an import's last segment, a dependency's key. Absent, with `name`, for a file whose names are all unknown.",
                                 "minimum": 0,
                                 "type": "integer"
+                              },
+                              "name": {
+                                "description": "The name as the file spells it: a path's segments joined by `::`, a macro invoked by its name alone with its `!`, a dependency's key.",
+                                "type": "string"
+                              },
+                              "node": {
+                                "description": "The judged node whose code writes the name, by its address.",
+                                "type": "string"
                               }
                             },
                             "required": [
-                              "cause",
-                              "count"
+                              "node",
+                              "file",
+                              "cause"
                             ],
                             "type": "object"
                           },

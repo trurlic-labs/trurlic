@@ -10,14 +10,14 @@
 //!
 //! A page lists the decisions from `from` on, those named it or after,
 //! while they fit the budget, and names in `next` the first it leaves
-//! out. An item lists at most [`MAX_LISTED`] offences and as many unknown
-//! entries of each rule, and counts the rest; one past the room of a page
-//! has its longest paths cut until it fits, its fix prompt, bounded by
-//! construction (`fix.rs`), never cut.
+//! out. An item lists at most [`MAX_LISTED`] offences, as many unknown
+//! entries and as many undecided names of each rule, and counts the rest;
+//! one past the room of a page has its longest paths cut until it fits,
+//! its fix prompt, bounded by construction (`fix.rs`), never cut.
 
 use crate::lint::Severity;
 use crate::lint::rules::{
-    Breach, CauseCount, DecisionRules, RuleFinding, RuleJudgment, RuleResult, holds_rule,
+    Breach, DecisionRules, RuleFinding, RuleJudgment, RuleResult, Undecided, holds_rule,
 };
 use crate::sources;
 use crate::store::{Decision, ProjectState, Store};
@@ -32,7 +32,8 @@ use super::lint::is_under;
 use super::section::Section;
 use crate::tools::part::{Listed, Part};
 
-/// The offences, and the unknown entries, an item lists of one rule.
+/// The offences, the unknown entries and the undecided names an item
+/// lists of one rule, each.
 const MAX_LISTED: usize = 10;
 
 /// A decision that holds a rule, as the section lists it.
@@ -59,8 +60,10 @@ pub(crate) struct JudgmentItem {
     pub(crate) offences: Vec<Breach>,
     /// The first entries that name no node, sorted.
     pub(crate) unknown_nodes: Vec<String>,
-    pub(crate) undecided: Vec<CauseCount>,
-    /// The offences and unknown entries the item leaves out.
+    /// The first names the rule cannot judge, sorted.
+    pub(crate) undecided: Vec<Undecided>,
+    /// The offences, unknown entries and undecided names the item leaves
+    /// out.
     pub(crate) omitted: usize,
 }
 
@@ -164,15 +167,23 @@ impl RulesItem {
     }
 
     /// The texts it lists, which a page may cut: its choice, and each
-    /// path of an offence and each unknown entry, of both rules; never its
-    /// fix prompt, which its own bound holds.
+    /// path of an offence, each unknown entry and each path and name of an
+    /// undecided name, of both rules; never its fix prompt, which its own
+    /// bound holds.
     pub(in crate::tools) fn paths(&mut self) -> Vec<&mut String> {
         let judged = [self.governing.as_mut(), self.revised.as_mut()];
         let judged = judged.into_iter().flatten();
         let paths = judged.flat_map(|judged| {
             let offences = judged.offences.iter_mut();
             let offences = offences.flat_map(|o| [&mut o.node, &mut o.file, &mut o.named]);
-            offences.chain(judged.unknown_nodes.iter_mut())
+            let undecided = judged.undecided.iter_mut().flat_map(|undecided| {
+                let name = undecided.written.as_mut().map(|written| &mut written.name);
+                [Some(&mut undecided.node), Some(&mut undecided.file), name]
+            });
+            let undecided = undecided.flatten();
+            offences
+                .chain(judged.unknown_nodes.iter_mut())
+                .chain(undecided)
         });
         std::iter::once(&mut self.choice).chain(paths).collect()
     }
@@ -196,8 +207,14 @@ impl JudgmentItem {
                 RuleFinding::UnknownNode(entry) if item.unknown_nodes.len() < MAX_LISTED => {
                     item.unknown_nodes.push(entry);
                 }
-                RuleFinding::Broken(_) | RuleFinding::UnknownNode(_) => item.omitted += 1,
-                RuleFinding::Undecided(causes) => item.undecided = causes,
+                RuleFinding::Undecided(undecided) if item.undecided.len() < MAX_LISTED => {
+                    item.undecided.push(undecided);
+                }
+                RuleFinding::Broken(_)
+                | RuleFinding::UnknownNode(_)
+                | RuleFinding::Undecided(_) => {
+                    item.omitted += 1;
+                }
             }
         }
         item
@@ -255,14 +272,14 @@ impl Output for JudgmentItem {
         let unknown = "The first entries of the rule that name no node of the code tree, \
                        sorted.";
         fields.required("unknown_nodes", unknown, &Texts, |item| &item.unknown_nodes);
-        let undecided = "How many names under the judged nodes have no node the index can \
-                         tell, by cause.";
+        let undecided = "The first names under the judged nodes the rule cannot judge, and \
+                         files whose names are all so, by judged node, file, line and name.";
         let kind = Items {
-            item: Nested::<CauseCount>::new(),
+            item: Nested::<Undecided>::new(),
         };
         fields.required("undecided", undecided, &kind, |item| &item.undecided);
-        let omitted = "The offences and unknown entries left out: `trurlic check` lists every \
-                       one.";
+        let omitted = "The offences, unknown entries and undecided names left out: `trurlic \
+                       check` lists every one.";
         fields.optional("omitted", omitted, &Count, |item| {
             (item.omitted > 0).then_some(&item.omitted)
         });
@@ -283,16 +300,32 @@ impl Output for Breach {
     }
 }
 
-impl Output for CauseCount {
+impl Output for Undecided {
     fn declare(fields: &mut Shown<'_, Self>) {
-        let cause = "`unknown_name`, a path whose named node the resolver cannot tell; \
-                     `refused_file`, a source file the index refused; `unread_language`, a \
-                     source file of a language whose imports the index does not read; \
-                     `unknown_crate`, a crate whose manifest is unread or a dependency's crate \
-                     the walk does not hold.";
-        fields.required("cause", cause, &Str, |count| count.cause);
-        let count = "The names of that cause, a file whose names are all unknown counted once.";
-        fields.required("count", count, &Count, |count| &count.count);
+        let node = "The judged node whose code writes the name, by its address.";
+        fields.required("node", node, &Str, |undecided| &undecided.node);
+        let file = "The file that writes it, by its path from the code root.";
+        fields.required("file", file, &Str, |undecided| &undecided.file);
+        let line = "The line that writes it: an import's last segment, a dependency's key. \
+                    Absent, with `name`, for a file whose names are all unknown.";
+        fields.optional("line", line, &Count, |undecided| {
+            undecided.written.as_ref().map(|written| &written.line)
+        });
+        let name = "The name as the file spells it: a path's segments joined by `::`, a \
+                    macro invoked by its name alone with its `!`, a dependency's key.";
+        fields.optional("name", name, &Str, |undecided| {
+            undecided
+                .written
+                .as_ref()
+                .map(|written| written.name.as_str())
+        });
+        let cause = "`unknown_name`, a path whose named node the resolver cannot tell, or a \
+                     name of one of several files (`cfg` twins, a macro several files define) \
+                     of which the rule allows some alone; `refused_file`, a source file the index refused; \
+                     `unread_language`, a source file of a language whose imports the index \
+                     does not read; `unknown_crate`, a crate whose manifest is unread or a \
+                     dependency's crate the walk does not hold.";
+        fields.required("cause", cause, &Str, |undecided| undecided.cause);
     }
 }
 
@@ -314,6 +347,41 @@ impl Output for RuleCounts {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::code::testing::facts;
+    use crate::code::{CodeTree, Judge};
+    use crate::lint::rules::judged;
+    use crate::store::testing::{rule, sample_decision};
+
+    #[test]
+    fn an_item_lists_the_first_undecided_names_and_counts_the_rest() {
+        let paths: String = (0..MAX_LISTED + 2)
+            .map(|n| format!("        crate::$m::f{n}();\n"))
+            .collect();
+        let a = format!("macro_rules! each {{\n    ($m:ident) => {{\n{paths}    }};\n}}\n");
+        let files = [
+            ("Cargo.toml", "[package]\nname = \"p\"\n"),
+            ("src/lib.rs", "mod a;\n"),
+            ("src/a.rs", a.as_str()),
+        ];
+        let facts = facts(&files, &[]);
+        let tree = CodeTree::of(&facts, []);
+        let mut decision = sample_decision("project");
+        decision.proof = Some(rule(&["src/a.rs"], &[]));
+        let [rules] =
+            <[DecisionRules<'_>; 1]>::try_from(judged(&[("d", &decision)], &mut Judge::of(&tree)))
+                .unwrap();
+
+        let item = RulesItem::of(rules, &decision);
+
+        let governing = item.governing.unwrap();
+        let lines: Vec<Option<usize>> = governing
+            .undecided
+            .iter()
+            .map(|undecided| undecided.written.as_ref().map(|written| written.line))
+            .collect();
+        assert_eq!(lines, (3..3 + MAX_LISTED).map(Some).collect::<Vec<_>>());
+        assert_eq!(governing.omitted, 2);
+    }
 
     /// An item whose paths pass a page's room alone is listed with its
     /// longest paths cut until it fits, each ending in the count of the

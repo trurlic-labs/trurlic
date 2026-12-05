@@ -304,6 +304,23 @@ impl RustFacts {
             .map_or(&[], |binders| &binders.first_steps)
     }
 
+    /// The path whose last step is at `last`, its segments as spelled,
+    /// joined by `::`.
+    pub(in crate::code) fn spelled(&self, last: usize) -> String {
+        let mut segments = Vec::new();
+        let mut at = last;
+        while let Some(step) = self.steps.get(at) {
+            segments.push(step.segment.as_str());
+            match step.before {
+                Before::Step(before) if before < at => at = before,
+                // Each step's own is below it, so the walk back ends.
+                Before::Step(_) | Before::Start(_) => break,
+            }
+        }
+        segments.reverse();
+        segments.join("::")
+    }
+
     /// The first step of the path the step at `at` is of, where its chain
     /// of steps starts.
     pub(in crate::code) fn first_of(&self, at: usize) -> usize {

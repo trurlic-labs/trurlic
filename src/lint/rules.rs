@@ -36,11 +36,9 @@ pub(crate) struct RuleJudgment {
     binds: bool,
     /// Each name that breaks it, sorted by judged node, file, line and
     /// node named; each entry that names no node of the tree, sorted;
-    /// then its undecided names, every cause in one finding.
+    /// then each name it cannot judge, sorted by judged node, file, line
+    /// and name.
     pub(crate) findings: Vec<RuleFinding>,
-    /// The address of each judged node an undecided name lies under,
-    /// sorted.
-    pub(crate) undecided_nodes: Vec<String>,
 }
 
 /// One finding of a rule.
@@ -49,8 +47,8 @@ pub(crate) enum RuleFinding {
     Broken(Breach),
     /// An entry of the rule that names no node of the tree.
     UnknownNode(String),
-    /// How many names under its judged nodes are unknown, each cause once.
-    Undecided(Vec<CauseCount>),
+    /// A name under its judged nodes it cannot judge.
+    Undecided(Undecided),
 }
 
 /// A name the code of a judged node writes of a node the rule does not
@@ -66,12 +64,27 @@ pub(crate) struct Breach {
     pub(crate) named: String,
 }
 
-/// How many names a rule cannot place for one cause, by the cause's name:
-/// `unknown_name`, `refused_file`, `unread_language` or `unknown_crate`.
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub(crate) struct CauseCount {
+/// A name the code of a judged node writes that the rule cannot judge,
+/// or a file of it whose names are unknown whole.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub(crate) struct Undecided {
+    /// The address of the judged node.
+    pub(crate) node: String,
+    /// The path of the file that writes it.
+    pub(crate) file: String,
+    /// The name and its line; `None` for a file whose names are unknown
+    /// whole.
+    pub(crate) written: Option<Written>,
+    /// Why, by the cause's name: `unknown_name`, `refused_file`,
+    /// `unread_language` or `unknown_crate`.
     pub(crate) cause: &'static str,
-    pub(crate) count: usize,
+}
+
+/// A name as its file spells it, and the line that writes it.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub(crate) struct Written {
+    pub(crate) line: usize,
+    pub(crate) name: String,
 }
 
 /// What a rule's judgment comes to: the kind of its first finding, in the
@@ -235,23 +248,20 @@ fn judgment(judge: &mut Judge<'_, '_>, rule: &EdgeRule, binds: bool) -> RuleJudg
     });
     let unknown = judged.unknown_nodes.iter();
     let unknown = unknown.map(|&entry| RuleFinding::UnknownNode(entry.to_owned()));
-    let undecided: Vec<CauseCount> = judged
-        .undecided
-        .iter()
-        .map(|(cause, &count)| CauseCount {
-            cause: cause.as_str(),
-            count,
+    let undecided = judged.undecided.into_iter().map(|undecided| {
+        RuleFinding::Undecided(Undecided {
+            node: undecided.node.to_owned(),
+            file: undecided.file.to_owned(),
+            written: undecided.written.map(|written| Written {
+                line: written.line,
+                name: written.name,
+            }),
+            cause: undecided.cause.as_str(),
         })
-        .collect();
-    let undecided = (!undecided.is_empty()).then_some(RuleFinding::Undecided(undecided));
+    });
     RuleJudgment {
         binds,
         findings: broken.chain(unknown).chain(undecided).collect(),
-        undecided_nodes: judged
-            .undecided_nodes
-            .iter()
-            .map(|&node| node.to_owned())
-            .collect(),
     }
 }
 
