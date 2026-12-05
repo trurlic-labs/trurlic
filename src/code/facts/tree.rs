@@ -806,23 +806,14 @@ mod tests {
         // Flat files, each declaring the next: a path one segment deeper
         // in each, which a copy of the path per file made quadratic.
         let count = 16_000;
-        let texts: Vec<String> = (0..count)
-            .map(|n| format!("#[path = \"m{}.rs\"]\nmod m;\n", n + 1))
+        let chain = crate::code::testing::module_chain(count);
+        let files: Vec<(&str, &str)> = chain
+            .iter()
+            .map(|(p, t)| (p.as_str(), t.as_str()))
             .collect();
-        let names: Vec<String> = (0..count).map(|n| format!("src/m{n}.rs")).collect();
-        let mut files = vec![
-            ("Cargo.toml", "[package]\n"),
-            ("src/lib.rs", "#[path = \"m0.rs\"]\nmod m;\n"),
-        ];
-        files.extend(
-            names
-                .iter()
-                .map(String::as_str)
-                .zip(texts.iter().map(String::as_str)),
-        );
         let facts = facts(&files, &[]);
         let tree = CodeTree::of(&facts, []);
-        let last = tree.place(&names[count - 1]).unwrap();
+        let last = tree.place(&format!("src/m{}.rs", count - 1)).unwrap();
         let super::super::places::Module::Rust { path, .. } = last.module else {
             panic!("{last:?}");
         };

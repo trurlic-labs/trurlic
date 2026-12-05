@@ -101,15 +101,18 @@ pub(crate) fn page(verdict: Verdict, from: Option<usize>) -> Result<CheckPage, T
         next: Some(usize::MAX),
     };
     let room = MAX_TOOL_RESULT_BYTES.saturating_sub(json_len(&to_value(&page)));
-    let items = verdict.items.into_iter().skip(start).rev();
-    let mut pending: Vec<(Item, usize)> = items.map(|item| (item, room)).collect();
+    let pending = verdict
+        .items
+        .into_iter()
+        .skip(start)
+        .map(|item| (item, room));
     let filled = fill(
-        &mut pending,
+        pending,
         |item, room| Some(cut_to_fit(item, room, texts, bytes)),
         |item, _| bytes(item),
     );
-    page.omitted = pending.len();
     let after = start + filled.listed.len();
+    page.omitted = total - after;
     page.next = (page.omitted > 0).then_some(after);
     filled.listed.into_iter().for_each(|item| page.list(item));
     Ok(page)

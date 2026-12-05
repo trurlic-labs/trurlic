@@ -157,33 +157,39 @@ pub(super) struct Filled<T> {
     pub(super) listed: Vec<T>,
     /// Those left out, as none fits a page.
     pub(super) too_large: usize,
+    /// The first item that did not fit beside those listed, as `fitted`
+    /// made it; `None` when the walk ran out first.
+    pub(super) left: Option<T>,
 }
 
-/// The items `pending` holds, the next on top, each with the bytes the
+/// The items `pending` offers in a walk's order, each with the bytes the
 /// items of a page that starts at it may take, taken while they fit the
 /// room of the first. Each is taken as `fitted` makes it fit its own room,
 /// and `bytes` measures it as JSON after the item listed before it, its
 /// comma included. One `fitted` gives none for is counted too large. The
-/// first item that does not fit stays on top of `pending`.
+/// walk ends at the first item that does not fit, which is `left`, and
+/// takes no item after it.
 pub(super) fn fill<T>(
-    pending: &mut Vec<(T, usize)>,
+    pending: impl IntoIterator<Item = (T, usize)>,
     fitted: impl Fn(T, usize) -> Option<T>,
     bytes: impl Fn(&T, Option<&T>) -> usize,
 ) -> Filled<T> {
-    let room = pending.last().map_or(0, |(_, room)| *room);
+    let mut pending = pending.into_iter().peekable();
+    let room = pending.peek().map_or(0, |(_, room)| *room);
     let mut filled = Filled {
         listed: Vec::new(),
         too_large: 0,
+        left: None,
     };
     let mut used = 0;
-    while let Some((item, own)) = pending.pop() {
+    for (item, own) in pending {
         let Some(item) = fitted(item, own) else {
             filled.too_large += 1;
             continue;
         };
         let taken = bytes(&item, filled.listed.last());
         if used + taken > room {
-            pending.push((item, own));
+            filled.left = Some(item);
             break;
         }
         used += taken;
@@ -239,16 +245,15 @@ pub(super) fn page_from<T>(
 ) -> Outcome<Paged<T>> {
     let total = items.len();
     let start = position(from, total)?;
-    let pending = items.into_iter().skip(start).rev();
-    let mut pending: Vec<(T, usize)> = pending.map(|item| (item, room)).collect();
-    let mut filled = fill(&mut pending, fitted, bytes);
-    if filled.listed.is_empty() && filled.too_large == 0 && pending.pop().is_some() {
+    let pending = items.into_iter().skip(start).map(|item| (item, room));
+    let mut filled = fill(pending, fitted, bytes);
+    if filled.listed.is_empty() && filled.too_large == 0 && filled.left.take().is_some() {
         filled.too_large = 1;
     }
     let next = start + filled.listed.len() + filled.too_large;
     Ok(Paged {
         total,
-        after: pending.len(),
+        after: total - next,
         too_large: filled.too_large,
         listed: filled.listed,
         next: (next < total).then_some(next),

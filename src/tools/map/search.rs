@@ -105,9 +105,8 @@ fn page(from: Option<usize>, found: impl FnOnce(Window) -> Search) -> Outcome<Se
         most: room / MIN_HIT_BYTES,
     });
     let start = position(from, found.total)?;
-    let pending = found.hits.into_iter().rev().map(|hit| (hit, room));
-    let mut pending: Vec<(Hit, usize)> = pending.collect();
-    let filled = fill(&mut pending, fitted, |hit, previous| {
+    let pending = found.hits.into_iter().map(|hit| (hit, room));
+    let filled = fill(pending, fitted, |hit, previous| {
         json_len(&to_value(hit)) + usize::from(previous.is_some())
     });
     let after = start + filled.listed.len() + filled.too_large;
@@ -292,14 +291,10 @@ mod tests {
     /// name, its levels walked.
     fn nodes(tree: &CodeTree<'_>) -> Vec<(String, String)> {
         let (mut nodes, mut pending) = (Vec::new(), vec![None]);
+        let state = crate::store::testing::empty_state();
         while let Some(holder) = pending.pop() {
-            let level = crate::sources::level_in(
-                tree,
-                &crate::store::testing::empty_state(),
-                holder.as_deref(),
-            )
-            .unwrap();
-            for child in level.children {
+            let level = crate::sources::level_in(tree, &state, holder.as_deref()).unwrap();
+            for child in level.children() {
                 if child.roles.kind != NodeKind::File {
                     pending.push(Some(child.address.clone()));
                 }

@@ -1,7 +1,8 @@
 //! What the tests read an index through: a file's index, alone or in a
 //! tree of C and C++ headers, the facts of a tree of files, the files
 //! under a directory and those of a fixture tree, each definition's path
-//! and the text of its span, and the inputs several modules' tests share. The boundary tests (`crate::purity`) read a
+//! and the text of its span, and the inputs several modules' tests share,
+//! a chain of modules among them. The boundary tests (`crate::purity`) read a
 //! Rust file's tree, its tokens and its paths through the index's one
 //! reader of Rust paths, and a manifest's index, through it too.
 
@@ -47,6 +48,19 @@ pub(crate) fn facts(files: &[(&str, &str)], other: &[(&str, Entry)]) -> CodeFact
             .map(|(path, entry)| ((*path).to_owned(), entry.clone())),
     );
     CodeFacts::new(entries, walked)
+}
+
+/// A crate of `count` files beside its root, `src/m0.rs` on, its root and
+/// each declaring the next as `m` by a `#[path]`: a chain of modules one
+/// segment deeper in each file, the last declaring a file that is not.
+pub(crate) fn module_chain(count: usize) -> Vec<(String, String)> {
+    let declare = |n: usize| format!("#[path = \"m{n}.rs\"]\nmod m;\n");
+    let mut files = vec![
+        ("Cargo.toml".to_owned(), "[package]\n".to_owned()),
+        ("src/lib.rs".to_owned(), declare(0)),
+    ];
+    files.extend((0..count).map(|n| (format!("src/m{n}.rs"), declare(n + 1))));
+    files
 }
 
 /// Each file under `dir` of `tests/fixtures/`, by its path from `dir`,

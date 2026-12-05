@@ -128,15 +128,14 @@ fn page(mut frame: Frame, from: Option<usize>) -> Outcome<FramePage> {
         next: Some(usize::MAX),
     };
     let room = MAX_TOOL_RESULT_BYTES.saturating_sub(json_len(&to_value(&page)));
-    let pending = items.into_iter().skip(start).rev();
-    let mut pending: Vec<(Item, usize)> = pending.map(|item| (item, room)).collect();
-    let filled = fill(&mut pending, fitted, |item, previous| {
+    let pending = items.into_iter().skip(start).map(|item| (item, room));
+    let filled = fill(pending, fitted, |item, previous| {
         let after = previous.is_some_and(|previous| same_list(previous, item));
         bytes(item) + usize::from(after)
     });
     page.too_large = filled.too_large;
-    page.omitted = pending.len();
     let after = start + filled.listed.len() + filled.too_large;
+    page.omitted = total - after;
     page.next = (page.omitted > 0).then_some(after);
     filled.listed.into_iter().for_each(|item| page.list(item));
     Ok(page)
@@ -553,9 +552,10 @@ mod tests {
     /// unresolved imports its level counts.
     fn files(tree: &CodeTree<'_>) -> Vec<(String, Option<usize>)> {
         let (mut files, mut pending) = (Vec::new(), vec![None]);
+        let state = empty_state();
         while let Some(node) = pending.pop() {
-            let level = crate::sources::level_in(tree, &empty_state(), node.as_deref()).unwrap();
-            for child in level.children {
+            let level = crate::sources::level_in(tree, &state, node.as_deref()).unwrap();
+            for child in level.children() {
                 match child.roles.kind {
                     NodeKind::File => files.push((child.address, child.unresolved_imports)),
                     NodeKind::Directory | NodeKind::Missing => pending.push(Some(child.address)),
