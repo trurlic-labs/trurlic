@@ -7,7 +7,8 @@ alternatives = [
     "git diff-files or git status: rejected because both compare only paths the index holds, and a file taken out of the index is none of them",
     "Run hash-object in the code root: rejected because --stdin-paths reads its paths from the top of the work tree, so a code root below the top would hash other files",
 ]
-status = "proposed"
+status = "accepted"
+accepted_via = "ui"
 origin = "review agrees with git on a file taken out of the index and kept on disk"
 created = "2026-12-05T10:52:20.091203829Z"
 anchors = [

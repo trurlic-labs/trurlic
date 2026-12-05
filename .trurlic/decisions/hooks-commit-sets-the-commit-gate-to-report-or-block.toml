@@ -8,7 +8,8 @@ alternatives = [
     "Read the mode at HEAD alone: the commit that turns block on is judged by report, with whatever it carries",
     "Take a project.toml that does not parse as block: a project that reports would refuse commits once its file broke",
 ]
-status = "proposed"
+status = "accepted"
+accepted_via = "ui"
 origin = "the commit gate judges a commit by the stricter of the mode at HEAD and the mode the commit holds"
 created = "2026-12-03T14:16:48.159652734Z"
 anchors = [
@@ -23,17 +24,3 @@ anchors = [
 [proof.test]
 file = "tests/integration/hook.rs"
 symbol = "a_commit_that_stages_report_beside_a_break_is_refused_where_head_blocks"
-
-[accepted_text]
-choice = "[hooks] commit in project.toml is report or block, report when absent, and the commit gate reads it from the project.toml on disk"
-reason = "Whether a finding refuses a commit is a rule of the team, so it is in the graph that every clone shares, not in a hook file under .git. Report is the default, so a hook installed in a project whose check already fails does not stop every commit. Store::commit_gate reads the project.toml on disk, so a commit that stages a new mode is judged by the mode in force. When project.toml does not parse, the gate prints that it did not check the commit and lets it through."
-alternatives = [
-    "A flag on the hook's command line or an environment variable: the mode differs between clones, outside the graph that the team reviews",
-    "Block by default: a hook installed in a project whose check already fails stops every commit",
-    "Read the mode from the staged project.toml: a commit could turn off its own gate",
-]
-accepted_via = "elicitation"
-
-[accepted_text.proof.test]
-file = "src/store/model/hooks.rs"
-symbol = "tests::the_commit_gate_reports_unless_the_table_says_block"

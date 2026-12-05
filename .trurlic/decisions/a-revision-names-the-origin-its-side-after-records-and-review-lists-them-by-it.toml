@@ -6,7 +6,8 @@ alternatives = [
     "Show the origin the decision holds and filter by another rule: an item shows an origin under which a call that names it does not list it",
     "Read the project's commits under tracked for the change of each revision: trurlic never commits under tracked, so no commit names an origin",
 ]
-status = "proposed"
+status = "accepted"
+accepted_via = "ui"
 origin = "review's origin lists the revisions its change made"
 created = "2026-12-05T11:00:24.001651323Z"
 anchors = [
