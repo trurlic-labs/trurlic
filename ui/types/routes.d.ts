@@ -498,7 +498,7 @@ export type MapResult = {
     target?: "lib" | "bin" | "build" | "test" | "bench" | "example";
     /** Present when the rule that governs a decision ever accepted judges a node at or below it whose own code names a node the index cannot tell: an unread or refused file, a language whose imports are not read, a name that does not resolve. */
     undecided?: boolean;
-    /** The Rust imports of the files at or below it that resolve to no file, re-exports included. */
+    /** The Rust imports of the files at or below it that resolve to no file, re-exports included; a file's frame lists each. */
     unresolved_imports?: number;
   }>;
   /** The decisions anchored at or below the node whose level this is, each once; at the code root, every decision of the graph. */
@@ -788,10 +788,17 @@ export type MapFrameResult = {
   text_given: boolean;
   /** The items between the page's first and `next` that no page lists, as one passes a page alone even with its impls left out. */
   too_large?: number;
-  /** The items of the frame, on every page: the five lists below, over all pages. */
+  /** The items of the frame, on every page: the six lists below, over all pages. */
   total: number;
   /** Present only when the result was cut to fit the result budget: each cut, by JSON pointer, with what it omitted. */
   truncated?: Array<{ [key: string]: unknown }>;
+  /** Its Rust imports that resolve to no file, those its level counts in `unresolved_imports`, re-exports included. By line, then path. */
+  unresolved_imports: Array<{
+    /** The line of its path's last segment. */
+    line: number;
+    /** Its path as spelled, a glob's ending `::*` and a macro invoked by name alone ending `!`. */
+    path: string;
+  }>;
   /** The anchors that cover no line, with their finding: a symbol on the file that resolves to no definition in this tree, and an anchor on a path below the file, where nothing can be. By decision. */
   unspanned_anchors: Array<{
     /** The anchor, `file::symbol`. */

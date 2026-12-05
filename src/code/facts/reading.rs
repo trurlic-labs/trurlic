@@ -68,9 +68,7 @@ use super::imports::{
 };
 use super::modules::ModuleKey;
 use super::places::ModulePath;
-use crate::code::index::{
-    Binds, FileIndex, Import, ImportKind, LocalBinding, LocalBound, ReadFrom,
-};
+use crate::code::index::{FileIndex, Import, LocalBinding, LocalBound, ReadFrom};
 
 /// A path a file's code writes, outside its test code, as a rule over the
 /// edges reads it: the line of its last segment, and what it names.
@@ -108,15 +106,7 @@ enum Hit<'i> {
 impl<'i> Resolver<'_, 'i> {
     /// What `import`, an import of `file`, names, as the reading states.
     pub(super) fn named(&mut self, file: &'i str, import: &Import) -> NamedNode<'i> {
-        let glob = match &import.kind {
-            ImportKind::Use(binds)
-            | ImportKind::Reexport(binds)
-            | ImportKind::ExternCrate(binds) => match binds {
-                Binds::Glob => true,
-                Binds::Last | Binds::Alias(_) | Binds::Nothing => false,
-            },
-            ImportKind::Code => false,
-        };
+        let glob = import.kind.is_glob();
         let at = self.reach((file, import.last));
         let naming = match (at.naming, at.position) {
             (Naming::Open, Position::Module(module)) => self.naming_of(module),

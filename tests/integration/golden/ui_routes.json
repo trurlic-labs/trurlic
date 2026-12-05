@@ -1604,7 +1604,7 @@
                 "type": "boolean"
               },
               "unresolved_imports": {
-                "description": "The Rust imports of the files at or below it that resolve to no file, re-exports included.",
+                "description": "The Rust imports of the files at or below it that resolve to no file, re-exports included; a file's frame lists each.",
                 "minimum": 0,
                 "type": "integer"
               }
@@ -2597,13 +2597,36 @@
           "type": "integer"
         },
         "total": {
-          "description": "The items of the frame, on every page: the five lists below, over all pages.",
+          "description": "The items of the frame, on every page: the six lists below, over all pages.",
           "minimum": 0,
           "type": "integer"
         },
         "truncated": {
           "description": "Present only when the result was cut to fit the result budget: each cut, by JSON pointer, with what it omitted.",
           "items": {
+            "type": "object"
+          },
+          "type": "array"
+        },
+        "unresolved_imports": {
+          "description": "Its Rust imports that resolve to no file, those its level counts in `unresolved_imports`, re-exports included. By line, then path.",
+          "items": {
+            "additionalProperties": false,
+            "properties": {
+              "line": {
+                "description": "The line of its path's last segment.",
+                "minimum": 0,
+                "type": "integer"
+              },
+              "path": {
+                "description": "Its path as spelled, a glob's ending `::*` and a macro invoked by name alone ending `!`.",
+                "type": "string"
+              }
+            },
+            "required": [
+              "line",
+              "path"
+            ],
             "type": "object"
           },
           "type": "array"
@@ -2699,7 +2722,8 @@
         "on_file",
         "unspanned_anchors",
         "ranges",
-        "definitions"
+        "definitions",
+        "unresolved_imports"
       ],
       "type": "object"
     }

@@ -71,6 +71,20 @@ pub(crate) enum ImportKind {
     Reexport(Binds),
 }
 
+impl ImportKind {
+    /// Whether it is a glob `use`, which binds whatever names the module
+    /// it globs holds.
+    pub(in crate::code) const fn is_glob(&self) -> bool {
+        match self {
+            Self::Use(binds) | Self::Reexport(binds) | Self::ExternCrate(binds) => match binds {
+                Binds::Glob => true,
+                Binds::Last | Binds::Alias(_) | Binds::Nothing => false,
+            },
+            Self::Code => false,
+        }
+    }
+}
+
 /// What an import's first segment is.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub(crate) enum Lead {

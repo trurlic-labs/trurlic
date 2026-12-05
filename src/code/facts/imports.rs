@@ -34,7 +34,7 @@ use super::held::{HeldNames, Holder};
 use super::modules::{ModuleKey, Modules};
 use super::packages::Packages;
 use super::places::{ModulePath, ModulePaths, Place};
-use crate::code::index::{Before, Binds, Import, ImportKind, Lead, Role};
+use crate::code::index::{Before, Binds, FileIndex, Import, ImportKind, Invocation, Lead, Role};
 use crate::code::parse::{Led, lead};
 
 /// The imports of one file into one file, or into none it resolves to.
@@ -80,21 +80,57 @@ pub(super) fn file_edges<'i>(
                 add(to, &import.kind, import.role);
             }
         }
-        let macros = &resolver.names.macros;
         for invocation in &index.rust.invocations {
-            let to = match macros.invoked(file, &invocation.name).as_slice() {
-                [] => continue,
-                [to] => Some(*to),
-                [_, _, ..] => None,
-            };
-            // An invocation is code that depends on the macro.
-            add(to, &ImportKind::Code, invocation.role);
+            if let Some(to) = resolver.invoked_target(file, invocation) {
+                // An invocation is code that depends on the macro.
+                add(to, &ImportKind::Code, invocation.role);
+            }
         }
         if !tally.is_empty() {
             edges.insert(file, tally.into_values().collect());
         }
     }
     edges
+}
+
+/// An import of a file that resolves to no file: the line of its last
+/// segment, and its path as spelled, a glob's ending `::*` and a macro
+/// invoked by name alone ending `!`.
+#[derive(Debug, Clone, PartialEq, Eq, PartialOrd, Ord)]
+pub(crate) struct UnresolvedImport {
+    pub(crate) line: usize,
+    pub(crate) path: String,
+}
+
+impl<'i> Resolver<'_, 'i> {
+    /// The imports of `file`, whose index is `index`, that its edges count
+    /// unresolved ([`file_edges`]), by line, then path.
+    pub(super) fn unresolved(
+        &mut self,
+        file: &'i str,
+        index: &'i FileIndex,
+    ) -> Vec<UnresolvedImport> {
+        let mut unresolved = Vec::new();
+        for import in &index.rust.imports {
+            if self.edge_target(file, import) == Some(None) {
+                let mut path = index.rust.spelled(import.last);
+                if import.kind.is_glob() {
+                    path.push_str("::*");
+                }
+                let line = import.line;
+                unresolved.push(UnresolvedImport { line, path });
+            }
+        }
+        for invocation in &index.rust.invocations {
+            if self.invoked_target(file, invocation) == Some(None) {
+                let path = format!("{}!", invocation.name);
+                let line = invocation.line;
+                unresolved.push(UnresolvedImport { line, path });
+            }
+        }
+        unresolved.sort_unstable();
+        unresolved
+    }
 }
 
 impl FileEdge<'_> {
@@ -274,7 +310,9 @@ pub(super) enum Reader<'t, 'i> {
 /// item are in one file; with more segments after it, it is the module,
 /// and a glob's path is the module. Past the modules, a name the module
 /// defines (an item, an enum's variant and an associated item after it
-/// alike) ends at the module's file. A name a crate's root module neither
+/// alike) ends at the module's file, and so does one a `use` led by a name
+/// binds there, as of another crate, which no edge follows. A name a
+/// crate's root module neither
 /// defines nor binds ends at the file whose `#[macro_export]` macro of
 /// the name puts it there (`macros.rs`). A name the module binds by a `use`
 /// into the crate, with a visibility or not, goes where that `use`'s path
@@ -356,6 +394,18 @@ impl<'t, 'i> Resolver<'t, 'i> {
                 | ImportKind::Reexport(_)
                 | ImportKind::ExternCrate(_),
             ) => Some(self.target(file, import.last)),
+        }
+    }
+
+    /// The file of the edge `invocation`, a macro `file` invokes by name
+    /// alone, is one of: the one file of its crates that defines the
+    /// macro, `Some(None)` where several do (`Macros::invoked`); `None`
+    /// where none does, which no edge holds.
+    fn invoked_target(&self, file: &str, invocation: &'i Invocation) -> Option<Option<&'i str>> {
+        match self.names.macros.invoked(file, &invocation.name).as_slice() {
+            [] => None,
+            [to] => Some(Some(*to)),
+            [_, _, ..] => Some(None),
         }
     }
 
@@ -1029,5 +1079,127 @@ mod tests {
             imports_of(&files),
             ["src/b.rs -> src/lib.rs 1", "src/main.rs -> src/cli.rs 1"]
         );
+    }
+
+    /// A workspace of `kit` and `app`, `app` depending on `kit`, whose
+    /// library declares `facade`, `inner` and `user`, holding `facade`
+    /// and `user`; `inner` re-exports `kit`'s `x`.
+    fn over_kit<'f>(facade: &'f str, user: &'f str) -> [(&'f str, &'f str); 8] {
+        [
+            (
+                "Cargo.toml",
+                "[workspace]\nmembers = [\"crates/*\"]\n\
+                 [workspace.dependencies]\nkit = { path = \"crates/kit\" }\n",
+            ),
+            ("crates/kit/Cargo.toml", "[package]\nname = \"kit\"\n"),
+            (
+                "crates/kit/src/lib.rs",
+                "pub fn x() {}\npub fn y() {}\npub mod sub {\n    pub fn f() {}\n}\n",
+            ),
+            (
+                "crates/app/Cargo.toml",
+                "[package]\nname = \"app\"\n[dependencies]\nkit = { workspace = true }\n",
+            ),
+            (
+                "crates/app/src/lib.rs",
+                "pub mod facade;\npub mod inner;\npub mod user;\n",
+            ),
+            ("crates/app/src/facade.rs", facade),
+            ("crates/app/src/inner.rs", "pub(crate) use kit::x;\n"),
+            ("crates/app/src/user.rs", user),
+        ]
+    }
+
+    #[test]
+    fn a_path_through_a_use_of_another_crates_name_is_an_edge_to_that_uses_file() {
+        for (facade, user) in [
+            ("pub(crate) use kit::x;\n", "use crate::facade::x;\n"),
+            ("pub(crate) use kit::{x, y};\n", "use crate::facade::y;\n"),
+            ("pub(crate) use kit::x as z;\n", "use crate::facade::z;\n"),
+            ("pub(crate) use kit::sub;\n", "use crate::facade::sub::f;\n"),
+        ] {
+            assert_eq!(
+                imports_of(&over_kit(facade, user)),
+                ["crates/app/src/user.rs -> crates/app/src/facade.rs 1"],
+                "{facade}"
+            );
+        }
+    }
+
+    #[test]
+    fn a_child_module_beside_a_use_of_another_crates_name_of_its_name_is_either_at_a_paths_end() {
+        let facade = "pub mod x;\npub(crate) use kit::x;\n";
+        let user = "use crate::facade::x;\nfn f() {\n    crate::facade::x::g();\n}\n";
+        let mut files = over_kit(facade, user).to_vec();
+        files.push(("crates/app/src/facade/x.rs", "pub fn g() {}\n"));
+
+        assert_eq!(
+            imports_of(&files),
+            [
+                "crates/app/src/user.rs -> ? 1",
+                "crates/app/src/user.rs -> crates/app/src/facade/x.rs 1",
+            ]
+        );
+    }
+
+    #[test]
+    fn a_path_through_two_facades_to_another_crates_name_ends_at_the_last_one() {
+        let files = over_kit(
+            "pub(crate) use crate::inner::x;\n",
+            "use crate::facade::x;\n",
+        );
+
+        assert_eq!(
+            imports_of(&files),
+            [
+                "crates/app/src/facade.rs -> crates/app/src/inner.rs 0 re-exports 1",
+                "crates/app/src/user.rs -> crates/app/src/inner.rs 1",
+            ]
+        );
+    }
+
+    #[test]
+    fn a_name_a_glob_of_another_crate_brings_is_unresolved_as_an_in_crate_globs_is() {
+        for facade in ["pub use kit::*;\n", "pub use crate::inner::*;\n"] {
+            let files = over_kit(facade, "use crate::facade::x;\n");
+            let imports = imports_of(&files);
+            let user = imports
+                .iter()
+                .filter(|edge| edge.starts_with("crates/app/src/user.rs"));
+
+            assert_eq!(
+                user.collect::<Vec<_>>(),
+                ["crates/app/src/user.rs -> ? 1"],
+                "{facade}"
+            );
+        }
+    }
+
+    #[test]
+    fn a_files_unresolved_imports_are_listed_as_spelled_by_line() {
+        let files = [
+            ("Cargo.toml", "[package]\n"),
+            ("src/lib.rs", "mod a;\nmod b;\nmod c;\nmod user;\n"),
+            ("src/a.rs", "pub use crate::b::*;\n"),
+            ("src/b.rs", "macro_rules! mm {\n    () => {};\n}\n"),
+            (
+                "src/c.rs",
+                "macro_rules! mm {\n    () => {};\n}\npub fn h() {}\n",
+            ),
+            (
+                "src/user.rs",
+                "use crate::nowhere::*;\nfn f() {\n    crate::a::x();\n    mm!();\n    crate::c::h();\n}\n",
+            ),
+        ];
+        let facts = facts(&files, &[]);
+        let tree = CodeTree::of(&facts, []);
+
+        let listed: Vec<String> = tree
+            .unresolved_imports("src/user.rs")
+            .into_iter()
+            .map(|import| format!("{} {}", import.line, import.path))
+            .collect();
+
+        assert_eq!(listed, ["1 crate::nowhere::*", "3 crate::a::x", "4 mm!"]);
     }
 }

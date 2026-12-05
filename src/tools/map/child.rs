@@ -120,7 +120,7 @@ fn declare_sums(fields: &mut Shown<'_, Child>) {
     let kind = Nested::<DecisionCounts>::new();
     fields.required("decisions", decisions, &kind, |child| &child.decisions);
     let unresolved = "The Rust imports of the files at or below it that resolve to no file, \
-                      re-exports included.";
+                      re-exports included; a file's frame lists each.";
     fields.optional("unresolved_imports", unresolved, &Count, |child| {
         child.unresolved_imports.as_ref()
     });

@@ -38,7 +38,11 @@ pub(super) enum Reads {
 pub(super) struct HeldNames<'i> {
     /// What they are gathered for.
     reads: Reads,
-    /// Each name a holder defines: whether anything but a module.
+    /// Each name a holder defines: whether anything but a module. For an
+    /// edge, a name a `use` leaf or an `extern crate` led by a name binds
+    /// is one, and anything but a module: the edge reads no path led by a
+    /// name, so a path through the binding ends at its file, the facade it
+    /// goes through, and a child module of the name is a module or an item.
     pub(super) defined: BTreeMap<HeldName<'i>, bool>,
     /// Each name a holder defines as a type: a struct, a union, an enum,
     /// a trait or a type alias.
@@ -144,28 +148,33 @@ impl<'i> HeldNames<'i> {
             }
             Binds::Nothing => None,
         };
-        let (Some(name), Some(bound)) = (name, self.bindings(import.lead)) else {
+        let Some(name) = name else {
             return;
         };
-        bound
-            .entry((file, scope, name))
-            .or_default()
-            .push(import.last);
-        if let (Reads::Names, ImportKind::ExternCrate(_), None) = (self.reads, &import.kind, scope)
+        let bound = self.bind((file, scope, name), import);
+        if let (true, Reads::Names, ImportKind::ExternCrate(_), None) =
+            (bound, self.reads, &import.kind, scope)
         {
             let crates = self.extern_crates.entry((file, name));
             crates.or_default().push(import.last);
         }
     }
 
-    /// The bindings a `use` leaf led by `lead` adds to; `None` where it
-    /// adds to none, as an edge reads none led by a name.
-    fn bindings(&mut self, lead: Lead) -> Option<&mut BTreeMap<HeldName<'i>, Vec<usize>>> {
-        match (lead, self.reads) {
-            (Lead::Crate, _) => Some(&mut self.bound),
-            (Lead::Name, Reads::Names) => Some(&mut self.bound_by_name),
-            (Lead::Name, Reads::Edges) | (Lead::Unresolvable, _) => None,
+    /// Add `key`, the name `import`, a `use` leaf or an `extern crate` of
+    /// a holder, binds, by its lead; whether any binding holds it.
+    fn bind(&mut self, key: HeldName<'i>, import: &Import) -> bool {
+        match (import.lead, self.reads) {
+            (Lead::Crate, _) => self.bound.entry(key).or_default().push(import.last),
+            (Lead::Name, Reads::Names) => {
+                let bound = self.bound_by_name.entry(key).or_default();
+                bound.push(import.last);
+            }
+            (Lead::Name, Reads::Edges) => {
+                self.defined.insert(key, true);
+            }
+            (Lead::Unresolvable, _) => return false,
         }
+        true
     }
 
     /// Add the glob `use` of `holder` whose last step is `last`, led by

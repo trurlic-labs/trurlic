@@ -52,8 +52,8 @@ pub(crate) use map::{
     Lines, ListedDecision, MAX_FORBIDDEN_DECISIONS, MAX_LISTED_DEFINITIONS, MAX_QUERY_BYTES,
     MIN_QUERY_BYTES, Match, ModuleRole, NodeDecision, NodeKind, OutsideEdge, Query, QueryFault,
     Reading, Resolved, Roles, Search, SiblingEdge, TargetKind, TestReadings, Unlisted,
-    UnspannedAnchor, VISIBILITIES, Weights, Window, anchor_readings, frame, level, node_decisions,
-    search,
+    UnresolvedImport, UnspannedAnchor, VISIBILITIES, Weights, Window, anchor_readings, frame,
+    level, node_decisions, search,
 };
 pub(crate) use read::{served_bytes, tree_sources};
 

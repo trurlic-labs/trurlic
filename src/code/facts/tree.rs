@@ -20,8 +20,8 @@ use super::code_facts::CodeFacts;
 use super::crate_graph::{Crate, Required, crates};
 use super::crates::{Crates, Files};
 use super::entry::Entry;
-use super::held::Reads;
-use super::imports::{FileEdge, Reader, Resolver, file_edges};
+use super::held::{HeldNames, Reads};
+use super::imports::{FileEdge, Reader, Resolver, UnresolvedImport, file_edges};
 use super::links::Links;
 use super::modules::Modules;
 use super::node::directory_modules;
@@ -51,6 +51,9 @@ pub(crate) struct CodeTree<'i> {
     pub(super) crates: BTreeMap<&'i str, Crate<'i>>,
     /// The edges of each Rust file that imports anything, by its path.
     pub(super) imports: BTreeMap<&'i str, Vec<FileEdge<'i>>>,
+    /// What the holders of its modules define and bind, as its edges read
+    /// them; `None` in a tree that reads no edge.
+    edge_names: Option<HeldNames<'i>>,
     pub(super) links: Links<'i>,
     /// The module file whose children each directory, the code root's
     /// `""` included, holds, by the directory's path (`node.rs`).
@@ -125,8 +128,25 @@ impl<'i> CodeTree<'i> {
         let mut resolver = Resolver::of(found, &tree.paths, modules, Reader::Edges);
         let edges = file_edges(&mut resolver, |path| facts.file_role(path));
         tree.imports = edges;
+        tree.edge_names = Some(held);
         tree.links = Links::of(&tree);
         tree
+    }
+
+    /// The imports of the walked file at `path` that resolve to no file,
+    /// those a level counts in its unresolved imports, by line, then path:
+    /// each read again by the rule its edges were read by. None in a tree
+    /// that reads no edge.
+    pub(crate) fn unresolved_imports(&self, path: &str) -> Vec<UnresolvedImport> {
+        let (Some(held), Some((&file, &(_, index)))) =
+            (&self.edge_names, self.files.get_key_value(path))
+        else {
+            return Vec::new();
+        };
+        let found = (&self.files, &self.places);
+        let modules = (&self.resolved, held);
+        let mut resolver = Resolver::of(found, &self.paths, modules, Reader::Edges);
+        resolver.unresolved(file, index)
     }
 
     /// The tree of `facts`' walked files with no edge read: all a rule's
@@ -155,6 +175,7 @@ impl<'i> CodeTree<'i> {
             paths,
             crates: graph.crates,
             imports: BTreeMap::new(),
+            edge_names: None,
             links: Links::default(),
             modules,
             files,

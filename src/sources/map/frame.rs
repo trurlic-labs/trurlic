@@ -1,6 +1,7 @@
 //! One file of the code tree as `map` frames it: what it is beside its
 //! path, its line count and whether the index read it, whether its text is
-//! given, its definitions, and where the decisions' anchors lie in it.
+//! given, its definitions, its imports that resolve to no file, and where
+//! the decisions' anchors lie in it.
 //! Read as a level is, from the one code tree, so every file node has a
 //! frame: a file an anchor names that the walk does not take has no lines
 //! and no definitions, and its decisions are listed all the same. An
@@ -61,6 +62,18 @@ pub(crate) struct Frame {
     pub(crate) ranges: Vec<LineRange>,
     /// In its index's order.
     pub(crate) definitions: Vec<FileDefinition>,
+    /// Its imports that resolve to no file, the ones its level counts, by
+    /// line, then path.
+    pub(crate) unresolved_imports: Vec<UnresolvedImport>,
+}
+
+/// An import of a frame's file that resolves to no file.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub(crate) struct UnresolvedImport {
+    pub(crate) line: usize,
+    /// As spelled, a glob's ending `::*` and a macro invoked by name
+    /// alone ending `!`.
+    pub(crate) path: String,
 }
 
 /// Whether the index holds a file, and why not when it does not.
@@ -291,7 +304,18 @@ pub(crate) fn frame_in(
         unspanned_anchors: unspanned.collect(),
         ranges: ranges.collect(),
         definitions: definitions.map(framed).collect(),
+        unresolved_imports: unresolved_imports(tree, path),
     })
+}
+
+/// The imports of the file at `path` of `tree` that resolve to no file.
+fn unresolved_imports(tree: &CodeTree<'_>, path: &str) -> Vec<UnresolvedImport> {
+    let imports = tree.unresolved_imports(path).into_iter();
+    let imports = imports.map(|import| UnresolvedImport {
+        line: import.line,
+        path: import.path,
+    });
+    imports.collect()
 }
 
 /// Each decision of `state` that `coverage` names, on the file, on a range
