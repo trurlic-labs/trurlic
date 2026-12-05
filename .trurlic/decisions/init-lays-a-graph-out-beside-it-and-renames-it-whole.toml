@@ -1,0 +1,18 @@
+component = "store"
+choice = "Store::create lays a new graph out in a directory of its own, .trurlic.init.<pid>-<n> beside its place, flushes it, and renames it to .trurlic/ last"
+reason = "A graph half laid out at .trurlic/ is found by every command and refused by each for its missing project.toml. Laid out aside, a failed or killed init leaves no .trurlic/. A shared graph's repository moves with it: git records no path of its work tree. No other call names the directory, so no call reads, locks, renames or removes another's, and the one shared step is the rename, which the kernel orders. Anything at .trurlic is refused as existing before the layout, an empty directory included, and again where the rename fails; an empty directory made between the check and the rename is replaced, and it held nothing. A failure removes the call's own directory. A killed init leaves its directory: no command reads it, the walk passes over its dot name, discovery never takes it for a graph, the next init succeeds beside it, and nothing sweeps it."
+alternatives = [
+    "Lay the graph out at .trurlic/ and remove it on failure: a killed init leaves a half-made graph that nothing repairs",
+    "One fixed staging name swept by the next init: two calls meet there and need a lock, an identity check of the locked file and a second rename to referee it, and a stop inside that sweep still leaves a directory",
+]
+status = "proposed"
+origin = "init leaves a whole graph or none, and one graph serves a tree"
+created = "2026-12-05T16:25:47.071643441Z"
+anchors = [
+    { file = "src/store/write/create.rs", symbol = "Store::create" },
+    { file = "src/store/write/create.rs", symbol = "Store::place_at" },
+]
+
+[proof.test]
+file = "tests/integration/placement.rs"
+symbol = "a_killed_init_leaves_no_graph_and_the_next_one_makes_it"

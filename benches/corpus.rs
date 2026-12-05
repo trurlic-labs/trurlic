@@ -497,7 +497,7 @@ fn checked_repository(size: usize) -> Store {
     let dir = fresh_dir(&format!("repository-{size}"));
     let main = dir.join("main");
     let store = Corpus::new(size).write(&main).unwrap();
-    fs::write(main.join(".gitignore"), ".trurlic/.state/\n").unwrap();
+    fs::write(store.root().join(".gitignore"), "/.state/\n").unwrap();
     let state = store.load_state().unwrap();
     let mut components = state.components.keys();
     let (moved, held) = (components.next().unwrap(), components.next().unwrap());

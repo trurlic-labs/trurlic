@@ -37,7 +37,7 @@ impl Store {
 
 /// A name no other staged file of any process has: this process's id and
 /// a counter.
-fn temp_name() -> String {
+pub(super) fn temp_name() -> String {
     static NEXT: AtomicU64 = AtomicU64::new(0);
     let n = NEXT.fetch_add(1, Ordering::Relaxed);
     format!("{}-{n}", std::process::id())

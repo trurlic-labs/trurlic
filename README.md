@@ -58,7 +58,7 @@ trurlic install --git-hook              # optional: the commit gate
 
 Then ask your agent for a design or a change, as usual.
 
-**Placement.** `tracked` commits `.trurlic/` with the code; every clone and worktree carries its own. `shared` keeps it out of the project's git: one graph serves every worktree, with its own history in `.trurlic/.git`, one commit per write. [More](https://trurlic-docs.pages.dev/guides/placement/).
+**Placement.** `tracked` commits `.trurlic/` with the code; every clone and worktree carries its own, and its `.trurlic/.gitignore` keeps the lock and the caches in `.trurlic/.state/` out of git. `shared` keeps it out of the project's git: one graph serves every worktree, with its own history in `.trurlic/.git`, one commit per write. One graph serves a tree: `init` refuses below a graph, naming it. [More](https://trurlic-docs.pages.dev/guides/placement/).
 
 **Other MCP clients.** Register `trurlic serve` as a stdio server:
 

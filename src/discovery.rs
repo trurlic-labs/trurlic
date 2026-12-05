@@ -101,21 +101,6 @@ pub(crate) fn worktree_graph(worktree: &Path) -> Result<Option<PathBuf>> {
     graph.canonicalize().map(Some).map_err(Error::io(&graph))
 }
 
-/// The main worktree's graph, when it states `shared`, as it serves the
-/// linked worktree that holds `dir`, read for that worktree's top. `None`
-/// outside a linked worktree, in a bare repository's, and when the main
-/// worktree holds no shared graph.
-pub(crate) fn shared_graph_serving(dir: &Path) -> Result<Option<Store>> {
-    if git::dot_git(dir)? != DotGit::File {
-        return Ok(None);
-    }
-    let Some(top) = git::toplevel(dir)? else {
-        return Ok(None);
-    };
-    let top = top.canonicalize().map_err(Error::io(&top))?;
-    shared_graph_of(&top)
-}
-
 /// The main worktree's graph, when it states `shared`, read for `top`,
 /// the canonical top of a work tree whose `.git` is a file: a linked
 /// worktree's, a submodule's. `None` when the main worktree is `top`

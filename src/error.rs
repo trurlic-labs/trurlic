@@ -275,14 +275,14 @@ pub enum Error {
     )]
     SharedInBare { dir: PathBuf },
 
-    /// `init` in a linked worktree that the main worktree's shared graph
-    /// serves already.
+    /// `init` where discovery finds `graph` already: a graph above, or the
+    /// main worktree's shared graph in a linked worktree.
     #[error(
-        "the shared graph {} of the main worktree serves this worktree; a second graph \
-         beside it is refused",
+        "the graph {} serves this directory already; init makes no second graph within \
+         its reach",
         graph.display()
     )]
-    SharedGraphServes { graph: PathBuf },
+    GraphServes { graph: PathBuf },
 
     #[error(
         "not a trurlic project (no .trurlic/ in {0} or any parent directory, and no \

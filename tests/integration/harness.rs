@@ -21,8 +21,7 @@ pub struct Project {
 
 impl Project {
     /// A git repository on branch `main` whose graph its git tracks, as
-    /// `init --placement tracked` makes it, committed with the
-    /// `.gitignore` it writes.
+    /// `init --placement tracked` makes it, committed.
     pub fn init() -> Self {
         let project = Self::init_uncommitted();
         git(project.path(), &["add", "--all"]);

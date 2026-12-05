@@ -320,14 +320,16 @@ mod tests {
     use crate::store::{ProjectState, STATE_DIR, STORE_DIR};
     use tempfile::TempDir;
 
-    /// Every file under `dir` but `.state/`, by path relative to `dir`.
+    /// Every graph file under `dir`, by path relative to `dir`.
     fn files(dir: &Path) -> Vec<(PathBuf, Vec<u8>)> {
         let mut found = Vec::new();
         let mut pending = vec![dir.to_path_buf()];
         while let Some(next) = pending.pop() {
             for entry in fs::read_dir(next).unwrap() {
                 let path = entry.unwrap().path();
-                if path.ends_with(STATE_DIR) {
+                // No graph file: the store's state, and the `.gitignore`
+                // of a tracked graph, which no load or bench reads.
+                if path.ends_with(STATE_DIR) || path.ends_with(".gitignore") {
                     continue;
                 }
                 if path.is_dir() {
