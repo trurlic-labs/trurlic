@@ -1,17 +1,19 @@
 component = "lint"
 choice = "The test a proof names is judged as an anchor of its decision, and a definition outside test code, or one in test code that is no test, is not_test, an error"
-reason = "A test can move, go or not exist yet, like other anchored code, so it is judged as an anchor. The test of the governing proof takes the status of the decision, and a test that a revision proposes is planned until it is written. A path with any definition outside test code is not_test, whatever its marks. A test-code definition that the index cannot tell is unverified, a warning. A repair replaces the test in the proof and in accepted_text. Trurlic never runs a test."
+reason = "A test can move, go or not exist yet, like other anchored code, so it is judged as an anchor. The test of the governing proof takes the status of the decision, and a test that a revision proposes is planned until it is written. An accept is refused while an anchor or a test that the decision's own text names is missing, as the accept makes that text the accepted one. The test of an accepted proof that a revision replaces or drops does not refuse the accept, and check calls it stale until the owner answers. A path with any definition outside test code is not_test, whatever its marks. A test-code definition that the index cannot tell is unverified, a warning. A repair replaces the test in the proof and in accepted_text. Trurlic never runs a test."
 alternatives = [
     "Run the named test: trurlic runs no project code and makes no build",
     "Take any definition of test code as a test: a helper of a test module is test code and proves no choice",
     "Unverified for any definition that the index cannot tell, in test code or not: a production function under an unknown attribute would pass check as a proof",
+    "Refuse an accept while the test of the governing proof is missing: a revision that replaces a test that is gone can never be accepted, so check never passes again",
 ]
 status = "accepted"
-accepted_via = "elicitation"
-origin = "decision cleanup"
+accepted_via = "cli"
+origin = "an accept of a revision is judged by the anchors and the test its own text names"
 created = "2026-12-03T10:35:13.471616989Z"
 anchors = [
     { file = "src/lint/anchors/finding.rs", symbol = "NotTest" },
+    { file = "src/lint/anchors/judge.rs", symbol = "planned" },
     { file = "src/lint/anchors/judge.rs", symbol = "tested" },
     { file = "src/lint/anchors/trees.rs", symbol = "named" },
     { file = "src/store/apply/repair.rs", symbol = "replace_test" },

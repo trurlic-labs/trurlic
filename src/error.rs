@@ -79,14 +79,24 @@ pub enum Error {
     /// A file trurlic reads at a fixed name (a node file, `project.toml`, the
     /// journal, a staged file, the lock, the graph repository's
     /// `info/attributes`, the ignore file `init` appends to) that is no
-    /// regular file once its symlinks are followed, refused before its
-    /// bytes are read.
+    /// regular file, or is a symlink where its read follows none, refused
+    /// before its bytes are read.
     #[error(
-        "{}: not a regular file (a directory, a FIFO, a device or a socket), so it is not \
-         read; replace it with a file or remove it",
+        "{}: not a regular file (a directory, a FIFO, a device, a socket or a symlink), so it \
+         is not read; replace it with a file or remove it",
         path.display()
     )]
     NotAFile { path: PathBuf },
+
+    /// A directory of the graph (`components/`, `decisions/`, `.state/`,
+    /// its `tmp/` or the index's cache) that is a symlink or no directory,
+    /// refused before anything in it is read or written.
+    #[error(
+        "{}: not a directory of the graph (a symlink or a file), so nothing in it is read or \
+         written; replace it with a directory or remove it",
+        path.display()
+    )]
+    NotADirectory { path: PathBuf },
 
     /// An entry of a node directory whose name ends in `.toml` but is not
     /// UTF-8: no node can have it as its name.
@@ -242,11 +252,11 @@ pub enum Error {
 
     /// `init --placement tracked` where an ignore rule matches the graph.
     #[error(
-        "git ignores {}, so it cannot version a tracked graph; remove the rule that \
-         matches it, or run `trurlic init --placement shared`",
+        "git ignores {} by the rule `{rule}` (file, line and pattern), so it cannot version a \
+         tracked graph; remove that line, or run `trurlic init --placement shared`",
         graph.display()
     )]
-    GraphIgnored { graph: PathBuf },
+    GraphIgnored { graph: PathBuf, rule: String },
 
     /// `init --placement shared` in a work tree, away from the top of its
     /// repository's main worktree, `main`.
@@ -265,14 +275,14 @@ pub enum Error {
     )]
     SharedInBare { dir: PathBuf },
 
-    /// `init` in a linked worktree that the main worktree's shared graph
-    /// serves already.
+    /// `init` where discovery finds `graph` already: a graph above, or the
+    /// main worktree's shared graph in a linked worktree.
     #[error(
-        "the shared graph {} of the main worktree serves this worktree; a second graph \
-         beside it is refused",
+        "the graph {} serves this directory already; init makes no second graph within \
+         its reach",
         graph.display()
     )]
-    SharedGraphServes { graph: PathBuf },
+    GraphServes { graph: PathBuf },
 
     #[error(
         "not a trurlic project (no .trurlic/ in {0} or any parent directory, and no \
@@ -287,6 +297,16 @@ pub enum Error {
     #[error("could not acquire lock within {timeout_secs}s: {detail}")]
     LockTimeout { timeout_secs: u64, detail: String },
 
+    /// A graph file a write names changed on disk after the write read the
+    /// graph, by a hand that takes no lock: the write would overwrite or
+    /// delete that edit, so nothing is written.
+    #[error(
+        "{}: changed on disk after this write read the graph, so the write is refused and \
+         nothing is written; run it again to build it on the file as it is now",
+        path.display()
+    )]
+    ChangedSinceLoad { path: PathBuf },
+
     /// A failure after the commit point: the journal holds the write, and
     /// the next opener finishes it, its history commit included.
     #[error(
@@ -299,18 +319,26 @@ pub enum Error {
         source: Box<Error>,
     },
 
-    /// A shared graph's write found the lock git holds while it writes the
-    /// index of the graph's repository, and wrote nothing.
+    /// A shared graph's write found a lock git holds while it writes the
+    /// index or a ref of the graph's repository, and wrote nothing.
     #[error(
-        "{}: git holds the index of the graph's repository, or a git process that stopped \
-         left this lock; the write is refused: remove the lock once no git process runs there",
+        "{}: git holds the index or a ref of the graph's repository, or a git process that \
+         stopped left this lock; the write is refused: remove the lock once no git process \
+         runs there",
         lock.display()
     )]
-    GraphIndexLocked { lock: PathBuf },
+    GraphLocked { lock: PathBuf },
+
+    /// A write names more files than one journal holds, and wrote nothing.
+    #[error(
+        "the write names more files than one commit holds: its journal is {bytes} bytes, over \
+         the {max} a journal may hold, so nothing is written"
+    )]
+    JournalTooLarge { bytes: usize, max: usize },
 
     #[error(
-        "cannot apply the commit recorded in {}: {detail}; delete that file to drop \
-         the commit, then run `trurlic check`",
+        "cannot finish the write recorded in {}: {detail}. Deleting that journal drops the \
+         write and leaves every file as it is now; then run `trurlic check`",
         journal.display()
     )]
     BadJournal { journal: PathBuf, detail: String },

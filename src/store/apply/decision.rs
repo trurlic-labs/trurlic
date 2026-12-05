@@ -16,7 +16,7 @@ use crate::store::model::DecisionField;
 use crate::store::model::{
     AcceptedText, AcceptedVia, Anchor, Decision, PROJECT_COMPONENT, Proof, ProofInput,
 };
-use crate::store::model::{RemovalKind, Status};
+use crate::store::model::{RemovalKind, Status, Text};
 
 pub(super) fn record(
     edit: &mut Edit<'_>,
@@ -436,36 +436,14 @@ fn repoint(depends_on: &mut BTreeSet<String>, from: &str, to: Option<&str>) {
 /// the decision again with its `accepted_via`. Anchors, edges and the
 /// component leave the origin and the status alone.
 fn restatus(before: &Decision, after: &mut Decision, origin: Option<&str>) {
-    let same_text = |choice: &str, reason: &str, alternatives: &[String], proof: Option<&Proof>| {
-        after.choice == choice
-            && after.reason == reason
-            && after.alternatives == alternatives
-            && after.proof.as_ref() == proof
-    };
-    if same_text(
-        &before.choice,
-        &before.reason,
-        &before.alternatives,
-        before.proof.as_ref(),
-    ) {
+    if Text::of(before) == Text::of(after) {
         return;
     }
     let status = match &before.status {
         Status::Accepted { via } => Some(Status::Proposed {
             accepted_text: Some(accepted_text(before, *via)),
         }),
-        Status::Proposed {
-            accepted_text: Some(text),
-        } if same_text(
-            &text.choice,
-            &text.reason,
-            &text.alternatives,
-            text.proof.as_ref(),
-        ) =>
-        {
-            Some(Status::Accepted { via: text.via })
-        }
-        Status::Proposed { .. } => None,
+        Status::Proposed { .. } => after.accepted_again(),
     };
     after.origin = origin.map(str::to_owned);
     if let Some(status) = status {

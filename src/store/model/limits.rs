@@ -9,6 +9,18 @@
 /// beside it and a pending removal included (the test below).
 pub(crate) const MAX_NODE_FILE_BYTES: usize = 1024 * 1024;
 
+/// Bytes of the commit journal, `.state/txn.toml`: a write whose journal
+/// would pass it is refused before its commit point, and a journal on
+/// disk past it is refused unread. A write names a file in the journal
+/// once, and its history step under `shared` names two commits whatever
+/// its files. A file at the longest name a load lists,
+/// [`MAX_LISTED_NAME_BYTES`], each character escaped in six bytes, takes
+/// under 1.8 KB there, so the cap holds a write of 9,000 files and 9,000
+/// removals at such names, and of over 100,000 files at names of a few
+/// dozen bytes (the test in `journal.rs`). Nothing else bounds what one write names: a component's
+/// rename, `fmt` and a migration name files by the graph's size.
+pub(crate) const MAX_JOURNAL_BYTES: usize = 32 * 1024 * 1024;
+
 /// Maximum byte length for a decision's `reason` and a component's
 /// `description`.
 pub(crate) const MAX_TEXT_FIELD_BYTES: usize = 50_000;

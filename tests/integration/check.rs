@@ -247,7 +247,7 @@ fn warnings_and_notes() -> Fixture {
 }
 
 /// A shared graph in no work tree whose own repository holds a lock git
-/// left on its index: the one error a history finding is.
+/// left on its index: an error a history finding is.
 fn index_locked() -> Fixture {
     let project = Project::shared();
     fs::write(project.graph().join(".git/index.lock"), "").unwrap();
@@ -430,7 +430,7 @@ fn lists_an_error(page: &Value) -> bool {
     LISTS.iter().any(|list| {
         let items = page[list].as_array().unwrap();
         let error = |item: &Value| {
-            let locked = item["kind"] == "index_locked" && *list == "history";
+            let locked = item["kind"] == "locked" && *list == "history";
             errors_only.contains(list) || locked || item["finding"]["severity"] == "error"
         };
         items.iter().any(error)

@@ -38,22 +38,36 @@ pub(crate) fn ignored(dir: &Path, pathspec: &Path) -> Result<Vec<PathBuf>> {
     Ok(paths(&run(command(dir), dir, &args, None)?))
 }
 
-/// Whether an ignore rule matches `path`, relative to `dir`, whether or not
-/// the file exists: `git check-ignore`, whose exit status is the answer.
-pub(crate) fn is_ignored(dir: &Path, path: &Path) -> Result<bool> {
-    let args = [
-        "check-ignore".as_ref(),
-        "--quiet".as_ref(),
-        "--".as_ref(),
-        path.as_os_str(),
-    ];
-    let output = finish(command(dir), &args, None)?;
-    match output.status.code() {
-        Some(0) => Ok(true),
-        Some(1) => Ok(false),
-        // A fatal error, or a signal.
-        _ => Err(failed(dir, &args, output.status, &output.stderr)),
+/// The ignore rule that makes git ignore `path`, relative to `dir`,
+/// whether or not the file exists, as `git check-ignore` names it:
+/// `<file>:<line>:<pattern>`; `None` when git does not ignore it. Its exit
+/// status is the answer, and only a path it ignores is asked again with
+/// `--verbose`, which exits with 0 for a negated rule too.
+pub(crate) fn ignoring_rule(dir: &Path, path: &Path) -> Result<Option<String>> {
+    let asked = |verbose: &str| {
+        let args = [
+            "check-ignore".as_ref(),
+            verbose.as_ref(),
+            "--".as_ref(),
+            path.as_os_str(),
+        ];
+        let output = finish(command(dir), &args, None)?;
+        match output.status.code() {
+            Some(0) => Ok(Some(output.stdout)),
+            Some(1) => Ok(None),
+            // A fatal error, or a signal.
+            _ => Err(failed(dir, &args, output.status, &output.stderr)),
+        }
+    };
+    if asked("--quiet")?.is_none() {
+        return Ok(None);
     }
+    let Some(stdout) = asked("--verbose")? else {
+        return Ok(None);
+    };
+    let line = String::from_utf8_lossy(&stdout);
+    let rule = line.split('\t').next().unwrap_or_default();
+    Ok(Some(rule.trim_end().to_owned()))
 }
 
 #[cfg(test)]
@@ -94,7 +108,7 @@ mod tests {
     }
 
     #[test]
-    fn ignored_lists_untracked_files_a_rule_matches_and_is_ignored_needs_no_file() {
+    fn ignored_lists_untracked_files_a_rule_matches_and_a_rule_is_named_with_no_file() {
         let tmp = TempDir::new().unwrap();
         let dir = tmp.path();
         git(dir, &["init", "--quiet"]);
@@ -109,7 +123,13 @@ mod tests {
             ignored(dir, Path::new("store")).unwrap(),
             [PathBuf::from("store/sub/a b.toml")]
         );
-        assert!(is_ignored(dir, Path::new("store/sub/new.toml")).unwrap());
-        assert!(!is_ignored(dir, Path::new("store/new.toml")).unwrap());
+        assert_eq!(
+            ignoring_rule(dir, Path::new("store/sub/new.toml")).unwrap(),
+            Some(".gitignore:1:sub/".to_owned())
+        );
+        assert_eq!(
+            ignoring_rule(dir, Path::new("store/new.toml")).unwrap(),
+            None
+        );
     }
 }

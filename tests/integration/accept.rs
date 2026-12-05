@@ -7,7 +7,7 @@ use std::process::{Command, Output, Stdio};
 
 use serde_json::{Value, json};
 
-use crate::harness::{McpClient, Project, graph_log, record};
+use crate::harness::{McpClient, Project, accept_through_form, graph_log, record};
 
 /// `names` recorded in `auth` under the origin `change`.
 fn proposed(project: &Project, names: &[String]) {
@@ -116,6 +116,36 @@ fn thirty_local_proposals_are_accepted_by_one_answer_on_a_terminal() {
         assert!(file.contains("accepted_via = \"cli\""), "{name}: {file}");
     }
     assert_eq!(graph_log(&project.graph()).len(), before + 1);
+}
+
+/// A revision whose proof names the test that replaced the one its
+/// accepted proof names fails `check` on the accepted proof until the
+/// owner accepts it: the accept writes it, and `check` passes.
+#[test]
+fn a_revision_that_replaces_a_proof_whose_test_is_gone_is_accepted_and_check_passes() {
+    let project = Project::shared();
+    let proof = |symbol: &str| json!({ "test": { "file": "tests/t.rs", "symbol": symbol } });
+    project.source("tests/t.rs", "#[test]\nfn proves() {}\n");
+    let mut op = record("proved", "project", "A proved choice");
+    op["proof"] = proof("proves");
+    let applied = project.apply(&json!({ "origin": "change", "ops": [op] }), &[]);
+    assert!(applied.status.success(), "{applied:?}");
+    accept_through_form(&project, &["proved"]);
+    project.source("tests/t.rs", "#[test]\nfn replaced() {}\n");
+    let revise = json!({ "op": "revise", "name": "proved", "proof": proof("replaced") });
+    let applied = project.apply(&json!({ "origin": "test replaced", "ops": [revise] }), &[]);
+    assert!(applied.status.success(), "{applied:?}");
+    let stale = project.run_refused(&["check"]);
+    assert!(
+        stale.contains("proof `tests/t.rs::proves` of `proved` is stale"),
+        "{stale}"
+    );
+
+    accept_through_form(&project, &["proved"]);
+
+    let file = project.read("decisions/proved.toml");
+    assert!(file.contains("status = \"accepted\""), "{file}");
+    project.run_ok(&["check"]);
 }
 
 /// `trurlic <args>` in `project` on a pseudo-terminal that `script`

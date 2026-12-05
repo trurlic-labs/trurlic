@@ -1,14 +1,15 @@
 component = "store"
 choice = "Every commit lands when its flushed journal .state/txn.toml is in place, and the journal names only the steps still to do"
-reason = "The commit point is the journal in place with .state/ flushed, after every staged file is flushed. After the commit point a failure is WritePending, and the next opener finishes the write. A history commit that fails after the renames narrows the journal to the history step, so no later replay removes a file that the owner made again. A replay skips a write whose staged file is gone, and refuses a staged file with other bytes as BadJournal. The writer flushes the deletion of the journal before it releases the lock."
+reason = "The commit point is the journal in place with .state/ flushed. After it a failure is WritePending, and the next opener finishes the write. The journal holds the BLAKE3 of the bytes that the writer read at each file it writes or removes. A replay counts a write done only where its target holds the staged bytes, renames a staged file only onto the bytes the writer read, and removes only those bytes; anything else is BadJournal, with nothing done. So a staged file that a cleanup took never turns a rename into a removal, and a waiting journal is never replayed onto the checkout of another branch. A history commit that fails after the renames narrows the journal to the history step, so no later read is refused over a file made again. The writer flushes the deletion of the journal before it unlocks."
 alternatives = [
     "Rename in order with the last file as the commit point and no journal: a failed rename leaves a graph that matches neither commit",
     "An undo log that recovery rolls back: whoever opens next would undo a commit that failed after its journal",
     "Keep the whole journal when the history commit fails: each later read runs the removals again and deletes a file made again since",
+    "Replay onto whatever tree is on disk: the files of another branch are overwritten, and a lost staged file turns a rename into a removal",
 ]
 status = "accepted"
-accepted_via = "elicitation"
-origin = "decision cleanup"
+accepted_via = "ui"
+origin = "a replay never deletes or overwrites what the write did not read"
 created = "2026-10-02T12:18:34.628311449Z"
 anchors = [
     { file = "src/store/write/commit.rs", symbol = "Store::commit_batch" },

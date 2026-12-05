@@ -33,11 +33,30 @@ impl Store {
             Err(source) => Err(Error::Io { path, source }),
         }
     }
+
+    /// Refuse unless a file staged in `.state/tmp/` renames into `dir` and
+    /// is removed from it, as a commit's renames and removals there will
+    /// be: an empty file staged, renamed to [`PROBE_NAME`] in `dir`, and
+    /// removed. A failure names the probe's path in `dir`.
+    pub(super) fn check_renames_into(&self, dir: &Path) -> Result<()> {
+        let staged = self.temp_path();
+        File::create_new(&staged).map_err(Error::io(&staged))?;
+        let probe = dir.join(PROBE_NAME);
+        place(&staged, &probe)?;
+        fs::remove_file(&probe).map_err(Error::io(&probe))
+    }
 }
+
+/// The name of the empty file [`Store::check_renames_into`] renames into a
+/// directory. One name, so a probe a crash left there is replaced and
+/// removed by the next commit into that directory; no load reads it, its
+/// name not ending in `.toml`, and a tracked graph's `.gitignore` keeps it
+/// out of the project's git.
+pub(super) const PROBE_NAME: &str = ".trurlic-probe";
 
 /// A name no other staged file of any process has: this process's id and
 /// a counter.
-fn temp_name() -> String {
+pub(super) fn temp_name() -> String {
     static NEXT: AtomicU64 = AtomicU64::new(0);
     let n = NEXT.fetch_add(1, Ordering::Relaxed);
     format!("{}-{n}", std::process::id())
@@ -45,7 +64,7 @@ fn temp_name() -> String {
 
 /// Write `bytes` to a new file at `path` and flush them to disk, removing
 /// the file when either fails.
-fn stage_at(path: &Path, bytes: &[u8]) -> io::Result<()> {
+pub(super) fn stage_at(path: &Path, bytes: &[u8]) -> io::Result<()> {
     let written = File::create_new(path).and_then(|mut file| {
         file.write_all(bytes)?;
         file.sync_data()
@@ -137,14 +156,14 @@ pub(super) fn place(staged: &Path, target: &Path) -> Result<()> {
 /// Flush `dir`'s entries, so the renames and removals in it survive a
 /// power loss.
 #[cfg(unix)]
-pub(crate) fn sync_dir(dir: &Path) -> io::Result<()> {
+pub(super) fn sync_dir(dir: &Path) -> io::Result<()> {
     File::open(dir)?.sync_all()
 }
 
 /// std opens no directory handle on Windows, so there is nothing to flush;
 /// renames there are as durable as NTFS makes them.
 #[cfg(not(unix))]
-pub(crate) fn sync_dir(_dir: &Path) -> io::Result<()> {
+pub(super) fn sync_dir(_dir: &Path) -> io::Result<()> {
     Ok(())
 }
 

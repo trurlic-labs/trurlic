@@ -1,21 +1,23 @@
 component = "commands"
-choice = "init writes /.trurlic/ into the common dir's info/exclude for a shared graph in a work tree, and .trurlic/.state/ into the .gitignore beside a tracked graph"
-reason = "Git shows an untracked directory in every git status, and git add --all commits it. The common dir's info/exclude is no tracked file, and every worktree of the repository reads it. So the project's history never names a graph that the project does not version. The leading slash matches only the top of a work tree. A tracked graph keeps its lock and its journal in .state/, which git must not track. Outside a work tree init writes no entry."
+choice = "init writes /.trurlic/ into the common dir's info/exclude for a shared graph in a work tree, and a tracked graph carries .trurlic/.gitignore holding /.state/"
+reason = "Git shows an untracked directory in every git status, and git add --all commits it. The common dir's info/exclude is no tracked file, and every worktree of the repository reads it. So the project's history never names a graph that the project does not version. The leading slash matches only the top of a work tree. init writes the line before it makes the graph: a stop after the graph would leave one git sees, and a line no graph follows excludes nothing. A tracked graph keeps its lock, its journal and the index's cache in .state/, which git must not track. Its own .gitignore goes with it into every clone, so git add .trurlic adds none of them, and the project's files stay untouched. A tracked graph whose project ignores .state/ another way needs nothing. Outside a work tree init writes no entry."
 alternatives = [
     "A /.trurlic/ line in the project's .gitignore: a tracked file names a graph that the project does not version, in every clone",
     "No entry for a shared graph: git add --all commits the graph, and check then refuses it",
+    "A .trurlic/.state/ line in the project's .gitignore: a clone without it commits the lock with git add .trurlic, and git reads no .gitignore that is a symlink, so a line appended through one ignores nothing",
+    "The line after the graph is made: init stopped between the two leaves a graph git add --all commits as an embedded repository, and the next init refuses it as existing",
 ]
 status = "accepted"
-accepted_via = "elicitation"
-origin = "decision cleanup"
+accepted_via = "ui"
+origin = "a shared init excludes its graph from the project's git before it makes it"
 created = "2026-11-24T03:00:00Z"
 anchors = [
     { file = "src/commands/init.rs", symbol = "SHARED_ENTRY" },
-    { file = "src/commands/init.rs", symbol = "STATE_ENTRY" },
-    { file = "src/commands/init.rs", symbol = "append_line" },
+    { file = "src/commands/init.rs", symbol = "exclude_graph" },
     { file = "src/commands/init.rs", symbol = "init" },
+    { file = "src/store/write/create.rs", symbol = "GITIGNORE" },
 ]
 
 [proof.test]
 file = "tests/integration/placement.rs"
-symbol = "init_shared_belongs_at_the_top_of_the_main_worktree"
+symbol = "a_shared_init_excludes_the_graph_before_it_makes_it"

@@ -17,7 +17,7 @@ anchors = [
     { file = "src/git/graph/isolation.rs", symbol = "OVERRIDES" },
     { file = "src/git/graph/isolation.rs", symbol = "isolated" },
     { file = "src/git/graph/repository.rs", symbol = "Repository::command_in" },
-    { file = "src/git/graph/repository.rs", symbol = "Repository::commit" },
+    { file = "src/git/graph/repository.rs", symbol = "Repository::commit_tree" },
 ]
 depends_on = [
     "every-git-invocation-clears-the-variables-that-redirect-git",

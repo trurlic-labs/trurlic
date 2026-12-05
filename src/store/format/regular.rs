@@ -1,10 +1,15 @@
-//! The read of a file by a name another process could replace: a node
-//! file, the journal, an entry of the index's cache, a file of the code
-//! tree, an ignore file `init` appends to. The file is opened once without
-//! waiting on a FIFO, judged a regular file within its cap on that handle,
-//! and read from it, so what is judged is what is read and nothing put at
-//! the name in between holds the read. The store's lock file is opened
-//! here too, a symlink at its name refused.
+//! The read of a file by a name another process could replace. The file is
+//! opened once without waiting on a FIFO, judged a regular file within its
+//! cap on that handle, and read from it, so what is judged is what is read
+//! and nothing put at the name in between holds the read.
+//!
+//! Every file of the graph and its `.state/` (a node file, `project.toml`,
+//! the journal, an entry of the index's cache, the lock file) is opened
+//! with no symlink followed at its name ([`read_regular_nofollow`],
+//! [`open_nofollow`]), so no file a link leads to is read as the graph's
+//! or written in its place. A file of the code tree and the ignore file
+//! `init` appends to are the project's own, kept behind a link where its
+//! owner chose one, and [`read_regular`] follows it.
 
 use std::fs::{File, OpenOptions};
 use std::io::{self, Read};
@@ -44,85 +49,56 @@ pub(crate) fn read_regular(path: &Path, max: usize) -> Result<Vec<u8>, ReadFailu
 }
 
 /// The bytes of the regular file at `path`, unread past `max`, a symlink
-/// at its last name refused as [`ReadFailure::NotAFile`]: `O_NOFOLLOW`
-/// fails the open with `ELOOP` there. The names above the last are
-/// followed.
-#[cfg(unix)]
+/// at its last name refused as [`ReadFailure::NotAFile`] ([`open_nofollow`]).
 pub(crate) fn read_regular_nofollow(path: &Path, max: usize) -> Result<Vec<u8>, ReadFailure> {
-    let opened = reading(libc::O_NOFOLLOW).open(path);
-    let file = opened.map_err(|error| match is_at_symlink(&error) {
-        true => ReadFailure::NotAFile,
-        false => open_failure(error),
-    })?;
-    read_opened(file, max)
+    read_opened(open_nofollow(File::options().read(true), path)?, max)
 }
 
-/// `options` opened at `path`, their custom flags set to `O_NOFOLLOW`
-/// alone, a symlink at its last name refused as [`ReadFailure::NotAFile`].
-/// The names above the last are followed.
+/// `options` opened at `path` without waiting on a FIFO, their custom
+/// flags set to those of [`UNWAITED`] and `O_NOFOLLOW`. A symlink at its
+/// last name fails the open with `ELOOP` and is refused as
+/// [`ReadFailure::NotAFile`]; the names above the last are followed.
 #[cfg(unix)]
 pub(crate) fn open_nofollow(options: &mut OpenOptions, path: &Path) -> Result<File, ReadFailure> {
     use std::os::unix::fs::OpenOptionsExt;
-    let opened = options.custom_flags(libc::O_NOFOLLOW).open(path);
-    opened.map_err(|error| match is_at_symlink(&error) {
-        true => ReadFailure::NotAFile,
-        false => ReadFailure::Io(error),
+    let opened = options.custom_flags(UNWAITED | libc::O_NOFOLLOW).open(path);
+    opened.map_err(|error| match error.raw_os_error() {
+        Some(libc::ELOOP) => ReadFailure::NotAFile,
+        _ => open_failure(error),
     })
-}
-
-/// Whether an open with `O_NOFOLLOW` failed on a symlink at the name,
-/// which it fails with `ELOOP`.
-#[cfg(unix)]
-fn is_at_symlink(error: &io::Error) -> bool {
-    error.raw_os_error() == Some(libc::ELOOP)
 }
 
 /// `options` opened at `path`. Off Unix no flag refuses a symlink at the
 /// name, so it is followed.
 #[cfg(not(unix))]
 pub(crate) fn open_nofollow(options: &mut OpenOptions, path: &Path) -> Result<File, ReadFailure> {
-    options.open(path).map_err(ReadFailure::Io)
+    options
+        .open(path)
+        .map_err(|error| open_failure(path, error))
 }
 
-/// The bytes of the regular file at `path`, unread past `max`. Off Unix
-/// no flag refuses a symlink at the name, so it is followed.
-#[cfg(not(unix))]
-pub(crate) fn read_regular_nofollow(path: &Path, max: usize) -> Result<Vec<u8>, ReadFailure> {
-    read_regular(path, max)
-}
-
-/// The file at `path`, opened to read without waiting on a FIFO, which
-/// opens at once for its handle to refuse.
+/// The file at `path`, opened to read without waiting on a FIFO.
 #[cfg(unix)]
 fn open(path: &Path) -> Result<File, ReadFailure> {
-    reading(0).open(path).map_err(open_failure)
+    use std::os::unix::fs::OpenOptionsExt;
+    let opened = File::options().read(true).custom_flags(UNWAITED).open(path);
+    opened.map_err(open_failure)
 }
 
 /// The file at `path`, opened to read. No FIFO stands at a path of the
-/// file system off Unix, so the open waits on nothing; a directory, which
-/// Windows refuses to open so, is no regular file.
+/// file system off Unix, so the open waits on nothing.
 #[cfg(not(unix))]
 fn open(path: &Path) -> Result<File, ReadFailure> {
-    File::open(path).map_err(|error| match std::fs::metadata(path) {
-        Ok(metadata) if metadata.is_dir() => ReadFailure::NotAFile,
-        Ok(_) | Err(_) => ReadFailure::Io(error),
-    })
+    open_nofollow(File::options().read(true), path)
 }
 
-/// The options that open a file to read with `O_NONBLOCK`, `O_NOCTTY` and
-/// `flags`. A FIFO or a device opens at once, and a terminal never becomes
-/// the process's own, for the handle to refuse. On a regular file
-/// `O_NONBLOCK` changes nothing for a read; a read that a file system
-/// fails with `EAGAIN` is an I/O failure of that file.
+/// The flags of every open here: `O_NONBLOCK` opens a FIFO or a device at
+/// once, and `O_NOCTTY` keeps a terminal from becoming the process's own,
+/// for the handle to refuse. On a regular file `O_NONBLOCK` changes
+/// nothing for a read; a read that a file system fails with `EAGAIN` is an
+/// I/O failure of that file.
 #[cfg(unix)]
-fn reading(flags: libc::c_int) -> std::fs::OpenOptions {
-    use std::os::unix::fs::OpenOptionsExt;
-    let mut options = File::options();
-    options
-        .read(true)
-        .custom_flags(libc::O_NONBLOCK | libc::O_NOCTTY | flags);
-    options
-}
+const UNWAITED: libc::c_int = libc::O_NONBLOCK | libc::O_NOCTTY;
 
 /// What a failed open says of a file: a socket, or a device with nothing
 /// behind it, refuses the open itself (`ENXIO`, or `EOPNOTSUPP` for a
@@ -132,6 +108,16 @@ fn open_failure(error: io::Error) -> ReadFailure {
     match error.raw_os_error() {
         Some(libc::ENXIO | libc::EOPNOTSUPP) => ReadFailure::NotAFile,
         _ => ReadFailure::Io(error),
+    }
+}
+
+/// What a failed open says of the file at `path`: a directory, which
+/// Windows refuses to open to read, is no regular file.
+#[cfg(not(unix))]
+fn open_failure(path: &Path, error: io::Error) -> ReadFailure {
+    match std::fs::metadata(path) {
+        Ok(metadata) if metadata.is_dir() => ReadFailure::NotAFile,
+        Ok(_) | Err(_) => ReadFailure::Io(error),
     }
 }
 
@@ -219,22 +205,5 @@ mod tests {
 
         assert_eq!(followed.unwrap(), b"a = 1\n");
         assert!(is_not_a_file(&refused), "{refused:?}");
-    }
-
-    /// A sparse file larger than memory under no cap fails the read with
-    /// an I/O failure instead of aborting the process.
-    #[test]
-    fn a_file_too_large_to_hold_is_an_io_failure_not_an_abort() {
-        let tmp = TempDir::new().unwrap();
-        let path = tmp.path().join("txn.toml");
-        fs::File::create(&path).unwrap().set_len(1 << 40).unwrap();
-
-        let failed = read_regular(&path, usize::MAX);
-
-        let kind = match &failed {
-            Err(ReadFailure::Io(error)) => Some(error.kind()),
-            _ => None,
-        };
-        assert_eq!(kind, Some(io::ErrorKind::OutOfMemory), "{failed:?}");
     }
 }

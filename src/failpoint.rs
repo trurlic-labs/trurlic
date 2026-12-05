@@ -27,7 +27,8 @@ pub(crate) enum Site {
     /// Files staged and flushed; no journal yet.
     Staged,
     /// Under `shared`, the staged files written to the graph's repository
-    /// as blobs; no journal yet.
+    /// as blobs and the write's history commit built from them; no journal
+    /// yet.
     Blobs,
     /// Journal in place, so the commit lands; nothing applied yet.
     Journaled,
@@ -37,13 +38,15 @@ pub(crate) enum Site {
     /// rename, then the removals count on.
     Applied,
     /// The write's files in place and flushed; its history commit, under
-    /// `shared`, not made.
+    /// `shared`, not landed.
     Placed,
-    /// An index of the graph's repository set for a commit not made yet:
-    /// the hand edits staged before the commit point, or the write's
-    /// history commit staged after it.
+    /// The hand edits staged in the history index before the commit
+    /// point, their commit not built yet.
     HistoryStaged,
-    /// The history commit made; the journal not deleted.
+    /// `.git/index` given the history index; `HEAD` not moved to its
+    /// commit yet.
+    Indexed,
+    /// The history commit landed; the journal not deleted.
     HistoryCommitted,
     /// The history commit failed, and the journal is narrowed to it.
     Narrowed,
@@ -78,6 +81,7 @@ impl Site {
         Self::Applied,
         Self::Placed,
         Self::HistoryStaged,
+        Self::Indexed,
         Self::HistoryCommitted,
         Self::Narrowed,
         Self::Forget,
@@ -99,6 +103,7 @@ impl Site {
             Self::Applied => "commit.applied",
             Self::Placed => "commit.placed",
             Self::HistoryStaged => "history.staged",
+            Self::Indexed => "history.indexed",
             Self::HistoryCommitted => "history.committed",
             Self::Narrowed => "commit.narrowed",
             Self::Forget => "commit.forget",

@@ -33,6 +33,10 @@ pub(crate) struct Named<'s> {
     /// anchors: false for the test a revision proposes in its stead,
     /// planned until the owner accepts it.
     pub(crate) accepted: bool,
+    /// Whether the decision's own text names it, the text an accept makes
+    /// the accepted text: false for the test of an accepted proof that a
+    /// revision replaces or drops.
+    pub(crate) own: bool,
 }
 
 /// Each anchor `decision` names, in the order the judgement reads them:
@@ -45,22 +49,22 @@ pub(crate) fn named(decision: &Decision) -> impl Iterator<Item = Named<'_>> {
         part: Part::Anchor,
         anchor,
         accepted,
+        own: true,
     });
     let proofs = decision.proofs();
-    let governing = tested(proofs.governing, accepted);
-    let proposed = tested(proofs.proposed, false);
-    anchors.chain(governing).chain(proposed)
-}
-
-/// The test `proof` names, if it names one, judged as a decision ever
-/// accepted judges its anchors when `accepted`.
-fn tested(proof: Option<&Proof>, accepted: bool) -> Option<Named<'_>> {
-    let anchor = proof.and_then(Proof::test)?.anchor();
-    Some(Named {
+    let governing = proofs.governing.and_then(Proof::test).map(|test| Named {
         part: Part::Proof,
-        anchor,
+        anchor: test.anchor(),
         accepted,
-    })
+        own: proofs.governing == decision.proof.as_ref(),
+    });
+    let proposed = proofs.proposed.and_then(Proof::test).map(|test| Named {
+        part: Part::Proof,
+        anchor: test.anchor(),
+        accepted: false,
+        own: true,
+    });
+    anchors.chain(governing).chain(proposed)
 }
 
 /// What each anchor of the decisions resolves to in the calling tree, each

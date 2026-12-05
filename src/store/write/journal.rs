@@ -9,11 +9,13 @@
 //! to take the exclusive lock finishes it before it loads, its history
 //! commit included.
 //!
-//! Applying is idempotent. A write whose staged file is gone was renamed
-//! already, removing a file that is gone is done, and a history commit the
-//! branch holds is made already. Once the files are in place, a history
-//! commit that fails narrows the journal to the history step alone, so no
-//! later read or write removes a file again, which would take one
+//! The journal records what the writer read at each file it names, and a
+//! replay acts only on what it finds there. A write whose target holds its
+//! staged bytes is done, and a removed file that is gone is done; any
+//! other step finds the bytes the writer read, or the replay is refused
+//! with nothing done. A history commit `HEAD` is at has landed already.
+//! Once the files are in place, a history commit that fails narrows the
+//! journal to the history step alone, so no later read refuses a file
 //! re-created since; a narrowing that fails is a warning, and the file step
 //! runs again. The journal's deletion is flushed before the writer returns
 //! and releases the lock; a deletion or a flush that fails is a warning,
@@ -29,16 +31,17 @@ use serde::{Deserialize, Serialize};
 
 use crate::console::diag;
 use crate::failpoint::{self, Site};
+use crate::git::graph::Oid;
 use crate::{Error, Result};
 
-use super::commit::PendingWrite;
+use super::commit::{Changes, PendingWrite};
 use super::durable::{place, sync_dir};
-use super::history::{Head, HistoryStep};
+use super::history::HistoryStep;
 use super::lock::StoreLock;
 use super::message::CommitMessage;
-use crate::store::format::{ReadFailure, read_regular};
-use crate::store::format::{Store, StorePathFault};
-use crate::store::model::limits::MAX_NODE_FILE_BYTES;
+use crate::store::format::{FileHashes, Store, StorePathFault};
+use crate::store::format::{ReadFailure, read_regular_nofollow};
+use crate::store::model::limits::{MAX_JOURNAL_BYTES, MAX_NODE_FILE_BYTES};
 
 /// A write's file operations and its history commit. Paths are relative to
 /// the store root.
@@ -50,14 +53,17 @@ pub(super) struct Journal {
     writes: Vec<StagedWrite>,
     /// Removed after every write is in place.
     #[serde(default, rename = "remove", skip_serializing_if = "Vec::is_empty")]
-    removes: Vec<PathBuf>,
+    removes: Vec<RemovedFile>,
     /// The commit to the graph's own repository, made once the files are
     /// in place; `None` under `tracked`.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     history: Option<HistoryStep>,
 }
 
-/// A staged file and where it goes.
+/// A staged file and where it goes. A replay renames it only onto the
+/// bytes `replaced` names, and counts it renamed only where its target
+/// holds the staged bytes: any other target is a tree the write was not
+/// made on, as another branch's checkout or a hand edit leaves it.
 #[derive(Debug, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]
 struct StagedWrite {
@@ -65,6 +71,19 @@ struct StagedWrite {
     target: PathBuf,
     /// BLAKE3 of the staged bytes. A temp name recurs once process ids
     /// wrap, so a replay renames only the bytes this commit staged.
+    blake3: String,
+    /// BLAKE3 of the bytes the target held when the writer read it; `None`
+    /// where it held no file.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    replaced: Option<String>,
+}
+
+/// A file a write removes, and the BLAKE3 of the bytes it held when the
+/// writer read it: a replay removes those bytes and no others.
+#[derive(Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+struct RemovedFile {
+    path: PathBuf,
     blake3: String,
 }
 
@@ -94,33 +113,83 @@ pub(super) enum PendingHistory {
 }
 
 impl Journal {
+    /// Each file the file step changes, relative to the store root: a
+    /// write's target with its staged file, in the order they are renamed,
+    /// then each file it removes, with `None`.
+    pub(super) fn files(&self) -> impl Iterator<Item = (&Path, Option<&Path>)> {
+        let writes = self.writes.iter();
+        let removes = self.removes.iter();
+        writes
+            .map(|write| (write.target.as_path(), Some(write.temp.as_path())))
+            .chain(removes.map(|removed| (removed.path.as_path(), None)))
+    }
+
     /// The first path that is not a plain path below the store root.
     fn escaping_path(&self) -> Option<&Path> {
-        let history = self.history.iter().flat_map(HistoryStep::paths);
         self.writes
             .iter()
             .flat_map(|write| [&write.temp, &write.target])
-            .chain(&self.removes)
+            .chain(self.removes.iter().map(|removed| &removed.path))
             .map(PathBuf::as_path)
-            .chain(history)
             .find(|path| {
                 let mut components = path.components().peekable();
                 components.peek().is_none()
                     || !components.all(|component| matches!(component, Component::Normal(_)))
             })
     }
+
+    /// The directories the file step renames into or removes from, each
+    /// once, relative to the store root.
+    fn dirs(&self) -> BTreeSet<&Path> {
+        self.writes
+            .iter()
+            .map(|write| &write.target)
+            .chain(self.removes.iter().map(|removed| &removed.path))
+            .filter_map(|path| path.parent())
+            .collect()
+    }
+
+    /// Each file the file step names, with the BLAKE3 of the bytes the
+    /// writer read there, `None` where it read no file.
+    fn as_read(&self) -> impl Iterator<Item = (&Path, Option<&str>)> {
+        let writes = self.writes.iter();
+        let removes = self.removes.iter();
+        writes
+            .map(|write| (write.target.as_path(), write.replaced.as_deref()))
+            .chain(removes.map(|removed| (removed.path.as_path(), Some(removed.blake3.as_str()))))
+    }
 }
 
 /// The bytes of the file at `path`, `None` when it is gone, refused when
-/// it is no regular file or holds more than `max` bytes ([`read_regular`]):
-/// a replay reads names a stopped writer left, which anyone could have
-/// replaced since.
+/// it is no regular file or a symlink, or holds more than `max` bytes
+/// ([`read_regular_nofollow`]): a replay reads names a stopped writer
+/// left, which anyone could have replaced since.
 fn read_if_regular(path: &Path, max: usize) -> Result<Option<Vec<u8>>> {
-    match read_regular(path, max) {
+    match read_regular_nofollow(path, max) {
         Ok(bytes) => Ok(Some(bytes)),
         Err(ReadFailure::Io(source)) if source.kind() == ErrorKind::NotFound => Ok(None),
         Err(failure) => Err(failure.at(path)),
     }
+}
+
+/// What a journal that does not parse says: the parser's message and the
+/// byte it stopped at, never the line it quotes, which a journal can make
+/// as long as [`MAX_JOURNAL_BYTES`].
+fn unparsed(error: &toml::de::Error) -> String {
+    match error.span() {
+        Some(span) => format!("{} at byte {}", error.message(), span.start),
+        None => error.message().to_owned(),
+    }
+}
+
+/// Why a replay refuses a step whose file at `path` holds other bytes than
+/// the writer read there, and how to let it finish the write.
+fn changed_since_read(path: &Path) -> String {
+    format!(
+        "`{}` changed since the write read it: put it back as it was, as by checking out \
+         the branch the write was made on, to finish the write",
+        path.display()
+    )
 }
 
 /// BLAKE3 of `bytes`, as lowercase hex.
@@ -139,30 +208,33 @@ impl Store {
         path.try_exists().map_err(Error::io(&path))
     }
 
-    /// Stage `writes` and describe them, with `removes`, in a journal that
-    /// is not written yet. On failure nothing stays staged.
+    /// Stage the writes of `changes` and describe them, with its removals
+    /// and what `hashes` says each file held when the writer read it, in a
+    /// journal that is not written yet ([`Store::removed_files`]). A
+    /// rename into each directory the journal changes is proven
+    /// ([`Store::check_renames_into`]): a directory that refuses one fails
+    /// the commit here, not after its commit point, where every later read
+    /// would fail on it. On failure nothing stays staged.
     pub(super) fn stage_commit(
         &self,
         lock: &StoreLock,
-        writes: &[PendingWrite],
-        removes: &[PathBuf],
+        changes: Changes<'_>,
+        hashes: &FileHashes,
     ) -> Result<Journal> {
         let tmp_dir = self.tmp_dir();
         fs::create_dir_all(&tmp_dir).map_err(Error::io(&tmp_dir))?;
         let mut journal = Journal {
-            writes: Vec::with_capacity(writes.len()),
-            removes: removes
-                .iter()
-                .map(|path| self.relative(path))
-                .collect::<Result<_>>()?,
+            writes: Vec::with_capacity(changes.writes.len()),
+            removes: self.removed_files(changes.removes, hashes)?,
             history: None,
         };
         // In parallel: each staged file waits for its flush, and a commit
         // such as a migration's stages hundreds. The journal keeps the
-        // order of `writes`.
-        let staged: Vec<Result<StagedWrite>> = writes
+        // order of the writes.
+        let staged: Vec<Result<StagedWrite>> = changes
+            .writes
             .par_iter()
-            .map(|write| self.stage_write(write))
+            .map(|write| self.stage_write(write, hashes.get(&write.target)))
             .collect();
         let mut failure = None;
         for staged in staged {
@@ -178,38 +250,67 @@ impl Store {
             return Err(e);
         }
         // The journal must not name a staged file a power loss can take back.
-        sync_dir(&tmp_dir)
+        let proven = sync_dir(&tmp_dir)
             .map_err(Error::io(&tmp_dir))
-            .inspect_err(|_| self.discard(lock, &journal))?;
+            .and_then(|()| {
+                let mut dirs = journal.dirs().into_iter();
+                dirs.try_for_each(|dir| self.check_renames_into(&self.root.join(dir)))
+            });
+        if let Err(e) = proven {
+            self.discard(lock, &journal);
+            return Err(e);
+        }
         Ok(journal)
     }
 
     /// Give `journal` the history step of a write to a `shared` graph whose
-    /// branch is at `head`: its staged files written to the graph's
-    /// repository as blobs. On failure nothing stays staged.
+    /// commit goes on `parent`: the commit built from its staged files. On
+    /// failure nothing stays staged.
     pub(super) fn attach_history(
         &self,
         lock: &StoreLock,
         journal: &mut Journal,
         message: &CommitMessage,
-        head: &Head,
+        parent: Option<Oid>,
     ) -> Result<()> {
-        let staged: Vec<&Path> = journal.writes.iter().map(|w| w.temp.as_path()).collect();
-        let ids = match self.write_blobs(lock, &staged) {
-            Ok(ids) => ids,
+        match self.history_step(lock, message, parent, journal) {
+            Ok(step) => {
+                journal.history = Some(step);
+                Ok(())
+            }
             Err(e) => {
                 self.discard(lock, journal);
-                return Err(e);
+                Err(e)
             }
-        };
-        // clone: the history step names each target the file step renames.
-        let targets = journal.writes.iter().map(|write| write.target.clone());
-        let step = HistoryStep::new(message, head, targets.zip(ids), &journal.removes);
-        journal.history = Some(step);
-        Ok(())
+        }
     }
 
-    fn stage_write(&self, write: &PendingWrite) -> Result<StagedWrite> {
+    /// The journal's entry of each file of `removes` that `hashes` holds.
+    /// One it lacks, which the writer found absent, has nothing to remove:
+    /// it is left out once it is found absent still, and refused as
+    /// [`Error::ChangedSinceLoad`] where a file stands there now.
+    fn removed_files(&self, removes: &[PathBuf], hashes: &FileHashes) -> Result<Vec<RemovedFile>> {
+        let mut removed = Vec::with_capacity(removes.len());
+        for path in removes {
+            let relative = self.relative(path)?;
+            match hashes.get(path) {
+                Some(hash) => removed.push(RemovedFile {
+                    path: relative,
+                    blake3: hash.to_hex().to_string(),
+                }),
+                None => self.check_holds(&relative, None)?,
+            }
+        }
+        Ok(removed)
+    }
+
+    /// Stage `write`, whose target held the bytes of `replaced` when the
+    /// writer read it, or no file where it is `None`.
+    fn stage_write(
+        &self,
+        write: &PendingWrite,
+        replaced: Option<&blake3::Hash>,
+    ) -> Result<StagedWrite> {
         let target = self.relative(&write.target)?;
         if let Some(parent) = write.target.parent() {
             fs::create_dir_all(parent).map_err(Error::io(parent))?;
@@ -219,12 +320,36 @@ impl Store {
             temp: self.relative(&temp)?,
             target,
             blake3: hash_bytes(write.content.as_bytes()),
+            replaced: replaced.map(|hash| hash.to_hex().to_string()),
+        })
+    }
+
+    /// Refuse, with what `journal` staged discarded, at the first file it
+    /// names that does not hold what the writer read there:
+    /// [`Error::ChangedSinceLoad`]. A hand edit takes no lock, so only this
+    /// read tells an edit made since the writer read the graph, which the
+    /// commit would overwrite or delete.
+    pub(super) fn check_unchanged(&self, lock: &StoreLock, journal: &Journal) -> Result<()> {
+        let mut read = journal.as_read();
+        read.try_for_each(|(path, blake3)| self.check_holds(path, blake3))
+            .inspect_err(|_| self.discard(lock, journal))
+    }
+
+    /// Refuse unless the file at `path`, relative to the store root, holds
+    /// the bytes of `blake3`, or no file is there where it is `None`:
+    /// [`Error::ChangedSinceLoad`].
+    fn check_holds(&self, path: &Path, blake3: Option<&str>) -> Result<()> {
+        if self.hash_at(path)?.as_deref() == blake3 {
+            return Ok(());
+        }
+        Err(Error::ChangedSinceLoad {
+            path: self.root.join(path),
         })
     }
 
     /// Remove what a commit staged, when it stops before its journal is in
     /// place. A file left behind goes at the next recovery.
-    fn discard(&self, _lock: &StoreLock, journal: &Journal) {
+    pub(super) fn discard(&self, _lock: &StoreLock, journal: &Journal) {
         for write in &journal.writes {
             let _ = fs::remove_file(self.root.join(&write.temp));
         }
@@ -242,7 +367,8 @@ impl Store {
         sync_dir(&state_dir).map_err(|e| self.pending(Error::io(&state_dir)(e)))
     }
 
-    /// `journal` staged and renamed onto `.state/txn.toml`, not flushed.
+    /// `journal` staged and renamed onto `.state/txn.toml`, not flushed;
+    /// refused past [`MAX_JOURNAL_BYTES`], which a read of it holds it to.
     fn place_journal(&self, journal: &Journal) -> Result<()> {
         let path = self.journal_path();
         let text = toml::to_string(journal).map_err(|source| Error::TomlSerialize {
@@ -250,30 +376,30 @@ impl Store {
             path: path.clone(),
             source,
         })?;
+        if text.len() > MAX_JOURNAL_BYTES {
+            return Err(Error::JournalTooLarge {
+                bytes: text.len(),
+                max: MAX_JOURNAL_BYTES,
+            });
+        }
         place(&self.stage(text.as_bytes())?, &path)
     }
 
-    /// Apply `journal`, make its history commit, then remove it. `head` is
-    /// what the history step found before the commit point. A failure
+    /// Apply `journal`, land its history commit, then remove it. A failure
     /// leaves a journal of the steps still to do for the next read or
     /// write.
-    pub(super) fn apply_journal(
-        &self,
-        lock: &StoreLock,
-        journal: &Journal,
-        head: Option<Head>,
-    ) -> Result<()> {
+    pub(super) fn apply_journal(&self, lock: &StoreLock, journal: &Journal) -> Result<()> {
         self.apply(lock, journal).map_err(|e| self.pending(e))?;
-        self.finish(lock, journal, head)
+        self.finish(lock, journal)
     }
 
     /// The history commit of the write whose files are in place, when it
     /// has one, then the journal removed. When the commit fails, the
     /// journal is narrowed to the history step.
-    fn finish(&self, lock: &StoreLock, journal: &Journal, head: Option<Head>) -> Result<()> {
+    fn finish(&self, lock: &StoreLock, journal: &Journal) -> Result<()> {
         failpoint::hit(Site::Placed);
         if let Some(step) = &journal.history {
-            if let Err(e) = self.commit_history(lock, step, head) {
+            if let Err(e) = self.commit_history(lock, step) {
                 self.narrow(step);
                 return Err(self.pending(e));
             }
@@ -341,8 +467,8 @@ impl Store {
                 .map_err(Error::io(&target))?;
             failpoint::hit(Site::Applied);
         }
-        for path in &journal.removes {
-            let path = self.root.join(path);
+        for removed in &journal.removes {
+            let path = self.root.join(&removed.path);
             match fs::remove_file(&path) {
                 Ok(()) => {}
                 Err(e) if e.kind() == ErrorKind::NotFound => {}
@@ -350,14 +476,7 @@ impl Store {
             }
             failpoint::hit(Site::Applied);
         }
-        let dirs: BTreeSet<&Path> = journal
-            .writes
-            .iter()
-            .map(|write| &write.target)
-            .chain(&journal.removes)
-            .filter_map(|path| path.parent())
-            .collect();
-        for dir in dirs {
+        for dir in journal.dirs() {
             let dir = self.root.join(dir);
             sync_dir(&dir).map_err(Error::io(&dir))?;
         }
@@ -377,7 +496,7 @@ impl Store {
         };
         let unapplied = self.unapplied(journal)?;
         self.apply(lock, &unapplied).map_err(|e| self.pending(e))?;
-        match self.finish(lock, &unapplied, None) {
+        match self.finish(lock, &unapplied) {
             Ok(()) => Ok(Replayed::Finished),
             Err(e) if pending == PendingHistory::Keep => {
                 diag!("warning: {e}");
@@ -387,49 +506,76 @@ impl Store {
         }
     }
 
+    /// The journal a stopped writer left, `None` when there is none; one
+    /// past [`MAX_JOURNAL_BYTES`], which no write leaves, is refused unread.
     fn read_journal(&self) -> Result<Option<Journal>> {
-        // No limit bounds a journal: its writes grow with the graph.
-        let Some(bytes) = read_if_regular(&self.journal_path(), usize::MAX)? else {
-            return Ok(None);
+        let path = self.journal_path();
+        let bytes = match read_regular_nofollow(&path, MAX_JOURNAL_BYTES) {
+            Ok(bytes) => bytes,
+            Err(ReadFailure::Io(source)) if source.kind() == ErrorKind::NotFound => {
+                return Ok(None);
+            }
+            Err(ReadFailure::TooLarge { bytes, max }) => {
+                let detail = format!("it holds {bytes} bytes, past the {max} a journal may hold");
+                return Err(self.bad_journal(detail));
+            }
+            Err(failure) => return Err(failure.at(&path)),
         };
         let journal: Journal =
-            toml::from_slice(&bytes).map_err(|e| self.bad_journal(e.to_string()))?;
+            toml::from_slice(&bytes).map_err(|e| self.bad_journal(unparsed(&e)))?;
         if let Some(path) = journal.escaping_path() {
             return Err(self.bad_journal(format!("`{}` leaves the store", path.display())));
         }
         Ok(Some(journal))
     }
 
-    /// `journal` without the writes already renamed into place: those whose
-    /// staged file is gone, and those whose target holds the staged bytes
-    /// while the temp name belongs to another write's leftover.
+    /// `journal` without the steps already done: a write whose target holds
+    /// its staged bytes, and a removal whose file is gone. Every other step
+    /// must find what the writer read: a write its staged file and the
+    /// bytes it replaces, a removal the bytes it removes. Anything else is
+    /// [`Error::BadJournal`], with nothing done: a staged file a cleanup
+    /// took, a hand edit since the stop, or another branch's checkout,
+    /// which the write was not made on.
     fn unapplied(&self, journal: Journal) -> Result<Journal> {
         let mut writes = Vec::with_capacity(journal.writes.len());
         for write in journal.writes {
-            let Some(staged) = self.read_if_present(&write.temp)? else {
-                continue;
-            };
-            if hash_bytes(&staged) == write.blake3 {
+            let found = self.hash_at(&write.target)?;
+            let staged = self.hash_at(&write.temp)?.as_ref() == Some(&write.blake3);
+            if staged && found == write.replaced {
                 writes.push(write);
-            } else if self
-                .read_if_present(&write.target)?
-                .is_none_or(|bytes| hash_bytes(&bytes) != write.blake3)
-            {
-                return Err(self.bad_journal(format!(
-                    "`{}` does not hold the bytes staged for `{}`",
-                    write.temp.display(),
-                    write.target.display()
-                )));
+            } else if found.as_ref() != Some(&write.blake3) {
+                let (temp, target) = (write.temp.display(), write.target.display());
+                return Err(self.bad_journal(match staged {
+                    true => changed_since_read(&write.target),
+                    false => format!(
+                        "neither `{temp}` nor `{target}` holds the bytes the write staged: \
+                         bring `{target}` back to them, as by checking out the branch the \
+                         write was made on, to finish the write"
+                    ),
+                }));
             }
         }
-        Ok(Journal { writes, ..journal })
+        let mut removes = Vec::with_capacity(journal.removes.len());
+        for removed in journal.removes {
+            match self.hash_at(&removed.path)? {
+                None => {}
+                Some(found) if found == removed.blake3 => removes.push(removed),
+                Some(_) => return Err(self.bad_journal(changed_since_read(&removed.path))),
+            }
+        }
+        Ok(Journal {
+            writes,
+            removes,
+            ..journal
+        })
     }
 
-    /// The bytes of `path`, relative to the store root, a staged file or
-    /// its target, which a write holds to a node file's cap; `None` when it
-    /// is gone.
-    fn read_if_present(&self, path: &Path) -> Result<Option<Vec<u8>>> {
-        read_if_regular(&self.root.join(path), MAX_NODE_FILE_BYTES)
+    /// The BLAKE3 of the file at `path`, relative to the store root, as
+    /// lowercase hex; `None` when it is gone. A staged file and a target
+    /// are read within a node file's cap.
+    fn hash_at(&self, path: &Path) -> Result<Option<String>> {
+        let bytes = read_if_regular(&self.root.join(path), MAX_NODE_FILE_BYTES)?;
+        Ok(bytes.map(|bytes| hash_bytes(&bytes)))
     }
 
     /// `path` relative to the store root, as the journal records it.
@@ -460,36 +606,55 @@ impl Store {
 }
 
 #[cfg(test)]
+impl Store {
+    /// The journal of `writes` and `removes`, staged by a writer that read
+    /// each file as the disk holds it now.
+    pub(super) fn stage_as_read(
+        &self,
+        lock: &StoreLock,
+        writes: &[PendingWrite],
+        removes: &[PathBuf],
+    ) -> Journal {
+        let targets = writes.iter().map(|write| &write.target);
+        let read = targets.chain(removes).filter_map(|path| {
+            let bytes = fs::read(path).ok()?;
+            // clone: the hashes own the paths they hold.
+            Some((path.clone(), blake3::hash(&bytes)))
+        });
+        let changes = Changes { writes, removes };
+        self.stage_commit(lock, changes, &read.collect()).unwrap()
+    }
+}
+
+#[cfg(test)]
 mod tests {
     use super::super::history::HistoryFinding;
     use super::super::message::Tool;
     use super::*;
     use crate::store::Placement;
+    use crate::store::graph::NodeFile;
+    use crate::store::model::limits::{MAX_JOURNAL_BYTES, MAX_LISTED_NAME_BYTES, MAX_NAME_BYTES};
     use crate::store::testing::{
-        changed_in, graph_git, graph_log, sample_component, setup_store, shared_store,
+        changed_in, files, graph_git, graph_log, sample_component, setup_store, shared_store,
+        write_node,
     };
     use tempfile::TempDir;
 
     /// A journal of every part: a write, a removal, and the history step
-    /// with a parent, a blob and a removal.
-    const FULL: &str = r#"remove = ["decisions/use-jwt.toml"]
-
-[[write]]
+    /// with its parent and its commit.
+    const FULL: &str = r#"[[write]]
 temp = ".state/tmp/4242-0"
 target = "components/auth.toml"
 blake3 = "af1349b9f5f9a1a6a0404dea36dcc9499bcb25c9adc112b7cc9a93cae41f3262"
+replaced = "d74981efa70a0c880b8d8c1985d075dbcbf679b99a5f9914e5aaf96b831a9e24"
+
+[[remove]]
+path = "decisions/use-jwt.toml"
+blake3 = "4a2b1c3d5e6f708192a3b4c5d6e7f8091a2b3c4d5e6f708192a3b4c5d6e7f809"
 
 [history]
 parent = "0123456789abcdef0123456789abcdef01234567"
-remove = ["decisions/use-jwt.toml"]
-
-[history.message]
-tool = "apply"
-origin = "first change"
-
-[[history.blob]]
-path = "components/auth.toml"
-id = "89abcdef0123456789abcdef0123456789abcdef"
+commit = "89abcdef0123456789abcdef0123456789abcdef"
 "#;
 
     #[test]
@@ -516,6 +681,91 @@ id = "89abcdef0123456789abcdef0123456789abcdef"
         assert_eq!(toml::from_str::<Journal>(&text).unwrap(), tracked);
     }
 
+    /// The journal of a write and a removal at the longest name a load
+    /// lists, each of its characters one the journal escapes in six bytes,
+    /// with the longest temp name.
+    fn widest_journal_entries() -> usize {
+        let name = "\u{1}".repeat(MAX_LISTED_NAME_BYTES / 4);
+        let path = format!("decisions/{name}.toml");
+        let escaped = toml::Value::String(path.clone()).to_string();
+        let hash = "f".repeat(64);
+        let text = format!(
+            "[[write]]\ntemp = \".state/tmp/{}-{}\"\ntarget = {escaped}\nblake3 = \"{hash}\"\n\
+             replaced = \"{hash}\"\n\n[[remove]]\npath = {escaped}\nblake3 = \"{hash}\"\n",
+            u32::MAX,
+            u64::MAX,
+        );
+        let journal: Journal = toml::from_str(&text).unwrap();
+        assert_eq!(journal.writes[0].target, PathBuf::from(&path));
+        toml::to_string(&journal).unwrap().len()
+    }
+
+    /// A journal's history step under `shared`, one a journal whatever its
+    /// files, at the longest object names (SHA-256).
+    fn widest_history_step() -> usize {
+        let hash = "f".repeat(64);
+        let text = format!("[history]\nparent = \"{hash}\"\ncommit = \"{hash}\"\n");
+        let journal: Journal = toml::from_str(&text).unwrap();
+        assert!(journal.history.is_some());
+        toml::to_string(&journal).unwrap().len()
+    }
+
+    #[test]
+    fn a_write_of_9000_files_and_9000_removals_at_the_longest_names_fits_the_journal_cap() {
+        let bytes = widest_journal_entries() * 9_000 + widest_history_step();
+
+        assert!(bytes <= MAX_JOURNAL_BYTES, "{bytes} bytes");
+    }
+
+    /// A journal past the cap, sparse as a file a crash or a hand leaves,
+    /// is refused unread: its bytes would be held whole and parsed.
+    #[test]
+    fn a_journal_past_the_cap_is_refused_unread() {
+        let tmp = TempDir::new().unwrap();
+        let store = setup_store(tmp.path());
+        let past = u64::try_from(MAX_JOURNAL_BYTES).unwrap() + 1;
+        fs::File::create(store.journal_path())
+            .unwrap()
+            .set_len(past)
+            .unwrap();
+
+        let err = store
+            .replay_journal(&store.lock().unwrap(), PendingHistory::Fail)
+            .unwrap_err();
+
+        assert!(
+            matches!(&err, Error::BadJournal { detail, .. } if detail.contains(&MAX_JOURNAL_BYTES.to_string())),
+            "{err}"
+        );
+    }
+
+    /// A write whose journal would pass the cap is refused before its
+    /// commit point, with nothing staged left.
+    #[test]
+    fn a_journal_past_the_cap_is_not_written() {
+        let tmp = TempDir::new().unwrap();
+        let store = setup_store(tmp.path());
+        let name = "r".repeat(MAX_NAME_BYTES);
+        let removed = || RemovedFile {
+            path: PathBuf::from(format!("decisions/{name}.toml")),
+            blake3: "f".repeat(64),
+        };
+        let mut journal = stage_component(&store, "auth");
+        journal.removes = (0..MAX_JOURNAL_BYTES / MAX_NAME_BYTES)
+            .map(|_| removed())
+            .collect();
+        let lock = store.lock().unwrap();
+
+        let err = store.write_journal(&lock, &journal).unwrap_err();
+
+        assert!(
+            matches!(err, Error::JournalTooLarge { bytes, max: MAX_JOURNAL_BYTES } if bytes > MAX_JOURNAL_BYTES),
+            "{err}"
+        );
+        assert!(!store.has_journal().unwrap());
+        assert_eq!(fs::read_dir(store.tmp_dir()).unwrap().count(), 0);
+    }
+
     /// A journal names paths and object names that reach the file system
     /// and git: each one that is no plain path below the store, or no
     /// object name, is refused before anything is applied.
@@ -525,19 +775,18 @@ id = "89abcdef0123456789abcdef0123456789abcdef"
         let store = setup_store(tmp.path());
         let forged = [
             FULL.replace(
-                "remove = [\"decisions/use-jwt.toml\"]\n\n[[write]]",
-                "remove = [\"../outside.toml\"]\n\n[[write]]",
+                "path = \"decisions/use-jwt.toml\"",
+                "path = \"../outside.toml\"",
             ),
             FULL.replace(
                 "target = \"components/auth.toml\"",
                 "target = \"/etc/passwd\"",
             ),
-            FULL.replace("path = \"components/auth.toml\"", "path = \"\""),
             FULL.replace(
                 "parent = \"0123456789abcdef0123456789abcdef01234567\"",
                 "parent = \"--output=x\"",
             ),
-            FULL.replace("id = \"89ab", "id = \"89AB"),
+            FULL.replace("commit = \"89ab", "commit = \"89AB"),
             FULL.replace("[history]\n", "[history]\nextra = 1\n"),
         ];
         for text in forged {
@@ -557,9 +806,63 @@ id = "89abcdef0123456789abcdef0123456789abcdef"
         let write = store
             .prepare_write(&store.component_path(name), &sample_component())
             .unwrap();
-        store
-            .stage_commit(&store.lock().unwrap(), &[write], &[])
-            .unwrap()
+        store.stage_as_read(&store.lock().unwrap(), &[write], &[])
+    }
+
+    /// The component `old` renamed to `new`, journaled and not applied.
+    fn journaled_rename(store: &Store) -> Journal {
+        write_node(
+            store,
+            &NodeFile::Component("old".into()),
+            &sample_component(),
+        );
+        let write = store
+            .prepare_write(&store.component_path("new"), &sample_component())
+            .unwrap();
+        let lock = store.lock().unwrap();
+        let journal = store.stage_as_read(&lock, &[write], &[store.component_path("old")]);
+        store.write_journal(&lock, &journal).unwrap();
+        journal
+    }
+
+    /// A staged file a cleanup took, as `git clean -X` does under
+    /// `tracked`: the replay renames nothing in its place and removes
+    /// nothing, so the rename keeps its old file.
+    #[test]
+    fn a_replay_whose_staged_file_is_gone_and_not_in_place_removes_nothing() {
+        let tmp = TempDir::new().unwrap();
+        let store = setup_store(tmp.path());
+        journaled_rename(&store);
+        fs::remove_dir_all(store.tmp_dir()).unwrap();
+        let before = files(&store);
+
+        let err = store
+            .replay_journal(&store.lock().unwrap(), PendingHistory::Fail)
+            .unwrap_err();
+
+        assert!(matches!(err, Error::BadJournal { .. }), "{err}");
+        assert_eq!(files(&store), before);
+        assert!(store.has_journal().unwrap());
+    }
+
+    /// The journal waits, and the target holds other bytes than the write
+    /// read there, as another branch's checkout leaves it under `tracked`:
+    /// the replay puts nothing over them.
+    #[test]
+    fn a_replay_onto_a_target_changed_since_the_write_read_it_is_refused() {
+        let tmp = TempDir::new().unwrap();
+        let store = setup_store(tmp.path());
+        journaled_rename(&store);
+        fs::write(store.component_path("old"), "description = \"Elsewhere\"\n").unwrap();
+        fs::write(store.component_path("new"), "description = \"Elsewhere\"\n").unwrap();
+        let before = files(&store);
+
+        let err = store
+            .replay_journal(&store.lock().unwrap(), PendingHistory::Fail)
+            .unwrap_err();
+
+        assert!(matches!(err, Error::BadJournal { .. }), "{err}");
+        assert_eq!(files(&store), before);
     }
 
     #[test]
@@ -570,7 +873,7 @@ id = "89abcdef0123456789abcdef0123456789abcdef"
         let lock = store.lock().unwrap();
 
         store.write_journal(&lock, &journal).unwrap();
-        store.apply_journal(&lock, &journal, None).unwrap();
+        store.apply_journal(&lock, &journal).unwrap();
 
         assert!(store.component_path("auth").exists());
         assert!(!store.has_journal().unwrap());
@@ -656,13 +959,13 @@ id = "89abcdef0123456789abcdef0123456789abcdef"
     /// files in place and its history commit not made.
     fn stopped_after_its_renames(store: &Store) -> Journal {
         let lock = store.lock().unwrap();
-        let head = store.prepare_history(&lock).unwrap();
+        let parent = store.prepare_history(&lock).unwrap();
         let write = store
             .prepare_write(&store.component_path("auth"), &sample_component())
             .unwrap();
-        let mut journal = store.stage_commit(&lock, &[write], &[]).unwrap();
+        let mut journal = store.stage_as_read(&lock, &[write], &[]);
         store
-            .attach_history(&lock, &mut journal, &traced(), &head)
+            .attach_history(&lock, &mut journal, &traced(), parent)
             .unwrap();
         store.write_journal(&lock, &journal).unwrap();
         store.apply(&lock, &journal).unwrap();
@@ -689,38 +992,68 @@ id = "89abcdef0123456789abcdef0123456789abcdef"
         );
     }
 
-    /// The commit landed before the stop, and was reworded, packed and
-    /// followed by a commit by hand of a hand edit of the write's file
-    /// since: the opener finds it after the step's parent and commits
-    /// nothing again.
+    /// The commit landed before the stop: the opener finds `HEAD` at it
+    /// and lands nothing again.
     #[test]
-    fn a_history_commit_made_before_the_stop_is_not_made_again() {
+    fn a_history_commit_landed_before_the_stop_lands_once() {
         let tmp = TempDir::new().unwrap();
         let store = shared_store(tmp.path());
         let journal = stopped_after_its_renames(&store);
         let step = journal.history.as_ref().unwrap();
-        let lock = store.lock().unwrap();
-        store.commit_history(&lock, step, None).unwrap();
-        drop(lock);
-        graph_git(&store, &["commit", "--quiet", "--amend", "-m", "reworded"]);
-        graph_git(&store, &["gc", "--quiet", "--prune=now"]);
-        fs::write(store.component_path("auth"), "description = \"by hand\"\n").unwrap();
-        graph_git(&store, &["commit", "--quiet", "-am", "by hand"]);
+        store.commit_history(&store.lock().unwrap(), step).unwrap();
 
         drop(store.begin_write().unwrap());
 
         assert!(!store.has_journal().unwrap());
-        assert_eq!(graph_log(&store), ["by hand", "reworded", "init"]);
+        assert_eq!(
+            graph_log(&store),
+            ["fmt\n\nOrigin: the signing plan", "init"]
+        );
     }
 
-    /// A hand edit of the write's file between the stop and the opener is
-    /// not the write's: its commit holds the bytes the write staged, and
-    /// the edit is left uncommitted for the next `hand edit` commit.
+    /// `HEAD` moved after the stop, by a commit by hand of another file:
+    /// the write's commit no longer lands, and the opener drops it, commits
+    /// nothing and leaves `.git/index` as that commit left it, so only the
+    /// write's file is reported uncommitted.
+    #[test]
+    fn a_history_commit_whose_head_moved_since_is_dropped() {
+        let tmp = TempDir::new().unwrap();
+        let store = shared_store(tmp.path());
+        stopped_after_its_renames(&store);
+        let project = fs::read_to_string(store.project_path()).unwrap();
+        fs::write(
+            store.project_path(),
+            project.replace("test-project", "by hand"),
+        )
+        .unwrap();
+        graph_git(
+            &store,
+            &["commit", "--quiet", "-m", "by hand", "project.toml"],
+        );
+
+        drop(store.begin_write().unwrap());
+
+        assert!(!store.has_journal().unwrap());
+        assert_eq!(graph_log(&store), ["by hand", "init"]);
+        assert_eq!(
+            store.history_findings(Placement::Shared).unwrap(),
+            [HistoryFinding::Uncommitted {
+                graph: store.root().to_path_buf(),
+                files: vec![PathBuf::from("components/auth.toml")],
+            }]
+        );
+    }
+
+    /// A hand edit of the write's file while its history commit waits, the
+    /// journal narrowed to it, is not the write's: its commit holds the
+    /// bytes the write staged, and the edit is left uncommitted for the
+    /// next `hand edit` commit.
     #[test]
     fn a_hand_edit_after_the_stop_stays_out_of_the_write_s_commit() {
         let tmp = TempDir::new().unwrap();
         let store = shared_store(tmp.path());
-        stopped_after_its_renames(&store);
+        let journal = stopped_after_its_renames(&store);
+        store.narrow(journal.history.as_ref().unwrap());
         fs::write(store.component_path("auth"), "description = \"by hand\"\n").unwrap();
 
         store.load_state().unwrap();
@@ -738,12 +1071,12 @@ id = "89abcdef0123456789abcdef0123456789abcdef"
         );
     }
 
-    /// The write's blobs are gone before the opener runs, pruned by a gc
-    /// or with a repository deleted and made again: the commit holds the
-    /// file as it is on disk, the first commit of a new repository every
-    /// graph file.
+    /// The write's commit is gone before the opener runs, pruned by a gc,
+    /// or the repository with it: the opener drops the commit, and the
+    /// write's file waits for the next write's commit, a `hand edit` or
+    /// the first commit of a repository made again.
     #[test]
-    fn a_write_whose_blobs_are_gone_is_committed_as_its_files_are() {
+    fn a_write_whose_commit_or_repository_is_gone_leaves_its_files_to_the_next_write() {
         let tmp = TempDir::new().unwrap();
         let store = shared_store(tmp.path());
         stopped_after_its_renames(&store);
@@ -751,10 +1084,14 @@ id = "89abcdef0123456789abcdef0123456789abcdef"
 
         store.load_state().unwrap();
 
-        assert_eq!(graph_log(&store).len(), 2);
+        assert!(!store.has_journal().unwrap());
+        assert_eq!(graph_log(&store), ["init"]);
         assert_eq!(
-            graph_git(&store, &["show", "HEAD:components/auth.toml"]),
-            written()
+            store.history_findings(Placement::Shared).unwrap(),
+            [HistoryFinding::Uncommitted {
+                graph: store.root().to_path_buf(),
+                files: vec![PathBuf::from("components/auth.toml")],
+            }]
         );
 
         let tmp = TempDir::new().unwrap();
@@ -764,12 +1101,27 @@ id = "89abcdef0123456789abcdef0123456789abcdef"
 
         store.load_state().unwrap();
 
+        assert!(!store.has_journal().unwrap());
+        assert_eq!(
+            store.history_findings(Placement::Shared).unwrap(),
+            [HistoryFinding::Missing {
+                repository: store.root().join(".git")
+            }]
+        );
+        let mut writer = store.begin_write().unwrap();
+        let write = store
+            .prepare_write(&store.component_path("billing"), &sample_component())
+            .unwrap();
+        writer.commit(&[write], &[], &traced()).unwrap();
         assert_eq!(graph_log(&store), ["fmt\n\nOrigin: the signing plan"]);
         assert_eq!(
             changed_in(&store, "HEAD"),
-            ["components/auth.toml", "project.toml"]
+            [
+                "components/auth.toml",
+                "components/billing.toml",
+                "project.toml"
+            ]
         );
-        assert_eq!(store.history_findings(Placement::Shared).unwrap(), []);
     }
 
     /// A replay that puts the files in place and cannot make the history
@@ -780,8 +1132,8 @@ id = "89abcdef0123456789abcdef0123456789abcdef"
         let tmp = TempDir::new().unwrap();
         let store = shared_store(tmp.path());
         stopped_after_its_renames(&store);
-        let index_lock = store.root().join(".git/index.lock");
-        fs::write(&index_lock, "").unwrap();
+        let head_lock = store.root().join(".git/HEAD.lock");
+        fs::write(&head_lock, "").unwrap();
         let lock = store.lock().unwrap();
 
         let replayed = store.replay_journal(&lock, PendingHistory::Keep).unwrap();
@@ -793,7 +1145,7 @@ id = "89abcdef0123456789abcdef0123456789abcdef"
             "{left:?}"
         );
         assert!(left.history.is_some());
-        fs::remove_file(&index_lock).unwrap();
+        fs::remove_file(&head_lock).unwrap();
         let replayed = store.replay_journal(&lock, PendingHistory::Keep).unwrap();
         assert_eq!(replayed, Replayed::Finished);
         assert!(!store.has_journal().unwrap());
@@ -807,8 +1159,8 @@ id = "89abcdef0123456789abcdef0123456789abcdef"
         let tmp = TempDir::new().unwrap();
         let store = shared_store(tmp.path());
         stopped_after_its_renames(&store);
-        let index_lock = store.root().join(".git/index.lock");
-        fs::write(&index_lock, "").unwrap();
+        let head_lock = store.root().join(".git/HEAD.lock");
+        fs::write(&head_lock, "").unwrap();
 
         let state = store.load_state().unwrap();
 
@@ -816,7 +1168,7 @@ id = "89abcdef0123456789abcdef0123456789abcdef"
         assert!(store.has_journal().unwrap());
         let err = store.begin_write().map(drop).unwrap_err();
         assert!(matches!(err, Error::WritePending { .. }), "{err}");
-        fs::remove_file(&index_lock).unwrap();
+        fs::remove_file(&head_lock).unwrap();
         drop(store.begin_write().unwrap());
         assert!(!store.has_journal().unwrap());
         assert_eq!(graph_log(&store).len(), 2);

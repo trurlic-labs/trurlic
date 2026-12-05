@@ -1,0 +1,26 @@
+component = "store"
+choice = "A shared write refuses with GraphLocked before its commit point while index.lock, HEAD.lock or the lock of the branch HEAD names is in the graph's repository"
+reason = "Under the exclusive lock of trurlic no other trurlic process runs git in the graph's repository. So a lock there was left by a git process that stopped, the update-ref of a killed trurlic included, or a person's git holds it. Trurlic cannot tell the two apart. Git refuses every move of HEAD while HEAD.lock or the branch's lock stays, and .git/index, which the commit replaces, is the holder's while index.lock stays. prepare_history looks for each before it builds anything, so the write leaves nothing pending. Only a trurlic writer takes the lock of the history index, .state/index.lock, so a leftover one is a stopped writer's, and prepare_history removes it."
+alternatives = [
+    "Wait for the lock, as for the store's lock: the leftover of a stopped git never goes, and every write would wait for the timeout",
+    "Remove a lock in .git that looks stale: trurlic cannot tell a stopped git from a running one",
+    "Let git find the lock at the move of HEAD: that fails after the commit point and leaves a write pending",
+    "Refuse a leftover lock of the history index too: a killed trurlic would refuse every write until a person removed a lock that only a stopped writer can have left",
+]
+status = "accepted"
+accepted_via = "ui"
+origin = "a kill inside the shared graph's history commit leaves no lock that refuses every write while check passes"
+created = "2026-11-24T12:00:00Z"
+anchors = [
+    { file = "src/error.rs", symbol = "Error::GraphLocked" },
+    { file = "src/git/graph/repository.rs", symbol = "Repository::commit_locks" },
+    { file = "src/store/write/history.rs", symbol = "Store::history_index" },
+    { file = "src/store/write/history.rs", symbol = "Store::prepare_history" },
+]
+depends_on = [
+    "check-and-status-report-history-findings-without-writing-to-git",
+]
+
+[proof.test]
+file = "src/store/write/history.rs"
+symbol = "tests::a_leftover_lock_of_a_file_the_commit_writes_refuses_the_write_with_nothing_written"

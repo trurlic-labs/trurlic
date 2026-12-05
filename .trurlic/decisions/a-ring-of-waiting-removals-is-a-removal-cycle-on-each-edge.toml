@@ -1,0 +1,24 @@
+component = "store"
+choice = "Decisions whose waiting removals lead in a ring back to themselves, of any length, are a removal_cycle issue on each edge of the ring, a state that only a hand edit writes"
+reason = "A confirmation refuses a merge or a remove whose target waits for a removal of its own, so the owner could confirm no member of the ring until one is kept. apply writes no ring: it refuses every op that names a decision whose removal waits, and a write adds no issue. A waiting removal has one target at most, so the edges form a functional graph: is_in_removal_ring follows them from a decision, bounded by the count of decisions, and needs no cycle search. A chain that ends stays valid, since the owner confirms it from its far end, and a decision whose chain runs into a ring it is not on is no member, so its edge is no issue. The target of a ring's edge exists, so the issue is not removal_target_missing."
+alternatives = [
+    "Report the mutual pair alone: a ring of three passes check, the same state one decision wider",
+    "The cycles of depends_on through cycles: it takes a set of successors for each decision, built for one target each",
+    "Refuse the ring at load: every read and check stops over a hand edit that check can name",
+]
+status = "accepted"
+accepted_via = "ui"
+origin = "a graph no write leaves fails check, and a read takes the lock it may only read"
+created = "2026-12-05T16:30:36.222092151Z"
+anchors = [
+    { file = "src/store/graph/issue.rs", symbol = "IssueKind::RemovalCycle" },
+    { file = "src/store/graph/validate.rs", symbol = "ProjectState::check_edge" },
+    { file = "src/store/graph/validate.rs", symbol = "ProjectState::is_in_removal_ring" },
+]
+depends_on = [
+    "an-accepted-decision-s-removal-waits-in-its-file-for-the-owner",
+]
+
+[proof.test]
+file = "src/store/graph/validate.rs"
+symbol = "tests::a_ring_of_three_waiting_removals_is_an_issue_on_each_edge"

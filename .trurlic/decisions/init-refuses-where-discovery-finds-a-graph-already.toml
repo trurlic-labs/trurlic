@@ -1,0 +1,19 @@
+component = "commands"
+choice = "init refuses where discovery from its directory finds a graph, above it or the main worktree's shared one, and names that graph"
+reason = "Every call from a directory reads the nearest graph that discovery finds. A graph made below another hides the outer one from every call under it, so brief there loses the outer graph's decisions on the same files. The refusal comes before any git command or file write. A .trurlic in the directory itself is left to Store::create, which refuses it as existing. A repository cloned inside a project stops the walk at its own .git, so init there finds nothing above. A graph below the new one is not looked for: only a walk of the whole tree below would find it."
+alternatives = [
+    "Allow nested graphs, as for a monorepo: brief in the subtree loses the outer graph's decisions, and nothing asks for them",
+    "Refuse only in a linked worktree that a shared main graph serves: init below a tracked graph nests a second graph in silence",
+]
+status = "accepted"
+accepted_via = "ui"
+origin = "init leaves a whole graph or none, and one graph serves a tree"
+created = "2026-12-05T16:25:47.071643441Z"
+anchors = [
+    { file = "src/commands/init.rs", symbol = "check_no_graph_serves" },
+    { file = "src/error.rs", symbol = "Error::GraphServes" },
+]
+
+[proof.test]
+file = "tests/integration/placement.rs"
+symbol = "init_below_a_graph_is_refused_naming_it"

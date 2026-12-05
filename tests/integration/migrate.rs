@@ -7,7 +7,9 @@ use std::fs;
 use std::path::{Path, PathBuf};
 
 use crate::golden::assert_golden;
-use crate::harness::{Project, git, graph_git, graph_log, isolated_git};
+#[cfg(unix)]
+use crate::harness::fifo;
+use crate::harness::{Project, git, graph_git, graph_log, isolated_git, output_within_bound};
 
 /// The report's file in the backup directory.
 const REPORT_FILE: &str = "migration-report.txt";
@@ -221,6 +223,24 @@ fn format_0_4_1_migrates_and_passes_check() {
 #[test]
 fn format_0_5_0_migrates_and_passes_check() {
     migrates_and_passes_check("0.5.0", &MIGRATE_STATED);
+}
+
+/// A FIFO in the graph directory, which is no graph file, is never opened:
+/// the migration ends at once, and its backup holds the graph files as
+/// they were and the report.
+#[cfg(unix)]
+#[test]
+fn a_fifo_in_the_graph_directory_holds_no_migration() {
+    let project = fixture_project("0.5.0");
+    let before = render(&project.graph());
+    fifo(&project.graph().join("notes.fifo"));
+
+    let output = output_within_bound(project.command().args(MIGRATE_STATED));
+
+    assert!(output.status.success(), "{output:?}");
+    let (_, backup) = split_report(&project, &String::from_utf8(output.stdout).unwrap());
+    fs::remove_file(backup.join(REPORT_FILE)).unwrap();
+    assert_eq!(render(&backup), before);
 }
 
 #[test]

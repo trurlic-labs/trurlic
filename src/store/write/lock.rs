@@ -14,14 +14,14 @@
 //! maps each platform's contention error (`EWOULDBLOCK`,
 //! `ERROR_LOCK_VIOLATION`) to [`TryLockError::WouldBlock`].
 
-use std::fs::{self, File, TryLockError};
-use std::io::{Read, Seek, SeekFrom, Write};
+use std::fs::{File, OpenOptions, TryLockError};
+use std::io::{ErrorKind, Read, Seek, SeekFrom, Write};
 use std::time::{Duration, Instant};
 
 use crate::{Error, Result};
 
 use super::waiters::{STALLED_AFTER, Waiters};
-use crate::store::format::{Store, open_nofollow};
+use crate::store::format::{Store, make_dir, open_nofollow};
 
 const LOCK_TIMEOUT: Duration = Duration::from_secs(5);
 
@@ -98,24 +98,46 @@ impl Store {
     /// Acquire the shared lock after every process that waited for the
     /// lock before this one, waiting up to 5 seconds in all.
     pub(super) fn lock_shared(&self) -> Result<SharedLock> {
-        let mut file = self.open_lock_file()?;
+        let mut file = self.open_lock_file_to_read()?;
         self.wait_for(&mut file, File::try_lock_shared)?;
         Ok(SharedLock { _held: Held(file) })
     }
 
-    /// Read+write rather than append: Windows refuses to lock a handle
-    /// opened for append only. Opening a FIFO for both does not block, and
-    /// a lock file that is no regular file is refused before it is locked
-    /// or read: a read of a FIFO would wait for a writer forever. A symlink
-    /// at its name is refused where the platform tells one, before the
-    /// holder's PID would truncate the file it leads to.
+    /// The lock file opened to read and write, made where it is missing,
+    /// for the holder of the exclusive lock to write its PID into. Read and
+    /// write rather than append: Windows refuses to lock a handle opened
+    /// for append only.
     fn open_lock_file(&self) -> Result<File> {
-        let state_dir = self.state_dir();
-        fs::create_dir_all(&state_dir).map_err(Error::io(&state_dir))?;
-        let path = self.lock_path();
         let mut options = File::options();
         options.read(true).write(true).create(true).truncate(false);
-        let file = open_nofollow(&mut options, &path).map_err(|failure| failure.at(&path))?;
+        self.opened_lock_file(&mut options)
+    }
+
+    /// The lock file opened to read alone, which is all a shared lock
+    /// needs: a lock file, or a `.state/` holding it, that this process may
+    /// only read still serves a read. One that is missing is made as
+    /// [`open_lock_file`](Self::open_lock_file) makes it, which a `.state/`
+    /// this process may not write refuses.
+    fn open_lock_file_to_read(&self) -> Result<File> {
+        match self.opened_lock_file(File::options().read(true)) {
+            Err(Error::Io { source, .. }) if source.kind() == ErrorKind::NotFound => {
+                self.open_lock_file()
+            }
+            opened => opened,
+        }
+    }
+
+    /// The lock file opened with `options`, with no FIFO waited on, and
+    /// refused before it is locked or read where it is no regular file: a
+    /// read of a FIFO would wait for a writer forever. A symlink at its
+    /// name is refused where the platform tells one, before the holder's
+    /// PID would truncate the file it leads to, and so is a `.state/` that
+    /// is a symlink ([`make_dir`]), before anything is made in the
+    /// directory it leads to.
+    fn opened_lock_file(&self, options: &mut OpenOptions) -> Result<File> {
+        make_dir(&self.state_dir())?;
+        let path = self.lock_path();
+        let file = open_nofollow(options, &path).map_err(|failure| failure.at(&path))?;
         if file.metadata().map_err(Error::io(&path))?.is_file() {
             Ok(file)
         } else {
@@ -191,12 +213,16 @@ impl Store {
     }
 }
 
+/// Bytes of the lock file read for the holder's PID: a `u32` in decimal
+/// takes ten, and a larger file, which no holder writes, is read no further.
+const MAX_HOLDER_BYTES: u64 = 32;
+
 /// Name the holder from the PID it wrote. On Windows the holder's lock also
 /// blocks this read, so the detail falls back to the generic message.
 fn holder_detail(file: &mut File) -> String {
     let mut contents = String::new();
     let _ = file.seek(SeekFrom::Start(0));
-    let _ = file.read_to_string(&mut contents);
+    let _ = file.take(MAX_HOLDER_BYTES).read_to_string(&mut contents);
     match contents.trim().parse::<u32>() {
         Ok(pid) => format!("possibly held by PID {pid}"),
         Err(_) => "another trurlic process may be running".into(),
@@ -207,6 +233,7 @@ fn holder_detail(file: &mut File) -> String {
 mod tests {
     use super::*;
     use crate::store::testing::setup_store;
+    use std::fs;
     use std::sync::mpsc;
     use tempfile::TempDir;
 
@@ -445,6 +472,60 @@ mod tests {
         assert_eq!(fs::read_to_string(&outside).unwrap(), "kept");
     }
 
+    // Through the link a read would make its lock file, and a write its
+    // temp files and journal, in the directory it leads to.
+    #[cfg(unix)]
+    #[test]
+    fn a_state_directory_that_is_a_symlink_refuses_each_lock_and_leaves_its_target_empty() {
+        let tmp = TempDir::new().unwrap();
+        let store = setup_store(tmp.path());
+        let outside = tmp.path().join("outside");
+        fs::create_dir(&outside).unwrap();
+        fs::remove_dir(store.state_dir()).unwrap();
+        std::os::unix::fs::symlink(&outside, store.state_dir()).unwrap();
+
+        let refused = [
+            store.lock_shared().map(drop),
+            store.lock().map(drop),
+            store.try_lock().map(drop),
+        ];
+
+        for lock in refused {
+            assert!(
+                matches!(&lock, Err(Error::NotADirectory { path }) if *path == store.state_dir()),
+                "{lock:?}"
+            );
+        }
+        assert_eq!(fs::read_dir(&outside).unwrap().count(), 0);
+    }
+
+    /// A shared lock needs no write: a lock file, and a `.state/` holding
+    /// it, that the process may only read still serve a read.
+    #[cfg(unix)]
+    #[test]
+    fn a_read_takes_its_lock_where_the_lock_file_or_its_directory_is_read_only() {
+        use std::os::unix::fs::PermissionsExt;
+        let mode = |path: &std::path::Path, mode| {
+            fs::set_permissions(path, fs::Permissions::from_mode(mode)).unwrap();
+        };
+        let tmp = TempDir::new().unwrap();
+        let store = setup_store(tmp.path());
+        drop(store.lock().unwrap());
+        mode(&store.lock_path(), 0o444);
+        if File::options().write(true).open(store.lock_path()).is_ok() {
+            // Run as root, which writes any file.
+            return;
+        }
+
+        let in_file = store.lock_shared().map(drop);
+        mode(&store.state_dir(), 0o555);
+        let in_directory = store.lock_shared().map(drop);
+        mode(&store.state_dir(), 0o755);
+
+        assert!(in_file.is_ok(), "{in_file:?}");
+        assert!(in_directory.is_ok(), "{in_directory:?}");
+    }
+
     #[test]
     fn a_try_of_the_lock_takes_it_only_when_free() {
         let tmp = TempDir::new().unwrap();
@@ -495,6 +576,18 @@ mod tests {
             .parse()
             .expect("lock file should contain PID");
         assert_eq!(pid, std::process::id());
+    }
+
+    /// A lock file with no end, as `/dev/zero` is, costs the waiter that
+    /// names its holder 32 bytes, where it was read whole.
+    #[cfg(unix)]
+    #[test]
+    fn the_holder_is_named_from_the_first_32_bytes_of_the_lock_file() {
+        let detail = crate::store::testing::within_bound(|| {
+            holder_detail(&mut File::open("/dev/zero").unwrap())
+        });
+
+        assert_eq!(detail, "another trurlic process may be running");
     }
 
     // A copy of the descriptor stands in for a child another thread forked

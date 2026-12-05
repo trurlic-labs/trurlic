@@ -12,9 +12,12 @@
 //! commit or point it elsewhere. Commits are made as `trurlic` with the
 //! dates git reads from the clock.
 //!
-//! What reaches the index, and every blob of the object store, is `index`'s: files staged
-//! as their bytes on disk, blobs written from a write's staged files, index
-//! entries set from blob ids, every one through no filter.
+//! A commit is built on an index outside `.git` and written from its tree
+//! (`commit-tree`); moving `HEAD` to it (`update-ref`) is the one step that
+//! locks anything in `.git`. What reaches an index, and every blob of the
+//! object store, is `index`'s: files staged as their bytes on disk, blobs
+//! written from a write's staged files, index entries set from blob ids,
+//! every one through no filter.
 
 mod index;
 mod isolation;
@@ -22,6 +25,7 @@ mod log;
 mod oid;
 mod repository;
 
+pub(crate) use index::Index;
 pub(crate) use log::{FileBlobs, Log, LogCommit};
 pub(crate) use oid::Oid;
-pub(crate) use repository::{Committed, Repository, Status};
+pub(crate) use repository::{Repository, Status};

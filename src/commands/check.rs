@@ -29,9 +29,11 @@ use super::{Format, arguments, graph_name, json, placement};
 /// ignores none of its files; a shared one is tracked by no git, and in a
 /// work tree it is the main worktree's graph, beside which no worktree
 /// carries another. A shared graph's history is reported too: a leftover
-/// index lock, which refuses every write, fails it, and so does an
-/// accepted text a hand edit wrote since the last `accept`; graph files not
-/// committed, or no repository, are warnings the next write mends.
+/// lock of its index, `HEAD` or branch, or a history commit that waits,
+/// each of which
+/// refuses every write, fails it, and so does an accepted text a hand edit
+/// wrote since the last `accept`; graph files not committed, or no
+/// repository, are warnings the next write mends.
 ///
 /// The verdict is gathered once and printed in `format`: a line per item
 /// for a terminal, or under `--json` the page of it from `from`, fitted as

@@ -12,7 +12,9 @@
 //! as an anchor follows its code. The patterns of the bar judge the anchors
 //! each decision gained, a repair to an anchor it held already gaining
 //! none, and judge no proof; a refusal names that decision, and the repair
-//! when one was listed. A change of anchors leaves the status alone.
+//! when one was listed. A change of anchors leaves the status alone; a
+//! revision that a repair of its tests brings back to its accepted text is
+//! accepted again, as a revise back to it is.
 //!
 //! A listed repair is the caller's word, which may narrow what a decision
 //! governs, so one of an accepted decision that asks the owner first is
@@ -154,8 +156,9 @@ fn replace(edit: &mut Edit<'_>, index: usize, repair: Repair) -> Result<Change, 
 }
 
 /// Replace `from` by `to` where a proof of `decision` names it as its
-/// test, its own and the one its accepted text keeps alike; whether one
-/// did.
+/// test, its own and the one its accepted text keeps alike. A revision
+/// that this brings back to its accepted text is accepted again, as a
+/// revise back to it is.
 fn replace_test(decision: &mut Decision, from: &Anchor, to: &Test) {
     let accepted = match &mut decision.status {
         Status::Proposed {
@@ -171,6 +174,9 @@ fn replace_test(decision: &mut Decision, from: &Anchor, to: &Test) {
             // clone: each proof that names the test holds its repair.
             *proof = Proof::Test(to.clone());
         }
+    }
+    if let Some(status) = decision.accepted_again() {
+        decision.status = status;
     }
 }
 
@@ -656,6 +662,39 @@ mod tests {
         };
         assert_eq!(accepted.proof, rotates);
         assert_eq!(accepted.reason, "An older reason");
+    }
+
+    /// A revision of its proof's test alone, whose accepted test a repair
+    /// moves to the one it proposes, is back at the text the owner
+    /// accepted: the repair accepts it again, as a revise back to it does.
+    #[test]
+    fn a_repair_that_brings_a_revision_back_to_its_accepted_text_accepts_it_again() {
+        let tmp = TempDir::new().unwrap();
+        let store = graph(tmp.path());
+        let mut rotate = sample_decision("project");
+        rotate.proof = Some(test_proof("tests/new.rs", "rotates"));
+        rotate.status = Status::Proposed {
+            accepted_text: Some(AcceptedText {
+                choice: rotate.choice.clone(),
+                reason: rotate.reason.clone(),
+                alternatives: rotate.alternatives.clone(),
+                via: None,
+                proof: Some(test_proof("tests/old.rs", "rotates")),
+            }),
+        };
+        write_node(&store, &NodeFile::Decision("rotate".into()), &rotate);
+
+        let repaired = apply(
+            &store,
+            vec![every(&[("tests/old.rs::rotates", "tests/new.rs::rotates")])],
+        );
+
+        assert!(repaired.is_ok(), "{repaired:?}");
+        let state = store.load_state().unwrap();
+        assert_eq!(
+            state.decisions["rotate"].status,
+            Status::Accepted { via: None }
+        );
     }
 
     /// A repair of an anchor that a decision's proof names as its test too:

@@ -3325,7 +3325,8 @@
                       "description": "The finding's kind.",
                       "enum": [
                         "missing",
-                        "index_locked",
+                        "locked",
+                        "waiting",
                         "uncommitted"
                       ],
                       "type": "string"
@@ -3385,11 +3386,13 @@
                         "ask_first_missing",
                         "self_edge",
                         "depends_on_cycle",
+                        "removal_cycle",
                         "invalid_choice",
                         "invalid_reason",
                         "invalid_alternative",
                         "invalid_origin",
                         "invalid_description",
+                        "unchanged_revision",
                         "tracked_unversioned",
                         "tracked_ignored",
                         "shared_versioned",

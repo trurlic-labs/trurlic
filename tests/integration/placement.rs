@@ -936,7 +936,7 @@ fn init_tracked_needs_a_work_tree_whose_git_does_not_ignore_the_graph() {
     fs::write(ignoring.path().join(".gitignore"), ".trurlic/\n").unwrap();
     let stderr = trurlic_refused(ignoring.path(), &["init", "--placement", "tracked"]);
     assert!(
-        stderr.contains("so it cannot version a tracked graph"),
+        stderr.contains("by the rule `.gitignore:1:.trurlic/` (file, line and pattern)"),
         "{stderr}"
     );
 
@@ -988,12 +988,141 @@ fn init_shared_belongs_at_the_top_of_the_main_worktree() {
         let stderr = trurlic_refused(&trees.linked, &["init", "--placement", placement]);
         assert!(
             stderr.contains(&format!(
-                "the shared graph {} of the main worktree serves this worktree",
+                "the graph {} serves this directory already",
                 trees.graph().display()
             )),
             "{stderr}"
         );
     }
+}
+
+/// Below a graph, which every call from there reads, `init` makes no
+/// second one, whatever its placement, and names the graph above.
+#[test]
+fn init_below_a_graph_is_refused_naming_it() {
+    let project = Project::init();
+    let sub = project.path().join("sub");
+    fs::create_dir_all(&sub).unwrap();
+    let graph = project.graph().canonicalize().unwrap();
+
+    for placement in ["tracked", "shared"] {
+        let stderr = trurlic_refused(&sub, &["init", "--placement", placement]);
+
+        assert!(
+            stderr.contains(&format!(
+                "the graph {} serves this directory already",
+                graph.display()
+            )),
+            "{placement}: {stderr}"
+        );
+        assert!(!sub.join(".trurlic").exists(), "{placement}");
+    }
+}
+
+/// A tracked graph keeps `.state/` and the rename probes a stopped write
+/// leaves out of git with a `.gitignore` of its own, so `git add .trurlic`
+/// adds no lock and no probe in any clone, and the project's files stay as
+/// they were.
+#[test]
+fn a_tracked_graph_ignores_its_state_itself_and_the_project_s_files_stay() {
+    let project = Project::init_uncommitted();
+    for dir in ["", "components/", "decisions/"] {
+        project.write(&format!("{dir}.trurlic-probe"), "");
+    }
+
+    git(project.path(), &["add", ".trurlic"]);
+
+    let listed = git(project.path(), &["ls-files"]);
+    assert_eq!(
+        String::from_utf8(listed.stdout).unwrap(),
+        ".trurlic/.gitignore\n.trurlic/project.toml\n"
+    );
+    assert_eq!(project.read(".gitignore"), "/.state/\n.trurlic-probe\n");
+    assert!(!project.path().join(".gitignore").exists());
+}
+
+/// A shared `init` in a work tree writes its `info/exclude` line before it
+/// makes the graph: one whose graph fails leaves the line, which excludes
+/// nothing, and no graph. A tracked `init` there is refused naming that
+/// line, and the next shared one makes the graph git never sees.
+#[test]
+fn a_shared_init_excludes_the_graph_before_it_makes_it() {
+    let project = Project::without_store();
+    git(
+        project.path(),
+        &["init", "--quiet", "--initial-branch=main"],
+    );
+    let tools = TempDir::new().unwrap();
+    let script = "case \" $* \" in *\" init \"*) exit 1 ;; esac\nexec \"$REAL\" \"$@\"";
+    let path = crate::harness::fake_git(tools.path(), script);
+
+    let failed = project
+        .command()
+        .args(["init", "--placement", "shared"])
+        .env("PATH", &path)
+        .output()
+        .unwrap();
+
+    assert!(!failed.status.success(), "{failed:?}");
+    assert!(!project.graph().exists());
+    let exclude = fs::read_to_string(project.path().join(".git/info/exclude")).unwrap();
+    let line = exclude
+        .lines()
+        .position(|line| line == "/.trurlic/")
+        .unwrap()
+        + 1;
+    let tracked = trurlic_refused(project.path(), &["init", "--placement", "tracked"]);
+    assert!(
+        tracked.contains(&format!(
+            "by the rule `.git/info/exclude:{line}:/.trurlic/`"
+        )),
+        "{tracked}"
+    );
+    project.run_ok(&["init", "--placement", "shared"]);
+    let status = git(project.path(), &["status", "--porcelain"]);
+    assert_eq!(String::from_utf8(status.stdout).unwrap(), "");
+}
+
+/// An `init` killed while it lays the graph out leaves no `.trurlic`, only
+/// its own staging directory, which nothing sweeps; the next `init` makes
+/// the whole graph beside it, and no command of that graph reads it.
+#[test]
+fn a_killed_init_leaves_no_graph_and_the_next_one_makes_it() {
+    let project = Project::without_store();
+    let tools = TempDir::new().unwrap();
+    let script = "case \" $* \" in *\" init \"*) kill -9 $PPID ;; esac\nexec \"$REAL\" \"$@\"";
+    let path = crate::harness::fake_git(tools.path(), script);
+
+    let killed = project
+        .command()
+        .args(["init", "--placement", "shared"])
+        .env("PATH", &path)
+        .output()
+        .unwrap();
+
+    assert_eq!(killed.status.code(), None, "{killed:?}");
+    assert!(!project.graph().exists());
+    let leftovers: Vec<PathBuf> = fs::read_dir(project.path())
+        .unwrap()
+        .map(|entry| entry.unwrap().path())
+        .collect();
+    let [leftover] = leftovers.as_slice() else {
+        panic!("{leftovers:?}");
+    };
+    // What no load or walk may read: a decision file that does not parse
+    // and a source file beside it.
+    fs::write(leftover.join("decisions/broken.toml"), "not toml [").unwrap();
+    fs::write(leftover.join("lib.rs"), "pub fn stray() {}\n").unwrap();
+
+    project.run_ok(&["init", "--placement", "shared"]);
+
+    assert_eq!(graph_log(&project.graph()), ["init"]);
+    assert_eq!(
+        trurlic_ok(project.path(), &["check"]),
+        ".trurlic/ is consistent\n"
+    );
+    project.run_ok(&["status"]);
+    assert!(leftover.join("decisions/broken.toml").is_file());
 }
 
 #[test]

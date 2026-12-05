@@ -1,16 +1,18 @@
 component = "store"
 choice = "A graph file or a file that install writes is staged under a new name, flushed, renamed over its target, and its directory flushed"
-reason = "A direct write that a crash or a full disk stops leaves a cut file, and a rename alone is atomic but not durable. A graph file is staged in .state/tmp/. A file outside the graph is staged as a dot file beside its target, because a rename is atomic only within one file system. A staged name has the process id and a counter, and create_new refuses a leftover. replace_file replaces a symlink at the target and never follows it. A commit stages its files in parallel, and when one stage fails, the commit removes every staged file."
+reason = "A direct write that a crash or a full disk stops leaves a cut file, and a rename alone is atomic but not durable. A graph file is staged in .state/tmp/. A file outside the graph is staged as a dot file beside its target, because a rename is atomic only within one file system. A staged name has the process id and a counter, and create_new refuses a leftover. replace_file replaces a symlink at the target and never follows it. A commit stages its files in parallel, and removes them all when one stage fails. Before its journal, a commit renames an empty probe from .state/tmp/ into each directory it writes or removes in, then removes it, so a directory that refuses a rename fails the write with nothing written, not every later read. A tracked graph's .gitignore keeps a probe a stop left out of git."
 alternatives = [
     "Write in place: a crash or a full disk leaves the file cut, and the owner's lines in it are lost",
     "Read the staged file back before the rename: the read comes from the page cache, so it proves nothing that the flush does not",
     "Stage the files of a commit one after another: the flushes add up, to seconds for a commit of the whole store",
+    "Let the first rename find a directory that refuses it: the failure comes after the commit point, and every read replays the write and fails again",
 ]
 status = "accepted"
-accepted_via = "elicitation"
-origin = "decision cleanup"
+accepted_via = "ui"
+origin = "a tracked graph keeps a leftover rename probe out of the project's git"
 created = "2026-06-15T09:44:23.486129858Z"
 anchors = [
+    { file = "src/store/write/durable.rs", symbol = "Store::check_renames_into" },
     { file = "src/store/write/durable.rs", symbol = "Store::stage" },
     { file = "src/store/write/durable.rs", symbol = "replace_file" },
     { file = "src/store/write/durable.rs", symbol = "replace_program" },

@@ -2,28 +2,41 @@
 //! previewed under the shared lock, from the registry of
 //! `store::format::migration`, and committed in one journaled commit
 //! that writes each file whose canonical bytes differ and removes each
-//! file the migrated tree no longer holds.
+//! file the migrated tree no longer holds; before that commit, a backup of
+//! every file it read is put beside the graph directory.
 
-use std::collections::BTreeSet;
+use std::collections::{BTreeMap, BTreeSet};
 use std::fs;
 use std::io::ErrorKind;
-use std::path::PathBuf;
+use std::path::{Path, PathBuf};
 
+use rayon::prelude::*;
 use serde::de::DeserializeOwned;
 
 use crate::console::diag;
 use crate::store::format::migration::{
     File, MigrationReport, PATTERNS_DIR, PlacementSource, STEPS, Step, chain, walk,
 };
-use crate::store::format::{Canonical, Standing, read_table, standing};
+use crate::store::format::{Canonical, FileHashes, Standing, read_table, standing};
+use crate::store::model::{COMPONENTS_DIR, DECISIONS_DIR, Timestamp};
 use crate::store::model::{Component, Decision, FORMAT_VERSION, FormatVersion, Placement, Project};
 use crate::{Error, Result};
 
-use super::commit::PendingWrite;
+use super::commit::{Changes, PendingWrite};
+use super::durable::{stage_at, sync_dir};
 use super::history::History;
 use super::lock::StoreLock;
 use super::message::{CommitMessage, Tool};
 use crate::store::format::Store;
+
+/// The report's file in a migration's backup.
+pub(crate) const BACKUP_REPORT_FILE: &str = "migration-report.txt";
+
+/// The directory of `.state/` a backup is built in.
+const BACKUP_STAGING: &str = "backup";
+
+/// The backup names tried for one second before the last one's error stands.
+const MAX_BACKUPS_PER_SECOND: u32 = 100;
 
 /// A planned migration: its report, and the commit that carries it out.
 #[must_use = "a planned migration is carried out by Store::commit_migration"]
@@ -34,6 +47,9 @@ pub(crate) struct Migration {
     /// The placement the migrated `project.toml` states: the commit's
     /// history goes where it says.
     placement: Placement,
+    /// Every graph file as the plan read it, which the backup holds and
+    /// the commit finds again.
+    original: BTreeMap<File, Vec<u8>>,
 }
 
 impl Store {
@@ -77,12 +93,22 @@ impl Store {
             writes,
             removes,
             placement,
+            original,
         } = migration;
         if placement == Placement::Shared {
             self.ensure_repository(lock)?;
         }
         let message = CommitMessage::of(Tool::Migrate);
-        self.commit_batch(lock, &writes, &removes, History::of(placement, &message))?;
+        let changes = Changes {
+            writes: &writes,
+            removes: &removes,
+        };
+        let mut hashes: FileHashes = original
+            .iter()
+            .map(|(file, bytes)| (file.path(self.root()), blake3::hash(bytes)))
+            .collect();
+        let history = History::of(placement, &message);
+        self.commit_batch(lock, changes, &mut hashes, history)?;
         let patterns = self.root.join(PATTERNS_DIR);
         match fs::remove_dir(&patterns) {
             // A directory that holds other files keeps them.
@@ -91,6 +117,37 @@ impl Store {
             Err(e) => diag!("warning: cannot remove {}: {e}", patterns.display()),
         }
         Ok(report)
+    }
+
+    /// Write the backup of `migration` beside the graph directory, before
+    /// its commit, and return its path: every graph file as the plan read
+    /// it under `lock`, and `report` in [`BACKUP_REPORT_FILE`]. No other
+    /// entry of the graph directory is read, and the migration changes
+    /// none. The backup is built in `.state/backup/`, flushed whole, then
+    /// renamed into place, so a backup is never partial; what a stopped
+    /// run left there is removed first, and so is what a failure leaves.
+    pub(crate) fn back_up(
+        &self,
+        _lock: &StoreLock,
+        migration: &Migration,
+        report: &str,
+    ) -> Result<PathBuf> {
+        let staging = self.state_dir().join(BACKUP_STAGING);
+        if let Err(source) = fs::remove_dir_all(&staging)
+            && source.kind() != ErrorKind::NotFound
+        {
+            return Err(Error::Io {
+                path: staging,
+                source,
+            });
+        }
+        let (parent, _) = self.parent_and_name()?;
+        let placed = stage_backup(&staging, &migration.original, report)
+            .and_then(|()| place_backup(&staging, parent));
+        if placed.is_err() {
+            let _ = fs::remove_dir_all(&staging);
+        }
+        placed
     }
 
     /// The version `project.toml` states and the steps of `registry` from
@@ -143,8 +200,69 @@ impl Store {
             writes: current.writes,
             removes: current.removes,
             placement,
+            original,
         }))
     }
+}
+
+/// Write `files`, each at its path under `staging`, and `report` beside
+/// them, into the new directory `staging`, with `components/` and
+/// `decisions/` whether or not they hold a file, every file and directory
+/// flushed. The files are written in parallel: each flush waits on the
+/// disk, and a graph holds hundreds of files.
+fn stage_backup(staging: &Path, files: &BTreeMap<File, Vec<u8>>, report: &str) -> Result<()> {
+    fs::create_dir(staging).map_err(Error::io(staging))?;
+    let mut written: Vec<(PathBuf, &[u8])> = files
+        .iter()
+        .map(|(file, bytes)| (file.path(staging), bytes.as_slice()))
+        .collect();
+    written.push((staging.join(BACKUP_REPORT_FILE), report.as_bytes()));
+    let mut dirs: BTreeSet<PathBuf> = [COMPONENTS_DIR, DECISIONS_DIR]
+        .iter()
+        .map(|dir| staging.join(dir))
+        .collect();
+    dirs.extend(
+        written
+            .iter()
+            .filter_map(|(path, _)| path.parent().map(Path::to_path_buf)),
+    );
+    for dir in &dirs {
+        fs::create_dir_all(dir).map_err(Error::io(dir))?;
+    }
+    written
+        .par_iter()
+        .try_for_each(|(path, bytes)| stage_at(path, bytes).map_err(Error::io(path)))?;
+    dirs.iter()
+        .try_for_each(|dir| sync_dir(dir).map_err(Error::io(dir)))
+}
+
+/// Rename the backup built at `staging` to a new name in `parent`, then
+/// flush `parent`: `.trurlic-backup-` and the UTC time to the second in ISO
+/// 8601 basic format (`20250601T103000`), which has no `:` for Windows to
+/// refuse. While the name is taken, `-2`, `-3` and on are appended, so a
+/// backup never replaces an earlier one; an empty directory of that name,
+/// which no backup is, may be replaced.
+fn place_backup(staging: &Path, parent: &Path) -> Result<PathBuf> {
+    let now = Timestamp::now()?.civil();
+    let name = format!(
+        ".trurlic-backup-{:04}{:02}{:02}T{:02}{:02}{:02}",
+        now.year, now.month, now.day, now.hour, now.minute, now.second
+    );
+    let mut target = parent.join(&name);
+    let mut suffix = 1;
+    while let Err(source) = fs::rename(staging, &target) {
+        // A name anything holds is taken; a symlink there is never followed.
+        if suffix == MAX_BACKUPS_PER_SECOND || fs::symlink_metadata(&target).is_err() {
+            return Err(Error::Io {
+                path: target,
+                source,
+            });
+        }
+        suffix += 1;
+        target = parent.join(format!("{name}-{suffix}"));
+    }
+    sync_dir(parent).map_err(Error::io(parent))?;
+    Ok(target)
 }
 
 /// The migrated files read as the current format, gathered for the commit.
@@ -779,5 +897,63 @@ mod tests {
         assert_eq!(state.components, corpus.components);
         assert_eq!(state.validate(), []);
         assert_eq!(state.non_canonical, []);
+    }
+
+    /// Every file under `dir`, by path below it, with its text.
+    fn texts(dir: &Path) -> BTreeMap<String, String> {
+        let mut found = BTreeMap::new();
+        for entry in fs::read_dir(dir).unwrap() {
+            let path = entry.unwrap().path();
+            if path.is_dir() {
+                for (below, text) in texts(&path) {
+                    let name = path.file_name().unwrap().to_str().unwrap();
+                    found.insert(format!("{name}/{below}"), text);
+                }
+            } else {
+                let name = path.file_name().unwrap().to_str().unwrap().to_owned();
+                found.insert(name, fs::read_to_string(&path).unwrap());
+            }
+        }
+        found
+    }
+
+    /// The backup of the 0.4.1 fixture, planned and written under one lock.
+    fn back_up(store: &Store) -> PathBuf {
+        let lock = store.lock().unwrap();
+        let migration = store.plan_migration(&lock, tracked()).unwrap().unwrap();
+        store.back_up(&lock, &migration, "report\n").unwrap()
+    }
+
+    /// What a run stopped while it built its backup left in `.state/` is
+    /// never placed: the next backup holds the graph files and the report
+    /// alone, and nothing stays in `.state/`.
+    #[test]
+    fn a_partial_backup_a_stopped_run_left_is_removed_before_the_next() {
+        let (_tmp, store) = fixture_store("0.4.1");
+        let mut expected = texts(store.root());
+        expected.insert(BACKUP_REPORT_FILE.into(), "report\n".into());
+        let staging = store.state_dir().join(BACKUP_STAGING);
+        fs::create_dir_all(staging.join(DECISIONS_DIR)).unwrap();
+        fs::write(staging.join("decisions/left.toml"), "partial").unwrap();
+
+        let backup = back_up(&store);
+
+        assert_eq!(texts(&backup), expected);
+        assert!(!staging.exists());
+    }
+
+    /// Two backups in one second take two names: the second never lands
+    /// in the first.
+    #[test]
+    fn a_second_backup_never_lands_in_the_first() {
+        let (_tmp, store) = fixture_store("0.4.1");
+
+        let first = back_up(&store);
+        let held = texts(&first);
+        let second = back_up(&store);
+
+        assert_ne!(first, second);
+        assert_eq!(texts(&first), held);
+        assert_eq!(texts(&second), held);
     }
 }

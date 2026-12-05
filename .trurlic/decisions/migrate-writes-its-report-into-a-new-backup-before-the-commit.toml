@@ -1,22 +1,24 @@
-component = "commands"
-choice = "migrate copies the store into a new .trurlic-backup-<UTC time> directory beside .trurlic/, writes its report there, and flushes both before the commit"
-reason = "What a migration takes out of the graph exists nowhere else afterwards, so the report must outlive the terminal and a power loss. The copy leaves out .state/ and the graph repository's .git/. A backup never lands in an earlier one, because a taken name gets -2, -3 and on. A failure before the commit point removes the new backup. After a WritePending the write lands, so the backup stays. The dry run writes nothing."
+component = "store"
+choice = "Before its commit, migrate puts the graph files it read, as it read them, and its report into a new .trurlic-backup-<UTC time> beside .trurlic/, whole"
+reason = "What a migration takes out of the graph exists nowhere else afterwards, so the backup must outlive the terminal and a power loss. It holds the bytes the plan read under the exclusive lock, every file the migration rewrites or removes among them. No other entry of .trurlic/ is opened: a FIFO there would hold the migration under the lock, and the migration changes none of them. Under shared the graph's history keeps its old commits. The backup is built in .state/backup/, flushed, and renamed into place last, so no backup directory is partial. A run stopped while it builds leaves only .state/backup/, which the next migrate removes under the lock. A taken name gets -2, -3 and on. A failure before the commit point removes the new backup; after a WritePending the backup stays. The dry run writes nothing."
 alternatives = [
     "Print the report only: what the graph loses lives only in scrollback",
     "Write the report into .trurlic/: the store contains a file that is no node, versioned with the graph",
     "Commit the old files to the graph's own repository: its history contains a format that no reader of it parses",
+    "Copy every entry of .trurlic/ but .state/ and .git/: a FIFO there holds the migration under the exclusive lock, and a symlink or a socket leaves the copy short",
+    "Build the backup at its final name: a run stopped during the copy leaves a partial directory named as a backup",
 ]
 status = "accepted"
-accepted_via = "elicitation"
-origin = "decision cleanup"
+accepted_via = "ui"
+origin = "a migration's backup is whole or absent, and waits on nothing"
 created = "2026-11-24T01:30:00Z"
 anchors = [
-    { file = "src/commands/migrate.rs", symbol = "REPORT_FILE" },
-    { file = "src/commands/migrate.rs", symbol = "back_up" },
-    { file = "src/commands/migrate.rs", symbol = "backup_dir" },
     { file = "src/commands/migrate.rs", symbol = "migrate" },
+    { file = "src/store/write/migrate.rs", symbol = "BACKUP_REPORT_FILE" },
+    { file = "src/store/write/migrate.rs", symbol = "Store::back_up" },
+    { file = "src/store/write/migrate.rs", symbol = "place_backup" },
 ]
 
 [proof.test]
-file = "tests/integration/migrate.rs"
-symbol = "format_0_4_1_migrates_and_passes_check"
+file = "src/store/write/migrate.rs"
+symbol = "tests::a_partial_backup_a_stopped_run_left_is_removed_before_the_next"

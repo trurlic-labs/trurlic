@@ -21,8 +21,7 @@ pub struct Project {
 
 impl Project {
     /// A git repository on branch `main` whose graph its git tracks, as
-    /// `init --placement tracked` makes it, committed with the
-    /// `.gitignore` it writes.
+    /// `init --placement tracked` makes it, committed.
     pub fn init() -> Self {
         let project = Self::init_uncommitted();
         git(project.path(), &["add", "--all"]);
@@ -219,6 +218,34 @@ pub fn trurlic_refused(dir: &Path, args: &[&str]) -> String {
     String::from_utf8(output.stderr).unwrap()
 }
 
+/// `mkfifo <path>`: std makes no FIFO.
+#[cfg(unix)]
+pub fn fifo(path: &Path) {
+    let made = Command::new("mkfifo").arg(path).status().unwrap();
+    assert!(made.success(), "mkfifo {}", path.display());
+}
+
+/// The output of `command`, which must exit within [`RESPONSE_TIMEOUT`]:
+/// past it the command is killed and the test fails, so a read that waits
+/// on a FIFO fails the test instead of holding it.
+pub fn output_within_bound(command: &mut Command) -> Output {
+    let mut child = command
+        .stdout(Stdio::piped())
+        .stderr(Stdio::piped())
+        .spawn()
+        .unwrap();
+    let deadline = std::time::Instant::now() + RESPONSE_TIMEOUT;
+    while child.try_wait().unwrap().is_none() {
+        if std::time::Instant::now() > deadline {
+            child.kill().unwrap();
+            child.wait().unwrap();
+            panic!("the command did not exit within {RESPONSE_TIMEOUT:?}");
+        }
+        thread::sleep(Duration::from_millis(20));
+    }
+    child.wait_with_output().unwrap()
+}
+
 /// `git <args>` in `dir`, isolated from the user's and the system's git
 /// configuration, with a fixed identity; it must succeed.
 pub fn git(dir: &Path, args: &[&str]) -> Output {
@@ -301,6 +328,42 @@ pub fn accept_in_history(graph: &Path) {
             "accept",
         ],
     );
+}
+
+/// `names` accepted by the owner through the form an eliciting client is
+/// sent, one call each, every form answered `accept`.
+pub fn accept_through_form(project: &Project, names: &[&str]) {
+    let calls: Vec<Value> = names
+        .iter()
+        .map(|name| json!({ "names": [name] }))
+        .collect();
+    answer_through_form(project, &calls);
+}
+
+/// `accept` called with each of `calls`, its arguments, through an
+/// eliciting client, every form answered `accept`.
+pub fn answer_through_form(project: &Project, calls: &[Value]) {
+    let capabilities = json!({ "elicitation": {} });
+    let (mut client, _) = McpClient::connect_declaring(project, &[], capabilities);
+    for arguments in calls {
+        let call = client.next_id();
+        client.send(&json!({
+            "jsonrpc": "2.0", "id": call, "method": "tools/call",
+            "params": { "name": "accept", "arguments": arguments },
+        }));
+        loop {
+            let message = client.receive();
+            if message["id"] == call {
+                assert_ne!(message["result"]["isError"], true, "{message}");
+                break;
+            }
+            assert_eq!(message["method"], "elicitation/create", "{message}");
+            client.send(&json!({
+                "jsonrpc": "2.0", "id": message["id"],
+                "result": { "action": "accept", "content": { "answer": "accept" } },
+            }));
+        }
+    }
 }
 
 /// The commit messages of the repository of the graph directory `graph`,

@@ -14,17 +14,24 @@ pub(crate) struct HistoryItem {
 #[derive(Debug, Clone, Copy)]
 enum HistoryKind {
     Missing,
-    IndexLocked,
+    Locked,
+    Waiting,
     Uncommitted,
 }
 
 impl HistoryKind {
-    const ALL: [Self; 3] = [Self::Missing, Self::IndexLocked, Self::Uncommitted];
+    const ALL: [Self; 4] = [
+        Self::Missing,
+        Self::Locked,
+        Self::Waiting,
+        Self::Uncommitted,
+    ];
 
     const fn as_str(self) -> &'static str {
         match self {
             Self::Missing => "missing",
-            Self::IndexLocked => "index_locked",
+            Self::Locked => "locked",
+            Self::Waiting => "waiting",
             Self::Uncommitted => "uncommitted",
         }
     }
@@ -33,7 +40,8 @@ impl HistoryKind {
 pub(in crate::tools) fn history_item(finding: &HistoryFinding) -> HistoryItem {
     let kind = match finding {
         HistoryFinding::Missing { .. } => HistoryKind::Missing,
-        HistoryFinding::IndexLocked { .. } => HistoryKind::IndexLocked,
+        HistoryFinding::Locked { .. } => HistoryKind::Locked,
+        HistoryFinding::Waiting { .. } => HistoryKind::Waiting,
         HistoryFinding::Uncommitted { .. } => HistoryKind::Uncommitted,
     };
     HistoryItem {

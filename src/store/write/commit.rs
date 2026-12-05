@@ -14,7 +14,7 @@ use super::durable::{place, sync_dir};
 use super::history::History;
 use super::lock::StoreLock;
 use crate::store::format::{Canonical, canonical};
-use crate::store::format::{Store, StorePathFault};
+use crate::store::format::{FileHashes, Store, StorePathFault};
 use crate::store::model::limits::MAX_NODE_FILE_BYTES;
 
 /// A file write staged for batch commit.
@@ -84,57 +84,86 @@ impl Store {
     }
 
     /// Commit a batch of writes and removes through the journal, with its
-    /// history.
+    /// history. `hashes` holds each graph file as the caller read it under
+    /// `lock`, and follows the commit once it lands.
     ///
     /// Under [`History::Graph`] the history step runs first: graph files a
     /// hand edit left uncommitted are committed as `hand edit`, and a write
     /// the graph's repository cannot take is refused with nothing written.
-    /// Then the writes are staged and flushed, under `shared` written to
-    /// the graph's repository as blobs too, and the journal, carrying the
-    /// history step, put in place, which commits them; each staged file is
-    /// renamed onto its target, the removed files go, and the history
-    /// commit is made from the blobs. After the journal, a failure is
-    /// [`Error::WritePending`]: the write lands at the next read or write.
+    /// Then the writes are staged and flushed, and under `shared` the
+    /// write's history commit is built from their blobs. Each file the
+    /// batch names is then read again, the last step before the journal:
+    /// one that does not hold the bytes `hashes` holds, or a file where
+    /// `hashes` holds none, refuses the batch as
+    /// [`Error::ChangedSinceLoad`], leaving at most objects no ref reaches,
+    /// which `gc` prunes, and entries of the history index, which the next
+    /// write resets. Then the journal, carrying the history step and
+    /// what the caller read of each file, is put in place, which commits
+    /// the batch; each staged file is renamed onto its target, the
+    /// removed files go, and the history commit lands. After the journal, a
+    /// failure is [`Error::WritePending`]: the write lands at the next read
+    /// or write. A finished write under `shared` ends with the repository's
+    /// `gc --auto`, whose failure is a warning.
     pub(in crate::store) fn commit_batch(
         &self,
         lock: &StoreLock,
-        writes: &[PendingWrite],
-        removes: &[PathBuf],
+        changes: Changes<'_>,
+        hashes: &mut FileHashes,
         history: History<'_>,
     ) -> Result<()> {
+        let Changes { writes, removes } = changes;
         if writes.is_empty() && removes.is_empty() {
             return Ok(());
         }
         for path in writes.iter().map(|write| &write.target).chain(removes) {
             self.verify_path(path)?;
         }
-        let head = match history {
+        let history = match history {
             History::Project => None,
             History::Graph(message) => Some((message, self.prepare_history(lock)?)),
         };
 
-        let mut journal = self.stage_commit(lock, writes, removes)?;
+        let shared = history.is_some();
+        let mut journal = self.stage_commit(lock, changes, hashes)?;
         failpoint::hit(Site::Staged);
-        let head = match head {
-            Some((message, head)) => {
-                self.attach_history(lock, &mut journal, message, &head)?;
-                failpoint::hit(Site::Blobs);
-                Some(head)
-            }
-            None => None,
-        };
+        if let Some((message, parent)) = history {
+            self.attach_history(lock, &mut journal, message, parent)?;
+            failpoint::hit(Site::Blobs);
+        }
+        self.check_unchanged(lock, &journal)?;
         self.write_journal(lock, &journal)?;
+        for write in writes {
+            // clone: the hashes outlive the batch that names the file.
+            let target = write.target.clone();
+            hashes.insert(target, blake3::hash(write.content.as_bytes()));
+        }
+        for path in removes {
+            hashes.remove(path);
+        }
         failpoint::hit(Site::Journaled);
-        self.apply_journal(lock, &journal, head)
+        self.apply_journal(lock, &journal)?;
+        if shared {
+            self.gc_history(lock);
+        }
+        Ok(())
     }
+}
+
+/// The files one commit puts in place and removes.
+#[derive(Clone, Copy)]
+pub(in crate::store) struct Changes<'c> {
+    pub(in crate::store) writes: &'c [PendingWrite],
+    pub(in crate::store) removes: &'c [PathBuf],
 }
 
 #[cfg(test)]
 mod tests {
     use super::*;
     use crate::store::STATE_DIR;
+    use crate::store::graph::NodeFile;
     use crate::store::model::Component;
     use crate::store::testing::*;
+    use crate::store::write::{CommitMessage, Tool};
     use tempfile::TempDir;
 
     fn read_component(store: &Store, name: &str) -> Component {
@@ -177,14 +206,12 @@ mod tests {
     fn commit_batch_writes_and_removes_in_one_commit() {
         let tmp = TempDir::new().unwrap();
         let store = setup_store(tmp.path());
-        let lock = store.lock().unwrap();
-        store
-            .write_atomic(
-                &lock,
-                &store.component_path("old-name"),
-                &sample_component(),
-            )
-            .unwrap();
+        write_node(
+            &store,
+            &NodeFile::Component("old-name".into()),
+            &sample_component(),
+        );
+        let mut writer = store.begin_write().unwrap();
         let mut renamed = sample_component();
         renamed.description = "Renamed".into();
 
@@ -197,12 +224,88 @@ mod tests {
             store.component_path("old-name"),
             store.component_path("never-there"),
         ];
-        store
-            .commit_batch(&lock, &writes, &removes, History::Project)
+        writer
+            .commit(&writes, &removes, &CommitMessage::of(Tool::Fmt))
             .unwrap();
 
         assert_eq!(read_component(&store, "new-name"), renamed);
         assert!(!store.component_path("old-name").exists());
         assert_eq!(fs::read_dir(store.tmp_dir()).unwrap().count(), 0);
+    }
+
+    /// A rename into a directory that takes none fails before the journal:
+    /// were it after, every read would replay the write and fail again.
+    #[cfg(unix)]
+    #[test]
+    fn a_target_directory_that_takes_no_rename_refuses_the_commit_with_nothing_written() {
+        use std::os::unix::fs::PermissionsExt;
+        let tmp = TempDir::new().unwrap();
+        let store = setup_store(tmp.path());
+        let dir = store.root().join(crate::store::model::COMPONENTS_DIR);
+        let before = files(&store);
+        fs::set_permissions(&dir, fs::Permissions::from_mode(0o555)).unwrap();
+        let mut writer = store.begin_write().unwrap();
+        let write = store
+            .prepare_write(&store.component_path("auth"), &sample_component())
+            .unwrap();
+
+        let committed = writer.commit(&[write], &[], &CommitMessage::of(Tool::Fmt));
+
+        fs::set_permissions(&dir, fs::Permissions::from_mode(0o755)).unwrap();
+        assert!(
+            matches!(&committed, Err(Error::Io { path, .. }) if path.parent() == Some(&*dir)),
+            "{committed:?}"
+        );
+        assert!(!store.has_journal().unwrap());
+        assert_eq!(fs::read_dir(store.tmp_dir()).unwrap().count(), 0);
+        assert_eq!(files(&store), before);
+    }
+
+    /// A hand edit of each kind, made between a writer's load and its
+    /// commit at a file the commit names: the file it writes made where the
+    /// load found none, changed or deleted, and the file it removes changed.
+    #[test]
+    fn a_hand_edit_after_the_writer_s_load_refuses_its_commit_with_nothing_written() {
+        type Edit = fn(&Path);
+        let by_hand: Edit = |path| fs::write(path, "description = \"by hand\"\n").unwrap();
+        let deleted: Edit = |path| fs::remove_file(path).unwrap();
+        let edits = [
+            ("made", "new", by_hand),
+            ("changed", "kept", by_hand),
+            ("deleted", "kept", deleted),
+            ("changed before its removal", "gone", by_hand),
+        ];
+        for (edit, file, make) in edits {
+            let tmp = TempDir::new().unwrap();
+            let store = setup_store(tmp.path());
+            for name in ["kept", "gone"] {
+                write_node(
+                    &store,
+                    &NodeFile::Component(name.into()),
+                    &sample_component(),
+                );
+            }
+            let mut writer = store.begin_write().unwrap();
+            make(&store.component_path(file));
+            let before = files(&store);
+            let mut changed = sample_component();
+            changed.description = "By the writer".into();
+            let writes = ["new", "kept"].map(|name| {
+                store
+                    .prepare_write(&store.component_path(name), &changed)
+                    .unwrap()
+            });
+            let removes = [store.component_path("gone")];
+
+            let committed = writer.commit(&writes, &removes, &CommitMessage::of(Tool::Fmt));
+
+            assert!(
+                matches!(&committed, Err(Error::ChangedSinceLoad { path })
+                    if *path == store.component_path(file)),
+                "{edit}: {committed:?}"
+            );
+            assert_eq!(files(&store), before, "{edit}");
+            assert_eq!(fs::read_dir(store.tmp_dir()).unwrap().count(), 0);
+        }
     }
 }

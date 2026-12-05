@@ -15,7 +15,6 @@
 
 use std::collections::BTreeMap;
 use std::fs::{self, ReadDir};
-use std::io::ErrorKind;
 use std::path::{Path, PathBuf};
 
 use rayon::prelude::*;
@@ -25,18 +24,20 @@ use crate::{Error, Result};
 
 use super::Store;
 use super::canonical::{Canonical, is_canonical};
-use super::regular::{ReadFailure, read_regular};
+use super::layout::is_dir_at;
+use super::regular::{ReadFailure, read_regular_nofollow};
 use crate::store::graph::{NodeFile, ProjectState};
 use crate::store::model::limits::MAX_NODE_FILE_BYTES;
 use crate::store::model::{
     COMPONENTS_DIR, Component, DECISIONS_DIR, Decision, PROJECT_FILE, Project,
 };
 
-/// The bytes of the node file or `project.toml` at `path`, its symlinks
-/// followed, refused when it is no regular file and unread past
-/// [`MAX_NODE_FILE_BYTES`] ([`read_regular`]).
+/// The bytes of the node file or `project.toml` at `path`, refused when it
+/// is no regular file or a symlink, and unread past [`MAX_NODE_FILE_BYTES`]
+/// ([`read_regular_nofollow`]): no bytes of a file a link leads to reach a
+/// parse error.
 fn read_node_bytes(path: &Path) -> Result<Vec<u8>> {
-    read_regular(path, MAX_NODE_FILE_BYTES).map_err(|failure| match failure {
+    read_regular_nofollow(path, MAX_NODE_FILE_BYTES).map_err(|failure| match failure {
         ReadFailure::TooLarge { max, .. } => Error::NodeTooLarge {
             path: path.to_path_buf(),
             max,
@@ -53,16 +54,14 @@ pub(in crate::store) fn read_table(path: &Path) -> Result<(toml::Table, Vec<u8>)
     Ok((table, bytes))
 }
 
-/// The entries of `dir`; `None` when it is gone.
+/// The entries of the directory of the graph at `dir`; `None` when it is
+/// gone, [`Error::NotADirectory`] where a symlink stands at its name
+/// ([`is_dir_at`]).
 pub(in crate::store) fn read_dir_if_present(dir: &Path) -> Result<Option<ReadDir>> {
-    match fs::read_dir(dir) {
-        Ok(entries) => Ok(Some(entries)),
-        Err(e) if e.kind() == ErrorKind::NotFound => Ok(None),
-        Err(source) => Err(Error::Io {
-            path: dir.to_path_buf(),
-            source,
-        }),
+    if !is_dir_at(dir)? {
+        return Ok(None);
     }
+    fs::read_dir(dir).map(Some).map_err(Error::io(dir))
 }
 
 /// The stems of the node files in `dir`, sorted; none when `dir` is gone.
@@ -103,39 +102,69 @@ pub(crate) fn parse_decision(bytes: &[u8]) -> Option<Decision> {
     toml::from_slice(bytes).ok()
 }
 
-/// A node file read as `T`, and whether its bytes are `T`'s canonical form.
-struct NodeRead<T> {
+/// The BLAKE3 of the bytes of each graph file a writer's load read, by
+/// path: what a write expects at a file it names, unless a hand changed
+/// the file since. A graph file the map lacks was absent.
+pub(in crate::store) type FileHashes = BTreeMap<PathBuf, blake3::Hash>;
+
+/// What a load keeps of the bytes of each node file beside the node read
+/// from them: nothing for a read, which costs it nothing, and their BLAKE3
+/// for a writer's load ([`FileHashes`]).
+pub(in crate::store) trait Kept: Send {
+    fn of(bytes: &[u8]) -> Self;
+}
+
+impl Kept for () {
+    fn of(_bytes: &[u8]) -> Self {}
+}
+
+impl Kept for blake3::Hash {
+    fn of(bytes: &[u8]) -> Self {
+        blake3::hash(bytes)
+    }
+}
+
+/// A node file read as `T`, whether its bytes are `T`'s canonical form,
+/// and what the load keeps of them.
+struct NodeRead<T, K> {
     name: String,
     node: T,
     canonical: bool,
+    kept: K,
 }
 
 impl Store {
     /// The graph of `project`, read from `project_bytes`, or of the
     /// `project.toml` `overlay` holds in their place, and of every node
-    /// file. The two kinds are read concurrently: listing a directory and
-    /// waiting for its last file are serial steps of each.
-    pub(in crate::store) fn read_graph(
+    /// file, each given to `keep` by its directory and name with what the
+    /// load keeps of its bytes. The two kinds are read concurrently:
+    /// listing a directory and waiting for its last file are serial steps
+    /// of each.
+    pub(in crate::store) fn read_graph<K: Kept>(
         &self,
         project: Project,
         project_bytes: &[u8],
         overlay: &Overlay,
+        mut keep: impl FnMut(&str, &str, K),
     ) -> Result<ProjectState> {
         let (project, project_bytes) = match overlay.get(PROJECT_FILE) {
             Some(Some(bytes)) => (overlaid(PROJECT_FILE.to_owned(), bytes)?, bytes.as_slice()),
             Some(None) | None => (project, project_bytes),
         };
         let (components, decisions) = rayon::join(
-            || self.read_nodes::<Component>(COMPONENTS_DIR, overlay),
-            || self.read_nodes::<Decision>(DECISIONS_DIR, overlay),
+            || self.read_nodes::<Component, K>(COMPONENTS_DIR, overlay),
+            || self.read_nodes::<Decision, K>(DECISIONS_DIR, overlay),
         );
         let (components, decisions) = (components?, decisions?);
         let mut non_canonical = Vec::new();
         if !is_canonical(&project, project_bytes) {
             non_canonical.push(NodeFile::Project);
         }
-        let components = by_name(components, NodeFile::Component, &mut non_canonical);
-        let decisions = by_name(decisions, NodeFile::Decision, &mut non_canonical);
+        let listed = &mut non_canonical;
+        let mut keep_component = |name: &str, kept| keep(COMPONENTS_DIR, name, kept);
+        let components = by_name(components, NodeFile::Component, listed, &mut keep_component);
+        let mut keep_decision = |name: &str, kept| keep(DECISIONS_DIR, name, kept);
+        let decisions = by_name(decisions, NodeFile::Decision, listed, &mut keep_decision);
         Ok(ProjectState::new(
             project,
             components,
@@ -149,14 +178,14 @@ impl Store {
     /// `T` fail as [`Error::OverlayUnread`], naming the file from the
     /// graph's root. When several fail, the error is the first file's by
     /// name, whichever thread met it first.
-    fn read_nodes<T: DeserializeOwned + Canonical + Send>(
+    fn read_nodes<T: DeserializeOwned + Canonical + Send, K: Kept>(
         &self,
         kind: &str,
         overlay: &Overlay,
-    ) -> Result<Vec<NodeRead<T>>> {
+    ) -> Result<Vec<NodeRead<T, K>>> {
         let dir = self.root.join(kind);
         let stems = stems(&dir, kind, overlay)?;
-        let reads: Vec<Result<NodeRead<T>>> = stems
+        let reads: Vec<Result<NodeRead<T, K>>> = stems
             .into_par_iter()
             .map(|name| read_node(&dir, kind, name, overlay))
             .collect();
@@ -179,15 +208,18 @@ impl Store {
 
 /// The nodes of `reads`, which are sorted by name, keyed by name; each one
 /// whose bytes are not canonical is pushed to `non_canonical` as `file`
-/// names it.
-fn by_name<T>(
-    reads: Vec<NodeRead<T>>,
+/// names it, and what the load keeps of each one's bytes given to `keep`
+/// with its name.
+fn by_name<T, K>(
+    reads: Vec<NodeRead<T, K>>,
     file: fn(String) -> NodeFile,
     non_canonical: &mut Vec<NodeFile>,
+    keep: &mut impl FnMut(&str, K),
 ) -> BTreeMap<String, T> {
     reads
         .into_iter()
         .map(|read| {
+            keep(&read.name, read.kept);
             if !read.canonical {
                 // clone: the list and the map each own the name.
                 non_canonical.push(file(read.name.clone()));
@@ -217,12 +249,12 @@ fn stems(dir: &Path, kind: &str, overlay: &Overlay) -> Result<Vec<String>> {
 /// The node file `name` of `kind` read as `T`: from `overlay` where it
 /// holds the file, whose bytes that are not `T` fail as
 /// [`Error::OverlayUnread`], and else from `dir`.
-fn read_node<T: DeserializeOwned + Canonical>(
+fn read_node<T: DeserializeOwned + Canonical, K: Kept>(
     dir: &Path,
     kind: &str,
     name: String,
     overlay: &Overlay,
-) -> Result<NodeRead<T>> {
+) -> Result<NodeRead<T, K>> {
     let file = format!("{kind}/{name}.toml");
     let node_bytes;
     let (bytes, node) = match overlay.get(&file) {
@@ -240,6 +272,7 @@ fn read_node<T: DeserializeOwned + Canonical>(
         name,
         node,
         canonical,
+        kept: K::of(bytes),
     })
 }
 
@@ -361,9 +394,11 @@ mod tests {
         );
     }
 
-    /// A directory, a FIFO, a symlink to either, and `project.toml` as a
-    /// FIFO fail the load at once, naming the entry: a load that waits on
-    /// the FIFO for a writer fails the test at the bound.
+    /// A directory, a FIFO, a symlink to either or to a file, and
+    /// `project.toml` as a FIFO or a symlink fail the load at once, naming
+    /// the entry: a load that waits on the FIFO for a writer fails the test
+    /// at the bound, and one that reads through a link quotes the bytes of
+    /// its target in a parse error.
     #[test]
     fn an_entry_that_is_no_regular_file_fails_the_load_at_once() {
         let tmp = TempDir::new().unwrap();
@@ -375,7 +410,7 @@ mod tests {
         };
         /// What a case makes at the entry's path.
         type Make = fn(&Path);
-        let cases: [(&str, Make); 4] = [
+        let cases: [(&str, Make); 5] = [
             ("directory.toml", |path| fs::create_dir(path).unwrap()),
             ("fifo.toml", fifo),
             ("to-fifo.toml", |path| {
@@ -384,6 +419,10 @@ mod tests {
             }),
             ("to-dir.toml", |path| {
                 std::os::unix::fs::symlink(".", path).unwrap();
+            }),
+            ("to-file.toml", |path| {
+                fs::write(path.with_file_name("secret"), "TOKEN = hunter2\n").unwrap();
+                std::os::unix::fs::symlink("secret", path).unwrap();
             }),
         ];
         for (name, make) in cases {
@@ -400,16 +439,14 @@ mod tests {
                 .or_else(|_| fs::remove_dir(&path))
                 .unwrap();
         }
-        let linked = decisions.join("linked.toml");
-        write_node(
-            &store,
-            &NodeFile::Decision("target".into()),
-            &sample_decision("project"),
-        );
-        std::os::unix::fs::symlink("target.toml", &linked).unwrap();
-        assert!(store.load_state().unwrap().decisions.contains_key("linked"));
-
         let project = store.project_path();
+        fs::rename(&project, decisions.join("project")).unwrap();
+        std::os::unix::fs::symlink("decisions/project", &project).unwrap();
+        let err = load().unwrap_err();
+        assert!(
+            matches!(&err, Error::NotAFile { path } if *path == project),
+            "{err:?}"
+        );
         fs::remove_file(&project).unwrap();
         fifo(&project);
         let err = load().unwrap_err();
@@ -417,6 +454,29 @@ mod tests {
             matches!(&err, Error::NotAFile { path } if *path == project),
             "{err:?}"
         );
+    }
+
+    /// A node directory that is a symlink is refused before it is listed,
+    /// so no file it leads to is read as a node.
+    #[test]
+    fn a_node_directory_that_is_a_symlink_fails_the_load_unlisted() {
+        let tmp = TempDir::new().unwrap();
+        let outside = tmp.path().join("outside");
+        fs::create_dir(&outside).unwrap();
+        fs::write(outside.join("secret.toml"), "TOKEN = hunter2\n").unwrap();
+        for kind in [COMPONENTS_DIR, DECISIONS_DIR] {
+            let store = setup_store(&tmp.path().join(kind));
+            let dir = store.root().join(kind);
+            fs::remove_dir(&dir).unwrap();
+            std::os::unix::fs::symlink(&outside, &dir).unwrap();
+
+            let err = store.load_state().map(|_| ()).unwrap_err();
+
+            assert!(
+                matches!(&err, Error::NotADirectory { path } if *path == dir),
+                "{kind}: {err:?}"
+            );
+        }
     }
 
     /// Every entry the history commits is a node file to the load: one

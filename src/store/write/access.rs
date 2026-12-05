@@ -15,12 +15,12 @@ use std::path::PathBuf;
 use crate::Result;
 use crate::failpoint::{self, Site};
 
-use super::commit::PendingWrite;
+use super::commit::{Changes, PendingWrite};
 use super::history::History;
 use super::journal::{PendingHistory, Replayed};
 use super::lock::StoreLock;
 use super::message::{CommitMessage, Tool};
-use crate::store::format::{Overlay, Store};
+use crate::store::format::{FileHashes, Overlay, Store};
 use crate::store::graph::NodeFile;
 use crate::store::graph::ProjectState;
 use crate::store::model::{CommitGate, Placement, Project};
@@ -42,7 +42,7 @@ impl Store {
     /// side holds none.
     pub(crate) fn load_state_overlaid(&self, overlay: &Overlay) -> Result<ProjectState> {
         self.read(|project, bytes| {
-            let state = self.read_graph(project, &bytes, overlay)?;
+            let state = self.read_graph(project, &bytes, overlay, |_, _, ()| {})?;
             failpoint::panic(Site::Loaded);
             Ok(state)
         })
@@ -75,12 +75,17 @@ impl Store {
     pub fn begin_write(&self) -> Result<Writer<'_>> {
         let lock = self.lock()?;
         let (project, bytes) = self.recover_current(&lock, PendingHistory::Fail)?;
-        let state = self.read_graph(project, &bytes, &Overlay::new())?;
+        let mut hashes = FileHashes::from([(self.project_path(), blake3::hash(&bytes))]);
+        let keep = |kind: &str, name: &str, hash| {
+            hashes.insert(self.root.join(kind).join(format!("{name}.toml")), hash);
+        };
+        let state = self.read_graph(project, &bytes, &Overlay::new(), keep)?;
         failpoint::panic(Site::Loaded);
         Ok(Writer {
             store: self,
             lock,
             state,
+            hashes,
         })
     }
 
@@ -132,6 +137,9 @@ pub struct Writer<'s> {
     pub(in crate::store) store: &'s Store,
     lock: StoreLock,
     pub(in crate::store) state: ProjectState,
+    /// The hash of each graph file as the load, or the last commit, left
+    /// it, which a commit finds again at each file it names.
+    hashes: FileHashes,
 }
 
 impl Writer<'_> {
@@ -178,16 +186,18 @@ impl Writer<'_> {
     /// history the graph's placement keeps: under `shared`, one commit to
     /// the graph's repository with `message`, after one of any hand edit.
     /// The caller has applied the write to the state, which the commit
-    /// leaves equal to the files on disk.
+    /// leaves equal to the files on disk. A file the commit names that a
+    /// hand changed since the load refuses it ([`Store::commit_batch`]).
     pub(in crate::store) fn commit(
-        &self,
+        &mut self,
         writes: &[PendingWrite],
         removes: &[PathBuf],
         message: &CommitMessage,
     ) -> Result<()> {
         let history = History::of(self.state.project.placement, message);
+        let changes = Changes { writes, removes };
         self.store
-            .commit_batch(&self.lock, writes, removes, history)
+            .commit_batch(&self.lock, changes, &mut self.hashes, history)
     }
 
     /// The canonical text of `file`. Every listed file was read into the
@@ -329,7 +339,7 @@ mod tests {
         let write = store
             .prepare_write(&store.component_path("auth"), &sample_component())
             .unwrap();
-        let journal = store.stage_commit(&lock, &[write], &[]).unwrap();
+        let journal = store.stage_as_read(&lock, &[write], &[]);
         store.write_journal(&lock, &journal).unwrap();
         drop(lock);
 

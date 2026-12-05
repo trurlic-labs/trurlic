@@ -143,36 +143,42 @@ fn a_write_with_git_dir_set_to_another_repository_commits_only_to_the_graph() {
     assert_eq!(fs::read(other_git.join("index")).unwrap(), index);
 }
 
+/// A lock of `HEAD` or of its branch, as a git killed inside a move of
+/// `HEAD` leaves it in the graph's repository: a write is refused before
+/// its commit point, naming the lock, and writes nothing.
 #[test]
-fn a_write_while_git_holds_the_index_is_refused_and_writes_nothing() {
+fn a_write_while_git_holds_a_ref_is_refused_and_writes_nothing() {
     let project = Project::shared();
     let edited = hand_edit(&project);
-    let lock = project.graph().join(".git/index.lock");
-    fs::write(&lock, "").unwrap();
+    for name in ["HEAD.lock", "refs/heads/main.lock"] {
+        let lock = project.graph().join(".git").join(name);
+        fs::write(&lock, "").unwrap();
 
-    let stderr = project.run_refused(&["fmt"]);
+        let stderr = project.run_refused(&["fmt"]);
 
-    assert!(
-        stderr.contains(&format!(
-            "error: {}: git holds the index of the graph's repository",
-            lock.display()
-        )),
-        "{stderr}"
-    );
-    assert!(stderr.contains("the write is refused"), "{stderr}");
-    assert_eq!(project.read(EDITED), edited);
-    assert!(!project.node(".state/txn.toml").exists());
-    assert_eq!(graph_log(&project.graph()), ["init"]);
+        assert!(
+            stderr.contains(&format!(
+                "error: {}: git holds the index or a ref of the graph's repository",
+                lock.display()
+            )),
+            "{stderr}"
+        );
+        assert!(stderr.contains("the write is refused"), "{stderr}");
+        assert_eq!(project.read(EDITED), edited);
+        assert!(!project.node(".state/txn.toml").exists());
+        assert_eq!(graph_log(&project.graph()), ["init"]);
+        fs::remove_file(&lock).unwrap();
+    }
 }
 
-/// `check` fails on a leftover index lock and warns about files the
-/// history does not hold; `status` names both. Neither writes to the
+/// `check` fails on a leftover lock of the branch and warns about files
+/// the history does not hold; `status` names both. Neither writes to the
 /// repository: the index keeps its bytes.
 #[test]
-fn check_and_status_report_an_uncommitted_tree_and_a_leftover_index_lock() {
+fn check_and_status_report_an_uncommitted_tree_and_a_leftover_ref_lock() {
     let project = Project::shared();
     hand_edit(&project);
-    let lock = project.graph().join(".git/index.lock");
+    let lock = project.graph().join(".git/refs/heads/main.lock");
     fs::write(&lock, "").unwrap();
     let index = project.graph().join(".git/index");
     let before = fs::read(&index).unwrap();
@@ -185,8 +191,8 @@ fn check_and_status_report_an_uncommitted_tree_and_a_leftover_index_lock() {
         project.graph().display()
     );
     let locked = format!(
-        "{}: git holds the index of the graph's repository, or a git process that stopped \
-         left this lock; every write is refused until it is gone",
+        "{}: git holds the index or a ref of the graph's repository, or a git process \
+         that stopped left this lock; every write is refused until it is gone",
         lock.display()
     );
     assert!(stderr.contains(&format!("  error: {locked}")), "{stderr}");
@@ -409,8 +415,7 @@ impl Hostile {
 }
 
 /// The stop of a write at each step after its commit point: its files in
-/// place, its history index staged, its history commit made, its journal
-/// deleted. The next opener
+/// place, its history commit landed, its journal deleted. The next opener
 /// finishes it, and the history holds its commit once.
 #[cfg(feature = "failpoints")]
 #[test]
@@ -419,7 +424,6 @@ fn a_write_stopped_after_its_commit_point_is_committed_once_by_the_next_opener()
 
     for spec in [
         "commit.placed:1",
-        "history.staged:2",
         "history.committed:1",
         "commit.finished:1",
     ] {
@@ -452,13 +456,15 @@ fn a_write_stopped_after_its_commit_point_is_committed_once_by_the_next_opener()
     }
 }
 
-/// A write whose history commit fails after its files are in place: the
-/// command reports the write as not finished, a read sees the files and
-/// warns, a writer is refused while the commit cannot be made, and the
-/// first writer after it can makes it.
+/// A write whose move of `HEAD` is stopped, its files in place, with the
+/// locks a kill inside that move leaves: `HEAD.lock` and the branch's.
+/// The command reports the write as not finished, a read sees the files
+/// and warns, `check` fails naming each lock and the waiting journal, a
+/// writer is refused, and once the locks are gone the next read lands the
+/// commit.
 #[cfg(feature = "failpoints")]
 #[test]
-fn a_history_commit_that_fails_is_made_by_the_next_writer() {
+fn a_kill_inside_the_move_of_head_fails_check_until_its_locks_are_gone() {
     use crate::harness::{ChildGuard, Pause};
 
     let project = Project::shared();
@@ -472,8 +478,11 @@ fn a_history_commit_that_fails_is_made_by_the_next_writer() {
             .stderr(std::process::Stdio::piped()),
     );
     pause.wait();
-    let lock = project.graph().join(".git/index.lock");
-    fs::write(&lock, "").unwrap();
+    let locks =
+        ["HEAD.lock", "refs/heads/main.lock"].map(|name| project.graph().join(".git").join(name));
+    for lock in &locks {
+        fs::write(lock, "").unwrap();
+    }
     pause.resume();
     let writer = writer.wait_with_output();
     assert_eq!(writer.status.code(), Some(1), "{writer:?}");
@@ -486,12 +495,31 @@ fn a_history_commit_that_fails_is_made_by_the_next_writer() {
         warning.contains("warning: the write is recorded in"),
         "{warning}"
     );
-    assert!(project.node(".state/txn.toml").exists());
+    let check = project.run_refused(&["check"]);
+    for lock in &locks {
+        assert!(
+            check.contains(&format!(
+                "  error: {}: git holds the index or a ref",
+                lock.display()
+            )),
+            "{check}"
+        );
+    }
+    let journal = project.node(".state/txn.toml");
+    assert!(
+        check.contains(&format!(
+            "  error: {}: the files of an interrupted write are in place",
+            journal.display()
+        )),
+        "{check}"
+    );
     assert!(project.run_refused(&["fmt"]).contains("but not finished"));
-    fs::remove_file(&lock).unwrap();
-    project.run_ok(&["fmt"]);
+    for lock in &locks {
+        fs::remove_file(lock).unwrap();
+    }
+    project.run_ok(&["check"]);
 
-    assert!(!project.node(".state/txn.toml").exists());
+    assert!(!journal.exists());
     assert_eq!(graph_log(&project.graph()), ["fmt", "hand edit", "init"]);
 }
 
@@ -518,6 +546,77 @@ fn a_write_stopped_with_its_hand_edits_staged_leaves_them_to_the_next_write() {
     assert_eq!(graph_log(&project.graph()), ["fmt", "hand edit", "init"]);
     assert_eq!(committed(&project, "HEAD~1", EDITED), text);
     assert_eq!(committed(&project, "HEAD", EDITED), project.read(EDITED));
+}
+
+/// A `hand edit` commit stopped between the two steps that land it: its
+/// tree given to `.git/index`, `HEAD` not moved. `check` reports the edit
+/// uncommitted, which it is, the next write commits it, and git in the
+/// graph directory then finds nothing staged or changed.
+#[cfg(feature = "failpoints")]
+#[test]
+fn a_hand_edit_commit_stopped_before_head_moves_is_made_by_the_next_write() {
+    let project = Project::shared();
+    project.write("components/auth.toml", "description = \"Auth\"\n");
+    let output = project
+        .command()
+        .arg("fmt")
+        .env("TRURLIC_FAILPOINT", "history.indexed:1")
+        .output()
+        .unwrap();
+    assert!(!output.status.success(), "{output:?}");
+    let stderr = String::from_utf8(project.run_ok(&["check"]).stderr).unwrap();
+    assert!(
+        stderr.contains("1 file(s) differ from the last commit of the graph's history"),
+        "{stderr}"
+    );
+
+    project.run_ok(&["fmt"]);
+
+    assert_eq!(graph_log(&project.graph()), ["hand edit", "init"]);
+    let stdout = String::from_utf8(project.run_ok(&["check"]).stdout).unwrap();
+    assert_eq!(stdout, ".trurlic/ is consistent\n");
+    assert_eq!(graph_git(&project.graph(), &["status", "--porcelain"]), "");
+}
+
+/// A hand edit of a file a write names, made while the write builds its
+/// history commit from the blobs: the write is refused with nothing
+/// written, the edit stays, and the next write commits it as `hand edit`.
+#[cfg(feature = "failpoints")]
+#[test]
+fn a_hand_edit_while_the_history_commit_is_built_refuses_the_write() {
+    use crate::harness::{ChildGuard, Pause};
+
+    let project = Project::shared();
+    hand_edit(&project);
+    let pause = Pause::arm(&project, "history.blobs:1");
+    let writer = ChildGuard::spawn(
+        project
+            .command()
+            .arg("fmt")
+            .envs(pause.env())
+            .stderr(std::process::Stdio::piped()),
+    );
+    pause.wait();
+    let edited = hand_edit(&project).replace("Sign tokens", "Sign tokens by hand");
+    project.write(EDITED, &edited);
+    pause.resume();
+    let writer = writer.wait_with_output();
+
+    assert_eq!(writer.status.code(), Some(1), "{writer:?}");
+    let stderr = String::from_utf8(writer.stderr).unwrap();
+    assert!(
+        stderr.contains("changed on disk after this write read the graph"),
+        "{stderr}"
+    );
+    assert_eq!(project.read(EDITED), edited);
+    assert_eq!(graph_log(&project.graph()), ["hand edit", "init"]);
+    project.run_ok(&["check"]);
+    project.run_ok(&["fmt"]);
+    assert_eq!(
+        graph_log(&project.graph()),
+        ["fmt", "hand edit", "hand edit", "init"]
+    );
+    assert_eq!(committed(&project, "HEAD~1", EDITED), edited);
 }
 
 /// A write with removals whose history commit fails once its files are in
@@ -554,7 +653,7 @@ fn a_stopped_write_is_committed_as_it_was_and_removes_no_file_twice() {
         assert!(!output.status.success(), "{spec}: {output:?}");
     };
     stopped(&["apply", file.to_str().unwrap()], "commit.placed:1");
-    let lock = project.graph().join(".git/index.lock");
+    let lock = project.graph().join(".git/HEAD.lock");
     fs::write(&lock, "").unwrap();
     stopped(&["status"], "commit.narrowed:1");
     let journal: toml::Table = project.read(".state/txn.toml").parse().unwrap();
@@ -656,7 +755,6 @@ fn a_stopped_batch_is_finished_by_the_next_opener_with_one_commit() {
         ("commit.journaled:1", true),
         ("commit.applied:2", true),
         ("commit.placed:1", true),
-        ("history.staged:1", true),
         ("history.committed:1", true),
         ("commit.finished:1", true),
     ] {
@@ -722,7 +820,7 @@ fn a_stopped_batch_that_writes_project_toml_lands_with_it_in_one_commit() {
         ("history.blobs:1", false),
         ("commit.journaled:1", true),
         ("commit.applied:4", true),
-        ("history.staged:1", true),
+        ("commit.placed:1", true),
         ("commit.finished:1", true),
     ] {
         let project = Project::shared();

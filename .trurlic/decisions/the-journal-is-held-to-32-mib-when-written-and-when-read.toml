@@ -1,0 +1,24 @@
+component = "store"
+choice = "A write whose journal passes MAX_JOURNAL_BYTES (32 MiB) is refused before its commit point, and a journal on disk past it is BadJournal, unread"
+reason = "The journal is read whole and parsed at every replay, so without a cap a sparse txn.toml costs a read many times its size in memory. No write leaves a journal past the cap, because place_journal refuses one with JournalTooLarge before the rename that commits it. So read_journal refuses a larger one as BadJournal before it reads a byte, and the owner deletes it. One file takes under 1.8 KB of the journal at the longest name that a load lists, and the history step names two commits whatever the files. So the cap holds a write of 9,000 files and 9,000 removals at such names, and over 100,000 files at names of a few dozen bytes. A component rename, fmt and a migration name files by the size of the graph, so a graph past that cannot take them in one write."
+alternatives = [
+    "Read the journal with no cap, as its writes grow with the graph: a hand or a crash that leaves a large sparse file makes every read hold it whole",
+    "Cap the read alone: a write past the cap would commit a journal that no read takes, and every read after it would fail",
+    "Cap the files a write names instead of the bytes: the bytes of a file differ by its name, so the read still needs its own cap",
+]
+status = "accepted"
+accepted_via = "ui"
+origin = "a kill inside the shared graph's history commit leaves no lock that refuses every write while check passes"
+created = "2026-12-05T16:38:47.322931134Z"
+anchors = [
+    { file = "src/store/model/limits.rs", symbol = "MAX_JOURNAL_BYTES" },
+    { file = "src/store/write/journal.rs", symbol = "Store::place_journal" },
+    { file = "src/store/write/journal.rs", symbol = "Store::read_journal" },
+]
+depends_on = [
+    "every-commit-goes-through-a-journal-of-the-steps-left",
+]
+
+[proof.test]
+file = "src/store/write/journal.rs"
+symbol = "tests::a_write_of_9000_files_and_9000_removals_at_the_longest_names_fits_the_journal_cap"

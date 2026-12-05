@@ -1,14 +1,14 @@
 component = "store"
 choice = "A load fails only when a file cannot be read as its type, and every other fault is a validation issue, so the reads and check still work"
-reason = "Hand edits can break a graph, so a broken graph is an ordinary state, and the tools must report what is wrong with it. A load fails, naming the file, when the file cannot be read, passes the size cap, is not TOML, or its type refuses it. A relation between files, such as a dangling edge, a name that two kinds share or a cycle, is an Issue from ProjectState::validate. check lists every issue and fails, and brief, map and status still answer."
+reason = "Hand edits can break a graph, so a broken graph is an ordinary state, and the tools must report what is wrong with it. A load fails, naming the file, when the file cannot be read, is no regular file or a symlink, passes the size cap, is not TOML, or its type refuses it, and when a directory of the graph is a symlink. A relation between files, such as a dangling edge, a name that two kinds share or a cycle, is an Issue from ProjectState::validate. check lists every issue and fails, and brief, map and status still answer."
 alternatives = [
     "Fail the load on every issue: one dangling edge stops every read, and check cannot report a graph that it cannot load",
     "Skip a malformed file and load the rest: a decision drops out of every brief without a word",
     "Read every file untyped and report type faults as issues: every reader then handles values that the format does not allow",
 ]
 status = "accepted"
-accepted_via = "elicitation"
-origin = "decision cleanup"
+accepted_via = "ui"
+origin = "the store follows no symlink inside its graph directory"
 created = "2026-11-24T01:00:00Z"
 anchors = [
     { file = "src/commands/check.rs", symbol = "check" },

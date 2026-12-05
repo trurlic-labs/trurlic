@@ -726,11 +726,7 @@ fn an_anchored_private_key_is_refused_as_a_place_the_walk_does_not_reach() {
 #[test]
 fn a_fifo_at_an_anchored_path_is_refused_as_no_regular_file_at_once() {
     let project = project();
-    let made = std::process::Command::new("mkfifo")
-        .arg(project.path().join("pipe.txt"))
-        .status()
-        .unwrap();
-    assert!(made.success());
+    crate::harness::fifo(&project.path().join("pipe.txt"));
     anchored(&project, "piped", &["pipe.txt"], "proposed");
     let ui = Ui::start(project.path(), &[]);
 

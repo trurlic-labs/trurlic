@@ -1,9 +1,9 @@
 //! The graph's repository and the git commands run in it: made empty,
-//! its status, a commit of its index, the branch's commits and what a
-//! commit's tree holds.
+//! its status, a commit written from a tree, and `HEAD` moved to a commit,
+//! with the lock files that move takes.
 
 use std::collections::BTreeSet;
-use std::ffi::OsStr;
+use std::ffi::{OsStr, OsString};
 use std::fs;
 use std::path::{Path, PathBuf};
 use std::process::Command;
@@ -30,20 +30,13 @@ pub(crate) struct Repository {
 /// What `git status` says of the graph's files.
 #[derive(Debug, PartialEq, Eq)]
 pub(crate) struct Status {
-    /// The branch's commit; `None` in a new repository, which has none.
-    pub(crate) head: Option<Oid>,
+    /// The branch `HEAD` names, below `refs/heads/`; `None` when `HEAD` is
+    /// detached.
+    pub(crate) branch: Option<PathBuf>,
     /// The paths the pathspecs matched that differ between the work tree,
     /// the index and the last commit, or that no commit holds: modified,
     /// deleted, untracked and ignored ones alike, in git's order.
     pub(crate) changed: Vec<PathBuf>,
-}
-
-/// What [`Repository::commit`] did.
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub(crate) enum Committed {
-    Made,
-    /// The index matched the last commit, so there was nothing to commit.
-    Nothing,
 }
 
 impl Repository {
@@ -60,10 +53,28 @@ impl Repository {
         &self.git_dir
     }
 
-    /// The lock git holds while it writes the index. One that outlives its
-    /// git process makes every later write of the index fail.
-    pub(crate) fn index_lock(&self) -> PathBuf {
-        self.git_dir.join("index.lock")
+    /// The repository's own index, which git in the graph directory reads.
+    pub(crate) fn index_file(&self) -> PathBuf {
+        self.git_dir.join("index")
+    }
+
+    /// The locks of the files a history commit writes, as `status` found
+    /// `HEAD`: `index.lock`, of the [`index_file`](Self::index_file) the
+    /// commit replaces, then `HEAD.lock` and the lock of the branch `HEAD`
+    /// names, which [`update_head`](Self::update_head) takes. One that
+    /// outlives its git process makes every later move of `HEAD` fail, or
+    /// keeps the index a git's to write.
+    pub(crate) fn commit_locks(&self, status: &Status) -> Vec<PathBuf> {
+        let files = [self.index_file(), self.git_dir.join("HEAD")];
+        let branch = status
+            .branch
+            .as_ref()
+            .map(|branch| self.git_dir.join("refs/heads").join(branch));
+        files
+            .into_iter()
+            .chain(branch)
+            .map(|file| lock_of(&file))
+            .collect()
     }
 
     pub(crate) fn exists(&self) -> Result<bool> {
@@ -93,60 +104,25 @@ impl Repository {
         fs::write(&exclude, lines).map_err(Error::io(&exclude))
     }
 
-    /// The state of the files `pathspecs` match. It writes nothing: no
-    /// index refresh is saved (`--no-optional-locks`), so a read can ask it
-    /// and a leftover `index.lock` does not stop it.
+    /// The state of the files `pathspecs` match against the repository's
+    /// own index. It writes nothing: no index refresh is saved
+    /// (`--no-optional-locks`), so a read can ask it and a leftover
+    /// `index.lock` does not stop it.
     pub(crate) fn status(&self, pathspecs: &[&str]) -> Result<Status> {
-        let mut args: Vec<&OsStr> = [
-            "--no-optional-locks",
-            "status",
-            "--porcelain=v2",
-            "--branch",
-            "-z",
-            "--untracked-files=all",
-            "--ignored",
-            "--no-renames",
-            "--",
-        ]
-        .iter()
-        .map(OsStr::new)
-        .collect();
-        args.extend(pathspecs.iter().map(OsStr::new));
-        let stdout = self.run(&args, None)?;
-        parse_status(&stdout).ok_or_else(|| Error::GitOutput {
-            args: shown(&args),
-            detail: "a status record it cannot read",
-        })
+        let mut command = self.command();
+        command.arg("--no-optional-locks");
+        status(command, &self.work_tree, pathspecs)
     }
 
-    /// Commit the index with `message`, kept verbatim. An index that
-    /// matches the last commit is [`Committed::Nothing`], not a failure.
-    pub(crate) fn commit(&self, message: &str) -> Result<Committed> {
-        let args = [
-            "commit".as_ref(),
-            "--quiet".as_ref(),
-            "--no-verify".as_ref(),
-            "--cleanup=verbatim".as_ref(),
-            "-m".as_ref(),
-            OsStr::new(message),
-        ];
+    /// The commit `HEAD` is at; `None` when its branch has no commit yet.
+    pub(crate) fn head(&self) -> Result<Option<Oid>> {
+        let args = ["rev-parse", "--quiet", "--verify", "HEAD"].map(OsStr::new);
         let output = finish(self.command(), &args, None)?;
-        if output.status.success() {
-            return Ok(Committed::Made);
-        }
-        // Git refuses a commit that changes nothing with a status it shares
-        // with other failures; the index, compared with the last commit,
-        // tells which this was.
-        let compare = [
-            "diff".as_ref(),
-            "--cached".as_ref(),
-            "--quiet".as_ref(),
-            "--no-ext-diff".as_ref(),
-        ];
-        let same = finish(self.command(), &compare, None)?;
-        match same.status.code() {
-            Some(0) => Ok(Committed::Nothing),
-            // The index differs, or git cannot compare: the commit failed.
+        match output.status.code() {
+            Some(0) => object_name(&output.stdout, &args).map(Some),
+            // `--quiet --verify` fails with status 1 and says nothing when
+            // `HEAD` names no commit.
+            Some(1) if output.stderr.is_empty() => Ok(None),
             _ => Err(failed(
                 &self.work_tree,
                 &args,
@@ -156,63 +132,54 @@ impl Repository {
         }
     }
 
-    /// The branch's commit, which must exist.
-    pub(crate) fn head(&self) -> Result<Oid> {
-        let args = ["rev-parse".as_ref(), "--verify".as_ref(), "HEAD".as_ref()];
-        let stdout = self.run(&args, None)?;
-        Oid::parse(stdout.strip_suffix(b"\n").unwrap_or(&stdout)).ok_or_else(|| Error::GitOutput {
-            args: shown(&args),
-            detail: "no object name",
-        })
-    }
-
-    /// The first commit after `parent` on the first-parent line of the
-    /// branch, oldest first; the line's root when `parent` is `None`.
-    /// `None` when the branch is at `parent`.
-    pub(crate) fn first_after(&self, parent: Option<&Oid>) -> Result<Option<Oid>> {
-        let excluded = parent.map(|parent| format!("^{parent}"));
-        let mut args: Vec<&OsStr> = ["rev-list", "--first-parent", "--reverse", "HEAD"]
-            .iter()
-            .map(OsStr::new)
-            .collect();
-        args.extend(excluded.as_deref().map(OsStr::new));
-        let stdout = self.run(&args, None)?;
-        match stdout.split(|&byte| byte == b'\n').next() {
-            None | Some([]) => Ok(None),
-            Some(line) => Oid::parse(line).map(Some).ok_or_else(|| Error::GitOutput {
-                args: shown(&args),
-                detail: "a line that is no object name",
-            }),
+    /// Write the commit of `tree` on `parent`, a root commit with none,
+    /// with `message` kept verbatim, and return its name. No ref moves.
+    pub(crate) fn commit_tree(
+        &self,
+        tree: &Oid,
+        parent: Option<&Oid>,
+        message: &str,
+    ) -> Result<Oid> {
+        let mut args = vec![OsStr::new("commit-tree"), tree.as_os_str()];
+        if let Some(parent) = parent {
+            args.extend([OsStr::new("-p"), parent.as_os_str()]);
         }
+        let stdout = self.run(&args, Some(message.as_bytes()))?;
+        object_name(&stdout, &args)
     }
 
-    /// Whether the tree of `commit` holds each of `entries` as it names it:
-    /// a path at its blob, and a path at the null name absent.
-    pub(crate) fn holds(&self, commit: &Oid, entries: &[(&Path, &Oid)]) -> Result<bool> {
-        let mut args: Vec<&OsStr> = ["--literal-pathspecs", "ls-tree", "-z", "--full-tree"]
-            .iter()
-            .map(OsStr::new)
-            .collect();
-        args.extend([commit.as_os_str(), OsStr::new("--")]);
-        args.extend(entries.iter().map(|(path, _)| path.as_os_str()));
-        let stdout = self.run(&args, None)?;
-        let held = stdout
-            .split(|&byte| byte == 0)
-            .filter(|record| !record.is_empty())
-            .map(tree_entry)
-            .collect::<Option<Vec<(PathBuf, Oid)>>>()
-            .ok_or_else(|| Error::GitOutput {
-                args: shown(&args),
-                detail: "a tree entry it cannot read",
-            })?;
-        Ok(entries.iter().all(|&(path, blob)| {
-            let at = held.iter().find(|(held, _)| held == path).map(|(_, id)| id);
-            if blob.is_null() {
-                at.is_none()
-            } else {
-                at == Some(blob)
-            }
-        }))
+    /// Move `HEAD`, and the branch it names, from `parent` to `commit`;
+    /// `parent` is `None` for a branch with no commit yet. Refused when
+    /// `HEAD` is elsewhere, when `commit` is no object of the repository,
+    /// and while `HEAD.lock` or the branch's lock is there: the one step of
+    /// a history commit that takes a lock in `.git`.
+    pub(crate) fn update_head(&self, commit: &Oid, parent: Option<&Oid>) -> Result<()> {
+        // The empty old value means "no such ref yet".
+        let old = parent.map_or(OsStr::new(""), Oid::as_os_str);
+        let args = [
+            OsStr::new("update-ref"),
+            OsStr::new("HEAD"),
+            commit.as_os_str(),
+            old,
+        ];
+        self.run(&args, None).map(drop)
+    }
+
+    /// `gc --auto`, which `git commit` runs through `maintenance run
+    /// --auto`: it packs loose objects once they pass git's threshold, and
+    /// does nothing below it. It runs in the foreground, so no git outlives
+    /// its caller, and prunes no unreachable object younger than git's
+    /// default two weeks, whatever the repository's own configuration says.
+    pub(crate) fn gc_auto(&self) -> Result<()> {
+        let mut command = self.command();
+        command.args([
+            "-c",
+            "gc.autoDetach=false",
+            "-c",
+            "gc.pruneExpire=2.weeks.ago",
+        ]);
+        let args = ["gc", "--auto", "--quiet"].map(OsStr::new);
+        run(command, &self.work_tree, &args, None).map(drop)
     }
 
     /// Those of `oids` the repository holds no object of.
@@ -248,7 +215,7 @@ impl Repository {
     }
 
     /// [`isolated`] git, pointed at this repository and its work tree.
-    fn command(&self) -> Command {
+    pub(super) fn command(&self) -> Command {
         self.command_in(&self.work_tree)
     }
 
@@ -265,19 +232,48 @@ impl Repository {
     }
 }
 
-/// One record of `ls-tree -z`: `<mode> <type> <object>\t<path>`.
-fn tree_entry(record: &[u8]) -> Option<(PathBuf, Oid)> {
-    let tab = record.iter().position(|&byte| byte == b'\t')?;
-    let (fields, name) = (record.get(..tab)?, record.get(tab + 1..)?);
-    let object = fields.rsplit(|&byte| byte == b' ').next()?;
-    Some((path(name), Oid::parse(object)?))
+/// The lock git takes on `file` while it writes it: `<file>.lock`.
+pub(super) fn lock_of(file: &Path) -> PathBuf {
+    let mut lock = OsString::from(file);
+    lock.push(".lock");
+    PathBuf::from(lock)
+}
+
+/// The state `command`, git pointed at a repository and an index, gives
+/// of the files `pathspecs` match in `dir`.
+pub(super) fn status(command: Command, dir: &Path, pathspecs: &[&str]) -> Result<Status> {
+    let options = [
+        "status",
+        "--porcelain=v2",
+        "--branch",
+        "-z",
+        "--untracked-files=all",
+        "--ignored",
+        "--no-renames",
+        "--",
+    ];
+    let mut args: Vec<&OsStr> = options.iter().map(OsStr::new).collect();
+    args.extend(pathspecs.iter().map(OsStr::new));
+    let stdout = run(command, dir, &args, None)?;
+    parse_status(&stdout).ok_or_else(|| Error::GitOutput {
+        args: shown(&args),
+        detail: "a status record it cannot read",
+    })
+}
+
+/// The one object name `stdout` holds, on a line of its own.
+pub(super) fn object_name(stdout: &[u8], args: &[&OsStr]) -> Result<Oid> {
+    Oid::parse(stdout.strip_suffix(b"\n").unwrap_or(stdout)).ok_or_else(|| Error::GitOutput {
+        args: shown(args),
+        detail: "no object name",
+    })
 }
 
 /// The records of `status --porcelain=v2 --branch -z`; `None` when one is
 /// of a kind or shape this reader does not know.
 fn parse_status(stdout: &[u8]) -> Option<Status> {
     let mut status = Status {
-        head: None,
+        branch: None,
         changed: Vec::new(),
     };
     let mut records = stdout.split(|&byte| byte == 0).filter(|r| !r.is_empty());
@@ -285,10 +281,10 @@ fn parse_status(stdout: &[u8]) -> Option<Status> {
         let (kind, rest) = record.split_first()?;
         let changed = match kind {
             b'#' => {
-                if let Some(oid) = rest.strip_prefix(b" branch.oid ") {
-                    status.head = match oid {
-                        b"(initial)" => None,
-                        oid => Some(Oid::parse(oid)?),
+                if let Some(branch) = rest.strip_prefix(b" branch.head ") {
+                    status.branch = match branch {
+                        b"(detached)" => None,
+                        branch => Some(path(branch)),
                     };
                 }
                 continue;
@@ -323,11 +319,13 @@ mod tests {
     use super::*;
     use tempfile::TempDir;
 
-    /// A repository made by [`Repository::create`] in a new directory.
+    /// A repository made by [`Repository::create`] in a new directory,
+    /// with an empty `.state/` it excludes.
     fn created() -> (TempDir, Repository) {
         let tmp = TempDir::new().unwrap();
         let repository = Repository::of(tmp.path());
         repository.create(&["/.state/"]).unwrap();
+        fs::create_dir(tmp.path().join(".state")).unwrap();
         (tmp, repository)
     }
 
@@ -337,20 +335,24 @@ mod tests {
         String::from_utf8(repository.run(&args, None).unwrap()).unwrap()
     }
 
+    /// The commit of `files` of the work tree, as they are, by porcelain
+    /// git, which updates the repository's own index.
+    fn commit(repository: &Repository, files: &[&str], message: &str) -> Oid {
+        git(repository, &[&["add", "--all", "--"], files].concat());
+        git(repository, &["commit", "--quiet", "-m", message]);
+        repository.head().unwrap().unwrap()
+    }
+
     const GRAPH: [&str; 2] = [":(glob)*.toml", ":(glob)decisions/*.toml"];
 
     #[test]
     fn a_new_repository_is_empty_on_main_and_ignores_what_it_is_told() {
         let (tmp, repository) = created();
-        fs::create_dir_all(tmp.path().join(".state")).unwrap();
         fs::write(tmp.path().join(".state/lock"), "1").unwrap();
 
         assert!(repository.exists().unwrap());
         assert!(!repository.git_dir().join("hooks").exists());
-        assert_eq!(
-            git(&repository, &["symbolic-ref", "HEAD"]),
-            "refs/heads/main\n"
-        );
+        assert_eq!(repository.head().unwrap(), None);
         assert_eq!(
             git(
                 &repository,
@@ -361,7 +363,7 @@ mod tests {
         assert_eq!(
             repository.status(&GRAPH).unwrap(),
             Status {
-                head: None,
+                branch: Some(PathBuf::from("main")),
                 changed: vec![]
             }
         );
@@ -380,10 +382,11 @@ mod tests {
         ] {
             fs::write(dir.join(file), file).unwrap();
         }
-        repository
-            .stage(&["kept.toml".into(), "edited.toml".into(), "gone.toml".into()])
-            .unwrap();
-        repository.commit("first").unwrap();
+        commit(
+            &repository,
+            &["kept.toml", "edited.toml", "gone.toml"],
+            "first",
+        );
         fs::write(dir.join("edited.toml"), "edited").unwrap();
         fs::remove_file(dir.join("gone.toml")).unwrap();
         fs::write(dir.join(".gitignore"), "ignored.toml\n").unwrap();
@@ -393,7 +396,6 @@ mod tests {
 
         let status = repository.status(&GRAPH).unwrap();
 
-        assert!(status.head.is_some());
         let mut changed = status.changed;
         changed.sort();
         assert_eq!(
@@ -446,6 +448,19 @@ mod tests {
         (id.clone(), blob)
     }
 
+    /// An index in `.state/` of the repository's work tree.
+    fn index_of(repository: &Repository) -> super::super::index::Index<'_> {
+        repository.index(&repository.work_tree.join(".state/index"))
+    }
+
+    /// The bytes `path` holds in the tree the index of `repository` writes.
+    fn written(repository: &Repository, path: &str) -> Vec<u8> {
+        let tree = index_of(repository).write_tree().unwrap();
+        let object = format!("{tree}:{path}");
+        let args = ["cat-file".as_ref(), "blob".as_ref(), object.as_ref()];
+        repository.run(&args, None).unwrap()
+    }
+
     /// Each attribute that converts what is staged or written as a blob,
     /// asked for by a `.gitattributes` in the work tree and in the staging
     /// directory, and the repository's own attributes edited away first:
@@ -470,15 +485,9 @@ mod tests {
             fs::write(&info, "* text ident\n").unwrap();
             fs::write(dir.join("a.toml"), bytes).unwrap();
 
-            repository.stage(&["a.toml".into()]).unwrap();
+            index_of(&repository).stage(&["a.toml".into()]).unwrap();
 
-            let blob = repository
-                .run(
-                    &["cat-file".as_ref(), "blob".as_ref(), ":a.toml".as_ref()],
-                    None,
-                )
-                .unwrap();
-            assert_eq!(blob, bytes, "{attributes}");
+            assert_eq!(written(&repository, "a.toml"), bytes, "{attributes}");
             assert_eq!(fs::read_to_string(&info).unwrap(), ATTRIBUTES);
 
             fs::write(&info, "* text ident\n").unwrap();
@@ -504,30 +513,38 @@ mod tests {
 
         assert_eq!(blob, bytes);
         assert_eq!(git(&repository, &["ls-files"]), "");
-        assert!(!repository.git_dir().join("index").exists());
+        assert!(!repository.index_file().exists());
     }
 
-    /// An index set from blob ids holds them whatever the work tree holds,
-    /// and the null name takes a path out.
+    /// A commit built on an index outside `.git` holds each path at the
+    /// blob it was set to, whatever the work tree holds, and no removed
+    /// path; it lands when `HEAD` moves to it from its parent, and from no
+    /// other commit. Nothing of the build touched `.git/index`.
     #[test]
-    fn set_index_puts_each_path_at_its_blob_and_takes_a_null_one_out() {
+    fn a_commit_built_on_an_index_holds_its_blobs_and_lands_only_from_its_parent() {
         let (tmp, repository) = created();
         let dir = tmp.path();
         fs::write(dir.join("a.toml"), "a").unwrap();
         fs::write(dir.join("gone.toml"), "gone").unwrap();
-        repository
-            .stage(&["a.toml".into(), "gone.toml".into()])
-            .unwrap();
-        repository.commit("first").unwrap();
-        let parent = repository.head().unwrap();
+        let parent = commit(&repository, &["a.toml", "gone.toml"], "first");
+        let before = fs::read(repository.index_file()).unwrap();
         let (id, _) = blob_of_staged(&repository, dir, "", b"the write's bytes");
         fs::write(dir.join("a.toml"), "a hand edit").unwrap();
+        let index = index_of(&repository);
 
-        let null = parent.null();
-        let entries = [(Path::new("a.toml"), &id), (Path::new("gone.toml"), &null)];
-        repository.set_index(&entries).unwrap();
-        repository.commit("second").unwrap();
+        index.reset(Some(&parent)).unwrap();
+        index.set(&[(Path::new("a.toml"), &id)]).unwrap();
+        index.remove(&[Path::new("gone.toml")]).unwrap();
+        let tree = index.write_tree().unwrap();
+        let second = repository
+            .commit_tree(&tree, Some(&parent), "second\n")
+            .unwrap();
+        let elsewhere = repository.commit_tree(&tree, None, "root\n").unwrap();
 
+        assert!(repository.update_head(&second, Some(&elsewhere)).is_err());
+        assert_eq!(repository.head().unwrap(), Some(parent.clone()));
+        repository.update_head(&second, Some(&parent)).unwrap();
+        assert_eq!(repository.head().unwrap(), Some(second));
         assert_eq!(
             git(&repository, &["show", "HEAD:a.toml"]),
             "the write's bytes"
@@ -540,15 +557,7 @@ mod tests {
             fs::read_to_string(dir.join("a.toml")).unwrap(),
             "a hand edit"
         );
-        let second = repository.head().unwrap();
-        assert!(repository.holds(&second, &entries).unwrap());
-        assert!(!repository.holds(&parent, &entries).unwrap());
-        assert_eq!(
-            repository.first_after(Some(&parent)).unwrap(),
-            Some(second.clone())
-        );
-        assert_eq!(repository.first_after(Some(&second)).unwrap(), None);
-        assert_eq!(repository.first_after(None).unwrap(), Some(parent.clone()));
+        assert_eq!(fs::read(repository.index_file()).unwrap(), before);
         let absent = Oid::try_from("1".repeat(40)).unwrap();
         assert_eq!(
             repository.missing(&[&id, &absent, &parent]).unwrap(),
@@ -556,47 +565,15 @@ mod tests {
         );
     }
 
-    /// A symlinked node file is staged as the bytes a load reads through
-    /// it, not as the link.
-    #[cfg(unix)]
-    #[test]
-    fn a_symlinked_file_is_staged_as_the_bytes_it_leads_to() {
-        let (tmp, repository) = created();
-        let dir = tmp.path();
-        fs::write(dir.join("target.md"), "the bytes\n").unwrap();
-        std::os::unix::fs::symlink("target.md", dir.join("a.toml")).unwrap();
-        fs::write(dir.join("b.toml"), "plain\n").unwrap();
-
-        repository
-            .stage(&["a.toml".into(), "b.toml".into()])
-            .unwrap();
-
-        assert_eq!(
-            git(&repository, &["cat-file", "blob", ":a.toml"]),
-            "the bytes\n"
-        );
-        assert_eq!(
-            git(&repository, &["cat-file", "blob", ":b.toml"]),
-            "plain\n"
-        );
-        assert_eq!(
-            git(&repository, &["ls-files", "--stage", "a.toml"])
-                .split(' ')
-                .next(),
-            Some("100644")
-        );
-    }
-
     /// The repository's own attributes beat a `.gitattributes`, so status
-    /// compares the bytes on disk unconverted, and neither status nor the
-    /// commit, which checks the files it stages again, runs a filter.
+    /// compares the bytes on disk unconverted, and the staging, which
+    /// reads them again, runs no filter.
     #[test]
-    fn status_and_commit_run_no_filter_a_gitattributes_names() {
+    fn status_and_staging_run_no_filter_a_gitattributes_names() {
         let (tmp, repository) = created();
         let dir = tmp.path();
         fs::write(dir.join("a.toml"), "a\n").unwrap();
-        repository.stage(&["a.toml".into()]).unwrap();
-        repository.commit("first").unwrap();
+        commit(&repository, &["a.toml"], "first");
         converting(&repository, dir);
         fs::write(dir.join("a.toml"), "a\r\n").unwrap();
 
@@ -604,53 +581,47 @@ mod tests {
             repository.status(&GRAPH).unwrap().changed,
             [PathBuf::from("a.toml")]
         );
-        repository.stage(&["a.toml".into()]).unwrap();
-        assert_eq!(repository.commit("crlf").unwrap(), Committed::Made);
-        assert_eq!(
-            git(&repository, &["cat-file", "blob", "HEAD:a.toml"]),
-            "a\r\n"
-        );
+        index_of(&repository).stage(&["a.toml".into()]).unwrap();
+        assert_eq!(written(&repository, "a.toml"), b"a\r\n");
     }
 
     #[test]
     fn stage_removes_a_deleted_path_and_ignores_one_never_held() {
         let (tmp, repository) = created();
         fs::write(tmp.path().join("a.toml"), "a").unwrap();
-        repository.stage(&["a.toml".into()]).unwrap();
-        repository.commit("first").unwrap();
+        let index = index_of(&repository);
+        index.stage(&["a.toml".into()]).unwrap();
         fs::remove_file(tmp.path().join("a.toml")).unwrap();
 
-        repository
+        index
             .stage(&["a.toml".into(), "never.toml".into()])
             .unwrap();
-        repository.commit("second").unwrap();
 
-        assert_eq!(git(&repository, &["ls-tree", "--name-only", "HEAD"]), "");
-    }
-
-    #[test]
-    fn a_commit_of_nothing_new_is_no_failure_and_makes_no_commit() {
-        let (tmp, repository) = created();
-        fs::write(tmp.path().join("a.toml"), "a").unwrap();
-        repository.stage(&["a.toml".into()]).unwrap();
-        repository.commit("first").unwrap();
-
-        repository.stage(&["a.toml".into()]).unwrap();
-
-        assert_eq!(repository.commit("again").unwrap(), Committed::Nothing);
-        assert_eq!(git(&repository, &["rev-list", "--count", "HEAD"]), "1\n");
+        let tree = index.write_tree().unwrap();
+        assert_eq!(
+            git(&repository, &["ls-tree", "--name-only", &tree.to_string()]),
+            ""
+        );
     }
 
     #[test]
     fn a_commit_is_the_fixed_identity_with_the_message_verbatim() {
-        let (tmp, repository) = created();
-        fs::write(tmp.path().join("a.toml"), "a").unwrap();
-        repository.stage(&["a.toml".into()]).unwrap();
+        let (_tmp, repository) = created();
+        let tree = index_of(&repository).write_tree().unwrap();
 
-        repository.commit("fmt\n\n# kept\nOrigin: x\n").unwrap();
+        let commit = repository
+            .commit_tree(&tree, None, "fmt\n\n# kept\nOrigin: x\n")
+            .unwrap();
 
         assert_eq!(
-            git(&repository, &["log", "--format=%an <%ae>%n%cn <%ce>%n%B"]),
+            git(
+                &repository,
+                &[
+                    "log",
+                    "--format=%an <%ae>%n%cn <%ce>%n%B",
+                    &commit.to_string()
+                ]
+            ),
             "trurlic <trurlic@trurlic.invalid>\ntrurlic <trurlic@trurlic.invalid>\n\
              fmt\n\n# kept\nOrigin: x\n\n"
         );
@@ -680,7 +651,7 @@ mod tests {
         assert_eq!(
             parse_status(stdout).unwrap(),
             Status {
-                head: None,
+                branch: Some(PathBuf::from("main")),
                 changed: [
                     "sp ace.toml",
                     "new.toml",
@@ -692,13 +663,8 @@ mod tests {
                 .to_vec(),
             }
         );
-        let oid = "01ab".repeat(10);
-        let born = format!("# branch.oid {oid}\0");
-        assert_eq!(
-            parse_status(born.as_bytes()).unwrap().head,
-            Some(Oid::try_from(oid).unwrap())
-        );
-        assert_eq!(parse_status(b"# branch.oid 01ab\0"), None);
+        let detached = parse_status(b"# branch.head (detached)\0").unwrap();
+        assert_eq!(detached.branch, None);
         assert_eq!(parse_status(b"x what\0"), None);
         assert_eq!(parse_status(b"1 .M short\0"), None);
     }

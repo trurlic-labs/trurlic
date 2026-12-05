@@ -27,6 +27,9 @@ pub(crate) enum IssueKind {
     /// A decision that depends on itself.
     SelfEdge,
     DependsOnCycle,
+    /// A pending removal's edge on a ring of waiting removals that leads
+    /// back to its decision, one issue for each edge of the ring.
+    RemovalCycle,
     /// A choice that breaks a rule of `store::model::text`.
     InvalidChoice,
     /// A reason that breaks a rule of `store::model::text`.
@@ -37,6 +40,9 @@ pub(crate) enum IssueKind {
     InvalidOrigin,
     /// A component's description that breaks a rule of `store::model::text`.
     InvalidDescription,
+    /// A proposed revision whose text, its proof included, is the accepted
+    /// text it keeps, which a write accepts again instead.
+    UnchangedRevision,
     /// `tracked`, and no work tree holds the graph or git tracks none of
     /// its files.
     TrackedUnversioned,
@@ -52,7 +58,7 @@ pub(crate) enum IssueKind {
 }
 
 impl IssueKind {
-    pub(crate) const ALL: [Self; 19] = [
+    pub(crate) const ALL: [Self; 21] = [
         Self::NameInvalid,
         Self::NameReserved,
         Self::NameShared,
@@ -62,11 +68,13 @@ impl IssueKind {
         Self::AskFirstMissing,
         Self::SelfEdge,
         Self::DependsOnCycle,
+        Self::RemovalCycle,
         Self::InvalidChoice,
         Self::InvalidReason,
         Self::InvalidAlternative,
         Self::InvalidOrigin,
         Self::InvalidDescription,
+        Self::UnchangedRevision,
         Self::TrackedUnversioned,
         Self::TrackedIgnored,
         Self::SharedVersioned,
@@ -87,11 +95,13 @@ impl IssueKind {
             Self::AskFirstMissing => "ask_first_missing",
             Self::SelfEdge => "self_edge",
             Self::DependsOnCycle => "depends_on_cycle",
+            Self::RemovalCycle => "removal_cycle",
             Self::InvalidChoice => "invalid_choice",
             Self::InvalidReason => "invalid_reason",
             Self::InvalidAlternative => "invalid_alternative",
             Self::InvalidOrigin => "invalid_origin",
             Self::InvalidDescription => "invalid_description",
+            Self::UnchangedRevision => "unchanged_revision",
             Self::TrackedUnversioned => "tracked_unversioned",
             Self::TrackedIgnored => "tracked_ignored",
             Self::SharedVersioned => "shared_versioned",
@@ -133,9 +143,11 @@ impl Issue {
             | IssueKind::InvalidReason
             | IssueKind::InvalidAlternative
             | IssueKind::InvalidOrigin
-            | IssueKind::InvalidDescription => subject == name,
+            | IssueKind::InvalidDescription
+            | IssueKind::UnchangedRevision => subject == name,
             IssueKind::DependencyMissing
             | IssueKind::RemovalTargetMissing
+            | IssueKind::RemovalCycle
             | IssueKind::SelfEdge => {
                 let from = subject
                     .strip_prefix(name)
@@ -171,7 +183,8 @@ impl Issue {
             | IssueKind::InvalidReason
             | IssueKind::InvalidAlternative
             | IssueKind::InvalidOrigin
-            | IssueKind::InvalidDescription => carried_name(subject, carried).to_owned(),
+            | IssueKind::InvalidDescription
+            | IssueKind::UnchangedRevision => carried_name(subject, carried).to_owned(),
             IssueKind::DependencyMissing | IssueKind::RemovalTargetMissing => {
                 match subject.split_once(" -> ") {
                     Some((from, rest)) => format!("{} -> {rest}", carried_name(from, carried)),
@@ -185,6 +198,9 @@ impl Issue {
                 }
                 _ => subject.to_owned(),
             },
+            // Each end waits for a removal, and every op that names such a
+            // decision is refused: no write carries either.
+            IssueKind::RemovalCycle => subject.to_owned(),
             IssueKind::DependsOnCycle => carry_members(subject.split(", "), carried).join(", "),
             // A listed name that names no component: no node a write
             // carries, and a component's rename rewrites the list itself.

@@ -134,6 +134,21 @@ impl Decision {
             },
         }
     }
+
+    /// The status of a proposed revision whose text, its proof included,
+    /// is back at the accepted text it keeps: accepted again, as the owner
+    /// accepted it. `None` for any other decision.
+    #[must_use]
+    pub(crate) fn accepted_again(&self) -> Option<Status> {
+        match &self.status {
+            Status::Proposed {
+                accepted_text: Some(accepted),
+            } if Text::kept(accepted) == Text::of(self) => {
+                Some(Status::Accepted { via: accepted.via })
+            }
+            Status::Proposed { .. } | Status::Accepted { .. } => None,
+        }
+    }
 }
 
 /// Whether the owner has accepted a decision.

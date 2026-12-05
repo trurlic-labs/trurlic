@@ -1,5 +1,5 @@
 exit status: Some(1)
 --- stdout
 --- stderr
-  error: <project>/.trurlic/.git/index.lock: git holds the index of the graph's repository, or a git process that stopped left this lock; every write is refused until it is gone: remove it once no git process runs there
+  error: <project>/.trurlic/.git/index.lock: git holds the index or a ref of the graph's repository, or a git process that stopped left this lock; every write is refused until it is gone: remove it once no git process runs there
 error: 1 consistency error(s) found
