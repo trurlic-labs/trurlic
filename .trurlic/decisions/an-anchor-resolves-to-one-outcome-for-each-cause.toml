@@ -1,6 +1,6 @@
 component = "code"
 choice = "An anchor resolves to one Resolution, a variant for each cause; a file-only anchor resolves on a file, or on a directory holding a file the walk reaches, with no span and no hash"
-reason = "Each cause needs a different fix, so no outcome folds into another. A file that the index cannot read is Unindexable with its fault, not SymbolMissing, because the anchor can be right. An anchor resolves against the code root of the calling tree, so a linked worktree judges it by its own files. A directory is one only where it holds, at or below it, a file of any kind the walk reaches from it, git ignoring neither it nor a directory above it. Each side judges that by its own content: the disk by a walk below it, a held side by the paths it lists, the disk only inside a submodule. So an empty one, or one only passed-over or ignored files keep, resolves nowhere, as no clone holds it. A file-only anchor has no hash, so an edit to its file does not touch its decision."
+reason = "Each cause needs a different fix, so no outcome folds into another. A file the index cannot read is Unindexable with its fault, not SymbolMissing, as the anchor can be right. A linked worktree judges an anchor by its own files. A directory is one only where it holds, at or below it, a file of any kind the walk reaches from it, git ignoring neither it nor a directory above it; one that holds none is Unreached, not FileMissing, as it is there. Each side judges by its own content: the disk by a walk below it, a held side by the files it lists, a link or a submodule none. So an empty one, or one only passed-over or ignored files keep, resolves nowhere. A file-only anchor has no hash, so an edit to its file does not touch its decision."
 alternatives = [
     "Fold every failure into one stale outcome: a missing file, an unreadable file and a symbol that needs a qualifier need different fixes",
     "Hash the whole file for a file-only anchor: each edit to the file touches the decision",
@@ -12,8 +12,10 @@ created = "2026-11-24T09:45:08.417022803Z"
 anchors = [
     { file = "src/code/facts/code_facts.rs", symbol = "CodeFacts::resolve" },
     { file = "src/code/facts/code_facts.rs", symbol = "Resolution" },
+    { file = "src/code/facts/code_facts.rs", symbol = "Resolution::Unreached" },
     { file = "src/code/facts/code_facts.rs", symbol = "Target" },
     { file = "src/code/facts/entry.rs", symbol = "FileFault" },
+    { file = "src/git/held.rs", symbol = "Held::holds_file" },
     { file = "src/sources/read/reads.rs", symbol = "Probed::judge" },
     { file = "src/sources/read/reads.rs", symbol = "probe" },
     { file = "src/sources/read/walk.rs", symbol = "holds_reached_file" },

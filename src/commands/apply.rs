@@ -7,6 +7,7 @@ use serde_json::{Map, Value};
 use crate::Result;
 use crate::budget::MAX_REQUEST_BYTES;
 use crate::console::{diag, out};
+use crate::sources::IgnoredPath;
 use crate::store::{Applied, Done, Field, OpKind, Warning};
 use crate::tools::{
     APPLY, AcceptedChange, Answer, Change, Collisions, Duplicates, PAIRS_MORE, SharedAnchor,
@@ -142,12 +143,17 @@ fn print_collisions(answer: &Answer) {
 /// the count of those not listed.
 fn print_ignored(found: &Collisions) {
     for ignored in &found.ignored_anchors {
-        diag!(
-            "warning: `{}` anchors `{}`, a path git ignores: no clone holds it, and `check` in \
-             another worktree calls it pending while this one holds it",
-            ignored.decision,
-            ignored.anchor
-        );
+        let (decision, anchor) = (&ignored.decision, &ignored.anchor);
+        match ignored.path {
+            IgnoredPath::File => diag!(
+                "warning: `{decision}` anchors `{anchor}`, on a file git ignores: no clone holds \
+                 it, and `check` in another worktree calls it pending while this one holds it"
+            ),
+            IgnoredPath::Directory => diag!(
+                "warning: `{decision}` anchors `{anchor}`, a directory whose files git ignores: \
+                 it holds no file the walk reaches, so it resolves in no tree"
+            ),
+        }
     }
     if found.more_ignored_anchors > 0 {
         diag!(

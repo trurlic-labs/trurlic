@@ -454,6 +454,7 @@ mod tests {
         let ignored = IgnoredAnchor {
             decision: name(),
             anchor: anchor().to_string(),
+            path: crate::sources::IgnoredPath::Directory,
         };
         // Each op gives its decision a whole list of anchors.
         let given = MAX_BATCH_OPS * MAX_LIST_ITEMS;

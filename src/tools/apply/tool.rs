@@ -121,8 +121,7 @@ fn apply(mut writer: Writer<'_>, arguments: ApplyArgs) -> Outcome<Answer> {
     // The collisions read the graph the write left, the lock released.
     let state = writer.into_state();
     let files: BTreeSet<&str> = applied.given.values().flatten().map(Anchor::file).collect();
-    let files: Vec<&str> = files.into_iter().collect();
-    let ignored = sources::ignored_among(&root, &files);
+    let ignored = sources::ignored_paths(&root, &files);
     let found = collisions::found(&applied.ops, &applied.given, &state, &ignored);
     Ok(result::fit(applied, found, left))
 }

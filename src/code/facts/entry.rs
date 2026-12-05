@@ -45,6 +45,9 @@ impl fmt::Display for ReadFault {
 )]
 pub(crate) enum Entry {
     Directory,
+    /// A directory that holds no file the walk reaches from it: nothing a
+    /// clone holds, so no anchor resolves on it.
+    Unreached,
     /// A file of a kind with no resolver: it exists, and nothing more is
     /// known.
     Unindexed,

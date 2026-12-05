@@ -270,13 +270,17 @@ impl ChangeSources {
         let named = decisions.iter().flat_map(|(_, d)| lint_anchors::named(d));
         let anchored = named.map(|named| named.anchor.file());
         let held = self.tracked.as_ref();
-        let anchored = anchored.filter(|path| held.is_none_or(|held| held.holds(path)));
+        // A path git ignores is read from the disk on any side: no commit
+        // holds it, and the work tree that made it does.
+        let read =
+            |path: &&str| held.is_none_or(|held| held.holds(path)) || self.reads.is_ignored(path);
+        let anchored: Vec<&str> = anchored.filter(read).collect();
         let holding = Holding {
             files: &self.held,
             blobs: &self.blobs,
             listed: held,
         };
-        let after = side_facts(store, &mut self.reads, &holding, anchored);
+        let after = side_facts(store, &mut self.reads, &holding, anchored.into_iter());
         let (before, restored) = before(store, &self.diff, paths)?;
         Ok((Sides { before, after }, restored))
     }

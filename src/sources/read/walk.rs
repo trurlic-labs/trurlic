@@ -26,16 +26,15 @@
 //! too, so no anchor brings its text to the page. A directory so named is
 //! walked as any other.
 
-use std::collections::BTreeSet;
+use std::collections::{BTreeMap, BTreeSet};
 use std::fs;
 use std::io::ErrorKind;
 use std::ops::ControlFlow;
 use std::path::{Component, Path, PathBuf};
 
-use crate::Result;
 use crate::code::{FileKind, MANIFEST};
 use crate::console::diag;
-use crate::git::{self, DotGit};
+use crate::git::{self, DotGit, Held};
 
 /// A file the walk takes: its path from the root and its kind.
 pub(crate) type Source = (String, FileKind);
@@ -100,16 +99,20 @@ pub(super) fn reaches_file(root: &Path, dir: &str, ignored: &BTreeSet<String>) -
     walk(root, dir, ignored, |_| ControlFlow::Break(())).is_break()
 }
 
-/// Whether `held`, the paths a side git holds lists, holds below the
-/// directory `dir` under `root` a file the walk reaches from it
-/// ([`reaches_along`]): [`reaches_file`] read in what the side holds in
-/// place of the disk, which holds no file git ignores.
-pub(super) fn holds_reached_file(root: &Path, dir: &str, held: &BTreeSet<String>) -> bool {
+/// Whether `held`, a side git holds, lists below the directory `dir`
+/// under `root` a file the walk reaches from it ([`reaches_along`]), a
+/// symbolic link or a submodule's gitlink none ([`Held::holds_file`]):
+/// [`reaches_file`] read in what the side holds in place of the disk,
+/// which holds no file git ignores.
+pub(super) fn holds_reached_file(root: &Path, dir: &str, held: &Held) -> bool {
     let below = format!("{dir}/");
     let start = root.join(dir);
     // clone: a range of `String`s is bounded by one.
-    held.range(below.clone()..)
-        .map_while(|path| path.strip_prefix(below.as_str()))
+    let listed = held.tracked.range(below.clone()..);
+    let listed = listed.take_while(|path| path.starts_with(below.as_str()));
+    listed
+        .filter(|path| held.holds_file(path))
+        .filter_map(|path| path.strip_prefix(below.as_str()))
         .any(|path| reaches_along(&start, path.split('/')))
 }
 
@@ -161,19 +164,28 @@ fn walk(
 }
 
 /// Whether `path`, or a directory above it, is one of `ignored`.
-fn is_ignored(ignored: &BTreeSet<String>, path: &str) -> bool {
+pub(super) fn is_ignored(ignored: &BTreeSet<String>, path: &str) -> bool {
     let mut above = path.match_indices('/').filter_map(|(at, _)| path.get(..at));
     ignored.contains(path) || above.any(|dir| ignored.contains(dir))
 }
 
 /// The paths from `root` of the places git ignores there
-/// ([`git::ignored_places`]), from one `git` process. None where git
-/// ignores `root` itself, whose repository then holds none of the tree, or
-/// where [`of_repository`] gives none: the walk then takes what git would
-/// ignore.
+/// ([`git::ignored_places`]), from one `git` process. None where no `.git`
+/// is at or above `root` or `root` cannot be looked at, with no process,
+/// where git ignores `root` itself, whose repository then holds none of
+/// the tree, or where git fails, which is reported: the walk then takes
+/// what git would ignore.
 pub(super) fn ignored(root: &Path) -> BTreeSet<String> {
-    let failed = "the walk passes over nothing git ignores";
-    let places = of_repository(root, failed, || git::ignored_places(root));
+    match git::dot_git(root) {
+        Ok(DotGit::Directory | DotGit::File) => {}
+        // No repository holds the tree, or its root cannot be looked at,
+        // which the walk then finds empty.
+        Ok(DotGit::Absent) | Err(_) => return BTreeSet::new(),
+    }
+    let places = git::ignored_places(root).unwrap_or_else(|error| {
+        diag!("warning: the walk passes over nothing git ignores, as git failed: {error}");
+        Vec::new()
+    });
     let places = places.iter().filter_map(|place| place.to_str());
     let places = places.map(|place| place.trim_end_matches('/'));
     places
@@ -182,32 +194,57 @@ pub(super) fn ignored(root: &Path) -> BTreeSet<String> {
         .collect()
 }
 
-/// Which of `paths`, from `root`, git ignores there
-/// ([`git::ignored_among`]), from one `git` process and none for no path;
-/// none where [`of_repository`] gives none.
-pub(crate) fn ignored_among(root: &Path, paths: &[&str]) -> BTreeSet<String> {
-    if paths.is_empty() {
-        return BTreeSet::new();
-    }
-    let failed = "no anchor is said to name a path git ignores";
-    of_repository(root, failed, || git::ignored_among(root, paths))
+/// What git's ignore rules make of a path an anchor names, as the walk
+/// judges them.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub(crate) enum IgnoredPath {
+    /// A file at or below a place git ignores: no commit holds it, and only
+    /// the work tree that made it does.
+    File,
+    /// A directory that holds files, none of which the walk reaches past
+    /// what git ignores: it resolves in no tree.
+    Directory,
 }
 
-/// What `ask` says of the repository that holds `root`; `T`'s default,
-/// with no process, where no `.git` is at or above `root` or `root` cannot
-/// be looked at, and where git fails, which is reported, `failed` saying
-/// what the caller then goes without.
-fn of_repository<T: Default>(root: &Path, failed: &str, ask: impl FnOnce() -> Result<T>) -> T {
-    match git::dot_git(root) {
-        Ok(DotGit::Directory | DotGit::File) => {}
-        // No repository holds the tree, or its root cannot be looked at,
-        // which a walk then finds empty.
-        Ok(DotGit::Absent) | Err(_) => return T::default(),
+impl IgnoredPath {
+    pub(crate) const ALL: [Self; 2] = [Self::File, Self::Directory];
+
+    pub(crate) const fn as_str(self) -> &'static str {
+        match self {
+            Self::File => "file",
+            Self::Directory => "directory",
+        }
     }
-    ask().unwrap_or_else(|error| {
-        diag!("warning: {failed}, as git failed: {error}");
-        T::default()
-    })
+}
+
+/// Each of `paths`, from `root`, that git's ignore rules keep out of every
+/// commit, by the walk's own judgement ([`ignored`], one `git` process):
+/// a directory on disk that holds files and reaches none past what git
+/// ignores ([`reaches_file`]), and any other path at or below a place git
+/// ignores. A path that does not exist below a directory that does not
+/// either is none: git ignores nothing there yet.
+pub(crate) fn ignored_paths<'p>(
+    root: &Path,
+    paths: &BTreeSet<&'p str>,
+) -> BTreeMap<&'p str, IgnoredPath> {
+    if paths.is_empty() {
+        return BTreeMap::new();
+    }
+    let ignored = ignored(root);
+    let judged = paths.iter().filter_map(|&path| {
+        let found = match probe(root, path) {
+            Probe::Directory => {
+                let holds_files = reaches_file(root, path, &BTreeSet::new());
+                let reached = reaches_file(root, path, &ignored);
+                (holds_files && !reached).then_some(IgnoredPath::Directory)
+            }
+            Probe::Absent | Probe::Unreached | Probe::Other => {
+                is_ignored(&ignored, path).then_some(IgnoredPath::File)
+            }
+        };
+        Some((path, found?))
+    });
+    judged.collect()
 }
 
 /// Whether the walk passes over an entry named `name`: one whose name
@@ -330,6 +367,10 @@ pub(super) fn manifests_above(root: &Path, path: &str) -> Vec<Source> {
 pub(super) enum Probe {
     Absent,
     Directory,
+    /// A directory that holds no file the walk reaches from it, as a read
+    /// judges a directory ([`reaches_file`], [`holds_reached_file`]);
+    /// [`probe`] never gives it.
+    Unreached,
     /// A file, or anything else that is there: a FIFO, a symlink loop,
     /// a path that cannot be looked at. The read says which.
     Other,
@@ -512,6 +553,43 @@ mod tests {
             .collect();
 
         assert_eq!(reached, ["data", ".github/workflows"]);
+    }
+
+    /// The batch's warning judges an anchor's path as the walk does: a
+    /// directory whose files git ignores, and a file at or below a place
+    /// git ignores, whether it is there yet or not. A path through a
+    /// symlink, one that starts with `:`, one below a directory that is not
+    /// there yet and one git tracks are none, and none fails the rest.
+    #[test]
+    fn ignored_paths_are_those_the_walk_passes_over_or_reaches_nothing_in() {
+        let tmp = TempDir::new().unwrap();
+        let root = tmp.path();
+        for path in ["src/lib.rs", "logs/run.log", "ign/i.rs", ":colon/a.rs"] {
+            write(root, path);
+        }
+        #[cfg(unix)]
+        std::os::unix::fs::symlink(root.join("src"), root.join("lnk")).unwrap();
+        fs::write(root.join(".gitignore"), "*.log\nign/\n").unwrap();
+        git(root, &["init", "--quiet"]);
+        let asked = [
+            "logs",
+            "ign/i.rs",
+            "ign/new.rs",
+            "lnk/lib.rs",
+            ":colon/a.rs",
+            "new/x.rs",
+            "src",
+            "src/lib.rs",
+        ];
+
+        let found = ignored_paths(root, &asked.into_iter().collect());
+
+        let expected = BTreeMap::from([
+            ("ign/i.rs", IgnoredPath::File),
+            ("ign/new.rs", IgnoredPath::File),
+            ("logs", IgnoredPath::Directory),
+        ]);
+        assert_eq!(found, expected);
     }
 
     /// A code root its repository ignores, whose own ignore file git

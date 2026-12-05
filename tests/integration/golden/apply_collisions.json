@@ -17,7 +17,13 @@
     "ignored_anchors": [
       {
         "anchor": "gen/keys.rs",
-        "decision": "rotate-keys-weekly"
+        "decision": "rotate-keys-weekly",
+        "path": "file"
+      },
+      {
+        "anchor": "logs",
+        "decision": "rotate-keys-weekly",
+        "path": "directory"
       }
     ],
     "likely_duplicates": [

@@ -43,7 +43,7 @@ pub(crate) mod graph;
 pub(crate) mod renames;
 
 pub(crate) use diff::{Base, Compared, DiffFacts, Mode, PathChange, Side, diff, uncommitted};
-pub(crate) use files::{ignored, ignored_among, ignored_places, ignoring_rule, tracked};
+pub(crate) use files::{ignored, ignored_places, ignoring_rule, tracked};
 pub(crate) use held::{Held, committed, staged_change};
 pub(crate) use layout::{
     DotGit, Head, Worktree, common_dir, dot_git, dot_git_in, git_dir, hooks_dir, toplevel,

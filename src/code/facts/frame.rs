@@ -121,7 +121,10 @@ impl<'i> CodeTree<'i> {
                 index: Ok(index),
                 ..
             } => Some((*kind, index)),
-            Entry::File { index: Err(_), .. } | Entry::Directory | Entry::Unindexed => None,
+            Entry::File { index: Err(_), .. }
+            | Entry::Directory
+            | Entry::Unreached
+            | Entry::Unindexed => None,
         }
     }
 

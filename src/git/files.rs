@@ -1,7 +1,6 @@
 //! The questions about the files of a work tree: which the index tracks and
 //! which an ignore rule matches, file by file or a directory at once.
 
-use std::collections::BTreeSet;
 use std::path::{Path, PathBuf};
 
 use crate::Result;
@@ -54,30 +53,6 @@ pub(crate) fn ignored_places(dir: &Path) -> Result<Vec<PathBuf>> {
         "--directory".as_ref(),
     ];
     Ok(paths(&run(command(dir), dir, &args, None)?))
-}
-
-/// Which of `paths`, relative to `dir`, an ignore rule matches, whether or
-/// not anything is there, in one `git check-ignore` that reads them on its
-/// stdin: a path the index holds, or a directory that holds one, is never
-/// ignored, whatever rule matches it. Exit status 1 is none ignored.
-pub(crate) fn ignored_among(dir: &Path, paths: &[&str]) -> Result<BTreeSet<String>> {
-    let args = ["check-ignore".as_ref(), "-z".as_ref(), "--stdin".as_ref()];
-    let input: Vec<u8> = paths
-        .iter()
-        .flat_map(|path| path.bytes().chain([0]))
-        .collect();
-    let output = finish(command(dir), &args, Some(&input))?;
-    match output.status.code() {
-        Some(0 | 1) => {}
-        // A fatal error, or a signal.
-        _ => return Err(failed(dir, &args, output.status, &output.stderr)),
-    }
-    let ignored = output.stdout.split(|&byte| byte == 0);
-    let ignored = ignored.filter_map(|path| std::str::from_utf8(path).ok());
-    Ok(ignored
-        .filter(|path| !path.is_empty())
-        .map(str::to_owned)
-        .collect())
 }
 
 /// The ignore rule that makes git ignore `path`, relative to `dir`,
@@ -172,31 +147,6 @@ mod tests {
         assert_eq!(
             ignoring_rule(dir, Path::new("store/new.toml")).unwrap(),
             None
-        );
-    }
-
-    #[test]
-    fn ignored_among_names_the_paths_a_rule_matches_present_or_not_but_none_holding_a_tracked_file()
-    {
-        let tmp = TempDir::new().unwrap();
-        let dir = tmp.path();
-        git(dir, &["init", "--quiet"]);
-        for directory in ["gen", "dist"] {
-            fs::create_dir_all(dir.join(directory)).unwrap();
-        }
-        fs::write(dir.join("gen/kept.rs"), "").unwrap();
-        fs::write(dir.join("dist/a.js"), "").unwrap();
-        fs::write(dir.join(".gitignore"), "gen/\ndist/\n").unwrap();
-        git(dir, &["add", "--force", "gen/kept.rs"]);
-        let asked = ["gen/kept.rs", "gen/new.rs", "gen", "dist", "src/lib.rs"];
-
-        let ignored = ignored_among(dir, &asked).unwrap();
-
-        let expected = BTreeSet::from(["dist", "gen/new.rs"].map(str::to_owned));
-        assert_eq!(ignored, expected);
-        assert_eq!(
-            ignored_among(dir, &["src/lib.rs"]).unwrap(),
-            BTreeSet::new()
         );
     }
 

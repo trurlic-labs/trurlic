@@ -116,7 +116,10 @@ pub(crate) fn followed<'s>(
         .iter()
         .copied()
         .filter(|&anchor| {
-            let gone = here.resolutions.get(anchor) == Some(&Resolution::FileMissing);
+            let gone = matches!(
+                here.resolutions.get(anchor),
+                Some(Resolution::FileMissing | Resolution::Unreached)
+            );
             anchor.symbol().is_none() && gone
         })
         .filter_map(|anchor| {
@@ -151,7 +154,7 @@ pub(crate) fn missing<'s, 'f>(
     let missing = asked.stale().iter().copied().filter(|&anchor| {
         let missing = matches!(
             here.resolutions.get(anchor),
-            Some(Resolution::SymbolMissing | Resolution::FileMissing)
+            Some(Resolution::SymbolMissing | Resolution::FileMissing | Resolution::Unreached)
         );
         anchor.symbol().is_some() && missing
     });

@@ -586,7 +586,7 @@ fn lines(store: &Store, anchored: &[&str]) -> BTreeMap<String, (Option<usize>, O
             Entry::File { lines, index, .. } => {
                 Some((path, (lines, index.err().map(|fault| fault.to_string()))))
             }
-            Entry::Directory | Entry::Unindexed => None,
+            Entry::Directory | Entry::Unreached | Entry::Unindexed => None,
         })
         .collect()
 }
@@ -1527,6 +1527,27 @@ fn a_python_and_a_c_tree_are_their_directory_trees() {
             "  c/tests/shelf_check.c file",
             "c/shelf.c file",
             "c/shelf.h file",
+        ]
+    );
+}
+
+/// A directory on disk that holds no file the walk reaches is said to be
+/// one, apart from a path where nothing is.
+#[test]
+fn a_directory_that_reaches_no_file_is_unreached_and_a_path_with_nothing_missing() {
+    let (tmp, store) = tree_of(&[("src/a.rs", ""), ("src/sub/__pycache__/b.pyc", "")]);
+    fs::create_dir(tmp.path().join("src/empty")).unwrap();
+    let anchored = ["src/sub", "src/empty", "src/gone"];
+
+    let facts = gather(&store, anchored.into_iter());
+
+    let resolved = anchored.map(|path| facts.resolve(&anchor(path, "")).to_string());
+    assert_eq!(
+        resolved,
+        [
+            "its directory holds no file the walk reaches",
+            "its directory holds no file the walk reaches",
+            "nothing is at its path",
         ]
     );
 }

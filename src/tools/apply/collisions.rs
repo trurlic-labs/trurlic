@@ -10,6 +10,7 @@
 
 use std::collections::{BTreeMap, BTreeSet};
 
+use crate::sources::IgnoredPath;
 use crate::store::{Anchor, Done, Field, OpKind, ProjectState};
 use crate::tools::spec::output::{Count, Items, Nested, Str, Tag, Texts};
 use crate::tools::spec::{Output, Shown};
@@ -102,16 +103,17 @@ pub(crate) struct IgnoredAnchor {
     pub(crate) decision: String,
     /// `file` or `file::symbol`.
     pub(crate) anchor: String,
+    pub(crate) path: IgnoredPath,
 }
 
 /// The collisions of the batch whose outcomes are `ops` and that gave the
-/// anchors `given` with `state`, the graph it left, `ignored` the paths of
-/// those anchors git ignores, every one listed.
+/// anchors `given` with `state`, the graph it left, `ignored` what git's
+/// ignore rules make of those anchors' paths, every one listed.
 pub(super) fn found(
     ops: &[Done],
     given: &BTreeMap<String, BTreeSet<Anchor>>,
     state: &ProjectState,
-    ignored: &BTreeSet<String>,
+    ignored: &BTreeMap<&str, IgnoredPath>,
 ) -> Collisions {
     let written = written(ops);
     Collisions {
@@ -261,16 +263,19 @@ fn shared_anchors(
 fn ignored_anchors(
     written: &[Written],
     given: &BTreeMap<String, BTreeSet<Anchor>>,
-    ignored: &BTreeSet<String>,
+    ignored: &BTreeMap<&str, IgnoredPath>,
 ) -> Vec<IgnoredAnchor> {
     let mut found = Vec::new();
     for held in written {
-        let anchors = given.get(&held.name).into_iter().flatten();
-        for anchor in anchors.filter(|anchor| ignored.contains(anchor.file())) {
+        for anchor in given.get(&held.name).into_iter().flatten() {
+            let Some(&path) = ignored.get(anchor.file()) else {
+                continue;
+            };
             found.push(IgnoredAnchor {
                 // clone: every anchor ignored names the decision.
                 decision: held.name.clone(),
                 anchor: anchor.to_string(),
+                path,
             });
         }
     }
@@ -377,10 +382,9 @@ fn declare_ignored(fields: &mut Shown<'_, Collisions>) {
         item: Nested::<IgnoredAnchor>::new(),
     };
     let about = "Each anchor a decision a record, a revise or a merge of the batch wrote \
-                 holds after the batch and lacked before it, whose path git ignores in this \
-                 tree, in the order of the ops. No clone holds such a file, and no other \
-                 worktree but where it was made: `check` there calls the anchor pending while \
-                 a worktree holds the file, and stale once none does.";
+                 holds after the batch and lacked before it, whose path git's ignore rules \
+                 keep out of every commit, as the walk of this tree judges them, in the order \
+                 of the ops.";
     fields.optional("ignored_anchors", about, &ignored, |found| {
         (!found.ignored_anchors.is_empty()).then_some(&found.ignored_anchors)
     });
@@ -432,8 +436,19 @@ impl Output for IgnoredAnchor {
         fields.required("decision", decision, &Str, |ignored| &ignored.decision);
         let anchor = "The anchor, `file` or `file::symbol`.";
         fields.required("anchor", anchor, &Str, |ignored| &ignored.anchor);
+        let path = "`file`: its path is a file at or below a place git ignores, which no \
+                    clone holds and only the worktree that made it does: `check` in another \
+                    worktree calls the anchor pending while one holds the file, and stale once \
+                    none does. `directory`: its path is a directory whose files git ignores, so \
+                    it holds no file the walk reaches and the anchor resolves in no tree.";
+        fields.required("path", path, &IGNORED_PATH, |ignored| &ignored.path);
     }
 }
+
+const IGNORED_PATH: Tag<IgnoredPath> = Tag {
+    all: &IgnoredPath::ALL,
+    name: IgnoredPath::as_str,
+};
 
 impl Output for SharedAnchor {
     fn declare(fields: &mut Shown<'_, Self>) {
@@ -578,7 +593,7 @@ mod tests {
             ("repaired", &["src/b.rs"]),
         ]);
 
-        let found = found(&ops, &given, &state, &BTreeSet::new());
+        let found = found(&ops, &given, &state, &BTreeMap::new());
 
         let shared = |decision: &str, anchor: &str, with: &[&str]| SharedAnchor {
             decision: decision.into(),
@@ -613,7 +628,7 @@ mod tests {
         ];
         let given = anchored(&[("x-dec", &["src/a.rs"])]);
 
-        let found = found(&ops, &given, &state, &BTreeSet::new());
+        let found = found(&ops, &given, &state, &BTreeMap::new());
 
         let shared = SharedAnchor {
             decision: "x-dec".into(),
@@ -634,7 +649,7 @@ mod tests {
         let ops = [done(OpKind::Record, "new")];
         let given = anchored(&[("new", &["src/a.rs"])]);
 
-        let found = found(&ops, &given, &holding(&decisions), &BTreeSet::new());
+        let found = found(&ops, &given, &holding(&decisions), &BTreeMap::new());
 
         let shared = SharedAnchor {
             decision: "new".into(),
@@ -685,7 +700,7 @@ mod tests {
             revise("moved", &[Field::Anchors]),
         ];
 
-        let found = found(&ops, &BTreeMap::new(), &state, &BTreeSet::new());
+        let found = found(&ops, &BTreeMap::new(), &state, &BTreeMap::new());
 
         let changed = AcceptedChange {
             decision: "revised".into(),
@@ -728,7 +743,7 @@ mod tests {
             merge("never"),
         ];
 
-        let found = found(&ops, &BTreeMap::new(), &state, &BTreeSet::new());
+        let found = found(&ops, &BTreeMap::new(), &state, &BTreeMap::new());
 
         let changed = |decision: &str, change: Change| AcceptedChange {
             decision: decision.into(),

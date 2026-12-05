@@ -96,11 +96,14 @@ pub(crate) fn head_and_index(dir: &Path) -> Result<HeadAndIndex> {
 
 /// Which of `paths`, relative to `dir`, differ in the work tree at `dir`
 /// from commit `base`: committed there since, staged or edited and not
-/// committed, or untracked, ignored or not, as no commit holds a file git
-/// ignores. `git diff --name-only`, no rename paired, then
-/// `git ls-files --others` with no ignore rule read, each
-/// with every path a literal pathspec and without optional locks; a path
-/// that is not UTF-8 names no anchor and is left out.
+/// committed, or untracked. `git diff --name-only`, no rename paired, then
+/// `git ls-files --others --directory` with no ignore rule read, each with
+/// every path a literal pathspec and without optional locks; a path that
+/// is not UTF-8 names no anchor and is left out. A file git ignores is
+/// one, as no commit holds it and only the work tree that made it does. A
+/// directory git lists whole, untracked or ignored, is not read into, as an
+/// ignored build directory would make the listing as long as it is, and
+/// only paths asked are given, never a file below an asked directory.
 pub(crate) fn changed_since(dir: &Path, base: &str, paths: &[&str]) -> Result<BTreeSet<String>> {
     let pathspecs: Vec<String> = paths
         .iter()
@@ -118,7 +121,15 @@ pub(crate) fn changed_since(dir: &Path, base: &str, paths: &[&str]) -> Result<BT
         base,
         "--",
     ];
-    let untracked = ["--no-optional-locks", "ls-files", "-z", "--others", "--"];
+    let untracked = [
+        "--no-optional-locks",
+        "ls-files",
+        "-z",
+        "--others",
+        "--directory",
+        "--",
+    ];
+    let asked: BTreeSet<&str> = paths.iter().copied().collect();
     let mut changed = BTreeSet::new();
     for options in [&diff[..], &untracked[..]] {
         let mut args: Vec<&OsStr> = options.iter().map(OsStr::new).collect();
@@ -127,7 +138,7 @@ pub(crate) fn changed_since(dir: &Path, base: &str, paths: &[&str]) -> Result<BT
         let listed = stdout
             .split(|&byte| byte == 0)
             .filter_map(|path| std::str::from_utf8(path).ok())
-            .filter(|path| !path.is_empty())
+            .filter(|path| asked.contains(path))
             .map(str::to_owned);
         changed.extend(listed);
     }
@@ -171,7 +182,8 @@ mod tests {
     /// The commit each worktree's HEAD names; the fork of two lines is
     /// their merge base, the older commit itself when one holds the other;
     /// and what a work tree changed since a commit, uncommitted edits and
-    /// untracked files included, ignored ones too, other paths left out.
+    /// untracked files included, ignored ones too, other paths and an
+    /// ignored directory asked left out.
     #[test]
     fn worktrees_name_their_commits_and_the_fork_is_asked_of_the_graph() {
         let tmp = TempDir::new().unwrap();
@@ -205,9 +217,11 @@ mod tests {
             Err(Error::GitFailed { .. })
         ));
         fs::write(linked.join("new.rs"), "").unwrap();
-        fs::write(linked.join(".gitignore"), "/ignored.rs\n").unwrap();
+        fs::write(linked.join(".gitignore"), "/ignored.rs\n/dist/\n").unwrap();
         fs::write(linked.join("ignored.rs"), "").unwrap();
-        let asked = ["a.rs", "b.rs", "c.rs", "new.rs", "ignored.rs"];
+        fs::create_dir(linked.join("dist")).unwrap();
+        fs::write(linked.join("dist/bundle.js"), "").unwrap();
+        let asked = ["a.rs", "b.rs", "c.rs", "new.rs", "ignored.rs", "dist"];
         let changed = changed_since(&linked, &first, &asked).unwrap();
         assert_eq!(
             changed,

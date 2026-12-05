@@ -219,12 +219,20 @@ impl<'s> Asked<'s> {
     }
 
     /// The files of the stale file anchors with nothing at their path
-    /// here: those git's history is asked where they went.
+    /// here, or a directory that holds no file the walk reaches: those
+    /// git's history is asked where they went.
     pub(crate) fn gone(&self, here: &Here<'s, '_>) -> BTreeSet<&'s str> {
+        let gone = |anchor: &&&Anchor| {
+            let resolution = here.resolutions.get(**anchor);
+            matches!(
+                resolution,
+                Some(Resolution::FileMissing | Resolution::Unreached)
+            )
+        };
         self.stale
             .iter()
             .filter(|anchor| anchor.symbol().is_none())
-            .filter(|anchor| here.resolutions.get(*anchor) == Some(&Resolution::FileMissing))
+            .filter(gone)
             .map(|anchor| anchor.file())
             .collect()
     }
@@ -260,6 +268,7 @@ fn holds(facts: &CodeFacts, anchor: &Anchor) -> bool {
     match facts.resolve(anchor) {
         Resolution::Resolved(_) | Resolution::Ambiguous(_) => true,
         Resolution::FileMissing
+        | Resolution::Unreached
         | Resolution::SymbolMissing
         | Resolution::SymbolOnDirectory
         | Resolution::NoResolver

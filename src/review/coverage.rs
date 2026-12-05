@@ -246,7 +246,12 @@ fn left_out(tree: &CodeTree<'_>, path: &str) -> Option<LeftOut> {
             index: Err(fault), ..
         }) => return Some(LeftOut::Unindexed(Unindexed::Refused(*fault))),
         // Indexed, or no file of a kind with a resolver.
-        Some(Entry::File { index: Ok(_), .. } | Entry::Directory | Entry::Unindexed) => {}
+        Some(
+            Entry::File { index: Ok(_), .. }
+            | Entry::Directory
+            | Entry::Unreached
+            | Entry::Unindexed,
+        ) => {}
     }
     let mut crates = ancestors(path).filter_map(|dir| tree.crate_root(tree.node(address_of(dir))?));
     match crates.next() {

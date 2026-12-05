@@ -110,9 +110,13 @@ impl CodeTree<'_> {
                 lines: Some(lines), ..
             }) => ranges(*lines, spans),
             // A file never read, or a path no walked file is at.
-            Some(Entry::File { lines: None, .. } | Entry::Directory | Entry::Unindexed) | None => {
-                Vec::new()
-            }
+            Some(
+                Entry::File { lines: None, .. }
+                | Entry::Directory
+                | Entry::Unreached
+                | Entry::Unindexed,
+            )
+            | None => Vec::new(),
         }
     }
 }

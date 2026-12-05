@@ -1,6 +1,6 @@
 component = "sources"
 choice = "The walk takes every source file and Cargo.toml, and passes over what git ignores, dot entries, tool directories by name or marker, symlinks and files named as private keys"
-reason = "A count of definitions needs every source file, and a Rust file's role needs its manifest; a data or prose file is read only when an anchor names it. One git ls-files --directory per walk names what git ignores, an ignored directory once and unread, so build output is never indexed, and the work tree agrees with a held side, which holds only what git tracks. An anchored path there is still read, that path alone. Nothing is ignored where no .git is at or above the code root, where git ignores the code root, or where git fails, with a warning. The fixed rules stay for a tree without git and a tool directory no rule names. A directory holding .git is another work tree, whose definitions would count twice, so its ignore rules are never read. A private key's name is no walked place, even anchored."
+reason = "A count of definitions needs every source file, and a Rust file's role needs its manifest; data and prose are read only where anchored. One git ls-files --directory per walk names what git ignores, an ignored directory once and unread, so build output is never indexed, as on a held side, which holds only what git tracks. An anchored path there is still read from the disk, alone, on every side, and apply's warning judges an anchor by this listing. Nothing is ignored where no .git is at or above the code root, where git ignores the code root, or where git fails with a warning. The fixed rules stay for a tree without git and a tool directory no rule names. A directory holding .git is another work tree, so its ignore rules are never read. A private key's name is never walked, even anchored."
 alternatives = [
     "Pass over target, build and dist by name: a module or package of those names has source",
     "Parse .gitignore files: git's ignore rules have layers, global, info/exclude and negation, that a second implementation gets wrong, or a dependency carries",
@@ -9,7 +9,7 @@ alternatives = [
     "Refuse private key names only in the text route: the page's file links read the walk's rule, and would offer a link the route refuses",
 ]
 status = "proposed"
-origin = "the walk passes over what git ignores"
+origin = "an anchor's verdict agrees across checkouts"
 created = "2026-11-24T09:45:08.417022803Z"
 anchors = [
     { file = "src/code/index/file.rs", symbol = "FileKind::is_code" },

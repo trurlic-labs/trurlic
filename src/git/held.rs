@@ -63,6 +63,8 @@ pub(crate) struct Held {
     /// Each of those paths that is a submodule's gitlink, whose files the
     /// tree does not list and the disk stands for, as `check` reads them.
     pub(crate) gitlinks: BTreeSet<String>,
+    /// Each of those paths that is a symbolic link.
+    pub(crate) links: BTreeSet<String>,
 }
 
 impl Held {
@@ -71,6 +73,12 @@ impl Held {
     pub(crate) fn is_in_submodule(&self, path: &str) -> bool {
         let mut above = path.match_indices('/').filter_map(|(at, _)| path.get(..at));
         self.gitlinks.contains(path) || above.any(|up| self.gitlinks.contains(up))
+    }
+
+    /// Whether the tree lists `path` as a file: neither a symbolic link nor
+    /// a submodule's gitlink, which no walk takes.
+    pub(crate) fn holds_file(&self, path: &str) -> bool {
+        self.tracked.contains(path) && !self.links.contains(path) && !self.gitlinks.contains(path)
     }
 
     /// Whether the tree holds `path`: lists it or a file below it, or
@@ -181,9 +189,7 @@ fn parsed(stdout: &[u8]) -> Option<Held> {
             continue;
         };
         held.tracked.insert(path.to_owned());
-        if mode == GITLINK {
-            held.gitlinks.insert(path.to_owned());
-        }
+        held.note_mode(mode, path);
         // A stage of an unmerged path, whose disk stands, is no change.
         if tag != b'H' && stage == b"0" {
             held.differ.insert(path.to_owned(), file_blob(mode, id));
@@ -194,6 +200,23 @@ fn parsed(stdout: &[u8]) -> Option<Held> {
 
 /// The mode of a submodule's gitlink entry.
 const GITLINK: &[u8] = b"160000";
+
+/// The mode of a symbolic link's entry.
+const LINK: &[u8] = b"120000";
+
+impl Held {
+    /// Note `path` among the gitlinks or the links where `mode`, its entry's,
+    /// is one.
+    fn note_mode(&mut self, mode: &[u8], path: &str) {
+        let kind = match mode {
+            GITLINK => &mut self.gitlinks,
+            LINK => &mut self.links,
+            // A file's mode: nothing to note.
+            _ => return,
+        };
+        kind.insert(path.to_owned());
+    }
+}
 
 /// The blob `id` of a tree entry of `mode` as a file's; `None` for a link
 /// or a submodule.
@@ -219,12 +242,11 @@ pub(crate) fn committed(dir: &Path, commit: &str) -> Result<Held> {
     ];
     let args = listed.map(OsStr::new);
     let stdout = run(command(dir), dir, &args, None)?;
-    let (entries, gitlinks) = tree_entries(&stdout).ok_or_else(|| Error::GitOutput {
+    let (entries, mut held) = tree_entries(&stdout).ok_or_else(|| Error::GitOutput {
         args: shown(&args),
         detail: "a tree entry of another shape",
     })?;
     let stdout = differing(dir, commit)?;
-    let mut held = Held::default();
     for path in stdout.split(|&byte| byte == 0).filter(|p| !p.is_empty()) {
         let Some((path, blob)) = std::str::from_utf8(path)
             .ok()
@@ -236,7 +258,6 @@ pub(crate) fn committed(dir: &Path, commit: &str) -> Result<Held> {
         held.differ.insert(path.clone(), blob.clone());
     }
     held.tracked = entries.into_keys().collect();
-    held.gitlinks = gitlinks;
     Ok(held)
 }
 
@@ -259,15 +280,15 @@ fn differing(dir: &Path, commit: &str) -> Result<Vec<u8>> {
     run(command(dir), dir, &compared.map(OsStr::new), None)
 }
 
-/// A tree's entries by path, a file's with its blob, and the paths of the
-/// gitlinks among them.
-type Entries = (BTreeMap<String, Option<String>>, BTreeSet<String>);
+/// A tree's entries by path, a file's with its blob, and what it holds
+/// with the gitlinks and the links among them noted.
+type Entries = (BTreeMap<String, Option<String>>, Held);
 
 /// The entries `stdout`'s records list, each `<mode> <type> <id>\t<path>`;
 /// `None` for a record of another shape.
 fn tree_entries(stdout: &[u8]) -> Option<Entries> {
     let mut entries = BTreeMap::new();
-    let mut gitlinks = BTreeSet::new();
+    let mut held = Held::default();
     for record in stdout.split(|&byte| byte == 0).filter(|r| !r.is_empty()) {
         let at = record.iter().position(|&byte| byte == b'\t')?;
         let (entry, path) = (record.get(..at)?, record.get(at + 1..)?);
@@ -277,12 +298,10 @@ fn tree_entries(stdout: &[u8]) -> Option<Entries> {
         let Ok(path) = std::str::from_utf8(path) else {
             continue;
         };
-        if mode == GITLINK {
-            gitlinks.insert(path.to_owned());
-        }
+        held.note_mode(mode, path);
         entries.insert(path.to_owned(), file_blob(mode, id));
     }
-    Some((entries, gitlinks))
+    Some((entries, held))
 }
 
 #[cfg(test)]

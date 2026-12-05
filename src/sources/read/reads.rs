@@ -129,8 +129,11 @@ fn probe_anchored<'a>(
                 ignored,
             };
             next = match (probed.judge(&at, walked, scope), scope.is_tree()) {
-                (Probe::Absent, true) => path.rsplit_once('/').map(|(above, _)| above),
-                (Probe::Absent, false) | (Probe::Directory | Probe::Other, _) => None,
+                (Probe::Absent | Probe::Unreached, true) => {
+                    path.rsplit_once('/').map(|(above, _)| above)
+                }
+                (Probe::Absent | Probe::Unreached, false)
+                | (Probe::Directory | Probe::Other, _) => None,
             };
         }
     }
@@ -140,9 +143,11 @@ fn probe_anchored<'a>(
 /// What is at `at` as `scope` judges it. A directory is one only where it
 /// holds, at or below it, a file the walk reaches from it: on a side git
 /// holds, one that side lists ([`walk::holds_reached_file`]), whatever
-/// the disk holds there, but inside a submodule, which the disk stands
-/// for; else one on disk ([`walk::reaches_file`]). A directory that holds
-/// none is absent.
+/// the disk holds there; else one on disk ([`walk::reaches_file`]). The
+/// disk stands for a side git holds inside a submodule, and at a path git
+/// ignores in the calling tree, which no commit holds and only the work
+/// tree that made it does. A directory that holds none is unreached, and
+/// one the side does not hold, its disk aside, absent.
 fn probe(at: &At<'_>, scope: Scope<'_>) -> Probe {
     let At {
         root,
@@ -151,18 +156,22 @@ fn probe(at: &At<'_>, scope: Scope<'_>) -> Probe {
     } = *at;
     if let Scope::Held(held) = scope
         && !held.is_in_submodule(path)
+        && !walk::is_ignored(ignored, path)
     {
-        if walk::holds_reached_file(root, path, &held.tracked) {
+        if walk::holds_reached_file(root, path, held) {
             return Probe::Directory;
         }
+        if held.holds(path) && !held.tracked.contains(path) {
+            return Probe::Unreached;
+        }
         return match walk::probe(root, path) {
-            Probe::Directory => Probe::Absent,
+            Probe::Directory | Probe::Unreached => Probe::Absent,
             probe @ (Probe::Absent | Probe::Other) => probe,
         };
     }
     match walk::probe(root, path) {
-        Probe::Directory if !walk::reaches_file(root, path, ignored) => Probe::Absent,
-        probe @ (Probe::Absent | Probe::Directory | Probe::Other) => probe,
+        Probe::Directory if !walk::reaches_file(root, path, ignored) => Probe::Unreached,
+        probe @ (Probe::Absent | Probe::Directory | Probe::Unreached | Probe::Other) => probe,
     }
 }
 
@@ -198,6 +207,9 @@ impl Probed {
             (Probe::Absent, _) => {}
             (Probe::Directory, _) => {
                 self.entries.insert(path.to_owned(), Entry::Directory);
+            }
+            (Probe::Unreached, _) => {
+                self.entries.insert(path.to_owned(), Entry::Unreached);
             }
             (Probe::Other, Some(kind)) => {
                 let outside = kind == FileKind::Rust && !walked.contains_key(path);
@@ -286,6 +298,12 @@ impl Reads {
             Some((path.as_str(), id))
         });
         files.collect()
+    }
+
+    /// Whether git ignores `path`, or a directory above it, in the calling
+    /// tree: none where the reads walk no tree.
+    pub(in crate::sources) fn is_ignored(&self, path: &str) -> bool {
+        walk::is_ignored(&self.ignored, path)
     }
 
     /// The entry of a file of `kind` that `read` gave, the cache entries

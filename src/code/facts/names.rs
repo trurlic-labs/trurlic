@@ -178,7 +178,7 @@ fn unknown_whole(file: &str, kind: FileKind, entry: Option<&Entry>) -> Option<Ca
 const fn is_unread(entry: Option<&Entry>) -> bool {
     match entry {
         Some(Entry::File { index, .. }) => index.is_err(),
-        Some(Entry::Directory | Entry::Unindexed) | None => false,
+        Some(Entry::Directory | Entry::Unreached | Entry::Unindexed) | None => false,
     }
 }
 

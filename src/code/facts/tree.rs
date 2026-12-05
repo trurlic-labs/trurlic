@@ -355,6 +355,8 @@ fn shape(entry: Option<&Entry>) -> Shape {
 const fn shape_of(entry: &Entry) -> Shape {
     match entry {
         Entry::Directory => Shape::Directory,
+        // No clone holds it: no node is there.
+        Entry::Unreached => Shape::Missing,
         Entry::Unindexed | Entry::File { .. } => Shape::File,
     }
 }
@@ -387,7 +389,7 @@ fn walked_files(facts: &CodeFacts) -> (Files<'_>, BTreeSet<&str>) {
                 unread.insert(path);
             }
             // The walk takes files of a kind with a resolver alone.
-            Entry::Directory | Entry::Unindexed => {}
+            Entry::Directory | Entry::Unreached | Entry::Unindexed => {}
         }
     }
     (files, unread)

@@ -140,7 +140,9 @@ impl<'r> Class<'r> {
         let cause = || resolution.clone();
         match resolution {
             Resolution::Resolved(target) => Self::Resolved(target),
-            Resolution::FileMissing | Resolution::SymbolMissing => Self::Missing(Missing(cause())),
+            Resolution::FileMissing | Resolution::Unreached | Resolution::SymbolMissing => {
+                Self::Missing(Missing(cause()))
+            }
             Resolution::Malformed(_) | Resolution::SymbolOnDirectory => {
                 Self::Settled(Settled::Broken(Broken(cause())))
             }

@@ -296,6 +296,88 @@ mod tests {
         assert_eq!(checked_out, staged);
     }
 
+    /// The anchors on `dir`'s decisions that do not resolve, by decision,
+    /// in its disk and on its staged side.
+    fn unresolved_on_disk_and_staged(dir: &Path, state: &ProjectState) -> [Vec<String>; 2] {
+        let graph = TempDir::new().unwrap();
+        let cache = setup_store(graph.path());
+        let store = Store::reached_from(cache.root().to_path_buf(), dir.to_path_buf());
+        let on_disk = tree_findings(&store, &state.decisions);
+        let (_, mut sources) = change(&store, Compare::Staged { base: None }, &[], None).unwrap();
+        let every = named(&state.decisions);
+        let (sides, _) = sources.sides(&store, &every, &BTreeSet::new()).unwrap();
+        let checked = sources.checked(&store, state, &sides.after);
+        let staged = checked
+            .anchors
+            .findings
+            .iter()
+            .map(|f| f.decision.to_owned());
+        [
+            on_disk.iter().map(|f| f.decision.to_owned()).collect(),
+            staged.collect(),
+        ]
+    }
+
+    /// Accepted decisions, each anchored on one of `anchors` by its name.
+    fn anchored_on(anchors: &[&str]) -> ProjectState {
+        let mut state = empty_state();
+        for anchor in anchors {
+            let mut decision = sample_decision("project");
+            decision.status = Status::Accepted { via: None };
+            decision.anchors = [Anchor::new((*anchor).to_owned(), None).unwrap()].into();
+            state.decisions.insert((*anchor).to_owned(), decision);
+        }
+        state
+    }
+
+    /// A file git ignores, which no commit can hold, is read from the disk
+    /// on the staged side as `check` reads it, so an anchor on it resolves
+    /// on both; an anchor on the ignored directory resolves on neither.
+    #[test]
+    fn an_anchored_file_git_ignores_is_read_from_the_disk_on_the_staged_side() {
+        let repository = TempDir::new().unwrap();
+        let dir = repository.path();
+        fs::create_dir_all(dir.join("dist")).unwrap();
+        fs::write(dir.join("a.rs"), "pub fn a() {}\n").unwrap();
+        fs::write(dir.join("dist/bundle.js"), "function run() {}\n").unwrap();
+        fs::write(dir.join(".gitignore"), "dist/\n").unwrap();
+        git(dir, &["init", "--quiet"]);
+        git(dir, &["add", "--all"]);
+        let state = anchored_on(&["dist/bundle.js", "dist"]);
+
+        let [on_disk, staged] = unresolved_on_disk_and_staged(dir, &state);
+
+        assert_eq!(on_disk, ["dist"]);
+        assert_eq!(staged, on_disk);
+    }
+
+    /// A tracked symbolic link and a submodule's gitlink are no file the
+    /// walk reaches, in the index as on disk: a directory that holds only
+    /// one resolves on neither side.
+    #[test]
+    fn a_directory_holding_only_a_link_or_a_submodule_resolves_on_neither_side() {
+        let repository = TempDir::new().unwrap();
+        let dir = repository.path();
+        let sub = dir.join("mods/sub");
+        fs::create_dir_all(&sub).unwrap();
+        fs::create_dir_all(dir.join("links")).unwrap();
+        fs::write(dir.join("a.rs"), "pub fn a() {}\n").unwrap();
+        fs::write(sub.join("s.rs"), "pub fn s() {}\n").unwrap();
+        #[cfg(unix)]
+        std::os::unix::fs::symlink("../a.rs", dir.join("links/a.rs")).unwrap();
+        git(&sub, &["init", "--quiet"]);
+        git(&sub, &["add", "--all"]);
+        git(&sub, &["commit", "--quiet", "-m", "s"]);
+        git(dir, &["init", "--quiet"]);
+        git(dir, &["add", "--all"]);
+        let state = anchored_on(&["links", "mods"]);
+
+        let [on_disk, staged] = unresolved_on_disk_and_staged(dir, &state);
+
+        assert_eq!(on_disk, ["links", "mods"]);
+        assert_eq!(staged, on_disk);
+    }
+
     /// A file inside a submodule, which the index and a commit hold as one
     /// gitlink, is read as the disk has it, as `check` reads it: an anchor
     /// on it is no finding of the staged side or of a range's end.

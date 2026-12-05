@@ -148,7 +148,10 @@ impl<'i> CodeTree<'i> {
             Entry::File {
                 index: Ok(index), ..
             } => index.doc.as_ref(),
-            Entry::File { index: Err(_), .. } | Entry::Directory | Entry::Unindexed => None,
+            Entry::File { index: Err(_), .. }
+            | Entry::Directory
+            | Entry::Unreached
+            | Entry::Unindexed => None,
         }
     }
 }

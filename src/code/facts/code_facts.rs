@@ -43,6 +43,9 @@ pub(crate) enum Resolution {
     Resolved(Target),
     /// Nothing at the anchor's path.
     FileMissing,
+    /// A directory at the anchor's path that holds no file the walk
+    /// reaches from it.
+    Unreached,
     /// The file defines nothing the symbol names.
     SymbolMissing,
     /// The symbol names definitions of this many paths, two or more,
@@ -63,6 +66,7 @@ impl fmt::Display for Resolution {
         match self {
             Self::Resolved(target) => write!(f, "resolves to {target}"),
             Self::FileMissing => f.write_str("nothing is at its path"),
+            Self::Unreached => f.write_str("its directory holds no file the walk reaches"),
             Self::SymbolMissing => f.write_str("its file defines nothing its symbol names"),
             Self::Ambiguous(paths) => write!(f, "its symbol names definitions of {paths} paths"),
             Self::SymbolOnDirectory => f.write_str("its symbol is on a directory"),
@@ -129,7 +133,10 @@ fn indexed(entry: &Entry) -> Option<(FileKind, &FileIndex)> {
             index: Ok(index),
             ..
         } => Some((*kind, index)),
-        Entry::File { index: Err(_), .. } | Entry::Directory | Entry::Unindexed => None,
+        Entry::File { index: Err(_), .. }
+        | Entry::Directory
+        | Entry::Unreached
+        | Entry::Unindexed => None,
     }
 }
 
@@ -424,6 +431,7 @@ impl CodeFacts {
             }
             Resolution::Resolved(Target::Directory)
             | Resolution::FileMissing
+            | Resolution::Unreached
             | Resolution::SymbolMissing
             | Resolution::Ambiguous(_)
             | Resolution::SymbolOnDirectory
@@ -439,13 +447,15 @@ impl CodeFacts {
             return Resolution::FileMissing;
         };
         let Some(symbol) = anchor.symbol() else {
-            return Resolution::Resolved(match entry {
-                Entry::Directory => Target::Directory,
-                Entry::Unindexed | Entry::File { .. } => Target::File,
-            });
+            return match entry {
+                Entry::Directory => Resolution::Resolved(Target::Directory),
+                Entry::Unreached => Resolution::Unreached,
+                Entry::Unindexed | Entry::File { .. } => Resolution::Resolved(Target::File),
+            };
         };
         match entry {
             Entry::Directory => Resolution::SymbolOnDirectory,
+            Entry::Unreached => Resolution::Unreached,
             Entry::Unindexed => Resolution::NoResolver,
             Entry::File {
                 index: Err(fault), ..

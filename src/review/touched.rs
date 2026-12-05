@@ -419,7 +419,9 @@ enum Judgement {
 fn judgement(resolution: &Resolution) -> Judgement {
     match resolution {
         Resolution::Resolved(Target::Symbol(_)) => Judgement::Code,
-        Resolution::FileMissing | Resolution::SymbolMissing => Judgement::Absent,
+        Resolution::FileMissing | Resolution::Unreached | Resolution::SymbolMissing => {
+            Judgement::Absent
+        }
         // A symbol always resolves to definitions or not at all, so a file
         // or a directory is no answer for it; the rest leave its code
         // unread: a directory, a file no resolver or index reads, a

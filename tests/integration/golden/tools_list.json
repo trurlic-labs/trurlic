@@ -965,7 +965,7 @@
                 "type": "array"
               },
               "ignored_anchors": {
-                "description": "Each anchor a decision a record, a revise or a merge of the batch wrote holds after the batch and lacked before it, whose path git ignores in this tree, in the order of the ops. No clone holds such a file, and no other worktree but where it was made: `check` there calls the anchor pending while a worktree holds the file, and stale once none does.",
+                "description": "Each anchor a decision a record, a revise or a merge of the batch wrote holds after the batch and lacked before it, whose path git's ignore rules keep out of every commit, as the walk of this tree judges them, in the order of the ops.",
                 "items": {
                   "additionalProperties": false,
                   "properties": {
@@ -976,11 +976,20 @@
                     "decision": {
                       "description": "The decision the batch gave the anchor, by its name after the batch.",
                       "type": "string"
+                    },
+                    "path": {
+                      "description": "`file`: its path is a file at or below a place git ignores, which no clone holds and only the worktree that made it does: `check` in another worktree calls the anchor pending while one holds the file, and stale once none does. `directory`: its path is a directory whose files git ignores, so it holds no file the walk reaches and the anchor resolves in no tree.",
+                      "enum": [
+                        "file",
+                        "directory"
+                      ],
+                      "type": "string"
                     }
                   },
                   "required": [
                     "decision",
-                    "anchor"
+                    "anchor",
+                    "path"
                   ],
                   "type": "object"
                 },

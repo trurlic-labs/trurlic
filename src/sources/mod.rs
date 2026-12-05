@@ -55,7 +55,7 @@ pub(crate) use map::{
     UnresolvedImport, UnspannedAnchor, VISIBILITIES, Weights, Window, anchor_readings, frame,
     level, node_decisions, search,
 };
-pub(crate) use read::{ignored_among, served_bytes, tree_sources};
+pub(crate) use read::{IgnoredPath, ignored_paths, served_bytes, tree_sources};
 
 #[cfg(test)]
 pub(crate) use anchors::{anchor_paths, calling_facts, with_code_tree};

@@ -278,7 +278,9 @@ pub(crate) fn frame_in(
             (*lines, state, fault.map(ToString::to_string))
         }
         // A file an anchor names that the walk does not take.
-        Some(Entry::Directory | Entry::Unindexed) | None => (None, IndexState::NotWalked, None),
+        Some(Entry::Directory | Entry::Unreached | Entry::Unindexed) | None => {
+            (None, IndexState::NotWalked, None)
+        }
     };
     let anchors = state.decisions.iter().flat_map(|(name, decision)| {
         let key = Key { name, decision };
