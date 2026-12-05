@@ -1561,21 +1561,21 @@ fn an_absent_anchored_path_is_missing_below_the_nearest_directory_that_exists() 
     );
 }
 
-/// Each Rust file of this crate's own targets, under `src/`, `benches/`
-/// and `tests/` but for `tests/fixtures/`, with its place, checked by
-/// hand: one a line, sorted by path.
+/// Each Rust file of this repository's crates, under `src/`, `benches/`
+/// and `tests/` but for `tests/fixtures/`, and the vendored crates' under
+/// `vendor/`, with its place, checked by hand: one a line, sorted by path.
 const PLACES: &str = include_str!("../../../tests/fixtures/places.txt");
 
-/// Whether the file at `path` is a Rust file of this crate's own targets.
+/// Whether the file at `path` is a Rust file of this repository's crates.
 fn is_own_rust(path: &str) -> bool {
-    let own = ["src/", "benches/", "tests/"]
+    let own = ["src/", "benches/", "tests/", "vendor/"]
         .iter()
         .any(|dir| path.starts_with(dir));
     own && !path.starts_with("tests/fixtures/") && path.ends_with(".rs")
 }
 
 #[test]
-fn each_rust_file_of_this_crate_is_at_its_hand_checked_place() {
+fn each_rust_file_of_this_repository_is_at_its_hand_checked_place() {
     let (facts, walked) = crate::sources::testing::this_repository();
     let tree = CodeTree::of(facts, []);
     let found: BTreeSet<String> = walked

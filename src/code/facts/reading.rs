@@ -49,8 +49,8 @@
 //! In the crates, a name an `extern crate` at the target's root binds is
 //! that crate, and `extern crate self`'s the root. The name a crate's
 //! code spells its package's library by is that library, unknown where
-//! `[lib] path` puts its root elsewhere than the walk reads it; any other
-//! name leads out of the crate, which `names.rs` reads against the
+//! the walk reads no root of it (`targets.rs`); any other name leads out
+//! of the crate, which `names.rs` reads against the
 //! package's manifest. What a macro
 //! statement binds in a block, and what a function-like macro expands to,
 //! are not read.
@@ -424,7 +424,7 @@ impl<'i> Resolver<'_, 'i> {
     /// binds, names in the crates: what an `extern crate` at the root of
     /// its target binds it to ([`Resolver::prelude`]); else the library
     /// of its crate where it is the name its code spells that library by,
-    /// unknown where the library's root is not the one the walk reads; any
+    /// unknown where the walk reads no root of that library; any
     /// other name out of the crate.
     pub(super) fn crates(
         &self,
@@ -1261,13 +1261,17 @@ mod tests {
     }
 
     #[test]
-    fn a_library_lib_path_roots_elsewhere_than_the_walk_reads_is_unknown() {
+    fn a_target_leads_into_its_library_at_the_root_lib_path_names() {
         let manifest = format!("{APP}[lib]\npath = \"src/root.rs\"\n");
-        let other = [("crates/app/src/main.rs", "fn main() { app::store::x(); }\n")];
+        let other = [
+            ("crates/app/src/root.rs", "pub mod store;\n"),
+            ("crates/app/src/store.rs", "pub fn x() {}\n"),
+            ("crates/app/src/main.rs", "fn main() { app::store::x(); }\n"),
+        ];
 
         assert_eq!(
-            app_names(&with_manifest(&manifest, "", &other)),
-            ["crates/app/src/main.rs:1 Err(UnknownName)"]
+            app_names(&with_manifest(&manifest, "pub mod store;\n", &other)),
+            ["crates/app/src/main.rs:1 Ok(\"crates/app/src/store.rs\")"]
         );
     }
 

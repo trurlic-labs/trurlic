@@ -8,15 +8,15 @@ use crate::code::index::import::{
     PathStep, ReadFrom,
 };
 use crate::code::index::manifest::{
-    Dependency, DependencySource, Manifest, Package, WorkspaceDependency,
+    Dependency, DependencySource, Manifest, Package, Target, TargetKind, WorkspaceDependency,
 };
 use crate::code::index::scope::{Scope, ScopeId};
 use crate::code::index::span::{Span, SpanHash};
 use crate::code::index::symbol::Segment;
 
 use super::codes::{
-    dependency_kind_code, doc_code, kind_code, role_code, self_type_code, test_mark_code,
-    visibility_code,
+    dependency_kind_code, doc_code, kind_code, role_code, self_type_code, target_kind_code,
+    test_mark_code, visibility_code,
 };
 use super::room::{DEPTH_BYTES, block};
 
@@ -75,22 +75,28 @@ impl Measure {
         })
     }
 
+    /// `module`, each of its `cfg_attr` paths a value of its collection.
     pub(in crate::code::index) fn module_file(module: &ModuleFile) -> usize {
-        Self::of(size_of::<ModuleFile>(), |out| out.module_file(module))
+        let slots = module.cfg_paths.len().saturating_mul(size_of::<String>());
+        Self::of(size_of::<ModuleFile>().saturating_add(slots), |out| {
+            out.module_file(module);
+        })
     }
 
-    /// `manifest`, each of its dependencies and excluded paths a value of
-    /// its collection.
+    /// `manifest`, each of its targets, discovered kinds, dependencies and
+    /// excluded paths a value of its collection.
     pub(in crate::code::index) fn manifest(manifest: &Manifest) -> usize {
-        let dependencies = manifest
-            .package
-            .as_ref()
-            .map_or(0, |package| package.dependencies.len());
+        let package = manifest.package.as_ref();
+        let targets = package.map_or(0, |package| package.targets.len());
+        let discovery = package.map_or(0, |package| package.discovery.len());
+        let dependencies = package.map_or(0, |package| package.dependencies.len());
         let workspace = manifest.workspace.as_ref();
         let inherited = workspace.map_or(0, |workspace| workspace.dependencies.len());
         let excluded = workspace.map_or(0, |workspace| workspace.exclude.len());
-        let slots = dependencies
-            .saturating_mul(size_of::<Dependency>())
+        let slots = targets
+            .saturating_mul(size_of::<Target>())
+            .saturating_add(discovery.saturating_mul(size_of::<(TargetKind, bool)>()))
+            .saturating_add(dependencies.saturating_mul(size_of::<Dependency>()))
             .saturating_add(inherited.saturating_mul(size_of::<WorkspaceDependency>()))
             .saturating_add(excluded.saturating_mul(size_of::<String>()));
         Self::of(slots, |out| out.manifest(manifest))
@@ -298,8 +304,17 @@ impl<S: Sink> Writer<S> {
     fn package(&mut self, package: &Package) {
         self.optional_text(package.name.as_deref());
         self.optional_text(package.workspace.as_deref());
-        self.optional_text(package.library_name.as_deref());
-        self.optional_text(package.library_path.as_deref());
+        self.number(package.targets.len());
+        for target in &package.targets {
+            self.byte(target_kind_code(target.kind));
+            self.optional_text(target.name.as_deref());
+            self.optional_text(target.path.as_deref());
+        }
+        self.number(package.discovery.len());
+        for (kind, on) in &package.discovery {
+            self.byte(target_kind_code(*kind));
+            self.byte(u8::from(*on));
+        }
         self.number(package.dependencies.len());
         for dependency in &package.dependencies {
             self.byte(dependency_kind_code(dependency.kind));
@@ -372,6 +387,10 @@ impl<S: Sink> Writer<S> {
         self.number(module.scope.at());
         self.byte(role_code(module.role));
         self.optional_text(module.path.as_deref());
+        self.number(module.cfg_paths.len());
+        for path in &module.cfg_paths {
+            self.text(path);
+        }
     }
 
     /// A step: a byte 0 and the scope of the module its path starts in,

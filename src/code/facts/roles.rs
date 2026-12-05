@@ -7,14 +7,16 @@
 //! a step over the crates by the `mod` walk (`walk.rs`), after each
 //! file's own index. A file is test code when it is under its crate's
 //! `tests/`, or when every declaration that reaches it is test code, or in
-//! a file only test code reaches; a file no target reaches keeps what its
+//! a file only test code reaches, a test target's root being test code
+//! wherever its manifest puts it; a file no target reaches keeps what its
 //! own bytes say.
 
 use std::collections::BTreeSet;
 
 use super::crates::{Crates, Files};
-use super::walk::{Declared, Reach, relative_to_crate, walk};
-use crate::code::index::{FileKind, Role};
+use super::targets::{Root, Roots};
+use super::walk::{Declared, Reach, walk};
+use crate::code::index::{FileKind, Role, TargetKind};
 use crate::code::parse::language_of;
 
 /// The files of `files` and `outside` that are test code whole; `crates`
@@ -25,7 +27,9 @@ pub(super) fn test_files<'i>(
     outside: &Files<'i>,
     crates: &Crates<'i>,
 ) -> BTreeSet<&'i str> {
-    let reached = walk::<ReachedAs>(files, outside, crates, &mut ()).reached;
+    // A manifest with no index is not among `files`.
+    let roots = Roots::of(files, crates, &BTreeSet::new());
+    let reached = walk::<ReachedAs>(files, outside, &roots, &mut ()).reached;
     let is_test = |path: &str, kind: FileKind| {
         if kind != FileKind::Rust {
             return language_of(kind).is_some_and(|language| language.is_test_place(path));
@@ -51,8 +55,16 @@ struct ReachedAs(Role);
 impl<'i> Reach<'i> for ReachedAs {
     type Shared = ();
 
-    fn root(root: &'i str, crates: &Crates<'i>) -> Self {
-        Self(role_of_place(root, crates))
+    /// Test code for a test's root, as rustc builds it under `--test`.
+    fn root(root: &Root<'i>) -> Self {
+        Self(match root.kind {
+            TargetKind::Test => Role::Test,
+            TargetKind::Lib
+            | TargetKind::Bin
+            | TargetKind::Build
+            | TargetKind::Bench
+            | TargetKind::Example => Role::Code,
+        })
     }
 
     fn through(&self, declared: &Declared<'i>, (): &mut ()) -> Self {
@@ -78,7 +90,14 @@ impl<'i> Reach<'i> for ReachedAs {
 
 /// `Test` for a file under its crate's `tests/` directory.
 fn role_of_place(path: &str, crates: &Crates<'_>) -> Role {
-    match relative_to_crate(path, crates).is_some_and(|relative| relative.starts_with("tests/")) {
+    let relative = match crates.crate_of(path) {
+        None => None,
+        Some("") => Some(path),
+        Some(dir) => path
+            .strip_prefix(dir)
+            .and_then(|rest| rest.strip_prefix('/')),
+    };
+    match relative.is_some_and(|relative| relative.starts_with("tests/")) {
         true => Role::Test,
         false => Role::Code,
     }

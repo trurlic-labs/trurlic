@@ -11,10 +11,11 @@
 
 use std::collections::{BTreeMap, BTreeSet};
 
-use super::crates::{Crates, Files};
+use super::crates::Files;
 use super::held::{HeldNames, Holder, Reads};
 use super::macros::Macros;
 use super::places::{Module, ModulePath, ModulePaths, Place, inline_modules};
+use super::targets::{Root, Roots};
 use super::walk::{Declared, Reach, walk};
 use crate::code::index::Role;
 
@@ -63,17 +64,17 @@ impl<'i> Modules<'i> {
         Self { holders, of }
     }
 
-    /// The modules of `files`, each keyed by the root of a target whose
-    /// walk, by `crates`, reaches its holders, at the path that walk
+    /// The modules of `files`, each keyed by the root of a target, one of
+    /// `roots`, whose walk reaches its holders, at the path that walk
     /// reaches them at, which `target_walk`'s paths gain: a holder in the module
     /// of each such target, and the module of a holder only where one
     /// target reaches its file, at one path.
     pub(super) fn by_target(
         files: &Files<'i>,
-        crates: &Crates<'i>,
+        roots: &Roots<'i>,
         target_walk: &mut TargetWalk<'i>,
     ) -> Self {
-        let targets = walk::<Targets<'_>>(files, &Files::new(), crates, target_walk).reached;
+        let targets = walk::<Targets<'_>>(files, &Files::new(), roots, target_walk).reached;
         let paths = &mut target_walk.paths;
         let mut holders: BTreeMap<ModuleKey<'i>, Vec<Holder<'i>>> = BTreeMap::new();
         let mut of = BTreeMap::new();
@@ -125,8 +126,8 @@ struct Targets<'i>(BTreeSet<(&'i str, ModulePath)>);
 impl<'i> Reach<'i> for Targets<'i> {
     type Shared = TargetWalk<'i>;
 
-    fn root(root: &'i str, _: &Crates<'i>) -> Self {
-        Self(BTreeSet::from([(root, ModulePath::ROOT)]))
+    fn root(root: &Root<'i>) -> Self {
+        Self(BTreeSet::from([(root.file, ModulePath::ROOT)]))
     }
 
     fn through(&self, declared: &Declared<'i>, walk: &mut TargetWalk<'i>) -> Self {
@@ -188,7 +189,7 @@ mod tests {
             paths: tree.paths.clone(),
             carried: 0,
         };
-        Modules::by_target(&tree.files, &tree.layout, &mut walk);
+        Modules::by_target(&tree.files, &tree.roots, &mut walk);
 
         assert_eq!(walk.carried, targets * (modules + 1));
     }

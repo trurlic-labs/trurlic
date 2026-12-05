@@ -74,16 +74,6 @@ pub(crate) enum Standing {
     NotAManifest,
 }
 
-impl Standing {
-    /// Whether a crate of this standing states a `[package]`.
-    pub(super) const fn is_package(self) -> bool {
-        match self {
-            Self::Member | Self::PathDependency => true,
-            Self::Workspace | Self::NotAManifest => false,
-        }
-    }
-}
-
 /// What a read manifest states of its crate, before its standing is
 /// known.
 struct Stated<'i> {

@@ -73,6 +73,11 @@ impl<'i> Crates<'i> {
         }
     }
 
+    /// The directory of each walked manifest, sorted.
+    pub(super) fn walked(&self) -> &[&'i str] {
+        &self.walked.crate_roots
+    }
+
     /// The crate directory of `path`; `None` outside every crate.
     pub(super) fn crate_of<'p>(&self, path: &'p str) -> Option<&'p str> {
         match self.outside.contains(path) {

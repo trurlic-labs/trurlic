@@ -103,6 +103,7 @@ impl Book {
 
 pub mod books;
 mod docs;
+#[cfg_attr(windows, path = "marks.rs")]
 mod marks;
 mod rules;
 #[cfg(test)]

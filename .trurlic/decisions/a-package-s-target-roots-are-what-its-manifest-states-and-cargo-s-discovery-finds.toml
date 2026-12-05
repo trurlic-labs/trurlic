@@ -1,0 +1,22 @@
+component = "code"
+choice = "A package's target roots are the targets its manifest states and the files cargo's discovery finds for each kind it leaves on"
+reason = "The mod walk starts at each target's root, so a root it misses leaves its crate's files unreached and their imports unresolved, and a file read as a root splits its module. A stated target's root is its path, else the file discovery finds by its name, the one file for the library and the build script. Discovery of a kind stays on beside stated targets unless autolib, autobins, autotests, autobenches, autoexamples or build turns it off, and a discovered file whose name or path a stated target takes is none. A manifest with no [package] roots nothing, because cargo builds the targets of a package alone. An unread manifest roots what discovery finds, so a syntax error mid-edit moves no file. The edition is not read, so edition 2015, whose discovery is off beside a stated target, is read as edition 2018."
+alternatives = [
+    "Cargo's default layout alone: a [lib] path or autotests = false roots the wrong files, as the vendored tree-sitter library went unreached and each file under tests/ read as a target",
+    "Run cargo metadata for the targets: the index runs no process, and a tree in mid-edit may not build",
+    "No root for an unread manifest: every file of its crate would go unreached while the manifest is being edited",
+]
+status = "proposed"
+origin = "a crate's targets are the ones its manifest states"
+created = "2026-12-05T19:48:29.563151222Z"
+anchors = [
+    { file = "src/code/facts/targets.rs", symbol = "Discovery::found" },
+    { file = "src/code/facts/targets.rs", symbol = "Discovery::roots" },
+    { file = "src/code/facts/targets.rs", symbol = "Roots::of" },
+    { file = "src/code/index/manifest.rs", symbol = "Package::discovers" },
+    { file = "src/code/lexical/manifest.rs", symbol = "targets" },
+]
+
+[proof.test]
+file = "src/code/facts/tree.rs"
+symbol = "tests::a_target_is_rooted_at_the_path_its_manifest_states_and_nowhere_discovery_is_off"

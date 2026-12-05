@@ -9,7 +9,8 @@ use crate::code::index::import::{
 };
 use crate::code::index::kinds::{DefinitionKind, Role, SelfType, TestMark, Visibility};
 use crate::code::index::manifest::{
-    Dependency, DependencyKind, DependencySource, Manifest, Package, Workspace, WorkspaceDependency,
+    Dependency, DependencyKind, DependencySource, Manifest, Package, Target, TargetKind, Workspace,
+    WorkspaceDependency,
 };
 use crate::code::index::scope::{MAX_NESTING, Scope, ScopeId};
 use crate::code::index::span::{Span, SpanHash};
@@ -402,7 +403,17 @@ impl<'b> Reader<'b> {
         let scope = ScopeId::of(self.number()?).filter(|id| id.at() < scopes)?;
         let role = role_of(self.byte()?)?;
         let path = self.optional_text()?;
-        Some(ModuleFile { scope, role, path })
+        let count = self.items::<String>()?;
+        let mut cfg_paths = Vec::with_capacity(count);
+        for _ in 0..count {
+            cfg_paths.push(self.text()?);
+        }
+        Some(ModuleFile {
+            scope,
+            role,
+            path,
+            cfg_paths,
+        })
     }
 
     /// A manifest, with a package or a workspace or both.
@@ -423,32 +434,58 @@ impl<'b> Reader<'b> {
     fn package(&mut self) -> Option<Package> {
         let name = self.optional_text()?;
         let workspace = self.optional_text()?;
-        let library_name = self.optional_text()?;
-        let library_path = self.optional_text()?;
+        let count = self.items::<Target>()?;
+        let mut targets = Vec::with_capacity(count);
+        for _ in 0..count {
+            targets.push(Target {
+                kind: self.target_kind()?,
+                name: self.optional_text()?,
+                path: self.optional_text()?,
+            });
+        }
+        let count = self.items::<(TargetKind, bool)>()?;
+        let mut discovery = Vec::with_capacity(count);
+        for _ in 0..count {
+            let kind = self.target_kind()?;
+            let on = match self.byte()? {
+                0 => false,
+                1 => true,
+                _ => return None,
+            };
+            discovery.push((kind, on));
+        }
         let count = self.items::<Dependency>()?;
         let mut dependencies = Vec::with_capacity(count);
         for _ in 0..count {
-            let kind = *DependencyKind::ALL.get(usize::from(self.byte()?))?;
-            let name = self.text()?;
-            let line = self.number()?;
-            let source = match self.byte()? {
-                0 => DependencySource::Path(self.text()?),
-                1 => DependencySource::Workspace,
-                _ => return None,
-            };
-            dependencies.push(Dependency {
-                kind,
-                name,
-                line,
-                source,
-            });
+            dependencies.push(self.dependency()?);
         }
         Some(Package {
             name,
             workspace,
-            library_name,
-            library_path,
+            targets,
+            discovery,
             dependencies,
+        })
+    }
+
+    fn target_kind(&mut self) -> Option<TargetKind> {
+        TargetKind::ALL.get(usize::from(self.byte()?)).copied()
+    }
+
+    fn dependency(&mut self) -> Option<Dependency> {
+        let kind = *DependencyKind::ALL.get(usize::from(self.byte()?))?;
+        let name = self.text()?;
+        let line = self.number()?;
+        let source = match self.byte()? {
+            0 => DependencySource::Path(self.text()?),
+            1 => DependencySource::Workspace,
+            _ => return None,
+        };
+        Some(Dependency {
+            kind,
+            name,
+            line,
+            source,
         })
     }
 

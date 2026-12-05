@@ -27,6 +27,7 @@ use super::modules::Modules;
 use super::node::directory_modules;
 use super::path::ancestors;
 use super::places::{ModulePath, ModulePaths, Place, places};
+use super::targets::Roots;
 use crate::code::index::FileIndex;
 
 /// What stands for the index of a walked file that has none: it holds no
@@ -62,8 +63,8 @@ pub(crate) struct CodeTree<'i> {
     pub(super) resolved: Modules<'i>,
     /// The dependencies each read crate's manifest states.
     pub(super) required: BTreeMap<&'i str, Vec<Required<'i>>>,
-    /// The crates of the walked files, by their directories.
-    pub(super) layout: Crates<'i>,
+    /// The roots of the targets of its packages.
+    pub(super) roots: Roots<'i>,
 }
 
 /// A node of the code tree: its path, `""` for the code root. Only the
@@ -140,8 +141,9 @@ impl<'i> CodeTree<'i> {
     fn unlinked(facts: &'i CodeFacts, anchored: impl IntoIterator<Item = &'i str>) -> Self {
         let (files, unread) = walked_files(facts);
         let layout = Crates::of(files.keys().copied(), []);
+        let roots = Roots::of(&files, &layout, &unread);
         let mut paths = ModulePaths::default();
-        let (places, path_only) = places(&files, &layout, &mut paths);
+        let (places, path_only) = places(&files, &layout, &roots, &mut paths);
         let graph = crates(&files, &unread);
         let resolved = Modules::of(&files, &places, &mut paths);
         let nodes = nodes(facts, &places, anchored);
@@ -158,7 +160,7 @@ impl<'i> CodeTree<'i> {
             files,
             resolved,
             required: graph.required,
-            layout,
+            roots,
         }
     }
 
@@ -524,6 +526,127 @@ mod tests {
                 "app/tools/run.py: app directory",
                 "scripts/run.py: - directory",
                 "scripts/gen.rs: - unreached",
+            ]
+        );
+    }
+
+    /// A package that states a target of each kind at a path of its own
+    /// and turns off the discovery of each kind, with a file at each place
+    /// discovery would take.
+    #[test]
+    fn a_target_is_rooted_at_the_path_its_manifest_states_and_nowhere_discovery_is_off() {
+        let manifest = "[package]\nname = 'app'\nbuild = 'tools/gen.rs'\nautolib = false\n\
+                        autobins = false\nautotests = false\nautobenches = false\n\
+                        autoexamples = false\n[lib]\npath = 'core/lib.rs'\n\
+                        [[bin]]\nname = 'run'\npath = 'cli/run.rs'\n\
+                        [[test]]\nname = 'suite'\npath = 'tests/suite.rs'\n\
+                        [[bench]]\nname = 'speed'\npath = 'perf/speed.rs'\n\
+                        [[example]]\nname = 'demo'\npath = './docs/../docs/demo.rs'\n";
+        let files = [
+            ("Cargo.toml", manifest),
+            ("tools/gen.rs", ""),
+            ("core/lib.rs", "mod part;\n"),
+            ("core/part.rs", ""),
+            ("cli/run.rs", ""),
+            ("tests/suite.rs", "mod common;\nmod flow;\n"),
+            ("tests/common.rs", ""),
+            ("tests/flow.rs", ""),
+            ("perf/speed.rs", ""),
+            ("docs/demo.rs", ""),
+            ("build.rs", ""),
+            ("src/lib.rs", ""),
+            ("src/main.rs", ""),
+            ("src/bin/tool.rs", ""),
+            ("benches/b.rs", ""),
+            ("examples/e/main.rs", ""),
+        ];
+
+        assert_eq!(
+            places_of(&files)[1..],
+            [
+                "tools/gen.rs: . tools > ",
+                "core/lib.rs: . core > ",
+                "core/part.rs: . core > part",
+                "cli/run.rs: . cli > ",
+                "tests/suite.rs: . tests > ",
+                "tests/common.rs: . tests > common",
+                "tests/flow.rs: . tests > flow",
+                "perf/speed.rs: . perf > ",
+                "docs/demo.rs: . docs > ",
+                "build.rs: . unreached",
+                "src/lib.rs: . unreached",
+                "src/main.rs: . unreached",
+                "src/bin/tool.rs: . unreached",
+                "benches/b.rs: . unreached",
+                "examples/e/main.rs: . unreached",
+            ]
+        );
+    }
+
+    /// Discovery stays on beside the targets a manifest states: a stated
+    /// target with no path is the file its name gives, and a file whose
+    /// name a stated target takes elsewhere is none.
+    #[test]
+    fn a_target_the_manifest_states_leaves_discovery_on_but_takes_its_name() {
+        let manifest = "[package]\nname = 'app'\n[[bin]]\nname = 'tool'\n\
+                        [[test]]\nname = 'flow'\npath = 'checks/flow.rs'\n\
+                        [[bench]]\nname = 'speed'\npath = 'benches/fast.rs'\n";
+        let files = [
+            ("Cargo.toml", manifest),
+            ("src/main.rs", ""),
+            ("src/bin/tool/main.rs", "mod part;\n"),
+            ("src/bin/tool/part.rs", ""),
+            ("src/bin/other.rs", ""),
+            ("tests/flow.rs", ""),
+            ("tests/more/main.rs", ""),
+            ("checks/flow.rs", ""),
+            ("benches/fast.rs", ""),
+            ("benches/speed.rs", ""),
+            ("examples/demo/main.rs", ""),
+        ];
+
+        assert_eq!(
+            places_of(&files)[1..],
+            [
+                "src/main.rs: . src > ",
+                "src/bin/tool/main.rs: . src/bin/tool > ",
+                "src/bin/tool/part.rs: . src/bin/tool > part",
+                "src/bin/other.rs: . src/bin > ",
+                "tests/flow.rs: . unreached",
+                "tests/more/main.rs: . tests/more > ",
+                "checks/flow.rs: . checks > ",
+                "benches/fast.rs: . benches > ",
+                "benches/speed.rs: . unreached",
+                "examples/demo/main.rs: . examples/demo > ",
+            ]
+        );
+    }
+
+    /// A `cfg_attr` that names a path makes the declaration's files `cfg`
+    /// twins, as two declarations under two `cfg`s do: each file it may
+    /// name is at the one module, and holds its modules beside it.
+    #[test]
+    fn a_file_a_cfg_attr_path_names_is_a_twin_of_the_module_s_own_file() {
+        let files = [
+            ("Cargo.toml", "[package]\n"),
+            (
+                "src/lib.rs",
+                "#[cfg_attr(unix, path = \"sys/unix.rs\")]\n\
+                 #[cfg_attr(windows, cfg_attr(test, path = \"sys/windows.rs\"))]\nmod sys;\n",
+            ),
+            ("src/sys.rs", ""),
+            ("src/sys/unix.rs", "mod fd;\n"),
+            ("src/sys/fd.rs", ""),
+            ("src/sys/windows.rs", ""),
+        ];
+
+        assert_eq!(
+            places_of(&files)[2..],
+            [
+                "src/sys.rs: . src > sys",
+                "src/sys/unix.rs: . src > sys",
+                "src/sys/fd.rs: . src > sys::fd",
+                "src/sys/windows.rs: . src > sys",
             ]
         );
     }

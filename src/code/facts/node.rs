@@ -16,7 +16,8 @@
 //! module's path is stated only where the node's own path, from its root
 //! module's directory, does not spell it: a file a `#[path]` brings from
 //! elsewhere, or one in a directory of another name.
-//! A file is a target's root only in a directory holding a read package.
+//! A file is a target's root as its package's manifest and cargo's
+//! discovery make it (`targets.rs`).
 
 use std::collections::{BTreeMap, BTreeSet};
 
@@ -24,8 +25,8 @@ use super::crate_graph::Crate;
 use super::entry::Entry;
 use super::places::{Module, ModulePath, Place};
 use super::tree::{CodeTree, Node, Shape};
-use super::walk::{TargetRoot, children_directory, target_root};
-use crate::code::index::{Doc, FileKind};
+use super::walk::children_directory;
+use crate::code::index::{Doc, TargetKind};
 
 /// A node that is a Rust module.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -72,17 +73,6 @@ pub(super) fn directory_modules<'i>(
         modules.insert(dir, file);
     }
     modules
-}
-
-impl Crate<'_> {
-    /// Whether its manifest is read and states a `[package]`, so cargo
-    /// builds targets of it.
-    const fn is_package(&self) -> bool {
-        match self {
-            Crate::Read { standing, .. } => standing.is_package(),
-            Crate::Unread => false,
-        }
-    }
 }
 
 impl<'i> CodeTree<'i> {
@@ -140,26 +130,10 @@ impl<'i> CodeTree<'i> {
         self.places.get(node.path()).map(|place| place.module)
     }
 
-    /// The cargo target whose root `node` is, by cargo's own places for
-    /// a target's root in the directory of a read package.
-    pub(crate) fn target_root(&self, node: Node<'_>) -> Option<TargetRoot> {
-        let place = self.places.get(node.path())?;
-        let Some(Entry::File {
-            kind: FileKind::Rust,
-            ..
-        }) = self.facts.entries.get(node.path())
-        else {
-            return None;
-        };
-        let dir = place.crate_dir?;
-        if !self.crates.get(dir).is_some_and(Crate::is_package) {
-            return None;
-        }
-        let relative = match dir {
-            "" => node.path(),
-            dir => node.path().strip_prefix(dir)?.strip_prefix('/')?,
-        };
-        target_root(relative)
+    /// The kind of the cargo target whose root `node` is, the first of
+    /// [`TargetKind::ALL`] where it is the root of several.
+    pub(crate) fn target_root(&self, node: Node<'_>) -> Option<TargetKind> {
+        self.roots.kind_of(node.path())
     }
 
     /// The first doc paragraph the index holds of `node`: a file's own,
@@ -270,15 +244,7 @@ mod tests {
 
         assert_eq!(
             roles(&tree),
-            [
-                ".: crate None Workspace",
-                "plain: crate None NotAManifest",
-                "plain/src/lib.rs: module",
-                "src/a.rs: module",
-                "src/lib.rs: module",
-                "src/main.rs: module",
-                "tests/x.rs: module",
-            ]
+            [".: crate None Workspace", "plain: crate None NotAManifest"]
         );
     }
 

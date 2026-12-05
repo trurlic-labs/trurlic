@@ -13,6 +13,9 @@
 //! and so does one a `cfg_attr` applies. One whose path starts with no
 //! name of [`BUILT_IN`] is a macro the index does not expand, which may
 //! make the function a test (`#[rstest]`), so the index cannot tell.
+//!
+//! The attributes before a `mod name;` name its file: a `#[path = ".."]`,
+//! and each one a `cfg_attr` applies ([`module_paths`]).
 
 use std::ops::ControlFlow;
 
@@ -26,18 +29,16 @@ use super::lexicon::LEXICON;
 
 /// What an attribute says of the item it is on.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub(super) struct Marks<'n> {
+pub(super) struct Marks {
     pub(super) role: Role,
     /// Whether the attributes make a function a test; a function's alone
     /// is read.
     pub(super) test: TestMark,
     /// `#[macro_export]`, or a `cfg_attr` that applies it.
     pub(super) macro_export: bool,
-    /// The string of a `#[path = ".."]`.
-    pub(super) path: Option<Node<'n>>,
 }
 
-impl<'n> Marks<'n> {
+impl Marks {
     /// What these and `more`, the marks of a later attribute, say
     /// together.
     pub(super) fn and(self, more: Self) -> Self {
@@ -45,42 +46,81 @@ impl<'n> Marks<'n> {
             role: self.role.or(more.role),
             test: self.test.max(more.test),
             macro_export: self.macro_export || more.macro_export,
-            path: more.path.or(self.path),
         }
     }
 }
 
 /// What `attribute`, an `attribute_item` or `inner_attribute_item`, says
 /// of the item it is on.
-pub(super) fn attribute_item_marks<'n>(attribute: Node<'n>, text: &str) -> Marks<'n> {
-    let mut cursor = attribute.walk();
-    let Some(inner) = attribute
-        .named_children(&mut cursor)
-        .find(|child| child.kind() == "attribute")
-    else {
+pub(super) fn attribute_item_marks(attribute: Node<'_>, text: &str) -> Marks {
+    let Some(tokens) = attribute_tokens(attribute, text) else {
         return Marks {
             role: Role::Code,
             test: TestMark::NotTest,
             macro_export: false,
-            path: None,
         };
     };
-    let nodes = tokens_of(inner, text);
-    let tokens: Vec<&str> = nodes.iter().map(|token| text_of(*token, text)).collect();
     let macro_export = match tokens.as_slice() {
         ["macro_export", ..] => true,
         ["cfg_attr", rest @ ..] => rest.contains(&"macro_export"),
         _ => false,
     };
-    let path = match (tokens.as_slice(), nodes.get(2)) {
-        (["path", "=", _], Some(literal)) if literal.kind() == "string_literal" => Some(*literal),
-        _ => None,
-    };
     Marks {
         role: attribute_role(&tokens),
         test: attribute_test_mark(&tokens),
         macro_export,
-        path,
+    }
+}
+
+/// The tokens between the brackets of `attribute`, an `attribute_item`
+/// or `inner_attribute_item`; `None` where it holds no attribute.
+fn attribute_tokens<'t>(attribute: Node<'_>, text: &'t str) -> Option<Vec<&'t str>> {
+    let mut cursor = attribute.walk();
+    let inner = attribute
+        .named_children(&mut cursor)
+        .find(|child| child.kind() == "attribute")?;
+    let tokens = tokens_of(inner, text).into_iter();
+    Some(tokens.map(|token| text_of(token, text)).collect())
+}
+
+/// The files the attributes of `attached`, those before a `mod name;`,
+/// name for its module: the string of the last `#[path = ".."]`, and of
+/// each one a `cfg_attr` applies, nested ones included, in order. A
+/// `cfg_attr`'s nesting is walked from a list, so no depth of it costs a
+/// call stack.
+pub(super) fn module_paths<'t>(
+    attached: &[Node<'_>],
+    text: &'t str,
+) -> (Option<&'t str>, Vec<&'t str>) {
+    let mut path = None;
+    let mut cfg_paths = Vec::new();
+    let attributes = attached
+        .iter()
+        .filter(|node| node.kind() == "attribute_item");
+    for tokens in attributes.filter_map(|attribute| attribute_tokens(*attribute, text)) {
+        let ["cfg_attr", arguments @ ..] = tokens.as_slice() else {
+            path = path_value(&tokens).or(path);
+            continue;
+        };
+        let mut pending: Vec<&[&str]> = applied(arguments).into_iter().rev().collect();
+        while let Some(attribute) = pending.pop() {
+            match attribute {
+                ["cfg_attr", arguments @ ..] => {
+                    pending.extend(applied(arguments).into_iter().rev())
+                }
+                _ => cfg_paths.extend(path_value(attribute)),
+            }
+        }
+    }
+    (path, cfg_paths)
+}
+
+/// The string a `path = ".."` spelled by `tokens` names; `None` for any
+/// other attribute, and for a value that is no plain string literal.
+fn path_value<'t>(tokens: &[&'t str]) -> Option<&'t str> {
+    match tokens {
+        ["path", "=", literal] if literal.starts_with('"') => Some(quoted(literal)),
+        _ => None,
     }
 }
 
@@ -296,7 +336,12 @@ fn tokens_of<'n>(node: Node<'n>, text: &str) -> Vec<Node<'n>> {
 /// last quotes; escapes are kept as written, which a path or a doc rarely
 /// holds.
 pub(super) fn string_value<'t>(literal: Node<'_>, text: &'t str) -> &'t str {
-    let spelled = text_of(literal, text);
+    quoted(text_of(literal, text))
+}
+
+/// What `spelled`, a string literal's text, holds between its first and
+/// last quotes.
+fn quoted(spelled: &str) -> &str {
     let inside = spelled
         .find('"')
         .zip(spelled.rfind('"'))

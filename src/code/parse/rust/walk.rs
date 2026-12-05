@@ -101,7 +101,7 @@ struct Visit<'n> {
     context: Context,
     start: usize,
     /// What its attributes say: its role is in its context.
-    marks: Marks<'n>,
+    marks: Marks,
     /// The attributes and outer doc comments before it, in order: the
     /// outer part of its doc.
     attached: Vec<Node<'n>>,
@@ -121,7 +121,6 @@ impl Walk<'_> {
                 role: Role::Code,
                 test: TestMark::NotTest,
                 macro_export: false,
-                path: None,
             },
             attached: Vec::new(),
         }];
@@ -276,8 +275,8 @@ impl Walk<'_> {
 
     /// Add `scope`, of a module that `visit` declares with `role`: a module
     /// of this file where it has a `body`, else (`mod name;`) one whose
-    /// items are in a file of its own, the file a `#[path = ".."]` names
-    /// if one does.
+    /// items are in a file of its own, with the files its attributes name
+    /// ([`marks::module_paths`]).
     fn add_module(
         &mut self,
         scope: ScopeId,
@@ -290,14 +289,12 @@ impl Walk<'_> {
             self.module_scopes.insert(scope);
             return Ok(());
         }
-        let path = visit
-            .marks
-            .path
-            .map(|literal| marks::string_value(literal, self.text));
+        let (path, cfg_paths) = marks::module_paths(&visit.attached, self.text);
         self.build.add_module_file(ModuleFile {
             scope,
             role,
             path: path.map(str::to_owned),
+            cfg_paths: cfg_paths.into_iter().map(str::to_owned).collect(),
         })
     }
 
@@ -366,7 +363,7 @@ impl Walk<'_> {
 /// first starts, what the attributes say, and the nodes of both.
 struct Leading<'n> {
     start: usize,
-    marks: Marks<'n>,
+    marks: Marks,
     attached: Vec<Node<'n>>,
 }
 
@@ -380,7 +377,6 @@ impl Leading<'_> {
                 role,
                 test: TestMark::NotTest,
                 macro_export: false,
-                path: None,
             },
             attached: Vec::new(),
         }

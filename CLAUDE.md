@@ -125,7 +125,7 @@ An arrow names the modules the module's non-test code may name, as `MAP` in `lib
 | The rules the decisions hold: each judged, which governs, the severity of a finding / judged in the code tree of the walk, for `check` from its anchors' read / `check`'s rule items / the `rules` section, its pages, its text / the fix prompt of a broken decision / what the rules that bind find, as `map` shows it: broken decisions, entries that name no node, forbidden names on a level's edges and at either end, undecided nodes | `lint/rules.rs`, `lint/severity.rs` / `sources/anchors/findings.rs` (`checked_tree`, `tree_rules`) / `tools/check/rules.rs` / `tools/status/rules.rs`, `commands/status/rules.rs` / `tools/status/fix.rs` / `sources/map/ruled.rs`, `sources/map/level.rs` |
 | A section's parts, cut at one level or paged by decision (the queue, the rules) / an item's texts cut to fit a page | `tools/part.rs` (`Sizes`, `Listed::page`) / `tools/paging.rs` (`cut_to_fit`) |
 | What a Cargo manifest states, in a TOML index / read by | `code/index/manifest.rs` / `code/lexical/manifest.rs` |
-| The `mod` walk / a file's place / the crates, their edges and standing / the code tree / a node's roles | `code/facts/walk.rs` / `places.rs` / `crate_graph.rs` / `tree.rs` / `node.rs` |
+| The `mod` walk / the roots of a package's targets, as its manifest and cargo's discovery give them / a file's place / the crates, their edges and standing / the code tree / a node's roles | `code/facts/walk.rs` / `targets.rs` / `places.rs` / `crate_graph.rs` / `tree.rs` / `node.rs` |
 | A Rust doc's first paragraph / a file's line count, and where a read takes it | `code/parse/rust/docs.rs` / `code/index/span.rs` (`line_count`), `sources/read/source.rs` |
 | Query contract / general resolver | `code/parse/query/` / `code/parse/general/` |
 | Failpoint sites | `failpoint.rs` |
@@ -173,7 +173,7 @@ An arrow names the modules the module's non-test code may name, as `MAP` in `lib
 - Failpoints: `TRURLIC_FAILPOINT=<site>:<n>` (`TRURLIC_FAILPOINT_PAUSE` to pause instead of abort).
 - Format fixtures: `tests/fixtures/formats/<version>/`, each migrated, loaded and checked.
 - Code fixtures: `tests/fixtures/code/`; manifests are named `Cargo.toml.fixture`.
-- Places fixture: `tests/fixtures/places.txt`, each Rust file of this crate's own targets (`src/`, `benches/`, `tests/` but `tests/fixtures/`) with its crate and module, checked by hand: a Rust file added or moved there changes it.
+- Places fixture: `tests/fixtures/places.txt`, each Rust file of this repository's crates (`src/`, `benches/`, `tests/` but `tests/fixtures/`, and the vendored ones under `vendor/`) with its crate and module, checked by hand: a Rust file added or moved there changes it.
 - Prose fixture: `tests/fixtures/prose/`, fixed English decision text the `[quality]` caches are sized on.
 - Seeded corpus (`store::corpus`, `store::corpus::seeded`) feeds property tests and benches.
 - No test for coverage: each asserts a property someone could break.

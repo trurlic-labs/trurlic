@@ -3,8 +3,9 @@
 //! resolve into another file (`imports.rs`); a crate's path and workspace
 //! dependency on a walked crate, from its manifest to that crate's
 //! (`crate_graph.rs`); and the root of a cargo target that cargo gives its
-//! package's library, to the library's root, `src/lib.rs`, as cargo finds
-//! both without a manifest table. Each end is a file, so every link lies
+//! package's library, to the library's root, as the package's manifest
+//! and cargo's discovery make both (`targets.rs`). Each end is a file, so
+//! every link lies
 //! below one deepest directory both its ends share, the one level that
 //! shows both (`level.rs`).
 
@@ -13,8 +14,7 @@ use std::collections::BTreeMap;
 use super::crate_graph::{Crate, Endpoint};
 use super::crates::MANIFEST;
 use super::path::join;
-use super::tree::{CodeTree, Node};
-use super::walk::LIBRARY_ROOT;
+use super::tree::CodeTree;
 use crate::code::index::DependencyKind;
 
 /// A link from one walked file to another.
@@ -124,22 +124,23 @@ fn dependencies<'t, 'i>(tree: &'t CodeTree<'i>) -> impl Iterator<Item = Link<'i>
     })
 }
 
-/// A link from each walked root of a target that cargo gives its
-/// package's library to the library's root, where its crate has one.
-fn libraries<'t, 'i>(tree: &'t CodeTree<'i>) -> impl Iterator<Item = Link<'i>> + 't {
-    tree.places.iter().filter_map(move |(&from, place)| {
-        let target = tree.target_root(Node::at(from))?;
-        if !target.uses_library() {
-            return None;
-        }
-        let library = join(place.crate_dir?, LIBRARY_ROOT);
-        let (&to, _) = tree.places.get_key_value(library.as_str())?;
-        Some(Link {
-            from,
-            to,
-            weight: Weight::Library,
+/// A link from each root of a target that cargo gives its package's
+/// library to the library's root, where its package has one, once for a
+/// file that is the root of several such targets.
+fn libraries<'i>(tree: &CodeTree<'i>) -> Vec<Link<'i>> {
+    let roots = tree.roots.iter().filter(|root| root.kind.uses_library());
+    let mut links: Vec<Link<'i>> = roots
+        .filter_map(|root| {
+            Some(Link {
+                from: root.file,
+                to: tree.roots.library(root.package)?,
+                weight: Weight::Library,
+            })
         })
-    })
+        .collect();
+    // The roots are by file, so a file's links are next to each other.
+    links.dedup();
+    links
 }
 
 #[cfg(test)]

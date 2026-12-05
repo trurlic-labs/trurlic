@@ -32,6 +32,7 @@ src/code/facts/reading.rs: . src > code::facts::reading
 src/code/facts/roles.rs: . src > code::facts::roles
 src/code/facts/rule.rs: . src > code::facts::rule
 src/code/facts/search.rs: . src > code::facts::search
+src/code/facts/targets.rs: . src > code::facts::targets
 src/code/facts/tree.rs: . src > code::facts::tree
 src/code/facts/twins.rs: . src > code::facts::twins
 src/code/facts/walk.rs: . src > code::facts::walk
@@ -423,3 +424,10 @@ tests/integration/status.rs: . tests/integration > status
 tests/integration/stdio.rs: . tests/integration > stdio
 tests/integration/ui.rs: . tests/integration > ui
 tests/lints.rs: . tests > 
+vendor/tree-sitter/binding_rust/bindings.rs: vendor/tree-sitter unreached
+vendor/tree-sitter/binding_rust/build.rs: vendor/tree-sitter vendor/tree-sitter/binding_rust > 
+vendor/tree-sitter/binding_rust/ffi.rs: vendor/tree-sitter vendor/tree-sitter/binding_rust > ffi
+vendor/tree-sitter/binding_rust/lib.rs: vendor/tree-sitter vendor/tree-sitter/binding_rust > 
+vendor/tree-sitter/binding_rust/util.rs: vendor/tree-sitter vendor/tree-sitter/binding_rust > util
+vendor/tree-sitter/binding_rust/wasm_allocator.rs: vendor/tree-sitter vendor/tree-sitter/binding_rust > wasm_allocator
+vendor/tree-sitter/binding_rust/wasm_language.rs: vendor/tree-sitter vendor/tree-sitter/binding_rust > wasm_language

@@ -86,9 +86,9 @@ impl<'i> NameReading<'i> {
             paths: tree.paths.clone(),
             carried: 0,
         };
-        let modules = Modules::by_target(&tree.files, &tree.layout, &mut walk);
+        let modules = Modules::by_target(&tree.files, &tree.roots, &mut walk);
         let held = modules.names(&tree.files, Reads::Names, |path| tree.facts.file_role(path));
-        let mut packages = Packages::of(&tree.files, &tree.crates, &tree.required);
+        let mut packages = Packages::of(&tree.files, &tree.roots, &tree.crates, &tree.required);
         for &(file, name) in held.extern_crates.keys() {
             let is_root = modules.holders.contains_key(&(file, ModulePath::ROOT));
             let dir = tree.places.get(file).and_then(|place| place.crate_dir);

@@ -9,6 +9,7 @@ use std::collections::{BTreeMap, BTreeSet};
 
 use super::crates::{Crates, Files};
 use super::path::parent;
+use super::targets::{Root, Roots};
 use super::walk::{Declared, Reach, Walked, walk};
 use crate::code::index::{DefinitionKind, FileIndex, FileKind, ScopeId, Segment};
 
@@ -41,8 +42,8 @@ pub(crate) enum Module<'i> {
     /// TypeScript, JavaScript, C, C++) or of a lexical kind: in its
     /// directory, the tree of these languages being the directory tree.
     Directory,
-    /// A Rust file no target's walk reaches (a target a manifest's `path`
-    /// names, a stray file): in its directory, in no module.
+    /// A Rust file no target's walk reaches (a stray file, the root of a
+    /// target its manifest turns off): in its directory, in no module.
     Unreached,
     /// A Rust file the walk reaches at no one module path, for the reason
     /// stated: in its directory. A file it declares is at none for the
@@ -131,17 +132,18 @@ impl<'i> ModulePaths<'i> {
 
 /// The place of each of `files`, the walked files, those with no index
 /// standing as files with no declaration, and the files a `#[path]` is
-/// the only way into; `crates` is of the same files. The module paths the places
-/// hold are added to `paths`.
+/// the only way into; `crates` and `roots` are of the same files. The
+/// module paths the places hold are added to `paths`.
 pub(super) fn places<'i>(
     files: &Files<'i>,
     crates: &Crates<'i>,
+    roots: &Roots<'i>,
     paths: &mut ModulePaths<'i>,
 ) -> (BTreeMap<&'i str, Place<'i>>, BTreeSet<&'i str>) {
     let Walked {
         mut reached,
         path_only,
-    } = walk::<ReachedAt<'_>>(files, &Files::new(), crates, paths);
+    } = walk::<ReachedAt<'_>>(files, &Files::new(), roots, paths);
     let places = files
         .iter()
         .map(|(&path, (kind, _))| {
@@ -188,10 +190,10 @@ enum ReachedAt<'i> {
 impl<'i> Reach<'i> for ReachedAt<'i> {
     type Shared = ModulePaths<'i>;
 
-    fn root(root: &'i str, crates: &Crates<'i>) -> Self {
+    fn root(root: &Root<'i>) -> Self {
         Self::Module {
-            crate_dir: crates.crate_of(root),
-            root: parent(root),
+            crate_dir: Some(root.package),
+            root: parent(root.file),
             path: ModulePath::ROOT,
         }
     }

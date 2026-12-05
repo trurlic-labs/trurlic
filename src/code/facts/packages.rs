@@ -9,18 +9,9 @@ use std::collections::{BTreeMap, BTreeSet};
 
 use super::crate_graph::{Crate, Endpoint, Required};
 use super::crates::{Files, MANIFEST};
-use super::path::{file_name, join, parent};
-use super::walk::LIBRARY_ROOT;
-use crate::code::index::DependencyKind;
-
-/// A package's library as its targets' code reads it: the name it spells
-/// it by, and its root's path from the package's directory as `[lib]
-/// path` writes it, `None` where it writes none.
-#[derive(Debug)]
-struct Library<'i> {
-    name: String,
-    path: Option<&'i str>,
-}
+use super::path::{file_name, parent};
+use super::targets::Roots;
+use crate::code::index::{DependencyKind, TargetKind};
 
 /// The crates of a tree as its code names them, by each crate's
 /// directory.
@@ -31,8 +22,7 @@ pub(super) struct Packages<'i> {
     /// or a git repository.
     by_name: BTreeMap<&'i str, BTreeMap<String, Vec<Endpoint<'i>>>>,
     /// The name each package's code spells its library by, and its root
-    /// file; `None` where `[lib] path` puts it elsewhere than the walk
-    /// reads a library's root.
+    /// file; `None` where the package has no library the walk reads.
     libraries: BTreeMap<&'i str, (String, Option<&'i str>)>,
     /// The names an `extern crate` at a root of a target of each crate
     /// binds.
@@ -42,10 +32,11 @@ pub(super) struct Packages<'i> {
 }
 
 impl<'i> Packages<'i> {
-    /// The packages of `files`, whose crates are `crates` and whose
-    /// manifests state `required`.
+    /// The packages of `files`, whose targets' roots are `roots`, whose
+    /// crates are `crates` and whose manifests state `required`.
     pub(super) fn of(
         files: &Files<'i>,
+        roots: &Roots<'i>,
         crates: &BTreeMap<&'i str, Crate<'i>>,
         required: &BTreeMap<&'i str, Vec<Required<'i>>>,
     ) -> Self {
@@ -65,16 +56,9 @@ impl<'i> Packages<'i> {
                 }
             }
         }
-        let libraries = libraries(files).into_iter().map(|(dir, library)| {
-            let root = join(dir, LIBRARY_ROOT);
-            let at = library.path.map(|path| path.trim_start_matches("./"));
-            let read = at.is_none_or(|path| path == LIBRARY_ROOT);
-            let root = files.get_key_value(root.as_str()).filter(|_| read);
-            (dir, (library.name, root.map(|(root, _)| *root)))
-        });
         Self {
             by_name,
-            libraries: libraries.collect(),
+            libraries: libraries(files, roots),
             prelude: BTreeMap::new(),
             unread: unread.collect(),
         }
@@ -143,22 +127,24 @@ pub(super) const fn is_judged(kind: DependencyKind) -> bool {
 }
 
 /// The library of each package of `files`' manifests, by the package's
-/// directory: named by `[lib] name` as written, else by the package's name
-/// ([`spelled`]).
-fn libraries<'i>(files: &Files<'i>) -> BTreeMap<&'i str, Library<'i>> {
+/// directory: its name, `[lib] name` as written, else the package's name
+/// ([`spelled`]), and its root among `roots`.
+fn libraries<'i>(
+    files: &Files<'i>,
+    roots: &Roots<'i>,
+) -> BTreeMap<&'i str, (String, Option<&'i str>)> {
     let manifests = files.iter().filter(|(path, _)| file_name(path) == MANIFEST);
     let packages = manifests.filter_map(|(&path, (_, index))| {
         let package = index.manifest.as_deref()?.package.as_ref()?;
         Some((parent(path), package))
     });
     let libraries = packages.filter_map(|(dir, package)| {
-        let name = match &package.library_name {
-            // clone: the library's name outlives the borrow of its index.
-            Some(name) => name.clone(),
+        let library = package.targets_of(TargetKind::Lib).next();
+        let name = match library.and_then(|library| library.name.as_deref()) {
+            Some(name) => name.to_owned(),
             None => spelled(package.name.as_deref()?),
         };
-        let path = package.library_path.as_deref();
-        Some((dir, Library { name, path }))
+        Some((dir, (name, roots.library(dir))))
     });
     libraries.collect()
 }
