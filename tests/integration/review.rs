@@ -7,7 +7,9 @@
 use crate::golden::{assert_golden, redacted};
 use serde_json::json;
 
-use crate::harness::{McpClient, Project, anchored, git, trurlic, trurlic_ok, trurlic_refused};
+use crate::harness::{
+    McpClient, Project, anchored, git, output_within_bound, trurlic, trurlic_ok, trurlic_refused,
+};
 
 /// Two functions in a Rust file and two in a Python file.
 const RUST: &str = "pub fn load() -> u32 {\n    1\n}\n\npub fn save() -> u32 {\n    2\n}\n";
@@ -1050,28 +1052,9 @@ fn a_fifo_at_a_staged_path_is_a_change_answered_at_once() {
     project.source("src/store.rs", &RUST.replace("    1", "    10"));
     git(project.path(), &["add", "src/store.rs"]);
     std::fs::remove_file(&file).unwrap();
-    let made = std::process::Command::new("mkfifo")
-        .arg(&file)
-        .status()
-        .unwrap();
-    assert!(made.success());
+    crate::harness::fifo(&file);
 
-    let mut review = crate::harness::trurlic(project.path())
-        .arg("review")
-        .stdout(std::process::Stdio::piped())
-        .spawn()
-        .unwrap();
-    let deadline = std::time::Instant::now() + std::time::Duration::from_secs(30);
-    while review.try_wait().unwrap().is_none() {
-        if std::time::Instant::now() > deadline {
-            review.kill().unwrap();
-            // A writer frees the reader that waits on the FIFO.
-            drop(std::fs::OpenOptions::new().write(true).open(&file));
-            panic!("the review waits on the FIFO");
-        }
-        std::thread::sleep(std::time::Duration::from_millis(20));
-    }
-    let output = review.wait_with_output().unwrap();
+    let output = output_within_bound(trurlic(project.path()).arg("review"));
 
     assert!(output.status.success());
     let report = String::from_utf8(output.stdout).unwrap();

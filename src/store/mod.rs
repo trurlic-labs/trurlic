@@ -58,8 +58,8 @@ pub(crate) use model::{
 pub use model::{FORMAT_VERSION, Placement};
 pub(crate) use quality::Bar;
 pub(crate) use quality::{PreparedBar, QualityFault, Shortfall};
-pub(crate) use write::{ByHand, GraphRange, HistoryFinding, Writer};
-pub(crate) use write::{replace_file, replace_program, sync_dir};
+pub(crate) use write::{BACKUP_REPORT_FILE, ByHand, GraphRange, HistoryFinding, Writer};
+pub(crate) use write::{replace_file, replace_program};
 
 #[cfg(test)]
 pub(crate) use apply::{NodeKind, OpAt, Rule};

@@ -219,6 +219,34 @@ pub fn trurlic_refused(dir: &Path, args: &[&str]) -> String {
     String::from_utf8(output.stderr).unwrap()
 }
 
+/// `mkfifo <path>`: std makes no FIFO.
+#[cfg(unix)]
+pub fn fifo(path: &Path) {
+    let made = Command::new("mkfifo").arg(path).status().unwrap();
+    assert!(made.success(), "mkfifo {}", path.display());
+}
+
+/// The output of `command`, which must exit within [`RESPONSE_TIMEOUT`]:
+/// past it the command is killed and the test fails, so a read that waits
+/// on a FIFO fails the test instead of holding it.
+pub fn output_within_bound(command: &mut Command) -> Output {
+    let mut child = command
+        .stdout(Stdio::piped())
+        .stderr(Stdio::piped())
+        .spawn()
+        .unwrap();
+    let deadline = std::time::Instant::now() + RESPONSE_TIMEOUT;
+    while child.try_wait().unwrap().is_none() {
+        if std::time::Instant::now() > deadline {
+            child.kill().unwrap();
+            child.wait().unwrap();
+            panic!("the command did not exit within {RESPONSE_TIMEOUT:?}");
+        }
+        thread::sleep(Duration::from_millis(20));
+    }
+    child.wait_with_output().unwrap()
+}
+
 /// `git <args>` in `dir`, isolated from the user's and the system's git
 /// configuration, with a fixed identity; it must succeed.
 pub fn git(dir: &Path, args: &[&str]) -> Output {

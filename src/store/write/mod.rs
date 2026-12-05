@@ -22,10 +22,11 @@ mod waiters;
 
 pub(crate) use access::Writer;
 pub(in crate::store) use commit::PendingWrite;
-pub(crate) use durable::{replace_file, replace_program, sync_dir};
+pub(crate) use durable::{replace_file, replace_program};
 #[cfg(any(test, feature = "bench"))]
 pub(in crate::store) use history::History;
 pub(crate) use history::HistoryFinding;
 pub(super) use lock::StoreLock;
 pub(in crate::store) use message::{CommitMessage, Tool};
+pub(crate) use migrate::BACKUP_REPORT_FILE;
 pub(crate) use past::{ByHand, GraphRange};

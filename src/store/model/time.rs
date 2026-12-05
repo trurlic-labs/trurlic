@@ -45,13 +45,13 @@ pub(crate) struct Timestamp {
 }
 
 /// The calendar date and time of day of a [`Timestamp`], to the second.
-pub(crate) struct Civil {
-    pub(crate) year: i64,
-    pub(crate) month: i64,
-    pub(crate) day: i64,
-    pub(crate) hour: i64,
-    pub(crate) minute: i64,
-    pub(crate) second: i64,
+pub(in crate::store) struct Civil {
+    pub(in crate::store) year: i64,
+    pub(in crate::store) month: i64,
+    pub(in crate::store) day: i64,
+    pub(in crate::store) hour: i64,
+    pub(in crate::store) minute: i64,
+    pub(in crate::store) second: i64,
 }
 
 /// Why a string is not a [`Timestamp`].
@@ -119,7 +119,7 @@ impl Timestamp {
         Self::new(secs, nanos - duration.subsec_nanos())
     }
 
-    pub(crate) fn civil(self) -> Civil {
+    pub(in crate::store) fn civil(self) -> Civil {
         let second_of_day = self.secs.rem_euclid(SECONDS_PER_DAY);
         let (year, month, day) = civil_from_days(self.secs.div_euclid(SECONDS_PER_DAY));
         Civil {

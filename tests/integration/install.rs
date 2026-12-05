@@ -245,10 +245,7 @@ fn a_symlink_a_directory_or_a_fifo_at_the_skill_s_path_is_refused_and_kept() {
             std::os::unix::fs::symlink(target, skill).unwrap();
         }),
         ("directory", |skill| fs::create_dir(skill).unwrap()),
-        ("fifo", |skill| {
-            let made = Command::new("mkfifo").arg(skill).status().unwrap();
-            assert!(made.success());
-        }),
+        ("fifo", crate::harness::fifo),
     ];
     for (kind, put) in make {
         let agent = Agent::new();

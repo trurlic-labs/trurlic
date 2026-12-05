@@ -4,32 +4,22 @@
 //! one journaled commit. This command tells a store before format 0.5 the
 //! placement, stated with `--placement` or read from the project's git; a
 //! later store, which states its own, is asked nothing. It takes the lock,
-//! keeps a copy of the old files beside `.trurlic/` with the report in it,
-//! and prints the report. What the migration takes out of the graph lives
-//! on only in that copy and its report, so both are flushed to disk before
-//! the commit.
+//! has the store keep the graph files as they were beside `.trurlic/` with
+//! the report (`Store::back_up`), and prints the report. What the migration
+//! takes out of the graph lives on only in that backup.
 
-use std::fs::{self, File};
-use std::io::{ErrorKind, Write};
-use std::path::{Path, PathBuf};
+use std::fs;
+use std::path::Path;
 
-use rayon::prelude::*;
-
-use crate::console::{diag, out};
+use crate::console::out;
 use crate::discovery::discover;
 use crate::store::{
-    FORMAT_VERSION, Fact, Loss, MigrationReport, PatternRecord, Placement, PlacementBasis,
-    PlacementSource, Store, Timestamp, sync_dir,
+    BACKUP_REPORT_FILE, FORMAT_VERSION, Fact, Loss, MigrationReport, PatternRecord, Placement,
+    PlacementBasis, PlacementSource,
 };
 use crate::{Error, Result};
 
 use super::{DryRun, graph_name, placement};
-
-/// The report's file in the backup directory.
-const REPORT_FILE: &str = "migration-report.txt";
-
-/// The backup names tried for one second before the last one's error stands.
-const MAX_BACKUPS_PER_SECOND: u32 = 100;
 
 /// Migrate the store above `cwd`. A store before format 0.5 is written
 /// `placement`, or without it the one git tells; a later store keeps the
@@ -59,12 +49,8 @@ pub(crate) fn migrate(cwd: &Path, dry_run: DryRun, placement: Option<Placement>)
         return up_to_date();
     };
     let lines = report(&migration.report, &graph_name(&store), DryRun::No);
-    // Copied under the lock, so no concurrent write can tear the copy.
-    let backup = backup_dir(&store)?;
-    if let Err(e) = back_up(store.root(), &backup, &lines) {
-        let _ = fs::remove_dir_all(&backup);
-        return Err(e);
-    }
+    let text: String = lines.iter().map(|line| format!("{line}\n")).collect();
+    let backup = store.back_up(&lock, &migration, &text)?;
     match store.commit_migration(&lock, migration) {
         Ok(_) => {}
         // Recorded in the journal: the migration lands, and the copy stays.
@@ -79,7 +65,7 @@ pub(crate) fn migrate(cwd: &Path, dry_run: DryRun, placement: Option<Placement>)
     print(&lines)?;
     let name = Path::new(backup.file_name().unwrap_or_default()).display();
     out!("backup: {name}/")?;
-    out!("report: {name}/{REPORT_FILE}")?;
+    out!("report: {name}/{BACKUP_REPORT_FILE}")?;
     Ok(())
 }
 
@@ -281,84 +267,4 @@ fn quoted(text: &str) -> String {
 fn list(names: &[String]) -> String {
     let quoted: Vec<String> = names.iter().map(|name| quoted(name)).collect();
     format!("[{}]", quoted.join(", "))
-}
-
-/// A new directory beside the store for its backup: `.trurlic-backup-`
-/// and the UTC time to the second in ISO 8601 basic format
-/// (`20250601T103000`), which has no `:` for Windows to refuse, with `-2`,
-/// `-3` and on appended while the name is taken, so a backup never lands in
-/// an earlier one.
-fn backup_dir(store: &Store) -> Result<PathBuf> {
-    let now = Timestamp::now()?.civil();
-    let name = format!(
-        ".trurlic-backup-{:04}{:02}{:02}T{:02}{:02}{:02}",
-        now.year, now.month, now.day, now.hour, now.minute, now.second
-    );
-    let (parent, _) = store.parent_and_name()?;
-    let mut path = parent.join(&name);
-    for suffix in 2..=MAX_BACKUPS_PER_SECOND {
-        match fs::create_dir(&path) {
-            Err(e) if e.kind() == ErrorKind::AlreadyExists => {
-                path = parent.join(format!("{name}-{suffix}"));
-            }
-            created => return created.map(|()| path).map_err(Error::io(parent)),
-        }
-    }
-    fs::create_dir(&path).map_err(Error::io(&path))?;
-    Ok(path)
-}
-
-/// Copy the store at `root` to `backup` with the report `lines` in it, all
-/// flushed to disk.
-fn back_up(root: &Path, backup: &Path, lines: &[String]) -> Result<()> {
-    copy_dir_recursive(root, backup)?;
-    let path = backup.join(REPORT_FILE);
-    // A new file: a store file of that name is in the copy already.
-    let written = File::create_new(&path).and_then(|mut file| {
-        for line in lines {
-            writeln!(file, "{line}")?;
-        }
-        file.sync_all()
-    });
-    written.map_err(Error::io(&path))?;
-    sync_dir(backup).map_err(Error::io(backup))?;
-    let parent = backup.parent().unwrap_or(backup);
-    sync_dir(parent).map_err(Error::io(parent))
-}
-
-/// Copy the directory `src` to `dst`, but for `.state/` and the graph's
-/// repository `.git/`, every file flushed. The files of a directory are
-/// copied in parallel: each flush waits on the disk, and a store holds
-/// hundreds of files.
-fn copy_dir_recursive(src: &Path, dst: &Path) -> Result<()> {
-    fs::create_dir_all(dst).map_err(Error::io(dst))?;
-    let mut files = Vec::new();
-    for entry in fs::read_dir(src).map_err(Error::io(src))? {
-        let entry = entry.map_err(Error::io(src))?;
-        let src_path = entry.path();
-        let dst_path = dst.join(entry.file_name());
-        let ft = entry.file_type().map_err(Error::io(&src_path))?;
-        if ft.is_symlink() {
-            // Skip symlinks rather than follow them out of the store tree; warn
-            // so an incomplete backup is never silent.
-            diag!(
-                "warning: backup skipped symlink {}; copy its target if needed",
-                src_path.display()
-            );
-        } else if ft.is_dir() {
-            // Skip .state/, which holds the lock, temp files and the journal,
-            // and .git/, whose history the migration's commit extends.
-            if entry.file_name() != ".state" && entry.file_name() != ".git" {
-                copy_dir_recursive(&src_path, &dst_path)?;
-            }
-        } else {
-            files.push((src_path, dst_path));
-        }
-    }
-    files.par_iter().try_for_each(|(from, to)| {
-        fs::copy(from, to)
-            .and_then(|_| File::open(to)?.sync_all())
-            .map_err(Error::io(to))
-    })?;
-    sync_dir(dst).map_err(Error::io(dst))
 }

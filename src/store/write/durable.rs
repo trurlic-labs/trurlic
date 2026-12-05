@@ -45,7 +45,7 @@ fn temp_name() -> String {
 
 /// Write `bytes` to a new file at `path` and flush them to disk, removing
 /// the file when either fails.
-fn stage_at(path: &Path, bytes: &[u8]) -> io::Result<()> {
+pub(super) fn stage_at(path: &Path, bytes: &[u8]) -> io::Result<()> {
     let written = File::create_new(path).and_then(|mut file| {
         file.write_all(bytes)?;
         file.sync_data()
@@ -137,14 +137,14 @@ pub(super) fn place(staged: &Path, target: &Path) -> Result<()> {
 /// Flush `dir`'s entries, so the renames and removals in it survive a
 /// power loss.
 #[cfg(unix)]
-pub(crate) fn sync_dir(dir: &Path) -> io::Result<()> {
+pub(super) fn sync_dir(dir: &Path) -> io::Result<()> {
     File::open(dir)?.sync_all()
 }
 
 /// std opens no directory handle on Windows, so there is nothing to flush;
 /// renames there are as durable as NTFS makes them.
 #[cfg(not(unix))]
-pub(crate) fn sync_dir(_dir: &Path) -> io::Result<()> {
+pub(super) fn sync_dir(_dir: &Path) -> io::Result<()> {
     Ok(())
 }
 
