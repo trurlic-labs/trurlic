@@ -7,7 +7,8 @@ alternatives = [
     "Pair files by git's rename detection over the graph's log: it pairs by bytes alike, so a rename whose batch rewrote the text goes unpaired and two decisions much alike are paired",
     "Pair an ambiguous match by name order or by the first match: two decisions of one batch renamed together could be swapped, and one's mark carried to the other",
 ]
-status = "proposed"
+status = "accepted"
+accepted_via = "ui"
 origin = "under shared a rename through apply is a revision from its old name"
 created = "2026-12-05T15:05:46.323025486Z"
 anchors = [
