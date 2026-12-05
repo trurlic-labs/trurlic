@@ -1019,12 +1019,16 @@ fn init_below_a_graph_is_refused_naming_it() {
     }
 }
 
-/// A tracked graph keeps `.state/` out of git with a `.gitignore` of its
-/// own, so `git add .trurlic` adds no lock in any clone, and the project's
-/// files stay as they were.
+/// A tracked graph keeps `.state/` and the rename probes a stopped write
+/// leaves out of git with a `.gitignore` of its own, so `git add .trurlic`
+/// adds no lock and no probe in any clone, and the project's files stay as
+/// they were.
 #[test]
 fn a_tracked_graph_ignores_its_state_itself_and_the_project_s_files_stay() {
     let project = Project::init_uncommitted();
+    for dir in ["", "components/", "decisions/"] {
+        project.write(&format!("{dir}.trurlic-probe"), "");
+    }
 
     git(project.path(), &["add", ".trurlic"]);
 
@@ -1033,7 +1037,7 @@ fn a_tracked_graph_ignores_its_state_itself_and_the_project_s_files_stay() {
         String::from_utf8(listed.stdout).unwrap(),
         ".trurlic/.gitignore\n.trurlic/project.toml\n"
     );
-    assert_eq!(project.read(".gitignore"), "/.state/\n");
+    assert_eq!(project.read(".gitignore"), "/.state/\n.trurlic-probe\n");
     assert!(!project.path().join(".gitignore").exists());
 }
 

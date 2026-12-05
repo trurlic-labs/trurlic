@@ -50,8 +50,9 @@ impl Store {
 /// The name of the empty file [`Store::check_renames_into`] renames into a
 /// directory. One name, so a probe a crash left there is replaced and
 /// removed by the next commit into that directory; no load reads it, its
-/// name not ending in `.toml`.
-const PROBE_NAME: &str = ".trurlic-probe";
+/// name not ending in `.toml`, and a tracked graph's `.gitignore` keeps it
+/// out of the project's git.
+pub(super) const PROBE_NAME: &str = ".trurlic-probe";
 
 /// A name no other staged file of any process has: this process's id and
 /// a counter.

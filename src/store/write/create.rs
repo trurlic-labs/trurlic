@@ -11,15 +11,16 @@ use std::path::Path;
 
 use crate::{Error, Result};
 
-use super::durable::{stage_at, sync_dir, temp_name};
+use super::durable::{PROBE_NAME, stage_at, sync_dir, temp_name};
 use crate::store::format::Store;
 use crate::store::model::{COMPONENTS_DIR, DECISIONS_DIR, FORMAT_VERSION, STATE_DIR, STORE_DIR};
 use crate::store::model::{Hooks, Ownership, Quality};
 use crate::store::model::{Placement, Project};
 
 /// The file of a tracked graph that keeps its `.state/`, which holds the
-/// lock, the journal and the index's cache, out of the project's git in
-/// every clone.
+/// lock, the journal and the index's cache, and the rename probe a stopped
+/// write leaves in the graph directory or a node directory, out of the
+/// project's git in every clone.
 const GITIGNORE: &str = ".gitignore";
 
 impl Store {
@@ -64,7 +65,7 @@ impl Store {
         match placement {
             Placement::Tracked => {
                 let path = self.root.join(GITIGNORE);
-                let ignored = format!("/{STATE_DIR}/\n");
+                let ignored = format!("/{STATE_DIR}/\n{PROBE_NAME}\n");
                 stage_at(&path, ignored.as_bytes()).map_err(Error::io(&path))?;
             }
             Placement::Shared => self.create_repository(&lock)?,
