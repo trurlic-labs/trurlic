@@ -330,6 +330,42 @@ pub fn accept_in_history(graph: &Path) {
     );
 }
 
+/// `names` accepted by the owner through the form an eliciting client is
+/// sent, one call each, every form answered `accept`.
+pub fn accept_through_form(project: &Project, names: &[&str]) {
+    let calls: Vec<Value> = names
+        .iter()
+        .map(|name| json!({ "names": [name] }))
+        .collect();
+    answer_through_form(project, &calls);
+}
+
+/// `accept` called with each of `calls`, its arguments, through an
+/// eliciting client, every form answered `accept`.
+pub fn answer_through_form(project: &Project, calls: &[Value]) {
+    let capabilities = json!({ "elicitation": {} });
+    let (mut client, _) = McpClient::connect_declaring(project, &[], capabilities);
+    for arguments in calls {
+        let call = client.next_id();
+        client.send(&json!({
+            "jsonrpc": "2.0", "id": call, "method": "tools/call",
+            "params": { "name": "accept", "arguments": arguments },
+        }));
+        loop {
+            let message = client.receive();
+            if message["id"] == call {
+                assert_ne!(message["result"]["isError"], true, "{message}");
+                break;
+            }
+            assert_eq!(message["method"], "elicitation/create", "{message}");
+            client.send(&json!({
+                "jsonrpc": "2.0", "id": message["id"],
+                "result": { "action": "accept", "content": { "answer": "accept" } },
+            }));
+        }
+    }
+}
+
 /// The commit messages of the repository of the graph directory `graph`,
 /// newest first, each without its final line break.
 pub fn graph_log(graph: &Path) -> Vec<String> {

@@ -13,7 +13,7 @@ use super::finding::{
     Checked, Class, Finding, InTree, Kind, KindName, NotTest, Part, Replaced, Unasked, Unread,
     Verdict,
 };
-use super::trees::{Asked, Decisions, Here, named};
+use super::trees::{Asked, Decisions, Here, Named, named};
 
 /// The files of its kind that define a name, at least, for an anchor whose
 /// symbol is that name alone, resolved through a suffix, to be weak.
@@ -27,16 +27,16 @@ pub(crate) fn findings<'s>(
     here: &Here<'s, '_>,
     asked: &Asked<'s>,
 ) -> Vec<Finding<'s, Checked>> {
-    judged(decisions, here, &asked.replaced, |anchor, accepted| {
-        if !accepted {
+    judged(decisions, here, &asked.replaced, |named| {
+        if !named.accepted {
             return Some(Checked::Planned);
         }
-        Some(match asked.holder(anchor) {
+        Some(match asked.holder(named.anchor) {
             // clone: a finding outlives the facts it is judged from.
             Some(worktree) => Checked::Pending(worktree.clone()),
             None => {
                 // clone: each finding owns its repair, which decisions share.
-                let repair = asked.repairs.get(anchor).cloned();
+                let repair = asked.repairs.get(named.anchor).cloned();
                 // clone: each finding unrepaired owns why, which all share.
                 let unrepaired = repair.is_none().then(|| asked.unrepaired.clone());
                 Checked::Stale {
@@ -55,19 +55,21 @@ pub(crate) fn unasked<'s>(
     decisions: &Decisions<'s>,
     here: &Here<'s, '_>,
 ) -> Vec<Finding<'s, Unasked>> {
-    judged(decisions, here, &BTreeSet::new(), |_, accepted| {
-        accepted.then_some(Unasked)
+    judged(decisions, here, &BTreeSet::new(), |named| {
+        named.accepted.then_some(Unasked)
     })
 }
 
-/// The decisions of `decisions` with an anchor or a test missing in the
-/// calling tree, each judged as a text never accepted is, whatever its
-/// status: what an accept of a proposed text refuses, a revision's
-/// included, whose missing anchor `check` calls stale. Git is not asked:
-/// code that another tree holds is not written here.
+/// The decisions of `decisions` with an anchor or a test of their own
+/// text missing in the calling tree, each judged as a text never accepted
+/// is, whatever its status: what an accept of a proposed text refuses, a
+/// revision's included, whose missing anchor `check` calls stale. The
+/// test of an accepted proof that a revision replaces or drops is not
+/// judged, since the accept leaves it. Git is not asked: code that another
+/// tree holds is not written here.
 pub(crate) fn planned<'s>(decisions: &Decisions<'s>, here: &Here<'s, '_>) -> BTreeSet<&'s str> {
-    let found = judged(decisions, here, &BTreeSet::new(), |_, _| {
-        Some(InTree::Planned)
+    let found = judged(decisions, here, &BTreeSet::new(), |named| {
+        named.own.then_some(InTree::Planned)
     });
     let planned = found
         .into_iter()
@@ -175,20 +177,20 @@ fn replaced(anchor: &Anchor, target: &Target, facts: &CodeFacts) -> Option<Repla
 }
 
 /// The findings of `decisions`' anchors and of the tests their proofs
-/// name ([`named`]), a missing one judged by `missing` from whether it is
-/// judged as a decision ever accepted judges its anchors, one of
-/// `replaced` replaced, sorted.
+/// name ([`named`]), a missing one judged by `missing` from how it is
+/// named, one of `replaced` replaced, sorted.
 fn judged<'s, V: Verdict>(
     decisions: &Decisions<'s>,
     here: &Here<'s, '_>,
     replaced: &BTreeSet<&'s Anchor>,
-    missing: impl Fn(&Anchor, bool) -> Option<V>,
+    missing: impl Fn(Named<'s>) -> Option<V>,
 ) -> Vec<Finding<'s, V>> {
     let spread = here.facts.spread(here.resolutions.keys().copied());
-    let judge = |part: Part, anchor: &Anchor, accepted: bool| -> Option<Kind<V>> {
+    let judge = |named: Named<'s>| -> Option<Kind<V>> {
+        let anchor = named.anchor;
         let resolution = here.resolutions.get(anchor)?;
         if let Resolution::Resolved(target) = resolution {
-            if let Some(kind) = tested(part, target) {
+            if let Some(kind) = tested(named.part, target) {
                 return Some(kind);
             }
             if replaced.contains(anchor) {
@@ -197,7 +199,7 @@ fn judged<'s, V: Verdict>(
             let files = *spread.get(anchor)?;
             return (files >= WEAK_FILES).then_some(Kind::Weak(files));
         }
-        unresolved(resolution, || missing(anchor, accepted))
+        unresolved(resolution, || missing(named))
     };
     let mut found: Vec<Finding<'s, V>> = decisions
         .iter()
@@ -208,7 +210,7 @@ fn judged<'s, V: Verdict>(
                     decision: name,
                     part: named.part,
                     anchor: named.anchor,
-                    kind: judge(named.part, named.anchor, named.accepted)?,
+                    kind: judge(named)?,
                 })
             })
         })

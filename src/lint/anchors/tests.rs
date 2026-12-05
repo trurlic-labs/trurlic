@@ -716,6 +716,64 @@ fn a_proposed_revision_has_its_anchors_judged_as_accepted() {
     );
 }
 
+/// An accept of a proposed text is refused while a test that text names
+/// is not written: a revision's own test, kept from the accepted proof or
+/// new, and a never accepted decision's; never the test of an accepted
+/// proof that the revision replaces or drops, which the accept leaves.
+#[test]
+fn an_accept_is_planned_by_the_tests_of_its_own_text_alone() {
+    let here = facts(&[("tests.rs", TESTED)], &[]);
+    let mut dropped = proved(
+        StatusName::Proposed,
+        "tests.rs::tests::holds",
+        Some("tests.rs::tests::gone"),
+    );
+    dropped.proof = None;
+    let decisions = [
+        (
+            "replaced",
+            proved(
+                StatusName::Proposed,
+                "tests.rs::tests::holds",
+                Some("tests.rs::tests::gone"),
+            ),
+        ),
+        ("dropped", dropped),
+        (
+            "kept",
+            proved(
+                StatusName::Proposed,
+                "tests.rs::tests::gone",
+                Some("tests.rs::tests::gone"),
+            ),
+        ),
+        (
+            "unwritten",
+            proved(
+                StatusName::Proposed,
+                "tests.rs::tests::later",
+                Some("tests.rs::tests::holds"),
+            ),
+        ),
+        (
+            "never",
+            proved(StatusName::Proposed, "tests.rs::tests::later", None),
+        ),
+        (
+            "written",
+            proved(StatusName::Proposed, "tests.rs::tests::holds", None),
+        ),
+    ];
+    let named: Vec<(&str, &Decision)> = decisions.iter().map(|(n, d)| (*n, d)).collect();
+
+    let found = planned(&named, &Here::of(&named, &here));
+
+    assert_eq!(
+        found.into_iter().collect::<Vec<_>>(),
+        ["kept", "never", "unwritten"]
+    );
+}
+
 /// A file only an anchor brought into the facts, one the walk passed over,
 /// is not counted: the count is the tree's whatever decisions are judged.
 #[test]
