@@ -1,17 +1,17 @@
 component = "store"
-choice = "The store follows no symlink inside the graph directory: its files open with O_NOFOLLOW, and components/, decisions/, .state/, its tmp/ and its cache must be directories at their names"
-reason = "git checks out a symlink a cloned repository holds. A node file linked to /proc/self/environ or a credentials file would be parsed, its TOML error quoting those bytes in every tool result, a linked decisions/ would load another directory's files, and a linked .state/ would take the lock, the temp files and the cache into its target. A symlinked node file or project.toml fails the load as NotAFile, as a FIFO does: no read of it as its type leaves its target unread. A symlinked directory is NotADirectory, judged by is_dir_at at its name before it is listed or made. A directory swapped for a symlink after that judgement is followed, because std opens no file relative to a directory's handle without unsafe code. The graph directory is reached by its real path, so a .trurlic symlink is followed. A symlinked .state/waiters/ holds no ticket and costs the order alone."
+choice = "The store follows no symlink inside the graph directory: its files open with O_NOFOLLOW, components/, decisions/, .state/ and its tmp/ must be directories at their names, a cache that is none a miss"
+reason = "git checks out a symlink a cloned repository holds. A node file linked to /proc/self/environ or a credentials file would be parsed, its TOML error quoting those bytes in every tool result, a linked decisions/ would load another directory's files, and a linked .state/ would take the lock, the temp files and the cache into its target. A symlinked node file or project.toml fails the load as NotAFile, as a FIFO does. A symlinked directory is NotADirectory, judged by is_dir_at at its name before it is listed or made. The cache is never authoritative: a symlinked .state/symbols/ is read as a miss and its write is a warning. A directory swapped for a symlink after that judgement is followed, because std opens no file relative to a directory's handle without unsafe code. A .trurlic symlink is followed. A symlinked .state/waiters/ holds no ticket and costs the order alone."
 alternatives = [
     "A symlinked node file as a validation issue: the load would skip it, so its decision drops out of every brief and the edges to it read as dangling",
     "openat with O_NOFOLLOW and O_DIRECTORY on each directory, its files opened relative to that handle: it closes the swap, and needs unsafe code or a new dependency such as rustix",
     "Canonicalize each path and require it under the graph directory: a second walk of every name per read, with the swap after it as open as before",
 ]
-status = "accepted"
-accepted_via = "ui"
-origin = "the store follows no symlink inside its graph directory"
+status = "proposed"
+origin = "the index's cache is read through no symlink"
 created = "2026-12-05T16:14:14.245978534Z"
 anchors = [
     { file = "src/error.rs", symbol = "Error::NotADirectory" },
+    { file = "src/store/cache.rs", symbol = "Store::read_symbols" },
     { file = "src/store/format/layout.rs", symbol = "is_dir_at" },
     { file = "src/store/format/layout.rs", symbol = "make_dir" },
     { file = "src/store/format/load.rs", symbol = "read_dir_if_present" },
@@ -22,5 +22,19 @@ depends_on = [
 ]
 
 [proof.test]
+file = "src/store/format/load.rs"
+symbol = "tests::a_node_directory_that_is_a_symlink_fails_the_load_unlisted"
+
+[accepted_text]
+choice = "The store follows no symlink inside the graph directory: its files open with O_NOFOLLOW, and components/, decisions/, .state/, its tmp/ and its cache must be directories at their names"
+reason = "git checks out a symlink a cloned repository holds. A node file linked to /proc/self/environ or a credentials file would be parsed, its TOML error quoting those bytes in every tool result, a linked decisions/ would load another directory's files, and a linked .state/ would take the lock, the temp files and the cache into its target. A symlinked node file or project.toml fails the load as NotAFile, as a FIFO does: no read of it as its type leaves its target unread. A symlinked directory is NotADirectory, judged by is_dir_at at its name before it is listed or made. A directory swapped for a symlink after that judgement is followed, because std opens no file relative to a directory's handle without unsafe code. The graph directory is reached by its real path, so a .trurlic symlink is followed. A symlinked .state/waiters/ holds no ticket and costs the order alone."
+alternatives = [
+    "A symlinked node file as a validation issue: the load would skip it, so its decision drops out of every brief and the edges to it read as dangling",
+    "openat with O_NOFOLLOW and O_DIRECTORY on each directory, its files opened relative to that handle: it closes the swap, and needs unsafe code or a new dependency such as rustix",
+    "Canonicalize each path and require it under the graph directory: a second walk of every name per read, with the swap after it as open as before",
+]
+accepted_via = "ui"
+
+[accepted_text.proof.test]
 file = "src/store/format/load.rs"
 symbol = "tests::a_node_directory_that_is_a_symlink_fails_the_load_unlisted"

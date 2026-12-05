@@ -20,7 +20,7 @@ use std::sync::atomic::{AtomicU64, Ordering};
 
 use crate::{Error, Result};
 
-use crate::store::format::{Store, make_dir, read_regular_nofollow};
+use crate::store::format::{Store, is_dir_at, make_dir, read_regular_nofollow};
 use crate::store::write::StoreLock;
 
 /// The directory of the cache, in `.state/`.
@@ -69,9 +69,13 @@ impl Store {
 
     /// The bytes of the entry `key` names; `None` when there is none, or
     /// it is no regular file or a symlink, is over `max_bytes` (the largest
-    /// entry the caller's file can have) or cannot be read.
+    /// entry the caller's file can have) or cannot be read, and when the
+    /// cache's directory is no directory at its name ([`is_dir_at`]), as a
+    /// symlink: nothing is read through it.
     pub(crate) fn read_symbols(&self, key: SymbolsKey, max_bytes: usize) -> Option<Vec<u8>> {
-        read_regular_nofollow(&self.symbols_dir().join(key.to_string()), max_bytes).ok()
+        let dir = self.symbols_dir();
+        is_dir_at(&dir).ok().filter(|&is_dir| is_dir)?;
+        read_regular_nofollow(&dir.join(key.to_string()), max_bytes).ok()
     }
 
     /// Write each of `entries` over its key's name, and remove everything
@@ -248,7 +252,8 @@ mod tests {
     }
 
     // Through the link a write would put its entries in the directory it
-    // leads to, and prune that directory's files as strays.
+    // leads to, and prune that directory's files as strays, and a read
+    // would take an entry from it.
     #[cfg(unix)]
     #[test]
     fn a_cache_directory_that_is_a_symlink_is_refused_and_its_target_kept() {
@@ -258,7 +263,10 @@ mod tests {
         let outside = tmp.path().join("outside");
         fs::create_dir(&outside).unwrap();
         fs::write(outside.join("kept"), b"kept").unwrap();
+        fs::write(outside.join(key(1).to_string()), b"planted").unwrap();
         std::os::unix::fs::symlink(&outside, store.symbols_dir()).unwrap();
+
+        assert_eq!(store.read_symbols(key(1), 64), None);
 
         let written = store.write_symbols(
             &lock,
@@ -270,11 +278,12 @@ mod tests {
             matches!(&written, Err(Error::NotADirectory { path }) if *path == store.symbols_dir()),
             "{written:?}"
         );
-        let left: Vec<_> = fs::read_dir(&outside)
+        let mut left: Vec<_> = fs::read_dir(&outside)
             .unwrap()
             .map(|entry| entry.unwrap().file_name())
             .collect();
-        assert_eq!(left, ["kept"]);
+        left.sort();
+        assert_eq!(left, [key(1).to_string().as_str(), "kept"]);
     }
 
     #[test]
