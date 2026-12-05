@@ -336,8 +336,8 @@ pub enum Error {
     JournalTooLarge { bytes: usize, max: usize },
 
     #[error(
-        "cannot apply the commit recorded in {}: {detail}; delete that file to drop \
-         the commit, then run `trurlic check`",
+        "cannot finish the write recorded in {}: {detail}. Deleting that journal drops the \
+         write and leaves every file as it is now; then run `trurlic check`",
         journal.display()
     )]
     BadJournal { journal: PathBuf, detail: String },

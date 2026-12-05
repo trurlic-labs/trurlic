@@ -339,7 +339,7 @@ mod tests {
         let write = store
             .prepare_write(&store.component_path("auth"), &sample_component())
             .unwrap();
-        let journal = store.stage_commit(&lock, &[write], &[]).unwrap();
+        let journal = store.stage_as_read(&lock, &[write], &[]);
         store.write_journal(&lock, &journal).unwrap();
         drop(lock);
 
