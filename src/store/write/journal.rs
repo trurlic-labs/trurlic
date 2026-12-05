@@ -38,7 +38,7 @@ use super::lock::StoreLock;
 use super::message::CommitMessage;
 use crate::store::format::{ReadFailure, read_regular_nofollow};
 use crate::store::format::{Store, StorePathFault};
-use crate::store::model::limits::MAX_NODE_FILE_BYTES;
+use crate::store::model::limits::{MAX_JOURNAL_BYTES, MAX_NODE_FILE_BYTES};
 
 /// A write's file operations and its history commit. Paths are relative to
 /// the store root.
@@ -131,6 +131,16 @@ pub(super) fn read_if_regular(path: &Path, max: usize) -> Result<Option<Vec<u8>>
         Ok(bytes) => Ok(Some(bytes)),
         Err(ReadFailure::Io(source)) if source.kind() == ErrorKind::NotFound => Ok(None),
         Err(failure) => Err(failure.at(path)),
+    }
+}
+
+/// What a journal that does not parse says: the parser's message and the
+/// byte it stopped at, never the line it quotes, which a journal can make
+/// as long as [`MAX_JOURNAL_BYTES`].
+fn unparsed(error: &toml::de::Error) -> String {
+    match error.span() {
+        Some(span) => format!("{} at byte {}", error.message(), span.start),
+        None => error.message().to_owned(),
     }
 }
 
@@ -263,7 +273,8 @@ impl Store {
         sync_dir(&state_dir).map_err(|e| self.pending(Error::io(&state_dir)(e)))
     }
 
-    /// `journal` staged and renamed onto `.state/txn.toml`, not flushed.
+    /// `journal` staged and renamed onto `.state/txn.toml`, not flushed;
+    /// refused past [`MAX_JOURNAL_BYTES`], which a read of it holds it to.
     fn place_journal(&self, journal: &Journal) -> Result<()> {
         let path = self.journal_path();
         let text = toml::to_string(journal).map_err(|source| Error::TomlSerialize {
@@ -271,6 +282,12 @@ impl Store {
             path: path.clone(),
             source,
         })?;
+        if text.len() > MAX_JOURNAL_BYTES {
+            return Err(Error::JournalTooLarge {
+                bytes: text.len(),
+                max: MAX_JOURNAL_BYTES,
+            });
+        }
         place(&self.stage(text.as_bytes())?, &path)
     }
 
@@ -401,13 +418,23 @@ impl Store {
         }
     }
 
+    /// The journal a stopped writer left, `None` when there is none; one
+    /// past [`MAX_JOURNAL_BYTES`], which no write leaves, is refused unread.
     fn read_journal(&self) -> Result<Option<Journal>> {
-        // No limit bounds a journal: its writes grow with the graph.
-        let Some(bytes) = read_if_regular(&self.journal_path(), usize::MAX)? else {
-            return Ok(None);
+        let path = self.journal_path();
+        let bytes = match read_regular_nofollow(&path, MAX_JOURNAL_BYTES) {
+            Ok(bytes) => bytes,
+            Err(ReadFailure::Io(source)) if source.kind() == ErrorKind::NotFound => {
+                return Ok(None);
+            }
+            Err(ReadFailure::TooLarge { bytes, max }) => {
+                let detail = format!("it holds {bytes} bytes, past the {max} a journal may hold");
+                return Err(self.bad_journal(detail));
+            }
+            Err(failure) => return Err(failure.at(&path)),
         };
         let journal: Journal =
-            toml::from_slice(&bytes).map_err(|e| self.bad_journal(e.to_string()))?;
+            toml::from_slice(&bytes).map_err(|e| self.bad_journal(unparsed(&e)))?;
         if let Some(path) = journal.escaping_path() {
             return Err(self.bad_journal(format!("`{}` leaves the store", path.display())));
         }
@@ -479,6 +506,9 @@ mod tests {
     use super::super::message::Tool;
     use super::*;
     use crate::store::Placement;
+    use crate::store::model::limits::{
+        MAX_JOURNAL_BYTES, MAX_LISTED_NAME_BYTES, MAX_NAME_BYTES, MAX_ORIGIN_BYTES,
+    };
     use crate::store::testing::{
         changed_in, graph_git, graph_log, sample_component, setup_store, shared_store,
     };
@@ -528,6 +558,82 @@ id = "89abcdef0123456789abcdef0123456789abcdef"
         let text = toml::to_string(&tracked).unwrap();
         assert!(!text.contains("history"), "{text}");
         assert_eq!(toml::from_str::<Journal>(&text).unwrap(), tracked);
+    }
+
+    /// The journal of a write and a removal at the longest name a load
+    /// lists, each of its characters one the journal escapes in six bytes,
+    /// with their history step under `shared` and the longest temp name.
+    fn widest_journal_entries() -> usize {
+        let name = "\u{1}".repeat(MAX_LISTED_NAME_BYTES / 4);
+        let path = format!("decisions/{name}.toml");
+        let escaped = toml::Value::String(path.clone()).to_string();
+        let hash = "f".repeat(64);
+        let text = format!(
+            "remove = [{escaped}]\n\n[[write]]\ntemp = \".state/tmp/{}-{}\"\ntarget = {escaped}\n\
+             blake3 = \"{hash}\"\n\n[history]\nparent = \"{hash}\"\nremove = [{escaped}]\n\n\
+             [history.message]\ntool = \"apply\"\norigin = \"{}\"\n\n[[history.blob]]\n\
+             path = {escaped}\nid = \"{hash}\"\n",
+            u32::MAX,
+            u64::MAX,
+            "o".repeat(MAX_ORIGIN_BYTES),
+        );
+        let journal: Journal = toml::from_str(&text).unwrap();
+        assert_eq!(journal.writes[0].target, PathBuf::from(&path));
+        toml::to_string(&journal).unwrap().len()
+    }
+
+    #[test]
+    fn a_write_of_4500_files_and_4500_removals_at_the_longest_names_fits_the_journal_cap() {
+        let bytes = widest_journal_entries() * 4_500;
+
+        assert!(bytes <= MAX_JOURNAL_BYTES, "{bytes} bytes");
+    }
+
+    /// A journal past the cap, sparse as a file a crash or a hand leaves,
+    /// is refused unread: its bytes would be held whole and parsed.
+    #[test]
+    fn a_journal_past_the_cap_is_refused_unread() {
+        let tmp = TempDir::new().unwrap();
+        let store = setup_store(tmp.path());
+        let past = u64::try_from(MAX_JOURNAL_BYTES).unwrap() + 1;
+        fs::File::create(store.journal_path())
+            .unwrap()
+            .set_len(past)
+            .unwrap();
+
+        let err = store
+            .replay_journal(&store.lock().unwrap(), PendingHistory::Fail)
+            .unwrap_err();
+
+        assert!(
+            matches!(&err, Error::BadJournal { detail, .. } if detail.contains(&MAX_JOURNAL_BYTES.to_string())),
+            "{err}"
+        );
+    }
+
+    /// A write whose journal would pass the cap is refused before its
+    /// commit point, with nothing staged left.
+    #[test]
+    fn a_journal_past_the_cap_is_not_written() {
+        let tmp = TempDir::new().unwrap();
+        let store = setup_store(tmp.path());
+        let name = "r".repeat(MAX_NAME_BYTES);
+        let removes = vec![
+            PathBuf::from(format!("decisions/{name}.toml"));
+            MAX_JOURNAL_BYTES / MAX_NAME_BYTES
+        ];
+        let mut journal = stage_component(&store, "auth");
+        journal.removes = removes;
+        let lock = store.lock().unwrap();
+
+        let err = store.write_journal(&lock, &journal).unwrap_err();
+
+        assert!(
+            matches!(err, Error::JournalTooLarge { bytes, max: MAX_JOURNAL_BYTES } if bytes > MAX_JOURNAL_BYTES),
+            "{err}"
+        );
+        assert!(!store.has_journal().unwrap());
+        assert_eq!(fs::read_dir(store.tmp_dir()).unwrap().count(), 0);
     }
 
     /// A journal names paths and object names that reach the file system

@@ -206,21 +206,4 @@ mod tests {
         assert_eq!(followed.unwrap(), b"a = 1\n");
         assert!(is_not_a_file(&refused), "{refused:?}");
     }
-
-    /// A sparse file larger than memory under no cap fails the read with
-    /// an I/O failure instead of aborting the process.
-    #[test]
-    fn a_file_too_large_to_hold_is_an_io_failure_not_an_abort() {
-        let tmp = TempDir::new().unwrap();
-        let path = tmp.path().join("txn.toml");
-        fs::File::create(&path).unwrap().set_len(1 << 40).unwrap();
-
-        let failed = read_regular(&path, usize::MAX);
-
-        let kind = match &failed {
-            Err(ReadFailure::Io(error)) => Some(error.kind()),
-            _ => None,
-        };
-        assert_eq!(kind, Some(io::ErrorKind::OutOfMemory), "{failed:?}");
-    }
 }

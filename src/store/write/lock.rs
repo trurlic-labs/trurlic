@@ -213,12 +213,16 @@ impl Store {
     }
 }
 
+/// Bytes of the lock file read for the holder's PID: a `u32` in decimal
+/// takes ten, and a larger file, which no holder writes, is read no further.
+const MAX_HOLDER_BYTES: u64 = 32;
+
 /// Name the holder from the PID it wrote. On Windows the holder's lock also
 /// blocks this read, so the detail falls back to the generic message.
 fn holder_detail(file: &mut File) -> String {
     let mut contents = String::new();
     let _ = file.seek(SeekFrom::Start(0));
-    let _ = file.read_to_string(&mut contents);
+    let _ = file.take(MAX_HOLDER_BYTES).read_to_string(&mut contents);
     match contents.trim().parse::<u32>() {
         Ok(pid) => format!("possibly held by PID {pid}"),
         Err(_) => "another trurlic process may be running".into(),
@@ -572,6 +576,18 @@ mod tests {
             .parse()
             .expect("lock file should contain PID");
         assert_eq!(pid, std::process::id());
+    }
+
+    /// A lock file with no end, as `/dev/zero` is, costs the waiter that
+    /// names its holder 32 bytes, where it was read whole.
+    #[cfg(unix)]
+    #[test]
+    fn the_holder_is_named_from_the_first_32_bytes_of_the_lock_file() {
+        let detail = crate::store::testing::within_bound(|| {
+            holder_detail(&mut File::open("/dev/zero").unwrap())
+        });
+
+        assert_eq!(detail, "another trurlic process may be running");
     }
 
     // A copy of the descriptor stands in for a child another thread forked

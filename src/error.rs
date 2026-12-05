@@ -328,6 +328,13 @@ pub enum Error {
     )]
     GraphIndexLocked { lock: PathBuf },
 
+    /// A write names more files than one journal holds, and wrote nothing.
+    #[error(
+        "the write names more files than one commit holds: its journal is {bytes} bytes, over \
+         the {max} a journal may hold, so nothing is written"
+    )]
+    JournalTooLarge { bytes: usize, max: usize },
+
     #[error(
         "cannot apply the commit recorded in {}: {detail}; delete that file to drop \
          the commit, then run `trurlic check`",
