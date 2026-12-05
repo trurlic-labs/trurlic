@@ -190,7 +190,7 @@ fn reading(
     file: Option<String>,
 ) -> Reading {
     let resolution = facts.resolve(named.anchor);
-    let target = match anchors::named_in_tree(&resolution, named.part, named.accepted) {
+    let target = match anchors::named_in_tree(&resolution, named.part) {
         Ok(target) => target,
         Err(kind) => return Reading::Finding(AnchorFinding::of(&kind, Unasked)),
     };

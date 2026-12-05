@@ -159,9 +159,9 @@ fn declare_held<T>(fields: &mut Shown<'_, T>, of: fn(&T) -> &ListedDecision) {
     let broken = "Whether it is broken: ever accepted, and a name breaks the rule that \
                   governs it, which `trurlic check` fails on.";
     fields.required("broken", broken, &Bool, move |t| &of(t).marks.broken);
-    let not_resolving = "Its anchors that do not resolve in this tree: missing on a decision ever \
-                      accepted, malformed or ambiguous. `check` tells a stale one from a pending \
-                      one.";
+    let not_resolving = "Its anchors that do not resolve in this tree: missing, whatever its \
+                         status, malformed or ambiguous. `check` tells a stale one from a pending \
+                         one, on a decision ever accepted.";
     fields.required("anchors_not_resolving", not_resolving, &Count, move |t| {
         &of(t).marks.anchors_not_resolving
     });

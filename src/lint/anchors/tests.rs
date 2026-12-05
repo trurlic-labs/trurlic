@@ -1,5 +1,7 @@
+use std::collections::BTreeMap;
+
 use super::finding::{Broken, Missing, NotTest, Replaced, Unread};
-use super::testing::decision;
+use super::testing::{anchor, decision};
 use super::*;
 use crate::code::testing::facts;
 use crate::code::{
@@ -26,7 +28,7 @@ fn judged(
             .map(ToString::to_string)
             .collect();
     };
-    let mut asked = Asked::new(here.unresolved(&named));
+    let mut asked = Asked::new(&here, &named);
     for tree in elsewhere {
         asked.read(tree);
     }
@@ -46,7 +48,7 @@ const LIB: &str = "pub struct Book { pages: u32 }\nimpl Book { fn pages(&self) -
 const SHELF: &str = "pub struct Shelf { pages: u32 }\n";
 
 /// The verdict follows the cause, which it keeps: a file or a symbol
-/// missing is stale on an accepted decision and planned on a proposed
+/// missing is stale on an accepted decision and unresolved on a proposed
 /// one; a symbol out of the grammar or on a directory is malformed, and a
 /// symbol on a file trurlic cannot read unverified, whatever the status.
 #[test]
@@ -79,7 +81,7 @@ fn the_verdict_on_an_anchor_that_names_nothing_follows_its_cause() {
     ];
     let decisions = [
         ("kept", decision(&anchors, StatusName::Accepted)),
-        ("planned", decision(&anchors, StatusName::Proposed)),
+        ("drafted", decision(&anchors, StatusName::Proposed)),
     ];
 
     let missing = [
@@ -113,38 +115,92 @@ fn the_verdict_on_an_anchor_that_names_nothing_follows_its_cause() {
             .iter()
             .map(|(at, why)| line("kept", "stale", at, why)),
     );
-    for name in ["kept", "planned"] {
+    expected.extend(
+        missing
+            .iter()
+            .map(|(at, why)| line("drafted", "unresolved", at, why)),
+    );
+    for name in ["drafted", "kept"] {
         expected.extend(
             broken
                 .iter()
                 .map(|(at, why)| line(name, "malformed", at, why)),
         );
     }
-    for name in ["kept", "planned"] {
+    for name in ["drafted", "kept"] {
         expected.extend(unread.iter().map(|(at, why)| {
             let why = format!("{why}, so what it names is not verified");
             line(name, "unverified", at, &why)
         }));
     }
-    expected.extend(
-        missing
-            .iter()
-            .map(|(at, why)| line("planned", "planned", at, why)),
-    );
     assert_eq!(judged(&decisions, &here, ASKED), expected);
 }
 
-/// With git not asked, an anchor that names nothing here on a decision
-/// ever accepted is unresolved, stale and pending alike, its cause kept,
-/// and one on a decision never accepted is no finding: only git tells
-/// them apart. Ambiguous and weak need no git and are judged alike.
+/// A missing anchor of a decision never accepted names the change git's
+/// history shows deleted what it names, a commit or a change not
+/// committed, and no more where it shows none; the same anchor of a
+/// decision ever accepted is stale, as it was. Each is asked of git's
+/// history alone, never of another worktree.
+#[test]
+fn an_unresolved_anchor_names_the_change_that_deleted_it() {
+    let here = facts(&[("src/lib.rs", LIB)], &[]);
+    let decisions = [
+        ("kept", decision(&["gone.rs"], StatusName::Accepted)),
+        (
+            "drafted",
+            decision(
+                &[
+                    "gone.rs",
+                    "src/lib.rs::close",
+                    "never.rs",
+                    "src/lib.rs::open",
+                ],
+                StatusName::Proposed,
+            ),
+        ),
+    ];
+    let named: Vec<(&str, &Decision)> = decisions.iter().map(|(n, d)| (*n, d)).collect();
+    let here = Here::of(&named, &here);
+    let asked = Asked::new(&here, &named);
+    let (gone, close) = (anchor("gone.rs"), anchor("src/lib.rs::close"));
+    let unaccepted: Vec<String> = asked.unaccepted().iter().map(ToString::to_string).collect();
+    let stale: Vec<String> = asked.stale().iter().map(ToString::to_string).collect();
+    let asked = asked.with_deleted(BTreeMap::from([
+        (&gone, Deleted::Commit("c0ffee".to_owned())),
+        (&close, Deleted::NotCommitted),
+    ]));
+
+    let found: Vec<String> = findings(&named, &here, &asked)
+        .iter()
+        .map(ToString::to_string)
+        .collect();
+
+    assert_eq!(unaccepted, ["gone.rs", "never.rs", "src/lib.rs::close"]);
+    assert_eq!(stale, ["gone.rs"]);
+    assert_eq!(
+        found,
+        [
+            "anchor `gone.rs` of `kept` is stale: nothing is at its path",
+            "anchor `gone.rs` of `drafted` is unresolved: nothing is at its path; commit `c0ffee` \
+             deleted it",
+            "anchor `never.rs` of `drafted` is unresolved: nothing is at its path",
+            "anchor `src/lib.rs::close` of `drafted` is unresolved: its file defines nothing its \
+             symbol names; a change not committed deleted it",
+        ]
+    );
+}
+
+/// With git not asked, an anchor that names nothing here is unresolved,
+/// stale, pending and never written alike, its cause kept, whatever its
+/// decision's status: only git tells them apart. Ambiguous and weak need
+/// no git and are judged alike.
 #[test]
 fn with_git_not_asked_an_anchor_that_names_nothing_is_unresolved() {
     let here = facts(&[("src/lib.rs", &format!("{LIB}{SHELF}"))], &[]);
     let anchors = ["gone.rs", "src/lib.rs::close", "src/lib.rs::pages"];
     let decisions = [
         ("kept", decision(&anchors, StatusName::Accepted)),
-        ("planned", decision(&anchors, StatusName::Proposed)),
+        ("drafted", decision(&anchors, StatusName::Proposed)),
     ];
     let holder = Elsewhere {
         worktree: Worktree {
@@ -160,10 +216,12 @@ fn with_git_not_asked_an_anchor_that_names_nothing_is_unresolved() {
     assert_eq!(
         unasked,
         [
+            "anchor `gone.rs` of `drafted` is unresolved: nothing is at its path in this tree",
+            "anchor `src/lib.rs::close` of `drafted` is unresolved: its file defines nothing its symbol names in this tree",
             "anchor `gone.rs` of `kept` is unresolved: nothing is at its path in this tree",
             "anchor `src/lib.rs::close` of `kept` is unresolved: its file defines nothing its symbol names in this tree",
+            "anchor `src/lib.rs::pages` of `drafted` is ambiguous: its symbol names definitions of 2 paths",
             "anchor `src/lib.rs::pages` of `kept` is ambiguous: its symbol names definitions of 2 paths",
-            "anchor `src/lib.rs::pages` of `planned` is ambiguous: its symbol names definitions of 2 paths",
         ]
     );
     let asked = judged(&decisions, &here, Some(vec![holder]));
@@ -175,11 +233,11 @@ fn with_git_not_asked_an_anchor_that_names_nothing_is_unresolved() {
         kinds,
         [
             "anchor `gone.rs` of `kept` is stale",
+            "anchor `gone.rs` of `drafted` is unresolved",
+            "anchor `src/lib.rs::close` of `drafted` is unresolved",
+            "anchor `src/lib.rs::pages` of `drafted` is ambiguous",
             "anchor `src/lib.rs::pages` of `kept` is ambiguous",
-            "anchor `src/lib.rs::pages` of `planned` is ambiguous",
             "anchor `src/lib.rs::close` of `kept` is pending",
-            "anchor `gone.rs` of `planned` is planned",
-            "anchor `src/lib.rs::close` of `planned` is planned",
         ]
     );
 }
@@ -187,7 +245,7 @@ fn with_git_not_asked_an_anchor_that_names_nothing_is_unresolved() {
 /// An anchor of a decision ever accepted that names nothing here and
 /// names what another worktree holds is pending on the first such
 /// worktree, a definition it names twice there and definitions of two
-/// paths there included; one of a decision never accepted is planned,
+/// paths there included; one of a decision never accepted is unresolved,
 /// wherever its code is.
 #[test]
 fn an_anchor_another_worktree_holds_is_pending_on_its_branch() {
@@ -243,17 +301,17 @@ fn an_anchor_another_worktree_holds_is_pending_on_its_branch() {
     ];
 
     let missing = "its file defines nothing its symbol names here";
-    let planned = "its file defines nothing its symbol names";
+    let unresolved = "its file defines nothing its symbol names";
     assert_eq!(
         judged(&decisions, &here, Some(elsewhere.into())),
         [
+            format!("anchor `src/lib.rs::late` of `proposed` is unresolved: {unresolved}"),
+            format!("anchor `src/lib.rs::never` of `proposed` is unresolved: {unresolved}"),
             format!("anchor `src/lib.rs::close` of `accepted` is pending: {missing}; it resolves in the worktree at /w/feature on branch `feature`"),
             format!("anchor `src/lib.rs::late` of `accepted` is pending: {missing}; it resolves in the worktree at /w/detached, whose HEAD is detached"),
             format!("anchor `src/lib.rs::run` of `accepted` is pending: {missing}; it resolves in the worktree at /w/feature on branch `feature`"),
             format!("anchor `src/lib.rs::twice` of `accepted` is pending: {missing}; it resolves in the worktree at /w/feature on branch `feature`"),
             "anchor `src/new.rs` of `accepted` is pending: nothing is at its path here; it resolves in the worktree at /w/feature on branch `feature`".to_owned(),
-            format!("anchor `src/lib.rs::late` of `proposed` is planned: {planned}"),
-            format!("anchor `src/lib.rs::never` of `proposed` is planned: {planned}"),
         ]
     );
 }
@@ -414,10 +472,10 @@ fn findings_sort_by_kind_then_decision_then_anchor() {
         kinds,
         [
             "anchor `x.rs` of `b` is stale",
+            "anchor `y.rs` of `a` is unresolved",
+            "anchor `z.rs` of `a` is unresolved",
             "anchor `src/lib.rs::pages` of `a` is ambiguous",
             "anchor `src/lib.rs::pages` of `b` is ambiguous",
-            "anchor `y.rs` of `a` is planned",
-            "anchor `z.rs` of `a` is planned",
         ]
     );
     let named: Vec<(&str, &Decision)> = decisions.iter().map(|(n, d)| (*n, d)).collect();
@@ -431,7 +489,7 @@ fn findings_sort_by_kind_then_decision_then_anchor() {
 
 /// `check` fails on a stale, a malformed and an ambiguous anchor and on a
 /// proof that names no test, warns of a replaced, an unverified or a weak
-/// one and notes a pending or a planned one.
+/// one and notes a pending or an unresolved one.
 #[test]
 fn each_kind_has_its_severity() {
     let missing = || Missing(Resolution::FileMissing);
@@ -462,7 +520,7 @@ fn each_kind_has_its_severity() {
         Kind::Unverified(Unread::File(Resolution::NoResolver)),
         Kind::Weak(10),
         Kind::Missing(missing(), Checked::Pending(worktree)),
-        Kind::Missing(missing(), Checked::Planned),
+        Kind::Missing(missing(), Checked::Unresolved(None)),
     ];
     let severities: Vec<Severity> = kinds.iter().map(Kind::severity).collect();
     assert_eq!(
@@ -481,9 +539,9 @@ fn each_kind_has_its_severity() {
     );
 }
 
-/// The kinds `check` fails on, and unresolved, which may be stale, count
-/// as not resolving; a replaced, a pending, an unverified, a weak and a
-/// planned anchor do not.
+/// The kinds `check` fails on, and unresolved, whatever its decision's
+/// status, count as not resolving; a replaced, a pending, an unverified
+/// and a weak anchor do not.
 #[test]
 fn a_kind_check_fails_on_or_unresolved_counts_as_not_resolving() {
     let not_resolving: Vec<KindName> = KindName::ALL
@@ -550,10 +608,9 @@ fn proved(status: StatusName, proof: &str, accepted: Option<&str>) -> Decision {
 /// index does not expand, a `cfg` twin of a test, a Python function),
 /// while in test code a namesake that is no callable (a module, a nested
 /// function, a variable) leaves a test as its own mark judges it;
-/// one not yet
-/// written is planned on a decision never accepted and stale on one ever
-/// accepted; one the index cannot tell is unverified; and a revision's
-/// own test is planned while the accepted one governs.
+/// one not written is unresolved on a decision never accepted and stale on
+/// one ever accepted; one the index cannot tell is unverified; and a
+/// revision's own test is unresolved while the accepted one governs.
 #[test]
 fn a_test_a_proof_names_is_judged_as_an_anchor_and_held_to_being_a_test() {
     let here = facts(
@@ -583,7 +640,7 @@ fn a_test_a_proof_names_is_judged_as_an_anchor_and_held_to_being_a_test() {
             proved(StatusName::Proposed, "tests.rs::tests::helper", None),
         ),
         (
-            "planned",
+            "drafted",
             proved(StatusName::Proposed, "tests.rs::tests::later", None),
         ),
         (
@@ -653,6 +710,10 @@ fn a_test_a_proof_names_is_judged_as_an_anchor_and_held_to_being_a_test() {
         [
             "proof `tests.rs::tests::later` of `stale` is stale: its file defines nothing its \
              symbol names",
+            "proof `tests.rs::tests::later` of `drafted` is unresolved: its file defines nothing \
+             its symbol names",
+            "proof `tests.rs::tests::later` of `revised` is unresolved: its file defines nothing \
+             its symbol names",
             "proof `app.py::helper` of `app` is not_test: it names a function outside test code, \
              where no test lies",
             "proof `shelf.cpp::helper` of `cpp` is not_test: it names a function outside test \
@@ -672,10 +733,6 @@ fn a_test_a_proof_names_is_judged_as_an_anchor_and_held_to_being_a_test() {
             "proof `tests/qstring_test.cpp::TestQString::toUpper` of `qt` is unverified: its \
              language has forms of a test the index does not read, so whether it is a test is \
              not verified",
-            "proof `tests.rs::tests::later` of `planned` is planned: its file defines nothing \
-             its symbol names",
-            "proof `tests.rs::tests::later` of `revised` is planned: its file defines nothing \
-             its symbol names",
         ]
     );
     let named: Vec<(&str, &Decision)> = decisions.iter().map(|(n, d)| (*n, d)).collect();
@@ -690,8 +747,8 @@ fn a_test_a_proof_names_is_judged_as_an_anchor_and_held_to_being_a_test() {
 
 /// A proposed revision of an accepted decision has all its anchors judged
 /// as the accepted decision's, since the accepted text keeps none: one
-/// that names nothing is stale on it, as on the accepted one; only a
-/// decision never accepted plans one.
+/// that names nothing is stale on it, as on the accepted one, never
+/// unresolved as on a decision never accepted.
 #[test]
 fn a_proposed_revision_has_its_anchors_judged_as_accepted() {
     use crate::store::AcceptedText;
@@ -766,7 +823,7 @@ fn an_accept_is_planned_by_the_tests_of_its_own_text_alone() {
     ];
     let named: Vec<(&str, &Decision)> = decisions.iter().map(|(n, d)| (*n, d)).collect();
 
-    let found = planned(&named, &Here::of(&named, &here));
+    let found = unresolved(&named, &Here::of(&named, &here));
 
     assert_eq!(
         found.into_iter().collect::<Vec<_>>(),
@@ -891,7 +948,7 @@ fn a_replaced_anchor_is_repaired_by_its_whole_path_where_that_names_it() {
     )];
     let named: Vec<(&str, &Decision)> = decisions.iter().map(|(n, d)| (*n, d)).collect();
     let here = Here::of(&named, &here);
-    let asked = Asked::new(here.unresolved(&named)).with_replaced(here.suffixed());
+    let asked = Asked::new(&here, &named).with_replaced(here.suffixed());
 
     let lines: Vec<String> = findings(&named, &here, &asked)
         .iter()

@@ -449,7 +449,7 @@ fn decided(items: &Value) -> Vec<String> {
 /// they are one range. Lines no span covers are ranges of no decision. The
 /// file and directory anchors are on the file, apart, a decision with one
 /// of them in no range whatever its symbol covers. The missing symbol of a
-/// decision never accepted is planned, and the ambiguous one covers
+/// decision never accepted is unresolved, and the ambiguous one covers
 /// nothing.
 #[test]
 fn a_frame_cuts_its_lines_where_the_spans_of_its_anchors_start_and_end() {
@@ -489,7 +489,7 @@ fn a_frame_cuts_its_lines_where_the_spans_of_its_anchors_start_and_end() {
     assert_eq!(
         unspanned.collect::<Vec<String>>(),
         [
-            "g-missing src/shapes.rs::missing planned",
+            "g-missing src/shapes.rs::missing unresolved",
             "h-ambiguous src/shapes.rs::area ambiguous"
         ]
     );

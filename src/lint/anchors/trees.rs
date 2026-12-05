@@ -7,7 +7,7 @@ use std::collections::{BTreeMap, BTreeSet};
 use crate::code::{CodeFacts, Resolution, Target};
 use crate::store::{Anchor, Decision, Proof};
 
-use super::finding::{Class, Part, Repair, Worktree};
+use super::finding::{Class, Deleted, Part, Repair, Worktree};
 
 /// Another worktree whose work tree differs from where its line forked
 /// from the calling tree's at the files of some missing anchors, and the
@@ -31,7 +31,7 @@ pub(crate) struct Named<'s> {
     pub(crate) anchor: &'s Anchor,
     /// Whether it is judged as a decision ever accepted judges its
     /// anchors: false for the test a revision proposes in its stead,
-    /// planned until the owner accepts it.
+    /// judged as a decision never accepted's until the owner accepts it.
     pub(crate) accepted: bool,
     /// Whether the decision's own text names it, the text an accept makes
     /// the accepted text: false for the test of an accepted proof that a
@@ -92,12 +92,29 @@ impl<'s, 'f> Here<'s, 'f> {
     /// The anchors of `decisions` ever accepted that are missing here,
     /// the test of a governing proof among them: stale unless another
     /// worktree holds them, so those the other worktrees are asked about.
-    /// A planned, malformed or unverified anchor is not among them.
+    /// A malformed or unverified anchor is not among them.
     pub(crate) fn unresolved(&self, decisions: &Decisions<'s>) -> BTreeSet<&'s Anchor> {
+        self.missing(decisions, |named| named.accepted)
+    }
+
+    /// The anchors of `decisions` that are missing here as a decision
+    /// never accepted names them, the test a revision proposes among them:
+    /// those git's history alone is asked what deleted.
+    fn unaccepted(&self, decisions: &Decisions<'s>) -> BTreeSet<&'s Anchor> {
+        self.missing(decisions, |named| !named.accepted)
+    }
+
+    /// The anchors `decisions` name, as `kept` keeps them, that are
+    /// missing here.
+    fn missing(
+        &self,
+        decisions: &Decisions<'s>,
+        kept: impl Fn(&Named<'s>) -> bool,
+    ) -> BTreeSet<&'s Anchor> {
         decisions
             .iter()
             .flat_map(|(_, decision)| named(decision))
-            .filter(|named| named.accepted)
+            .filter(kept)
             .map(|named| named.anchor)
             .filter(|anchor| {
                 let resolution = self.resolutions.get(anchor);
@@ -124,7 +141,8 @@ impl<'s, 'f> Here<'s, 'f> {
 /// reads and `status` does not: the other worktrees read, in the shell's
 /// order, with the first that holds each anchor [`Here::unresolved`] gave,
 /// and those none holds, which are stale; the repair of each stale
-/// anchor git's history shows ([`repair`](super::repair)); and the
+/// anchor git's history shows ([`repair`](super::repair)); the change it
+/// shows deleted what each anchor [`Here::unaccepted`] gave names; and the
 /// anchors [`Here::suffixed`] gave whose file it shows lost their whole
 /// path, which are replaced.
 #[derive(Debug)]
@@ -133,7 +151,9 @@ pub(crate) struct Asked<'s> {
     /// The place in `read` of the worktree that holds each anchor held.
     holders: BTreeMap<&'s Anchor, usize>,
     stale: BTreeSet<&'s Anchor>,
+    unaccepted: BTreeSet<&'s Anchor>,
     pub(super) repairs: BTreeMap<&'s Anchor, Repair>,
+    pub(super) deleted: BTreeMap<&'s Anchor, Deleted>,
     pub(super) replaced: BTreeSet<&'s Anchor>,
     /// Why a read of git's history failed, which leaves each stale anchor
     /// it did not repair unrepaired.
@@ -141,14 +161,18 @@ pub(crate) struct Asked<'s> {
 }
 
 impl<'s> Asked<'s> {
-    /// `unresolved`, each stale until a worktree read holds it, with no
-    /// repair known yet.
-    pub(crate) fn new(unresolved: BTreeSet<&'s Anchor>) -> Self {
+    /// The missing anchors of `decisions` as `here` resolves them: those
+    /// [`Here::unresolved`] gives, each stale until a worktree read holds
+    /// it, with no repair known yet, and those [`Here::unaccepted`] gives,
+    /// with no change known that deleted what they name.
+    pub(crate) fn new(here: &Here<'s, '_>, decisions: &Decisions<'s>) -> Self {
         Self {
             read: Vec::new(),
             holders: BTreeMap::new(),
-            stale: unresolved,
+            stale: here.unresolved(decisions),
+            unaccepted: here.unaccepted(decisions),
             repairs: BTreeMap::new(),
+            deleted: BTreeMap::new(),
             replaced: BTreeSet::new(),
             unrepaired: None,
         }
@@ -158,6 +182,12 @@ impl<'s> Asked<'s> {
     /// read for.
     pub(crate) fn stale(&self) -> &BTreeSet<&'s Anchor> {
         &self.stale
+    }
+
+    /// The missing anchors of decisions never accepted, which no worktree
+    /// is read for: those git's history is asked what deleted.
+    pub(crate) fn unaccepted(&self) -> &BTreeSet<&'s Anchor> {
+        &self.unaccepted
     }
 
     /// Read `tree`, the next other worktree: it holds each anchor still
@@ -199,6 +229,12 @@ impl<'s> Asked<'s> {
     /// stale anchors.
     pub(crate) fn with_repairs(self, repairs: BTreeMap<&'s Anchor, Repair>) -> Self {
         Self { repairs, ..self }
+    }
+
+    /// These findings with `deleted`, the change git's history shows
+    /// deleted what each of the unaccepted anchors names.
+    pub(crate) fn with_deleted(self, deleted: BTreeMap<&'s Anchor, Deleted>) -> Self {
+        Self { deleted, ..self }
     }
 
     /// These findings with `replaced`, the anchors git's history shows

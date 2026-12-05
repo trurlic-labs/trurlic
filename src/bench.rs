@@ -42,7 +42,7 @@ pub fn checked_findings(store: &Store, state: &ProjectState) -> GitVerdicts {
                 },
             ) => verdicts.repaired += 1,
             Kind::Missing(_, Checked::Pending(_)) => verdicts.pending += 1,
-            Kind::Missing(_, Checked::Stale { repair: None, .. } | Checked::Planned)
+            Kind::Missing(_, Checked::Stale { repair: None, .. } | Checked::Unresolved(_))
             | Kind::Malformed(_)
             | Kind::NotTest(_)
             | Kind::Unverified(_)

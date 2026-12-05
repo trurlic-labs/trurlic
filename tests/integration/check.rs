@@ -129,7 +129,7 @@ fn all_parts() -> Fixture {
         ("ambiguous-rule", "src/lib.rs::pages", "accepted"),
         ("unverified-rule", "notes.txt::line", "accepted"),
         ("weak-rule", "src/lib.rs::run", "accepted"),
-        ("planned-rule", "src/later.rs", "proposed"),
+        ("drafted-rule", "src/later.rs", "proposed"),
         ("kept-rule", "src/lib.rs::open", "accepted"),
     ] {
         anchored(&project, name, &[anchor], status);
@@ -237,12 +237,12 @@ fn consistent() -> Fixture {
 }
 
 /// A tracked graph, committed, whose one decision is proposed with an
-/// anchor no file holds, planned, and is not in canonical form.
+/// anchor no file holds, unresolved, and is not in canonical form.
 fn warnings_and_notes() -> Fixture {
     let project = Project::init();
-    anchored(&project, "planned-rule", &["src/later.rs"], "proposed");
-    let text = project.read("decisions/planned-rule.toml");
-    project.write("decisions/planned-rule.toml", &format!("\n{text}"));
+    anchored(&project, "drafted-rule", &["src/later.rs"], "proposed");
+    let text = project.read("decisions/drafted-rule.toml");
+    project.write("decisions/drafted-rule.toml", &format!("\n{text}"));
     Fixture::of(project)
 }
 
@@ -576,8 +576,8 @@ fn a_page_from_a_position_lists_the_items_from_there() {
         .iter()
         .flat_map(|list| last[list].as_array().unwrap())
         .collect();
-    let planned = whole["anchors"].as_array().unwrap().last().unwrap();
-    assert_eq!(listed, [planned]);
+    let unresolved = whole["anchors"].as_array().unwrap().last().unwrap();
+    assert_eq!(listed, [unresolved]);
     assert_eq!(refused, Some(1));
     assert_eq!(past["error"]["field"], "from_position", "{past}");
 }

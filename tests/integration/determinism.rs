@@ -19,7 +19,7 @@ const OTHERS: [&str; 6] = ["audit", "billing", "gateway", "mail", "search", "sto
 /// several components. The first also anchors `sign`,
 /// a method named alone, which ten files define, a weak anchor; the
 /// second, proposed, also
-/// anchors a function its file does not define yet, a planned anchor.
+/// anchors a function its file does not define yet, an unresolved anchor.
 fn build_graph(project: &Project) {
     for n in 0..3 {
         project.source(&format!("src/extra{n}.rs"), "pub fn sign() {}\n");
@@ -45,7 +45,7 @@ fn build_graph(project: &Project) {
                 &anchor,
             ),
         );
-        let planned = format!(
+        let unresolved = format!(
             "anchors = [{{ file = \"src/{component}.rs\" }}, \
              {{ file = \"src/{component}.rs\", symbol = \"retry\" }}]\n"
         );
@@ -54,7 +54,7 @@ fn build_graph(project: &Project) {
             depends_on.extend(OTHERS.iter().map(|other| format!("\"{other}-sign\"")));
         }
         let extra = format!(
-            "{planned}depends_on = [{}]\nstatus = \"proposed\"\n",
+            "{unresolved}depends_on = [{}]\nstatus = \"proposed\"\n",
             depends_on.join(", ")
         );
         let retry = decision(

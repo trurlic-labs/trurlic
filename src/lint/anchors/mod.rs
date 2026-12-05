@@ -4,14 +4,16 @@
 //! its other live worktrees.
 //!
 //! The verdict follows the cause. An anchor whose file is gone or defines
-//! nothing its symbol names is [`Missing`](finding::Missing): its code moved, went, or is not
-//! written yet. On a decision never accepted it is planned; on a decision
-//! ever accepted (an accepted one, or a proposed revision of one, all of
-//! whose anchors are judged as the accepted decision's, since the accepted
-//! text keeps none) it is pending when another worktree that changed its
-//! file since its line forked holds what it names, and stale when none
-//! does. Only the repository's git tells those two apart, so with git not
-//! asked such an anchor is unresolved, and a planned one is no finding. An
+//! nothing its symbol names is [`Missing`](finding::Missing): its code
+//! moved, went, or was never written. On a decision never accepted it is
+//! unresolved, a note that names the change git's history shows deleted
+//! what it names, when it shows one; on a decision ever accepted (an
+//! accepted one, or a proposed revision of one, all of whose anchors are
+//! judged as the accepted decision's, since the accepted text keeps none)
+//! it is pending when another worktree that changed its file since its
+//! line forked holds what it names, and stale when none does. Only the
+//! repository's git tells those apart, so with git not asked a missing
+//! anchor is unresolved, whatever its decision's status. An
 //! anchor that can never resolve as spelled, a symbol out of the grammar
 //! or on a directory, is malformed whatever the decision's status; one on
 //! a file trurlic cannot read, of a kind no resolver reads or that cannot
@@ -31,8 +33,8 @@
 //! ([`repair`]).
 //!
 //! A test a decision's proof names is judged as one of its anchors is, the
-//! test of a proof a revision proposes as a decision never accepted's,
-//! planned until the owner accepts it. Resolved, it is held to what the
+//! test of a proof a revision proposes as a decision never accepted's
+//! until the owner accepts it. Resolved, it is held to what the
 //! index says of it: a test is no finding, a definition outside test code,
 //! or only ones in it that are no test, is [`NotTest`](finding::NotTest)
 //! whatever the status, and
@@ -45,10 +47,10 @@ pub(crate) mod repair;
 mod trees;
 
 pub(crate) use finding::{
-    AnchorFinding, Checked, Finding, FindingLine, Kind, KindName, Part, Repair, Unasked, Verdict,
-    Worktree,
+    AnchorFinding, Checked, Deleted, Finding, FindingLine, Kind, KindName, Part, Repair, Unasked,
+    Verdict, Worktree,
 };
-pub(crate) use judge::{WEAK_FILES, findings, in_tree, named_in_tree, planned, unasked};
+pub(crate) use judge::{WEAK_FILES, findings, in_tree, named_in_tree, unasked, unresolved};
 pub(crate) use repair::{Prior, Renames};
 pub(crate) use trees::{Asked, Decisions, Elsewhere, Here, Named, named};
 

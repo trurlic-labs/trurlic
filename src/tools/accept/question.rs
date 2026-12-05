@@ -35,9 +35,9 @@ pub(super) struct Question {
     pub(super) held_by: Option<ProofKind>,
     /// The change that put it in the queue.
     pub(super) origin: Option<String>,
-    /// An anchor or its proof's test is planned: it can be rejected, not
-    /// accepted.
-    pub(super) planned: bool,
+    /// An anchor or its proof's test does not resolve in the calling
+    /// tree: it can be rejected, not accepted.
+    pub(super) unresolved: bool,
 }
 
 /// What of a decision waits for the owner.
@@ -77,7 +77,8 @@ pub(super) struct Questions {
 }
 
 /// The questions `selection` makes of `state`, in the queue's order, with
-/// the planned anchors and tests read from the tree at `store`'s code root.
+/// the anchors and tests that do not resolve in the tree at `store`'s code
+/// root.
 /// Refused while the graph holds an acceptance by hand
 /// ([`check_acceptances`]), and for an origin under which nothing waits.
 pub(super) fn questions(
@@ -111,7 +112,7 @@ pub(super) fn questions(
         }
         Selection::Origin(_) => {}
     }
-    questions.mark_planned(store, state);
+    questions.mark_unresolved(store, state);
     Ok(questions)
 }
 
@@ -167,7 +168,7 @@ fn question(state: &ProjectState, item: QueueItem) -> Option<Result<Question, (S
         reason: decision.reason.clone(),
         held_by: item.held_by,
         origin: item.origin,
-        planned: false,
+        unresolved: false,
     }))
 }
 
@@ -195,15 +196,15 @@ impl Questions {
         }
     }
 
-    /// Mark each question asked whose anchor or proof's test is planned in
-    /// the tree at `store`'s code root.
-    fn mark_planned(&mut self, store: &Store, state: &ProjectState) {
+    /// Mark each question asked whose anchor or proof's test does not
+    /// resolve in the tree at `store`'s code root.
+    fn mark_unresolved(&mut self, store: &Store, state: &ProjectState) {
         let asked = self.asked.iter().map(|question| &question.name);
         let decisions = asked.filter_map(|name| Some((name, state.decision_file(name)?)));
-        let planned = sources::planned(store, decisions);
-        let planned: BTreeSet<String> = planned.into_iter().map(str::to_owned).collect();
+        let unresolved = sources::unresolved(store, decisions);
+        let unresolved: BTreeSet<String> = unresolved.into_iter().map(str::to_owned).collect();
         for question in &mut self.asked {
-            question.planned = planned.contains(&question.name);
+            question.unresolved = unresolved.contains(&question.name);
         }
     }
 }

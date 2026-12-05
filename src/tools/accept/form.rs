@@ -151,7 +151,7 @@ pub(super) fn single(index: usize, question: &Question) -> Pending {
 /// alternative preferred, or rejected.
 fn proposal(question: &Question) -> Form {
     let mut choices = Vec::new();
-    let recommended = match question.planned {
+    let recommended = match question.unresolved {
         true => None,
         false => {
             choices.push(Choice {
@@ -185,7 +185,7 @@ fn proposal(question: &Question) -> Form {
 
 /// The message of a proposal's or a revision's form: what it is, its
 /// text, of a revision the accepted choice where it changes it and the
-/// fields it changes, why it cannot be accepted while planned, and how many
+/// fields it changes, why it cannot be accepted while unresolved, and how many
 /// alternatives its file holds past those offered.
 fn proposal_message(question: &Question) -> String {
     let mut message = format!("`{}`", question.name);
@@ -203,10 +203,10 @@ fn proposal_message(question: &Question) -> String {
         revision_lines(&mut message, accepted_choice.as_deref(), changed);
     }
     let _ = write!(message, "\nWhy: {}", cut_reason(&question.reason));
-    if question.planned {
+    if question.unresolved {
         message.push_str(
-            "\nPlanned: an anchor or its proof's test names code not written yet, so it \
-             can be rejected, or answered once the code is written, not accepted.",
+            "\nUnresolved: an anchor or its proof's test does not resolve in this tree, so \
+             it can be rejected, or answered once it resolves, not accepted.",
         );
     }
     let more = question
@@ -280,13 +280,13 @@ fn batch(items: &[(usize, &Question)]) -> Form {
     }
     message.push(':');
     for (place, (_, question)) in items.iter().enumerate() {
-        let planned = match question.planned {
-            true => ", planned: not accepted until its code is written",
+        let unresolved = match question.unresolved {
+            true => ", unresolved: not accepted until it resolves",
             false => "",
         };
         let _ = write!(
             message,
-            "\n{}. `{}` [{}{planned}]: {}",
+            "\n{}. `{}` [{}{unresolved}]: {}",
             place + 1,
             question.name,
             held(question.held_by),
@@ -383,7 +383,7 @@ mod tests {
             reason: text(MAX_TEXT_FIELD_BYTES),
             held_by: Some(ProofKind::Test),
             origin: Some(text(MAX_ORIGIN_BYTES)),
-            planned: false,
+            unresolved: false,
         }
     }
 

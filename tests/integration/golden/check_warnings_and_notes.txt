@@ -1,5 +1,5 @@
 exit status: Some(0)
 --- stdout
 --- stderr
-  warning: decisions/planned-rule.toml is not in canonical form; run `trurlic fmt`
-  note: anchor `src/later.rs` of `planned-rule` is planned: nothing is at its path
+  warning: decisions/drafted-rule.toml is not in canonical form; run `trurlic fmt`
+  note: anchor `src/later.rs` of `drafted-rule` is unresolved: nothing is at its path

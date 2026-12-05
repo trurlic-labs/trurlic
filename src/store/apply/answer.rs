@@ -10,7 +10,8 @@
 //! refused by name, in that order, so what an earlier answer of the same
 //! call does to a decision never reads as a change, nor lets a confirmed
 //! merge fold into a proposal the call then deletes. Then one that
-//! an accept finds with a planned anchor or proof is refused, and one whose
+//! an accept finds with an anchor or a proof's test that does not resolve
+//! is refused, and one whose
 //! effect would break a rule of the graph, found by running the answers in
 //! order on a copy of the graph. The others are written in one
 //! commit, or none is: refusing an answer by name decides which answers
@@ -84,28 +85,29 @@ pub(crate) enum Unanswered {
     Changed,
     /// It waits for no answer: accepted, with no removal waiting.
     NotWaiting,
-    /// An accept of a decision with an anchor or a proof planned.
-    Planned,
+    /// An accept of a decision with an anchor or a proof's test that does
+    /// not resolve in the calling tree.
+    Unresolved,
     /// What the answer does would break the rule.
     Breaks(Rule),
 }
 
 impl Writer<'_> {
     /// Write `answers`, the owner's, given `via`, in one commit whose
-    /// history subject is `accept`, and say what became of each. `planned`
-    /// names the decisions with an anchor or a proof planned, which the
-    /// caller reads from the code: the store reads none. Refused whole,
+    /// history subject is `accept`, and say what became of each. `unresolved`
+    /// names the decisions with an anchor or a proof's test that does not
+    /// resolve, which the caller reads from the code: the store reads none. Refused whole,
     /// writing nothing, when the answers would leave the graph an issue it
     /// lacks; nothing to write makes no commit.
     pub(crate) fn answer(
         &mut self,
         answers: &[Answer],
         via: AcceptedVia,
-        planned: &BTreeSet<&str>,
+        unresolved: &BTreeSet<&str>,
     ) -> Result<Answered> {
-        let tried = tried(&self.state, answers, via, planned);
+        let tried = tried(&self.state, answers, via, unresolved);
         let mut edit = Edit::new(&mut self.state);
-        let answered = match applied(&mut edit, answers, tried, via, planned) {
+        let answered = match applied(&mut edit, answers, tried, via, unresolved) {
             Ok(answered) => answered,
             Err(refusal) => {
                 edit.undo();
@@ -129,7 +131,7 @@ fn tried(
     state: &ProjectState,
     answers: &[Answer],
     via: AcceptedVia,
-    planned: &BTreeSet<&str>,
+    unresolved: &BTreeSet<&str>,
 ) -> Vec<Option<Unanswered>> {
     // clone: the trial runs each answer on a copy, which the write's graph
     // must not see.
@@ -139,7 +141,7 @@ fn tried(
             return Some(why);
         }
         let mut edit = Edit::new(&mut trial);
-        let why = written(&mut edit, answer, via, planned).err();
+        let why = written(&mut edit, answer, via, unresolved).err();
         if why.is_some() {
             edit.undo();
         }
@@ -156,7 +158,7 @@ fn applied(
     answers: &[Answer],
     tried: Vec<Option<Unanswered>>,
     via: AcceptedVia,
-    planned: &BTreeSet<&str>,
+    unresolved: &BTreeSet<&str>,
 ) -> Result<Answered> {
     let mut answered = Answered {
         effects: Vec::with_capacity(answers.len()),
@@ -175,13 +177,13 @@ fn applied(
         // one an earlier answer brought back by keeping a decision: an issue
         // the call lacked at its start, which refuses it whole as
         // `first_introduced` would.
-        let (outcome, dropped) = written(edit, answer, via, planned).map_err(|why| {
+        let (outcome, dropped) = written(edit, answer, via, unresolved).map_err(|why| {
             let rule = match why {
                 Unanswered::Breaks(rule) => rule,
                 Unanswered::Gone
                 | Unanswered::Changed
                 | Unanswered::NotWaiting
-                | Unanswered::Planned => Rule::NoChange,
+                | Unanswered::Unresolved => Rule::NoChange,
             };
             refused(None, Some(argument(index)), rule)
         })?;
@@ -244,7 +246,7 @@ fn written(
     edit: &mut Edit<'_>,
     answer: &Answer,
     via: AcceptedVia,
-    planned: &BTreeSet<&str>,
+    unresolved: &BTreeSet<&str>,
 ) -> std::result::Result<(Effect, usize), Unanswered> {
     let name = answer.name.as_str();
     let Some(decision) = edit.state().decision_file(name) else {
@@ -258,8 +260,8 @@ fn written(
     }
     let revision = match (&decision.status, answer.verdict) {
         (Status::Accepted { .. }, _) => return Err(Unanswered::NotWaiting),
-        (Status::Proposed { .. }, Verdict::Accept) if planned.contains(name) => {
-            return Err(Unanswered::Planned);
+        (Status::Proposed { .. }, Verdict::Accept) if unresolved.contains(name) => {
+            return Err(Unanswered::Unresolved);
         }
         (Status::Proposed { .. }, Verdict::Accept) => {
             if let Some(accepted) = edit.decision_mut(name) {
@@ -366,12 +368,14 @@ mod tests {
         }
     }
 
-    /// `answers` written as the page writes them, nothing planned but
-    /// `planned`.
-    fn answer(store: &Store, answers: &[Answer], planned: &[&str]) -> Answered {
-        let planned = planned.iter().copied().collect();
+    /// `answers` written as the page writes them, nothing unresolved but
+    /// `unresolved`.
+    fn answer(store: &Store, answers: &[Answer], unresolved: &[&str]) -> Answered {
+        let unresolved = unresolved.iter().copied().collect();
         let mut writer = store.begin_write().unwrap();
-        writer.answer(answers, AcceptedVia::Ui, &planned).unwrap()
+        writer
+            .answer(answers, AcceptedVia::Ui, &unresolved)
+            .unwrap()
     }
 
     /// `p1` and `p2` proposed by `signing keys`, `p2` depending on `p1`, and
@@ -470,7 +474,7 @@ mod tests {
 
     /// An answer to a text that changed since it was shown, to a decision
     /// that is gone or waits for nothing, or that accepts one with an
-    /// anchor or a proof's test planned, is refused by name; the others are
+    /// anchor or a proof's test that does not resolve, is refused by name; the others are
     /// written.
     #[test]
     fn an_answer_the_graph_no_longer_fits_is_refused_by_name_and_the_rest_written() {
@@ -497,7 +501,7 @@ mod tests {
                 Effect::Unanswered(Unanswered::Changed),
                 Effect::Unanswered(Unanswered::Gone),
                 Effect::Unanswered(Unanswered::NotWaiting),
-                Effect::Unanswered(Unanswered::Planned),
+                Effect::Unanswered(Unanswered::Unresolved),
             ]
         );
         let p1 = decision(&store, "p1");

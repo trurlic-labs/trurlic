@@ -7,11 +7,10 @@
 use std::collections::BTreeSet;
 
 use crate::code::{CodeFacts, Resolution, Role, Target, TestMark};
-use crate::store::{Anchor, Status};
+use crate::store::Anchor;
 
 use super::finding::{
-    Checked, Class, Finding, InTree, Kind, KindName, NotTest, Part, Replaced, Unasked, Unread,
-    Verdict,
+    Checked, Class, Finding, Kind, KindName, NotTest, Part, Replaced, Unasked, Unread, Verdict,
 };
 use super::trees::{Asked, Decisions, Here, Named, named};
 
@@ -21,7 +20,9 @@ pub(crate) const WEAK_FILES: usize = 10;
 
 /// The findings of `decisions`' anchors with git asked, judged from what
 /// they resolve to `here`, in the other worktrees `asked` read and by the
-/// losses git's history shows.
+/// losses git's history shows: a missing anchor of a decision never
+/// accepted unresolved, with the change that deleted what it names where
+/// that history shows one.
 pub(crate) fn findings<'s>(
     decisions: &Decisions<'s>,
     here: &Here<'s, '_>,
@@ -29,7 +30,9 @@ pub(crate) fn findings<'s>(
 ) -> Vec<Finding<'s, Checked>> {
     judged(decisions, here, &asked.replaced, |named| {
         if !named.accepted {
-            return Some(Checked::Planned);
+            // clone: each finding owns the change, which decisions share.
+            let deleted = asked.deleted.get(named.anchor).cloned();
+            return Some(Checked::Unresolved(deleted));
         }
         Some(match asked.holder(named.anchor) {
             // clone: a finding outlives the facts it is judged from.
@@ -49,66 +52,49 @@ pub(crate) fn findings<'s>(
 }
 
 /// The findings of `decisions`' anchors in the calling tree alone, git
-/// not asked: a missing anchor of a decision ever accepted is unresolved,
-/// and one of a decision never accepted no finding.
+/// not asked: a missing anchor is unresolved, whatever its decision's
+/// status.
 pub(crate) fn unasked<'s>(
     decisions: &Decisions<'s>,
     here: &Here<'s, '_>,
 ) -> Vec<Finding<'s, Unasked>> {
-    judged(decisions, here, &BTreeSet::new(), |named| {
-        named.accepted.then_some(Unasked)
-    })
+    judged(decisions, here, &BTreeSet::new(), |_| Some(Unasked))
 }
 
 /// The decisions of `decisions` with an anchor or a test of their own
-/// text missing in the calling tree, each judged as a text never accepted
-/// is, whatever its status: what an accept of a proposed text refuses, a
-/// revision's included, whose missing anchor `check` calls stale. The
+/// text missing in the calling tree, whatever their status: what an
+/// accept of a proposed text refuses, a revision's included, whose
+/// missing anchor `check` calls stale. The
 /// test of an accepted proof that a revision replaces or drops is not
-/// judged, since the accept leaves it. Git is not asked: code that another
-/// tree holds is not written here.
-pub(crate) fn planned<'s>(decisions: &Decisions<'s>, here: &Here<'s, '_>) -> BTreeSet<&'s str> {
+/// judged, since the accept leaves it. No other worktree is read: code
+/// that another tree holds does not resolve here.
+pub(crate) fn unresolved<'s>(decisions: &Decisions<'s>, here: &Here<'s, '_>) -> BTreeSet<&'s str> {
     let found = judged(decisions, here, &BTreeSet::new(), |named| {
-        named.own.then_some(InTree::Planned)
+        named.own.then_some(Unasked)
     });
-    let planned = found
+    let unresolved = found
         .into_iter()
-        .filter(|finding| finding.kind.name() == KindName::Planned);
-    planned.map(|finding| finding.decision).collect()
+        .filter(|finding| finding.kind.name() == KindName::Unresolved);
+    unresolved.map(|finding| finding.decision).collect()
 }
 
-/// What an anchor of a decision of `status` that resolves to
-/// `resolution` is in the calling tree alone, as one file's anchors are
-/// read with git not asked: what it names, or its finding as [`unasked`]
-/// judges it, a missing anchor of a decision never accepted planned.
-pub(crate) fn in_tree<'r>(
-    resolution: &'r Resolution,
-    status: &Status,
-) -> Result<&'r Target, Kind<InTree>> {
-    named_in_tree(resolution, Part::Anchor, status.ever_accepted())
+/// What an anchor that resolves to `resolution` is in the calling tree
+/// alone, as one file's anchors are read with git not asked: what it
+/// names, or its finding as [`unasked`] judges it.
+pub(crate) fn in_tree(resolution: &Resolution) -> Result<&Target, Kind<Unasked>> {
+    named_in_tree(resolution, Part::Anchor)
 }
 
-/// What an anchor `part` names, judged as a decision ever accepted judges
-/// its anchors when `accepted`, that resolves to `resolution`, is in the
+/// What an anchor `part` names that resolves to `resolution` is in the
 /// calling tree alone, as [`in_tree`] reads an anchor, a test a proof
 /// names then held to being one.
-pub(crate) fn named_in_tree(
-    resolution: &Resolution,
-    part: Part,
-    accepted: bool,
-) -> Result<&Target, Kind<InTree>> {
+pub(crate) fn named_in_tree(resolution: &Resolution, part: Part) -> Result<&Target, Kind<Unasked>> {
     match Class::of(resolution) {
         Class::Resolved(target) => match tested(part, target) {
             Some(kind) => Err(kind),
             None => Ok(target),
         },
-        Class::Missing(cause) => {
-            let verdict = match accepted {
-                true => InTree::Unasked(Unasked),
-                false => InTree::Planned,
-            };
-            Err(Kind::Missing(cause, verdict))
-        }
+        Class::Missing(cause) => Err(Kind::Missing(cause, Unasked)),
         Class::Settled(settled) => Err(settled.kind()),
     }
 }
@@ -147,7 +133,7 @@ fn tested<V>(part: Part, target: &Target) -> Option<Kind<V>> {
 /// The kind of an anchor that resolves to `resolution`, a missing one
 /// judged by `missing`; `None` for one that resolves, or a missing one
 /// `missing` makes no finding.
-fn unresolved<V: Verdict>(
+fn kind_of<V: Verdict>(
     resolution: &Resolution,
     missing: impl FnOnce() -> Option<V>,
 ) -> Option<Kind<V>> {
@@ -199,7 +185,7 @@ fn judged<'s, V: Verdict>(
             let files = *spread.get(anchor)?;
             return (files >= WEAK_FILES).then_some(Kind::Weak(files));
         }
-        unresolved(resolution, || missing(named))
+        kind_of(resolution, || missing(named))
     };
     let mut found: Vec<Finding<'s, V>> = decisions
         .iter()

@@ -16,8 +16,8 @@ use super::{Format, arguments, graph_name, json, placement};
 /// refuse every write; every file not in canonical form as a warning; and
 /// the anchor findings, with the other worktrees asked: a stale, malformed
 /// or ambiguous anchor as an error, an unverified or weak one, and another
-/// worktree that went unread, as a warning, a pending or planned one as a
-/// note; and what the rules the decisions hold find: of the rule that
+/// worktree that went unread, as a warning, a pending one, or a missing
+/// one of a decision never accepted, unresolved, as a note; and what the rules the decisions hold find: of the rule that
 /// governs a decision ever accepted, a name that breaks it and an entry
 /// that names no node as an error, its undecided names as a warning, and
 /// all else a rule finds as a note. Fails when there is an error; a file that only needs `trurlic

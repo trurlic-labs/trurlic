@@ -326,7 +326,7 @@ fn listed(
 /// `symbol` as a frame lists it when it resolves to no span; `None` when
 /// it resolves, as its spans lie in the ranges.
 fn unspanned(symbol: &SymbolAnchor<'_, Key<'_>>) -> Option<UnspannedAnchor> {
-    let kind = anchors::in_tree(&symbol.resolution, &symbol.key.decision.status).err()?;
+    let kind = anchors::in_tree(&symbol.resolution).err()?;
     Some(UnspannedAnchor {
         decision: named(symbol.key),
         anchor: symbol.anchor.to_string(),

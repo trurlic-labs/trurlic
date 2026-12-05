@@ -38,7 +38,7 @@ test('what comes back as changed is each mark refused as changed, with the choic
     answered: [], dropped_edges: 0, effects_stand: [], on_trust: [], preferred: [], unanswered: [],
     refused: [
       { decision: 'b', kind: 'changed', message: '' },
-      { decision: 'a', kind: 'planned', message: '' },
+      { decision: 'a', kind: 'unresolved', message: '' },
       { decision: 'c', kind: 'changed', message: '' },
     ],
   };

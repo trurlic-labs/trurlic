@@ -350,7 +350,7 @@
                         },
                         "test": {
                           "additionalProperties": false,
-                          "description": "A test of the project that holds the choice, named as an anchor names a definition, its symbol required. Trurlic never runs it: it judges that the symbol names a test, planned while it is not written.",
+                          "description": "A test of the project that holds the choice, named as an anchor names a definition, its symbol required. Trurlic never runs it: it judges the symbol as an anchor, and that it names a test.",
                           "properties": {
                             "file": {
                               "description": "The test's file, relative to the project root, `/`-separated.",
@@ -549,7 +549,7 @@
                         },
                         "test": {
                           "additionalProperties": false,
-                          "description": "A test of the project that holds the choice, named as an anchor names a definition, its symbol required. Trurlic never runs it: it judges that the symbol names a test, planned while it is not written.",
+                          "description": "A test of the project that holds the choice, named as an anchor names a definition, its symbol required. Trurlic never runs it: it judges the symbol as an anchor, and that it names a test.",
                           "properties": {
                             "file": {
                               "description": "The test's file, relative to the project root, `/`-separated.",
@@ -1310,7 +1310,7 @@
         "readOnlyHint": false,
         "title": "Accept"
       },
-      "description": "Puts what waits for the owner to the owner, in a form, and writes the answers: the one way the tools accept a decision. Give `names`, the decisions to ask about, or `origin`, every one the change of that origin put in the queue (`status` section `queue`). Each decision is shown with its choice as the recommendation, its alternatives, the start of its reason, what holds it (a rule, a test, or nothing: on trust) and, for a revision, the accepted choice; a removal or merge waiting is confirmed or kept. A decision that asks the owner first, a revision and a removal are each asked alone, first; under `origin` the other proposals are asked together, one answer for all or each alone. The forms are shown with no lock held; the answers are then written in one commit, and one whose decision's text changed since its form showed it is refused by name (`changed`), the rest written. A decision whose anchor or proof's test is not written yet is not accepted (`planned`), and one whose text breaks its rule is not shown (`text_fault`). An alternative the owner prefers is written nowhere: it comes back in `preferred` with a prompt to revise the decision to it. A declined form leaves its decisions waiting; a cancelled one ends the asking, the earlier answers written. Refused as `cannot_ask` when the client takes no form (elicitation): the owner answers with `trurlic accept` in a terminal or on the page `trurlic ui` serves. Under `shared`, refused as `accepted_by_hand`, before any form and again before the write, while the graph holds an accepted text its history tells a hand edit wrote, each named with its restore.",
+      "description": "Puts what waits for the owner to the owner, in a form, and writes the answers: the one way the tools accept a decision. Give `names`, the decisions to ask about, or `origin`, every one the change of that origin put in the queue (`status` section `queue`). Each decision is shown with its choice as the recommendation, its alternatives, the start of its reason, what holds it (a rule, a test, or nothing: on trust) and, for a revision, the accepted choice; a removal or merge waiting is confirmed or kept. A decision that asks the owner first, a revision and a removal are each asked alone, first; under `origin` the other proposals are asked together, one answer for all or each alone. The forms are shown with no lock held; the answers are then written in one commit, and one whose decision's text changed since its form showed it is refused by name (`changed`), the rest written. A decision whose anchor or proof's test does not resolve in this tree is not accepted (`unresolved`), and one whose text breaks its rule is not shown (`text_fault`). An alternative the owner prefers is written nowhere: it comes back in `preferred` with a prompt to revise the decision to it. A declined form leaves its decisions waiting; a cancelled one ends the asking, the earlier answers written. Refused as `cannot_ask` when the client takes no form (elicitation): the owner answers with `trurlic accept` in a terminal or on the page `trurlic ui` serves. Under `shared`, refused as `accepted_by_hand`, before any form and again before the write, while the graph holds an accepted text its history tells a hand edit wrote, each named with its restore.",
       "inputSchema": {
         "additionalProperties": false,
         "oneOf": [
@@ -1439,13 +1439,13 @@
                   "type": "string"
                 },
                 "kind": {
-                  "description": "`unknown`: no decision has the name; `not_waiting`: nothing of it waits; `gone`: removed since it was shown; `changed`: its text is not the one the answer was given to; `planned`: an anchor or its proof's test is not written yet; `text_fault`: a text of its file breaks its rule, which `trurlic check` names, so it is not shown; `rule`: the answer would break a rule of the graph.",
+                  "description": "`unknown`: no decision has the name; `not_waiting`: nothing of it waits; `gone`: removed since it was shown; `changed`: its text is not the one the answer was given to; `unresolved`: an anchor or its proof's test does not resolve in this tree; `text_fault`: a text of its file breaks its rule, which `trurlic check` names, so it is not shown; `rule`: the answer would break a rule of the graph.",
                   "enum": [
                     "unknown",
                     "not_waiting",
                     "gone",
                     "changed",
-                    "planned",
+                    "unresolved",
                     "text_fault",
                     "rule"
                   ],
@@ -1571,7 +1571,7 @@
                           "type": "string"
                         },
                         "kind": {
-                          "description": "`stale`: it names nothing in this tree and no other worktree holds it, on a decision ever accepted; `unresolved`: the same where git was not asked, so stale or pending, which only `trurlic check` tells apart; `malformed`: a symbol out of the grammar or on a directory; `not_test`: named by a proof, it names a definition outside test code, or only ones in it that are no test, a helper of a test module among them; `ambiguous`: its symbol names definitions of several paths; `replaced`: it resolves through a path its symbol only ends, where git's history shows a change of its file that removed the definitions of its whole path; `unverified`: its file is of a kind no resolver reads or cannot be indexed, or, named by a proof, its language has forms of a test the index does not read or an attribute the index does not expand is on it; `weak`: its symbol is one name, not the whole path of what it names, that 10 or more files of its kind define; `pending`: it names nothing here and another worktree holds what it names; `planned`: it names nothing here, on a decision never accepted. `stale`, `pending` and `replaced` only where git was asked, `unresolved` only where it was not.",
+                          "description": "`stale`: it names nothing in this tree and no other worktree holds it, on a decision ever accepted; `unresolved`: it names nothing in this tree, where git was not asked or on a decision never accepted; `trurlic check` tells a stale from a pending one of a decision ever accepted, and names the commit git's history shows deleted what one of a decision never accepted names; `malformed`: a symbol out of the grammar or on a directory; `not_test`: named by a proof, it names a definition outside test code, or only ones in it that are no test, a helper of a test module among them; `ambiguous`: its symbol names definitions of several paths; `replaced`: it resolves through a path its symbol only ends, where git's history shows a change of its file that removed the definitions of its whole path; `unverified`: its file is of a kind no resolver reads or cannot be indexed, or, named by a proof, its language has forms of a test the index does not read or an attribute the index does not expand is on it; `weak`: its symbol is one name, not the whole path of what it names, that 10 or more files of its kind define; `pending`: it names nothing here and another worktree holds what it names. `stale`, `pending` and `replaced` only where git was asked.",
                           "enum": [
                             "stale",
                             "unresolved",
@@ -1581,13 +1581,12 @@
                             "replaced",
                             "unverified",
                             "weak",
-                            "pending",
-                            "planned"
+                            "pending"
                           ],
                           "type": "string"
                         },
                         "not_resolving": {
-                          "description": "Whether the anchor counts as not resolving in this tree, as a `map` list counts it: a kind `trurlic check` fails on, `stale`, `malformed`, `not_test` or `ambiguous`, or `unresolved`, which it finds stale or pending. A `pending` one resolves in another worktree, a `replaced` one here; an `unverified`, `weak` or `planned` one is no fault of the anchor.",
+                          "description": "Whether the anchor counts as not resolving in this tree, as a `map` list counts it: `stale` or `unresolved`, or another kind `trurlic check` fails on, `malformed`, `not_test` or `ambiguous`. A `pending` one resolves in another worktree, a `replaced` one here; an `unverified` or `weak` one is no fault of the anchor.",
                           "type": "boolean"
                         },
                         "repair": {
@@ -1595,7 +1594,7 @@
                           "type": "string"
                         },
                         "severity": {
-                          "description": "Where git was asked, `trurlic check`: `error` for `stale`, `malformed`, `not_test` and `ambiguous`, which fail it; `warning` for `replaced`, `unverified` and `weak`; `note` for `pending` and `planned`.",
+                          "description": "Where git was asked, `trurlic check`: `error` for `stale`, `malformed`, `not_test` and `ambiguous`, which fail it; `warning` for `replaced`, `unverified` and `weak`; `note` for `pending` and `unresolved`.",
                           "enum": [
                             "error",
                             "warning",
@@ -2283,7 +2282,7 @@
                           "type": "string"
                         },
                         "kind": {
-                          "description": "`stale`: it names nothing in this tree and no other worktree holds it, on a decision ever accepted; `unresolved`: the same where git was not asked, so stale or pending, which only `trurlic check` tells apart; `malformed`: a symbol out of the grammar or on a directory; `not_test`: named by a proof, it names a definition outside test code, or only ones in it that are no test, a helper of a test module among them; `ambiguous`: its symbol names definitions of several paths; `replaced`: it resolves through a path its symbol only ends, where git's history shows a change of its file that removed the definitions of its whole path; `unverified`: its file is of a kind no resolver reads or cannot be indexed, or, named by a proof, its language has forms of a test the index does not read or an attribute the index does not expand is on it; `weak`: its symbol is one name, not the whole path of what it names, that 10 or more files of its kind define; `pending`: it names nothing here and another worktree holds what it names; `planned`: it names nothing here, on a decision never accepted. `stale`, `pending` and `replaced` only where git was asked, `unresolved` only where it was not.",
+                          "description": "`stale`: it names nothing in this tree and no other worktree holds it, on a decision ever accepted; `unresolved`: it names nothing in this tree, where git was not asked or on a decision never accepted; `trurlic check` tells a stale from a pending one of a decision ever accepted, and names the commit git's history shows deleted what one of a decision never accepted names; `malformed`: a symbol out of the grammar or on a directory; `not_test`: named by a proof, it names a definition outside test code, or only ones in it that are no test, a helper of a test module among them; `ambiguous`: its symbol names definitions of several paths; `replaced`: it resolves through a path its symbol only ends, where git's history shows a change of its file that removed the definitions of its whole path; `unverified`: its file is of a kind no resolver reads or cannot be indexed, or, named by a proof, its language has forms of a test the index does not read or an attribute the index does not expand is on it; `weak`: its symbol is one name, not the whole path of what it names, that 10 or more files of its kind define; `pending`: it names nothing here and another worktree holds what it names. `stale`, `pending` and `replaced` only where git was asked.",
                           "enum": [
                             "stale",
                             "unresolved",
@@ -2293,13 +2292,12 @@
                             "replaced",
                             "unverified",
                             "weak",
-                            "pending",
-                            "planned"
+                            "pending"
                           ],
                           "type": "string"
                         },
                         "not_resolving": {
-                          "description": "Whether the anchor counts as not resolving in this tree, as a `map` list counts it: a kind `trurlic check` fails on, `stale`, `malformed`, `not_test` or `ambiguous`, or `unresolved`, which it finds stale or pending. A `pending` one resolves in another worktree, a `replaced` one here; an `unverified`, `weak` or `planned` one is no fault of the anchor.",
+                          "description": "Whether the anchor counts as not resolving in this tree, as a `map` list counts it: `stale` or `unresolved`, or another kind `trurlic check` fails on, `malformed`, `not_test` or `ambiguous`. A `pending` one resolves in another worktree, a `replaced` one here; an `unverified` or `weak` one is no fault of the anchor.",
                           "type": "boolean"
                         },
                         "repair": {
@@ -2307,7 +2305,7 @@
                           "type": "string"
                         },
                         "severity": {
-                          "description": "Where git was asked, `trurlic check`: `error` for `stale`, `malformed`, `not_test` and `ambiguous`, which fail it; `warning` for `replaced`, `unverified` and `weak`; `note` for `pending` and `planned`.",
+                          "description": "Where git was asked, `trurlic check`: `error` for `stale`, `malformed`, `not_test` and `ambiguous`, which fail it; `warning` for `replaced`, `unverified` and `weak`; `note` for `pending` and `unresolved`.",
                           "enum": [
                             "error",
                             "warning",
@@ -2424,7 +2422,7 @@
                 "type": "array"
               },
               "anchors_not_resolving": {
-                "description": "Of its anchors, those that do not resolve in this tree: missing on a decision ever accepted, malformed or ambiguous, counted as a `map` list counts them.",
+                "description": "Of its anchors, those that do not resolve in this tree: missing, whatever its status, malformed or ambiguous, counted as a `map` list counts them.",
                 "minimum": 0,
                 "type": "integer"
               },
@@ -2976,7 +2974,7 @@
                             "type": "string"
                           },
                           "kind": {
-                            "description": "`stale`: it names nothing in this tree and no other worktree holds it, on a decision ever accepted; `unresolved`: the same where git was not asked, so stale or pending, which only `trurlic check` tells apart; `malformed`: a symbol out of the grammar or on a directory; `not_test`: named by a proof, it names a definition outside test code, or only ones in it that are no test, a helper of a test module among them; `ambiguous`: its symbol names definitions of several paths; `replaced`: it resolves through a path its symbol only ends, where git's history shows a change of its file that removed the definitions of its whole path; `unverified`: its file is of a kind no resolver reads or cannot be indexed, or, named by a proof, its language has forms of a test the index does not read or an attribute the index does not expand is on it; `weak`: its symbol is one name, not the whole path of what it names, that 10 or more files of its kind define; `pending`: it names nothing here and another worktree holds what it names; `planned`: it names nothing here, on a decision never accepted. `stale`, `pending` and `replaced` only where git was asked, `unresolved` only where it was not.",
+                            "description": "`stale`: it names nothing in this tree and no other worktree holds it, on a decision ever accepted; `unresolved`: it names nothing in this tree, where git was not asked or on a decision never accepted; `trurlic check` tells a stale from a pending one of a decision ever accepted, and names the commit git's history shows deleted what one of a decision never accepted names; `malformed`: a symbol out of the grammar or on a directory; `not_test`: named by a proof, it names a definition outside test code, or only ones in it that are no test, a helper of a test module among them; `ambiguous`: its symbol names definitions of several paths; `replaced`: it resolves through a path its symbol only ends, where git's history shows a change of its file that removed the definitions of its whole path; `unverified`: its file is of a kind no resolver reads or cannot be indexed, or, named by a proof, its language has forms of a test the index does not read or an attribute the index does not expand is on it; `weak`: its symbol is one name, not the whole path of what it names, that 10 or more files of its kind define; `pending`: it names nothing here and another worktree holds what it names. `stale`, `pending` and `replaced` only where git was asked.",
                             "enum": [
                               "stale",
                               "unresolved",
@@ -2986,13 +2984,12 @@
                               "replaced",
                               "unverified",
                               "weak",
-                              "pending",
-                              "planned"
+                              "pending"
                             ],
                             "type": "string"
                           },
                           "not_resolving": {
-                            "description": "Whether the anchor counts as not resolving in this tree, as a `map` list counts it: a kind `trurlic check` fails on, `stale`, `malformed`, `not_test` or `ambiguous`, or `unresolved`, which it finds stale or pending. A `pending` one resolves in another worktree, a `replaced` one here; an `unverified`, `weak` or `planned` one is no fault of the anchor.",
+                            "description": "Whether the anchor counts as not resolving in this tree, as a `map` list counts it: `stale` or `unresolved`, or another kind `trurlic check` fails on, `malformed`, `not_test` or `ambiguous`. A `pending` one resolves in another worktree, a `replaced` one here; an `unverified` or `weak` one is no fault of the anchor.",
                             "type": "boolean"
                           },
                           "repair": {
@@ -3000,7 +2997,7 @@
                             "type": "string"
                           },
                           "severity": {
-                            "description": "Where git was asked, `trurlic check`: `error` for `stale`, `malformed`, `not_test` and `ambiguous`, which fail it; `warning` for `replaced`, `unverified` and `weak`; `note` for `pending` and `planned`.",
+                            "description": "Where git was asked, `trurlic check`: `error` for `stale`, `malformed`, `not_test` and `ambiguous`, which fail it; `warning` for `replaced`, `unverified` and `weak`; `note` for `pending` and `unresolved`.",
                             "enum": [
                               "error",
                               "warning",
@@ -3116,7 +3113,7 @@
                   },
                   "revised": {
                     "additionalProperties": false,
-                    "description": "The test a revision proposes in its stead, read as a decision never accepted's: `planned` while it is not written.",
+                    "description": "The test a revision proposes in its stead, read as `governing` is.",
                     "oneOf": [
                       {
                         "required": [
@@ -3143,7 +3140,7 @@
                             "type": "string"
                           },
                           "kind": {
-                            "description": "`stale`: it names nothing in this tree and no other worktree holds it, on a decision ever accepted; `unresolved`: the same where git was not asked, so stale or pending, which only `trurlic check` tells apart; `malformed`: a symbol out of the grammar or on a directory; `not_test`: named by a proof, it names a definition outside test code, or only ones in it that are no test, a helper of a test module among them; `ambiguous`: its symbol names definitions of several paths; `replaced`: it resolves through a path its symbol only ends, where git's history shows a change of its file that removed the definitions of its whole path; `unverified`: its file is of a kind no resolver reads or cannot be indexed, or, named by a proof, its language has forms of a test the index does not read or an attribute the index does not expand is on it; `weak`: its symbol is one name, not the whole path of what it names, that 10 or more files of its kind define; `pending`: it names nothing here and another worktree holds what it names; `planned`: it names nothing here, on a decision never accepted. `stale`, `pending` and `replaced` only where git was asked, `unresolved` only where it was not.",
+                            "description": "`stale`: it names nothing in this tree and no other worktree holds it, on a decision ever accepted; `unresolved`: it names nothing in this tree, where git was not asked or on a decision never accepted; `trurlic check` tells a stale from a pending one of a decision ever accepted, and names the commit git's history shows deleted what one of a decision never accepted names; `malformed`: a symbol out of the grammar or on a directory; `not_test`: named by a proof, it names a definition outside test code, or only ones in it that are no test, a helper of a test module among them; `ambiguous`: its symbol names definitions of several paths; `replaced`: it resolves through a path its symbol only ends, where git's history shows a change of its file that removed the definitions of its whole path; `unverified`: its file is of a kind no resolver reads or cannot be indexed, or, named by a proof, its language has forms of a test the index does not read or an attribute the index does not expand is on it; `weak`: its symbol is one name, not the whole path of what it names, that 10 or more files of its kind define; `pending`: it names nothing here and another worktree holds what it names. `stale`, `pending` and `replaced` only where git was asked.",
                             "enum": [
                               "stale",
                               "unresolved",
@@ -3153,13 +3150,12 @@
                               "replaced",
                               "unverified",
                               "weak",
-                              "pending",
-                              "planned"
+                              "pending"
                             ],
                             "type": "string"
                           },
                           "not_resolving": {
-                            "description": "Whether the anchor counts as not resolving in this tree, as a `map` list counts it: a kind `trurlic check` fails on, `stale`, `malformed`, `not_test` or `ambiguous`, or `unresolved`, which it finds stale or pending. A `pending` one resolves in another worktree, a `replaced` one here; an `unverified`, `weak` or `planned` one is no fault of the anchor.",
+                            "description": "Whether the anchor counts as not resolving in this tree, as a `map` list counts it: `stale` or `unresolved`, or another kind `trurlic check` fails on, `malformed`, `not_test` or `ambiguous`. A `pending` one resolves in another worktree, a `replaced` one here; an `unverified` or `weak` one is no fault of the anchor.",
                             "type": "boolean"
                           },
                           "repair": {
@@ -3167,7 +3163,7 @@
                             "type": "string"
                           },
                           "severity": {
-                            "description": "Where git was asked, `trurlic check`: `error` for `stale`, `malformed`, `not_test` and `ambiguous`, which fail it; `warning` for `replaced`, `unverified` and `weak`; `note` for `pending` and `planned`.",
+                            "description": "Where git was asked, `trurlic check`: `error` for `stale`, `malformed`, `not_test` and `ambiguous`, which fail it; `warning` for `replaced`, `unverified` and `weak`; `note` for `pending` and `unresolved`.",
                             "enum": [
                               "error",
                               "warning",
@@ -4188,7 +4184,7 @@
                           "type": "string"
                         },
                         "kind": {
-                          "description": "`stale`: it names nothing in this tree and no other worktree holds it, on a decision ever accepted; `unresolved`: the same where git was not asked, so stale or pending, which only `trurlic check` tells apart; `malformed`: a symbol out of the grammar or on a directory; `not_test`: named by a proof, it names a definition outside test code, or only ones in it that are no test, a helper of a test module among them; `ambiguous`: its symbol names definitions of several paths; `replaced`: it resolves through a path its symbol only ends, where git's history shows a change of its file that removed the definitions of its whole path; `unverified`: its file is of a kind no resolver reads or cannot be indexed, or, named by a proof, its language has forms of a test the index does not read or an attribute the index does not expand is on it; `weak`: its symbol is one name, not the whole path of what it names, that 10 or more files of its kind define; `pending`: it names nothing here and another worktree holds what it names; `planned`: it names nothing here, on a decision never accepted. `stale`, `pending` and `replaced` only where git was asked, `unresolved` only where it was not.",
+                          "description": "`stale`: it names nothing in this tree and no other worktree holds it, on a decision ever accepted; `unresolved`: it names nothing in this tree, where git was not asked or on a decision never accepted; `trurlic check` tells a stale from a pending one of a decision ever accepted, and names the commit git's history shows deleted what one of a decision never accepted names; `malformed`: a symbol out of the grammar or on a directory; `not_test`: named by a proof, it names a definition outside test code, or only ones in it that are no test, a helper of a test module among them; `ambiguous`: its symbol names definitions of several paths; `replaced`: it resolves through a path its symbol only ends, where git's history shows a change of its file that removed the definitions of its whole path; `unverified`: its file is of a kind no resolver reads or cannot be indexed, or, named by a proof, its language has forms of a test the index does not read or an attribute the index does not expand is on it; `weak`: its symbol is one name, not the whole path of what it names, that 10 or more files of its kind define; `pending`: it names nothing here and another worktree holds what it names. `stale`, `pending` and `replaced` only where git was asked.",
                           "enum": [
                             "stale",
                             "unresolved",
@@ -4198,13 +4194,12 @@
                             "replaced",
                             "unverified",
                             "weak",
-                            "pending",
-                            "planned"
+                            "pending"
                           ],
                           "type": "string"
                         },
                         "not_resolving": {
-                          "description": "Whether the anchor counts as not resolving in this tree, as a `map` list counts it: a kind `trurlic check` fails on, `stale`, `malformed`, `not_test` or `ambiguous`, or `unresolved`, which it finds stale or pending. A `pending` one resolves in another worktree, a `replaced` one here; an `unverified`, `weak` or `planned` one is no fault of the anchor.",
+                          "description": "Whether the anchor counts as not resolving in this tree, as a `map` list counts it: `stale` or `unresolved`, or another kind `trurlic check` fails on, `malformed`, `not_test` or `ambiguous`. A `pending` one resolves in another worktree, a `replaced` one here; an `unverified` or `weak` one is no fault of the anchor.",
                           "type": "boolean"
                         },
                         "repair": {
@@ -4212,7 +4207,7 @@
                           "type": "string"
                         },
                         "severity": {
-                          "description": "Where git was asked, `trurlic check`: `error` for `stale`, `malformed`, `not_test` and `ambiguous`, which fail it; `warning` for `replaced`, `unverified` and `weak`; `note` for `pending` and `planned`.",
+                          "description": "Where git was asked, `trurlic check`: `error` for `stale`, `malformed`, `not_test` and `ambiguous`, which fail it; `warning` for `replaced`, `unverified` and `weak`; `note` for `pending` and `unresolved`.",
                           "enum": [
                             "error",
                             "warning",

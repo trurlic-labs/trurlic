@@ -36,7 +36,7 @@ owner first, a revision and a removal are each asked alone, first; under `origin
 proposals are asked together, one answer for all or each alone. The forms are shown with no \
 lock held; the answers are then written in one commit, and one whose decision's text changed \
 since its form showed it is refused by name (`changed`), the rest written. A decision whose \
-anchor or proof's test is not written yet is not accepted (`planned`), and one whose text \
+anchor or proof's test does not resolve in this tree is not accepted (`unresolved`), and one whose text \
 breaks its rule is not shown (`text_fault`). An alternative the owner prefers is written \
 nowhere: it comes back in `preferred` with a prompt to revise the decision to it. A declined form leaves its decisions waiting; a cancelled one ends the asking, \
 the earlier answers written. Refused as `cannot_ask` when the client takes no form \
@@ -526,16 +526,16 @@ mod tests {
         assert_eq!(graph_log(&store).len(), before + 1);
     }
 
-    /// A proposal whose anchor names code not written yet offers no
-    /// accept alone, and accepting all of its origin refuses it by name.
+    /// A proposal whose anchor does not resolve offers no accept alone,
+    /// and accepting all of its origin refuses it by name.
     #[test]
-    fn a_proposal_with_a_planned_anchor_is_not_accepted() {
+    fn a_proposal_with_an_unresolved_anchor_is_not_accepted() {
         let (tmp, store) = project();
-        let mut planned = record("planned", "Planned");
-        planned["anchors"] = json!([{ "file": "src/later.rs" }]);
-        apply(&tmp, Some("change"), vec![record("p1", "One"), planned]);
+        let mut drafted = record("drafted", "Drafted");
+        drafted["anchors"] = json!([{ "file": "src/later.rs" }]);
+        apply(&tmp, Some("change"), vec![record("p1", "One"), drafted]);
         let mut alone = Scripted::new([Reply::Declined]);
-        accept(&tmp, json!({ "names": ["planned"] }), &mut alone).unwrap();
+        accept(&tmp, json!({ "names": ["drafted"] }), &mut alone).unwrap();
         let form = &alone.asked[0];
         assert_eq!(form.recommended, None);
         let accepts = form
@@ -543,7 +543,7 @@ mod tests {
             .iter()
             .any(|choice| choice.answer == FormAnswer::Accept);
         assert!(!accepts, "{form:?}");
-        assert!(form.message.contains("Planned:"), "{}", form.message);
+        assert!(form.message.contains("Unresolved:"), "{}", form.message);
 
         let mut owner = Scripted::new([Reply::Chose(0)]);
         let accepted = accept(&tmp, json!({ "origin": "change" }), &mut owner).unwrap();
@@ -552,13 +552,13 @@ mod tests {
         let [refused] = accepted.refused.as_slice() else {
             panic!("{accepted:?}");
         };
-        assert_eq!(refused.decision, "planned");
+        assert_eq!(refused.decision, "drafted");
         assert!(
-            refused.message.contains("not written yet"),
+            refused.message.contains("does not resolve in this tree"),
             "{}",
             refused.message
         );
-        assert!(proposed(&store, "planned"));
+        assert!(proposed(&store, "drafted"));
     }
 
     /// A decision written by hand with a text that breaks its rule, here
@@ -607,7 +607,7 @@ mod tests {
 
         let form = &owner.asked[0];
         assert_eq!(form.recommended, None, "{form:?}");
-        assert!(form.message.contains("Planned:"), "{}", form.message);
+        assert!(form.message.contains("Unresolved:"), "{}", form.message);
         assert!(proposed(&store, "kept"));
     }
 

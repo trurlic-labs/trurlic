@@ -1,7 +1,8 @@
 //! The anchor findings of `status` and `check`: an anchor that names
 //! nothing is stale on an accepted decision in `check`, which fails on it
-//! as on an ambiguous one, planned on a proposed one, and unresolved in
-//! `status`, which runs no git in the project; a weak anchor is a
+//! as on an ambiguous one, unresolved on a proposed one, a note that names
+//! the change that deleted it, and unresolved in `status`, which runs no
+//! git in the project, whatever the status; a weak anchor is a
 //! warning, and so is a replaced one, whose file's history shows the loss
 //! of its whole path while it resolves through a path it only ends, which
 //! a listed repair alone writes. `status --section anchors` prints a line
@@ -39,10 +40,9 @@ fn anchors(client: &mut McpClient) -> Value {
 }
 
 /// `status` lists each kind with its cause, the unresolved first, and
-/// counts them; a missing anchor on a proposed decision is no finding
-/// there, while a malformed or an unverified one is, whatever the status;
-/// a field and its getter, one place, and a function named by its whole
-/// path are none; the default report leaves the section out.
+/// counts them, whatever the status; a field and its getter, one place,
+/// and a function named by its whole path are none; the default report
+/// leaves the section out.
 #[test]
 fn status_lists_each_finding_with_its_kind_and_cause() {
     let project = project();
@@ -80,6 +80,13 @@ fn status_lists_each_finding_with_its_kind_and_cause() {
         status["anchors"]["items"],
         json!([
             item(
+                "drafted",
+                "src/gone.rs",
+                "unresolved",
+                "nothing is at its path in this tree"
+            ),
+            item("drafted", "src/lib.rs::close", "unresolved", missing),
+            item(
                 "kept",
                 "src/gone.rs",
                 "unresolved",
@@ -99,7 +106,7 @@ fn status_lists_each_finding_with_its_kind_and_cause() {
     assert_eq!(
         status["counts"]["anchors"],
         json!({
-            "unresolved": 2, "malformed": 2, "not_test": 0, "ambiguous": 2, "unverified": 2,
+            "unresolved": 4, "malformed": 2, "not_test": 0, "ambiguous": 2, "unverified": 2,
             "weak": 2,
         })
     );
@@ -134,7 +141,7 @@ fn an_origin_narrows_the_findings_to_its_decisions() {
 
 /// `check` fails on a stale, a malformed or an ambiguous anchor, each an
 /// error, a malformed one on a proposed decision too: an unverified or a
-/// weak one is a warning, a planned one a note, and none of those fails
+/// weak one is a warning, an unresolved one a note, and none of those fails
 /// it. A pending one, a note too, is `placement.rs`'s.
 #[test]
 fn check_fails_on_a_stale_or_an_ambiguous_anchor() {
@@ -149,7 +156,7 @@ fn check_fails_on_a_stale_or_an_ambiguous_anchor() {
             "src/gone.rs",
             "proposed",
             Some(0),
-            "  note: anchor `src/gone.rs` of `d` is planned: nothing is at its path\n",
+            "  note: anchor `src/gone.rs` of `d` is unresolved: nothing is at its path\n",
         ),
         (
             "src/lib.rs::pages",
@@ -211,6 +218,64 @@ fn check_fails_on_a_stale_or_an_ambiguous_anchor() {
         stderr.ends_with("error: 1 consistency error(s) found\n"),
         "{stderr}"
     );
+}
+
+/// On a decision never accepted, a missing anchor is unresolved, a note
+/// `check` never fails on: it names the commit git's history shows
+/// deleted its file or its symbol, or a change not committed that did,
+/// and says no more of one git's history never held.
+#[test]
+fn check_names_the_change_that_deleted_a_missing_anchor_of_a_proposal() {
+    let project = project();
+    project.source("src/old.rs", "pub fn old() {}\n");
+    project.source("src/dropped.rs", "pub fn dropped() {}\n");
+    project.source("src/close.rs", "pub fn open() {}\npub fn close() {}\n");
+    let anchors = [
+        "src/old.rs",
+        "src/close.rs::close",
+        "src/dropped.rs",
+        "src/new.rs",
+    ];
+    anchored(&project, "d", &anchors, "proposed");
+    git(project.path(), &["add", "--all"]);
+    git(
+        project.path(),
+        &["commit", "--quiet", "--no-verify", "-m", "code"],
+    );
+    fs::remove_file(project.path().join("src/old.rs")).unwrap();
+    project.source("src/close.rs", "pub fn open() {}\n");
+    git(
+        project.path(),
+        &["commit", "--quiet", "--no-verify", "-am", "gone"],
+    );
+    fs::remove_file(project.path().join("src/dropped.rs")).unwrap();
+    let head = git(project.path(), &["rev-parse", "HEAD"]).stdout;
+    let head = String::from_utf8(head).unwrap();
+    let head = head.trim_end();
+
+    let output = project.command().arg("check").output().unwrap();
+
+    let stderr = String::from_utf8(output.stderr).unwrap();
+    assert_eq!(output.status.code(), Some(0), "{stderr}");
+    let note = |anchor: &str, cause: &str| {
+        format!("  note: anchor `{anchor}` of `d` is unresolved: {cause}\n")
+    };
+    let expected = [
+        note(
+            "src/close.rs::close",
+            &format!("its file defines nothing its symbol names; commit `{head}` deleted it"),
+        ),
+        note(
+            "src/dropped.rs",
+            "nothing is at its path; a change not committed deleted it",
+        ),
+        note("src/new.rs", "nothing is at its path"),
+        note(
+            "src/old.rs",
+            &format!("nothing is at its path; commit `{head}` deleted it"),
+        ),
+    ];
+    assert_eq!(stderr, expected.concat(), "{stderr}");
 }
 
 /// For a terminal, `status --section anchors` prints a line per finding
@@ -291,13 +356,17 @@ fn a_tree_with_no_git_is_judged_alike() {
     assert_eq!(
         status["counts"]["anchors"],
         json!({
-            "unresolved": 1, "malformed": 0, "not_test": 0, "ambiguous": 0, "unverified": 0,
+            "unresolved": 2, "malformed": 0, "not_test": 0, "ambiguous": 0, "unverified": 0,
             "weak": 0,
         })
     );
     let stderr = project.run_refused(&["check"]);
     assert!(
         stderr.contains("`src/lib.rs::close` of `kept` is stale"),
+        "{stderr}"
+    );
+    assert!(
+        stderr.contains("`src/lib.rs::close` of `drafted` is unresolved: its file defines nothing its symbol names\n"),
         "{stderr}"
     );
 }
@@ -455,8 +524,8 @@ fn proved(project: &Project, status: &str, test: &str) {
     project.run_ok(&["fmt"]);
 }
 
-/// The test a proof names is judged as an anchor by `check`: one not yet
-/// written is planned on a proposed decision, which passes, and stale on
+/// The test a proof names is judged as an anchor by `check`: one not
+/// written is unresolved on a proposed decision, which passes, and stale on
 /// an accepted one, which fails; one that names a helper of a test module
 /// fails whatever the status; a test passes, and trurlic runs none.
 #[test]
@@ -468,8 +537,8 @@ fn check_judges_the_test_a_proof_names_as_an_anchor_and_holds_it_to_being_a_test
             "proposed",
             "tests::later",
             Some(0),
-            "  note: proof `tests/lib.rs::tests::later` of `d` is planned: its file defines nothing its \
-             symbol names\n",
+            "  note: proof `tests/lib.rs::tests::later` of `d` is unresolved: its file defines nothing \
+             its symbol names\n",
         ),
         (
             "accepted",

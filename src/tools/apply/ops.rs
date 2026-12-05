@@ -283,8 +283,8 @@ impl Args for ProofInput {
                      entry of `names_only`.";
         let rule = fields.optional("rule", about, &Object::<RuleInput>::new());
         let about = "A test of the project that holds the choice, named as an anchor names a \
-                     definition, its symbol required. Trurlic never runs it: it judges that \
-                     the symbol names a test, planned while it is not written.";
+                     definition, its symbol required. Trurlic never runs it: it judges the \
+                     symbol as an anchor, and that it names a test.";
         let test = fields.optional("test", about, &Object::<TestInput>::new());
         fields.one_of(&["rule", "test"]);
         match (rule, test) {

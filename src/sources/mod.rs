@@ -37,8 +37,8 @@ mod map;
 mod read;
 
 pub(crate) use anchors::{
-    CheckedTree, Seen, UnreadLine, UnreadWorktree, checked_findings, checked_tree, planned,
-    still_holding, tree_findings, tree_rules,
+    CheckedTree, Seen, UnreadLine, UnreadWorktree, checked_findings, checked_tree, still_holding,
+    tree_findings, tree_rules, unresolved,
 };
 pub(crate) use diff::{
     ChangeFacts, ChangeSources, Compare, PlacementChange, StrictnessChange, Written, change,

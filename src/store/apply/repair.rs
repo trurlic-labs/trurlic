@@ -785,7 +785,7 @@ mod tests {
     /// accepted that holds a stale anchor then: after a rename it repairs the
     /// decision under its new name, a second such op finds nothing left and
     /// repairs nothing, refusing nothing, and a decision never accepted keeps
-    /// its planned anchor. A map that matches nothing writes nothing.
+    /// its missing anchor. A map that matches nothing writes nothing.
     #[test]
     fn a_map_of_repairs_applies_where_its_op_runs() {
         let tmp = TempDir::new().unwrap();

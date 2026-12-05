@@ -76,12 +76,11 @@ impl Marks {
 }
 
 /// The anchors of `decision` that do not resolve in the tree of `facts`:
-/// missing on a decision ever accepted, malformed or ambiguous.
+/// missing, whatever its status, malformed or ambiguous.
 pub(crate) fn anchors_not_resolving(facts: &CodeFacts, decision: &Decision) -> usize {
     let not_resolving = decision.anchors.iter().filter(|anchor| {
         let resolution = facts.resolve(anchor);
-        anchors::in_tree(&resolution, &decision.status)
-            .is_err_and(|kind| kind.name().is_not_resolving())
+        anchors::in_tree(&resolution).is_err_and(|kind| kind.name().is_not_resolving())
     });
     not_resolving.count()
 }
@@ -169,6 +168,8 @@ mod tests {
     use crate::store::testing::sample_decision;
     use crate::store::{Anchor, Status};
 
+    /// Each anchor that names nothing counts, a missing one of a decision
+    /// never accepted too, which `check` notes and never fails on.
     #[test]
     fn a_decision_counts_each_of_its_anchors_the_tree_does_not_resolve() {
         let facts = facts(
@@ -187,7 +188,12 @@ mod tests {
             .iter()
             .map(|(file, symbol)| Anchor::new((*file).into(), symbol.map(Into::into)).unwrap())
             .collect();
+        let mut proposed = accepted.clone();
+        proposed.status = Status::Proposed {
+            accepted_text: None,
+        };
 
         assert_eq!(anchors_not_resolving(&facts, &accepted), 2);
+        assert_eq!(anchors_not_resolving(&facts, &proposed), 2);
     }
 }

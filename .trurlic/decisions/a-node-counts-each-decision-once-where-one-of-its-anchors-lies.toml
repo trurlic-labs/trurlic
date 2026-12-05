@@ -1,14 +1,14 @@
 component = "sources"
 choice = "A node counts each decision once when the path of one of its anchors is the node's path or lies below it"
-reason = "The page computes no fact, so each number a tile draws is a field of DecisionCounts in map --json. A symbol anchor counts where its file is, so a stale symbol still shows its decision there. A directory anchor counts in the directory's node, not in each node below it. Anchors are judged against the walk and every anchored file, and the count runs no git."
+reason = "The page computes no fact, so each number a tile draws is a field of DecisionCounts in map --json. A symbol anchor counts where its file is, so a stale symbol still shows its decision there. A directory anchor counts in the directory's node, not in each node below it. Anchors are judged against the walk and every anchored file, and the count runs no git. A decision's anchors_not_resolving counts each anchor that names nothing here, malformed or ambiguous, whatever the status, so a proposal whose code is missing, which accept refuses, is drawn as not resolving."
 alternatives = [
     "Count only anchors that resolve: a stale symbol then hides its decision from the file it names",
     "Count a directory anchor in every node below it: a decision on src then counts in every file",
     "Count anchors, not decisions: a decision with four anchors in one file then counts four times",
+    "Count a missing anchor only on a decision ever accepted: the count reads as every anchor that does not resolve, and hides a proposal whose code was deleted",
 ]
-status = "accepted"
-accepted_via = "elicitation"
-origin = "decision cleanup"
+status = "proposed"
+origin = "a missing anchor of a decision never accepted is unresolved, accept's refusal included"
 created = "2026-11-28T00:39:42.663158794Z"
 anchors = [
     { file = "src/code/facts/level.rs", symbol = "Level::lies_in" },
@@ -17,3 +17,13 @@ anchors = [
     { file = "src/sources/map/listed.rs", symbol = "Marks::of" },
     { file = "src/sources/map/listed.rs", symbol = "anchors_not_resolving" },
 ]
+
+[accepted_text]
+choice = "A node counts each decision once when the path of one of its anchors is the node's path or lies below it"
+reason = "The page computes no fact, so each number a tile draws is a field of DecisionCounts in map --json. A symbol anchor counts where its file is, so a stale symbol still shows its decision there. A directory anchor counts in the directory's node, not in each node below it. Anchors are judged against the walk and every anchored file, and the count runs no git."
+alternatives = [
+    "Count only anchors that resolve: a stale symbol then hides its decision from the file it names",
+    "Count a directory anchor in every node below it: a decision on src then counts in every file",
+    "Count anchors, not decisions: a decision with four anchors in one file then counts four times",
+]
+accepted_via = "elicitation"
