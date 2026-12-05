@@ -188,7 +188,8 @@ impl Doc {
 
 /// A `mod name;` whose items are in a file of their own: the module's
 /// scope, whether the declaration is test code, the file a
-/// `#[path = ".."]` names, and each file a `cfg_attr` may name instead.
+/// `#[path = ".."]` names, each file a `cfg_attr` may name instead, and
+/// whether its macros stay in scope past it.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub(crate) struct ModuleFile {
     pub(in crate::code) scope: ScopeId,
@@ -200,6 +201,9 @@ pub(crate) struct ModuleFile {
     /// is not known, so the module's file may be any of these or the one
     /// `path` or the module's name gives.
     pub(in crate::code) cfg_paths: Vec<String>,
+    /// Whether `#[macro_use]`, or a `cfg_attr` that may apply it, keeps
+    /// the module's macros in scope past its declaration.
+    pub(in crate::code) macro_use: bool,
 }
 
 /// What a file of a kind with a resolver defines.

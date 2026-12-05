@@ -207,6 +207,12 @@ impl Reading<'_> {
         paths
     }
 
+    /// Whether the tokens from `at` invoke a macro, the path before them
+    /// its name: `!` and the delimiter its arguments open with.
+    pub(super) fn invokes(&self, at: usize) -> bool {
+        self.text(at) == "!" && matches!(self.text(at + 1), "(" | "[" | "{")
+    }
+
     /// The text of the token at `at`; empty past the tokens.
     fn text(&self, at: usize) -> &str {
         self.tokens.get(at).map_or("", |token| &token.text)
@@ -314,8 +320,7 @@ impl Reading<'_> {
                 }
                 _ => None,
             };
-            let invoked = self.text(at) == "!" && matches!(self.text(at + 1), "(" | "[" | "{");
-            paths.push(prefix, kind, end, invoked);
+            paths.push(prefix, kind, end, self.invokes(at));
             let Some(next) = self.next_entry(&mut at, &mut lists) else {
                 return at;
             };

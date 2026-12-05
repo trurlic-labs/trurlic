@@ -36,6 +36,7 @@ src/code/facts/search.rs: . src > code::facts::search
 src/code/facts/targets.rs: . src > code::facts::targets
 src/code/facts/tree.rs: . src > code::facts::tree
 src/code/facts/twins.rs: . src > code::facts::twins
+src/code/facts/unresolved.rs: . src > code::facts::unresolved
 src/code/facts/walk.rs: . src > code::facts::walk
 src/code/index/encoding/codes.rs: . src > code::index::encoding::codes
 src/code/index/encoding/mod.rs: . src > code::index::encoding
@@ -84,6 +85,7 @@ src/code/parse/query/mod.rs: . src > code::parse::query
 src/code/parse/query/rules.rs: . src > code::parse::query::rules
 src/code/parse/rust/docs.rs: . src > code::parse::rust::docs
 src/code/parse/rust/imports.rs: . src > code::parse::rust::imports
+src/code/parse/rust/invocations.rs: . src > code::parse::rust::invocations
 src/code/parse/rust/items.rs: . src > code::parse::rust::items
 src/code/parse/rust/leads.rs: . src > code::parse::rust::leads
 src/code/parse/rust/lexicon.rs: . src > code::parse::rust::lexicon

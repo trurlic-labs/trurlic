@@ -50,6 +50,9 @@ pub(crate) struct Import {
     pub(in crate::code) role: Role,
     pub(in crate::code) kind: ImportKind,
     pub(in crate::code) lead: Lead,
+    /// Whether a macro is invoked by it (`a::m!()`): its last segment
+    /// names a macro, which no module, type or function of the name is.
+    pub(in crate::code) invoked: bool,
 }
 
 /// Where an import stands.
@@ -117,8 +120,9 @@ pub(crate) enum Binds {
 }
 
 /// A macro a Rust file invokes by its name alone (`name!(..)`), which
-/// rustc finds by textual scope, not by a path: one a name and role, at
-/// the line of its first invocation.
+/// rustc finds by textual scope, not by a path, where no `macro_rules!` of
+/// the file reaches the invocation: one a name and role, at the line of
+/// its first such invocation.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub(crate) struct Invocation {
     pub(in crate::code) name: String,

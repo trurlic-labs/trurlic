@@ -53,6 +53,10 @@ pub(super) struct HeldNames<'i> {
     /// The last step of each `use` leaf or `extern crate` led by a name
     /// that binds a name in a holder.
     pub(super) bound_by_name: BTreeMap<HeldName<'i>, Vec<usize>>,
+    /// Each name a `use` leaf or an `extern crate` binds in a holder, as
+    /// `bound` and `bound_by_name` hold it whatever the reading: what a
+    /// macro's path may end at in a module but its crate's root.
+    pub(super) used: BTreeSet<HeldName<'i>>,
     /// The last step of each glob `use` into the crate of a holder.
     pub(super) globs: BTreeMap<Holder<'i>, Vec<usize>>,
     /// The holders a glob `use` into the crate, or a macro invocation as
@@ -85,6 +89,7 @@ impl<'i> HeldNames<'i> {
             types: BTreeSet::new(),
             bound: BTreeMap::new(),
             bound_by_name: BTreeMap::new(),
+            used: BTreeSet::new(),
             globs: BTreeMap::new(),
             opaque: BTreeSet::new(),
             globbed_by_name: BTreeMap::new(),
@@ -174,6 +179,7 @@ impl<'i> HeldNames<'i> {
             }
             (Lead::Unresolvable, _) => return false,
         }
+        self.used.insert(key);
         true
     }
 

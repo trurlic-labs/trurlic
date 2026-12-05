@@ -22,7 +22,7 @@ use super::crates::{Crates, Files};
 use super::editions::{FirstRead, first_reads};
 use super::entry::Entry;
 use super::held::{HeldNames, Reads};
-use super::imports::{FileEdge, Reader, Resolver, StepKey, UnresolvedImport, file_edges};
+use super::imports::{FileEdge, Reader, Resolver, StepKey, file_edges};
 use super::links::Links;
 use super::modules::Modules;
 use super::node::directory_modules;
@@ -54,7 +54,7 @@ pub(crate) struct CodeTree<'i> {
     pub(super) imports: BTreeMap<&'i str, Vec<FileEdge<'i>>>,
     /// What the holders of its modules define and bind, as its edges read
     /// them; `None` in a tree that reads no edge.
-    edge_names: Option<HeldNames<'i>>,
+    pub(super) edge_names: Option<HeldNames<'i>>,
     pub(super) links: Links<'i>,
     /// The module file whose children each directory, the code root's
     /// `""` included, holds, by the directory's path (`node.rs`).
@@ -124,9 +124,8 @@ impl<'i> CodeTree<'i> {
     /// manifest is unread.
     pub(crate) fn of(facts: &'i CodeFacts, anchored: impl IntoIterator<Item = &'i str>) -> Self {
         let mut tree = Self::unlinked(facts, anchored);
-        let held = tree
-            .resolved
-            .names(&tree.files, Reads::Edges, |path| facts.file_role(path));
+        let found = (&tree.files, &tree.paths);
+        let held = tree.resolved.names(found, Reads::Edges, facts);
         let found = (&tree.files, &tree.places);
         let modules = (&tree.resolved, &held);
         let reads = &tree.first_reads;
@@ -136,23 +135,6 @@ impl<'i> CodeTree<'i> {
         tree.edge_names = Some(held);
         tree.links = Links::of(&tree);
         tree
-    }
-
-    /// The imports of the walked file at `path` that resolve to no file,
-    /// those a level counts in its unresolved imports, by line, then path:
-    /// each read again by the rule its edges were read by. None in a tree
-    /// that reads no edge.
-    pub(crate) fn unresolved_imports(&self, path: &str) -> Vec<UnresolvedImport> {
-        let (Some(held), Some((&file, &(_, index)))) =
-            (&self.edge_names, self.files.get_key_value(path))
-        else {
-            return Vec::new();
-        };
-        let found = (&self.files, &self.places);
-        let modules = (&self.resolved, held);
-        let reads = &self.first_reads;
-        let mut resolver = Resolver::of(found, &self.paths, modules, Reader::Edges, reads);
-        resolver.unresolved(file, index)
     }
 
     /// The tree of `facts`' walked files with no edge read: all a rule's

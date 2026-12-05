@@ -1,21 +1,24 @@
 component = "code"
-choice = "A macro invoked by its name alone names the file of its crate whose macro_rules! has the name, crate::name! the file whose #[macro_export] macro has it, and one of them where several files do"
-reason = "rustc finds a macro invoked by its name alone by textual scope: the order of a crate's mods, macro_rules! items and #[macro_use]. That order is not read: an edge too many can be read, while an edge too few is a rule that holds where the code breaks it. Where several files define or export the name, it names one of them, judged as cfg twins are; an edge leaves it unresolved. A crate is the roots its files' modules are keyed by. A macro of std or of a dependency names nothing. The index keeps each name once a role, at its first line, without one its own file defines where the invocation sees it. A definition in test code, or in a file the tree makes test code whole, is none. The macros of a refused file are not seen."
+choice = "A bare macro invocation no macro of its own file reaches names the other file of its crate defining it, or is unknown beside an unread #[macro_use] module; a macro path ends at a macro"
+reason = "rustc finds a bare macro invocation by textual scope, the order of mods, macro_rules! and #[macro_use]. Within one file the index reads it exactly: a macro_rules! hides the invocations after it in its block or module, carried out by #[macro_use] on an inline module; one it does not reach is kept. Across files it is not read: an edge too many can be read, while one too few is a rule that holds where the code breaks it. The invocation names the one other file of its crates defining the name, or one of several, as cfg twins. An unwalked or refused #[macro_use] module may define any name, so each bare invocation of its crate is unknown. A path's last segment before ! names a macro: at a crate's root an exported one, else a use of the name. A macro of std, a dependency or test code is none."
 alternatives = [
-    "Read textual scope, the order of mods and #[macro_use]: a second reading of a crate's module order for one kind of name, and each form it misses is an edge too few",
+    "Read textual scope across files too, the order of a crate's mods and #[macro_use]: a second reading of a crate's module order for one kind of name, and each form it misses is an edge too few",
     "Leave a bare invocation unread: a rule that forbids the file holding the macro holds where the code names it",
-    "Leave a name unknown wherever the crate defines it: every rule over a user of a crate's own macro is undecided, though one file defines it",
-    "Name the crate's root file for crate::name!, where the path ends: the file that defines the macro is never named",
-    "Leave every name unknown in a crate with a file the index refused: each std macro leaves its rules undecided, though the refused file most likely defines none",
+    "Name one of the walked files that define the name beside an unread #[macro_use] module: the unread file may be the one rustc finds, and a rule that allows the walked files holds where the code breaks it",
+    "Read a macro's path as any path's: crate::name! beside a module or function of the name names their file, never the macro's",
+    "Leave every bare invocation unknown in a crate with any file unread: a module without #[macro_use] keeps its macros to itself, so its rules would be undecided for nothing",
 ]
 status = "proposed"
-origin = "an undecided rule lists each name it cannot judge at its file and line, and a name whose every cfg twin a rule forbids breaks it"
+origin = "a macro's path names a macro, an unread #[macro_use] module leaves bare invocations unknown, and a file's own macro hides only the invocations its textual scope reaches"
 created = "2026-12-05T19:40:09.711392501Z"
 anchors = [
     { file = "src/code/facts/imports.rs", symbol = "Resolver::neither" },
     { file = "src/code/facts/macros.rs", symbol = "Macros" },
+    { file = "src/code/facts/macros.rs", symbol = "Resolver::macro_step" },
+    { file = "src/code/index/file.rs", symbol = "ModuleFile::macro_use" },
+    { file = "src/code/index/import.rs", symbol = "Import::invoked" },
     { file = "src/code/index/import.rs", symbol = "Invocation" },
-    { file = "src/code/parse/rust/imports.rs", symbol = "add_invocations" },
+    { file = "src/code/parse/rust/invocations.rs", symbol = "add" },
 ]
 
 [proof.test]

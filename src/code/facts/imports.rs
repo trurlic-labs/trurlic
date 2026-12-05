@@ -34,7 +34,7 @@ use super::held::{HeldNames, Holder};
 use super::modules::{ModuleKey, Modules};
 use super::packages::Packages;
 use super::places::{ModulePath, ModulePaths, Place};
-use crate::code::index::{Before, Binds, FileIndex, Import, ImportKind, Invocation, Lead, Role};
+use crate::code::index::{Before, Binds, Import, ImportKind, Lead, Role};
 use crate::code::parse::{Led, lead};
 
 /// The imports of one file into one file, or into none it resolves to.
@@ -91,46 +91,6 @@ pub(super) fn file_edges<'i>(
         }
     }
     edges
-}
-
-/// An import of a file that resolves to no file: the line of its last
-/// segment, and its path as spelled, a glob's ending `::*` and a macro
-/// invoked by name alone ending `!`.
-#[derive(Debug, Clone, PartialEq, Eq, PartialOrd, Ord)]
-pub(crate) struct UnresolvedImport {
-    pub(crate) line: usize,
-    pub(crate) path: String,
-}
-
-impl<'i> Resolver<'_, 'i> {
-    /// The imports of `file`, whose index is `index`, that its edges count
-    /// unresolved ([`file_edges`]), by line, then path.
-    pub(super) fn unresolved(
-        &mut self,
-        file: &'i str,
-        index: &'i FileIndex,
-    ) -> Vec<UnresolvedImport> {
-        let mut unresolved = Vec::new();
-        for import in &index.rust.imports {
-            if self.edge_target(file, import) == Some(None) {
-                let mut path = index.rust.spelled(import.last);
-                if import.kind.is_glob() {
-                    path.push_str("::*");
-                }
-                let line = import.line;
-                unresolved.push(UnresolvedImport { line, path });
-            }
-        }
-        for invocation in &index.rust.invocations {
-            if self.invoked_target(file, invocation) == Some(None) {
-                let path = format!("{}!", invocation.name);
-                let line = invocation.line;
-                unresolved.push(UnresolvedImport { line, path });
-            }
-        }
-        unresolved.sort_unstable();
-        unresolved
-    }
 }
 
 impl FileEdge<'_> {
@@ -386,7 +346,11 @@ impl<'t, 'i> Resolver<'t, 'i> {
     /// The file of the edge `import`, an import of `file`, is one of,
     /// `Some(None)` where it does not resolve; `None` for a path led by a
     /// name, which no edge holds.
-    fn edge_target(&mut self, file: &'i str, import: &Import) -> Option<Option<&'i str>> {
+    pub(super) fn edge_target(
+        &mut self,
+        file: &'i str,
+        import: &Import,
+    ) -> Option<Option<&'i str>> {
         match (self.lead_of(file, import), &import.kind) {
             (Lead::Name, _) => None,
             (Lead::Unresolvable, _) => Some(None),
@@ -399,26 +363,14 @@ impl<'t, 'i> Resolver<'t, 'i> {
                 | ImportKind::Use(_)
                 | ImportKind::Reexport(_)
                 | ImportKind::ExternCrate(_),
-            ) => Some(self.target(file, import.last)),
+            ) => Some(self.target(file, import)),
         }
     }
 
-    /// The file of the edge `invocation`, a macro `file` invokes by name
-    /// alone, is one of: the one file of its crates that defines the
-    /// macro, `Some(None)` where several do (`Macros::invoked`); `None`
-    /// where none does, which no edge holds.
-    fn invoked_target(&self, file: &str, invocation: &'i Invocation) -> Option<Option<&'i str>> {
-        match self.names.macros.invoked(file, &invocation.name).as_slice() {
-            [] => None,
-            [to] => Some(Some(*to)),
-            [_, _, ..] => Some(None),
-        }
-    }
-
-    /// The file the import of `file` whose last step is `last` resolves
-    /// to; `None` when it does not resolve.
-    fn target(&mut self, file: &'i str, last: usize) -> Option<&'i str> {
-        let position = self.reach((file, last)).position;
+    /// The file `import`, an import of `file`, resolves to; `None` when
+    /// it does not resolve.
+    fn target(&mut self, file: &'i str, import: &Import) -> Option<&'i str> {
+        let position = self.reach_import(file, import).position;
         self.file_of(position)
     }
 
@@ -608,26 +560,12 @@ impl<'t, 'i> Resolver<'t, 'i> {
     }
 
     /// Where `segment`, which `module` neither defines nor binds, goes,
-    /// and what it names: in a crate's root module, the file whose
-    /// `#[macro_export]` macro of the name puts it there, or one of them
-    /// (`Macros::exported`); else what a path that ends in `module` names.
+    /// and what it names: where a `#[macro_export]` macro of the name puts
+    /// it ([`Resolver::exported_step`]), else what a path that ends in
+    /// `module` names.
     fn neither(&self, module: ModuleKey<'i>, segment: &'i str) -> (Position<'i>, Naming<'i>) {
-        let (root, path) = module;
-        let exported = match path == ModulePath::ROOT {
-            true => self.names.macros.exported(root, segment),
-            false => Vec::new(),
-        };
-        match exported.as_slice() {
-            [] => (Position::Unresolved, self.naming_of(module)),
-            [file] => (Position::Item { file, types: false }, Naming::File(file)),
-            [_, _, ..] => {
-                let candidates = Candidates::Exported {
-                    root,
-                    name: segment,
-                };
-                (Position::Unresolved, Naming::OneOf(candidates))
-            }
-        }
+        let exported = self.exported_step(module, segment);
+        exported.unwrap_or_else(|| (Position::Unresolved, self.naming_of(module)))
     }
 
     /// Where `segment`, which `module` defines in its file `holder` or in
@@ -1182,33 +1120,5 @@ mod tests {
                 "{facade}"
             );
         }
-    }
-
-    #[test]
-    fn a_files_unresolved_imports_are_listed_as_spelled_by_line() {
-        let files = [
-            ("Cargo.toml", "[package]\n"),
-            ("src/lib.rs", "mod a;\nmod b;\nmod c;\nmod user;\n"),
-            ("src/a.rs", "pub use crate::b::*;\n"),
-            ("src/b.rs", "macro_rules! mm {\n    () => {};\n}\n"),
-            (
-                "src/c.rs",
-                "macro_rules! mm {\n    () => {};\n}\npub fn h() {}\n",
-            ),
-            (
-                "src/user.rs",
-                "use crate::nowhere::*;\nfn f() {\n    crate::a::x();\n    mm!();\n    crate::c::h();\n}\n",
-            ),
-        ];
-        let facts = facts(&files, &[]);
-        let tree = CodeTree::of(&facts, []);
-
-        let listed: Vec<String> = tree
-            .unresolved_imports("src/user.rs")
-            .into_iter()
-            .map(|import| format!("{} {}", import.line, import.path))
-            .collect();
-
-        assert_eq!(listed, ["1 crate::nowhere::*", "3 crate::a::x", "4 mm!"]);
     }
 }

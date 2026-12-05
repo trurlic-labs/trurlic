@@ -36,6 +36,9 @@ pub(super) struct Marks {
     pub(super) test: TestMark,
     /// `#[macro_export]`, or a `cfg_attr` that applies it.
     pub(super) macro_export: bool,
+    /// `#[macro_use]`, or a `cfg_attr` that applies it: on a module, its
+    /// macros stay in scope past its end.
+    pub(super) macro_use: bool,
 }
 
 impl Marks {
@@ -46,6 +49,7 @@ impl Marks {
             role: self.role.or(more.role),
             test: self.test.max(more.test),
             macro_export: self.macro_export || more.macro_export,
+            macro_use: self.macro_use || more.macro_use,
         }
     }
 }
@@ -58,17 +62,24 @@ pub(super) fn attribute_item_marks(attribute: Node<'_>, text: &str) -> Marks {
             role: Role::Code,
             test: TestMark::NotTest,
             macro_export: false,
+            macro_use: false,
         };
-    };
-    let macro_export = match tokens.as_slice() {
-        ["macro_export", ..] => true,
-        ["cfg_attr", rest @ ..] => rest.contains(&"macro_export"),
-        _ => false,
     };
     Marks {
         role: attribute_role(&tokens),
         test: attribute_test_mark(&tokens),
-        macro_export,
+        macro_export: applies(&tokens, "macro_export"),
+        macro_use: applies(&tokens, "macro_use"),
+    }
+}
+
+/// Whether `tokens`, an attribute's, are the attribute `name` or a
+/// `cfg_attr` that may apply it.
+fn applies(tokens: &[&str], name: &str) -> bool {
+    match tokens {
+        ["cfg_attr", rest @ ..] => rest.contains(&name),
+        [first, ..] => *first == name,
+        [] => false,
     }
 }
 

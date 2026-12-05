@@ -366,7 +366,7 @@ impl<'b> Reader<'b> {
         let line = self.number()?;
         let marks = self.byte()?;
         let role = role_of(marks & 1)?;
-        let lead = match marks >> 3 {
+        let lead = match (marks >> 3) & 3 {
             0 => Lead::Crate,
             1 => Lead::Unresolvable,
             2 => Lead::Name,
@@ -379,12 +379,19 @@ impl<'b> Reader<'b> {
             3 => ImportKind::ExternCrate(self.binds()?),
             _ => return None,
         };
+        // A macro is invoked by a path in code alone.
+        let invoked = match (marks >> 5, &kind) {
+            (0, _) => false,
+            (1, ImportKind::Code) => true,
+            _ => return None,
+        };
         Some(Import {
             last,
             line,
             role,
             kind,
             lead,
+            invoked,
         })
     }
 
@@ -413,7 +420,13 @@ impl<'b> Reader<'b> {
 
     fn module_file(&mut self, scopes: usize) -> Option<ModuleFile> {
         let scope = ScopeId::of(self.number()?).filter(|id| id.at() < scopes)?;
-        let role = role_of(self.byte()?)?;
+        let marks = self.byte()?;
+        let role = role_of(marks & 1)?;
+        let macro_use = match marks >> 1 {
+            0 => false,
+            1 => true,
+            _ => return None,
+        };
         let path = self.optional_text()?;
         let count = self.items::<String>()?;
         let mut cfg_paths = Vec::with_capacity(count);
@@ -425,6 +438,7 @@ impl<'b> Reader<'b> {
             role,
             path,
             cfg_paths,
+            macro_use,
         })
     }
 

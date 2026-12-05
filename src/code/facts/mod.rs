@@ -37,6 +37,7 @@ mod search;
 mod targets;
 mod tree;
 mod twins;
+mod unresolved;
 mod walk;
 
 pub(crate) use code_facts::Target;

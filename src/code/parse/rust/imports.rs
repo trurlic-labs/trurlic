@@ -2,7 +2,7 @@
 //! ([`Reading::paths`]) that a rule or an edge reads, each with the role of
 //! the bytes it stands in, added to its index after the walk of its items,
 //! with what binds their first names in its blocks (`locals.rs`), and the
-//! macros it invokes by name alone (`index::Invocation`). Which path is an
+//! macros it invokes by name alone (`invocations.rs`). Which path is an
 //! import, of what kind and lead, is `leads.rs`'s.
 //!
 //! Each path is a chain of steps, each token's step added once: a list's
@@ -11,13 +11,12 @@
 use std::collections::BTreeMap;
 use std::ops::Range;
 
+use super::invocations::{self, OwnMacro};
 use super::leads::{Kept, Setting};
 use super::locals;
-use super::paths::{Paths, Spelled};
+use super::paths::Paths;
 use super::reading::Reading;
-use crate::code::index::{
-    Before, DefinitionKind, Import, IndexFault, Invocation, PathStep, Role, ScopeId, Segment,
-};
+use crate::code::index::{Before, Import, ImportKind, IndexFault, PathStep, Role, ScopeId};
 use crate::code::parse::tree_index::TreeIndex;
 
 /// What the walk of a file's items finds of where its bytes stand.
@@ -35,6 +34,9 @@ pub(super) struct Regions<'t> {
     /// Those of `bound` a type of a block or a generic parameter binds,
     /// the file's own.
     pub(super) own: Vec<(&'t str, Range<usize>)>,
+    /// Each `macro_rules!` of the file, with the bytes it is in scope
+    /// over.
+    pub(super) macros: Vec<OwnMacro<'t>>,
 }
 
 impl<'t> Regions<'t> {
@@ -48,6 +50,11 @@ impl<'t> Regions<'t> {
     /// over `bytes` as the file's own.
     pub(super) fn add_own(&mut self, name: &'t str, bytes: Range<usize>) {
         self.own.push((name, bytes));
+    }
+
+    /// Note `own`, a `macro_rules!` of the file.
+    pub(super) fn add_macro(&mut self, own: OwnMacro<'t>) {
+        self.macros.push(own);
     }
 
     /// Note `bytes`, an item that is test code where what holds it is not.
@@ -117,55 +124,11 @@ pub(super) fn add<'t>(
             // clone: the kept path is read again for its first step.
             kind: kept.kind.clone(),
             lead: kept.lead,
+            invoked: kept.kind == ImportKind::Code && reading.invokes(kept.last + 1),
         })?;
     }
-    add_invocations(reading, &paths, &regions, build)?;
+    invocations::add(reading, &paths, &regions, build)?;
     locals::add((reading, &paths, &regions), &kept, &lasts, &steps, build)
-}
-
-/// Add to `build` each macro `paths`, those of `reading`, invoke by name
-/// alone, by name and the role `regions` give its bytes, at the line of
-/// its first invocation. A metavariable names none. A `macro_rules!` of
-/// the file's own that the invocation sees makes it none: one outside
-/// test code is seen by all the file's code, one in test code by test
-/// code alone.
-fn add_invocations(
-    reading: &Reading<'_>,
-    paths: &Paths,
-    regions: &Regions<'_>,
-    build: &mut TreeIndex<'_>,
-) -> Result<(), IndexFault> {
-    let mut defined: BTreeMap<&str, Role> = BTreeMap::new();
-    for definition in build.definitions() {
-        let scope = build.scopes.get(definition.scope);
-        let name = scope.map(|scope| scope.name.as_slice());
-        if let (DefinitionKind::Macro, Some([Segment::Name(name)])) = (definition.kind, name) {
-            let role = defined.entry(name).or_insert(definition.role);
-            *role = (*role).min(definition.role);
-        }
-    }
-    let mut first: BTreeMap<(&str, Role), usize> = BTreeMap::new();
-    for token in paths
-        .invoked
-        .iter()
-        .filter_map(|at| reading.tokens.get(*at))
-    {
-        let name = token.text.as_ref();
-        let role = regions.role_at(token.start);
-        let named = matches!(Spelled::of(name), Spelled::Name(_)) && !name.starts_with('$');
-        if named && defined.get(name).is_none_or(|defined| *defined > role) {
-            first.entry((name, role)).or_insert(token.start);
-        }
-    }
-    for ((name, role), start) in first {
-        let line = build.line(start);
-        build.add_invocation(Invocation {
-            name: name.to_owned(),
-            line,
-            role,
-        })?;
-    }
-    Ok(())
 }
 
 /// Add each step of `kept`'s path that `steps`, the step of each token
@@ -350,41 +313,6 @@ mod tests {
                 "x::g code Code",
                 "crate::y use as nothing Code",
                 "x::g code unresolvable Code",
-            ]
-        );
-    }
-
-    #[test]
-    fn each_macro_invoked_by_name_alone_is_held_once_a_name_and_role_at_its_first_line() {
-        let text = "fn f() {\n\
-             \x20   vec![1];\n\
-             \x20   crate::m::g!();\n\
-             \x20   vec![2];\n\
-             \x20   format!(\"{}\", x!());\n\
-             \x20   a != b;\n\
-             \x20   own!();\n\
-             \x20   tested!();\n\
-             }\n\
-             macro_rules! own { ($m:ident) => { inner!(); $m!() }; }\n\
-             #[cfg(test)]\n\
-             mod tests { fn t() { vec![3]; tested!(); own!(); } macro_rules! tested { () => {}; } }\n";
-        let index = testing::index(FileKind::Rust, text.as_bytes()).unwrap();
-        let invocations: Vec<String> = index
-            .rust
-            .invocations
-            .iter()
-            .map(|i| format!("{} {} {:?}", i.name, i.line, i.role))
-            .collect();
-
-        assert_eq!(
-            invocations,
-            [
-                "format 5 Code",
-                "inner 10 Code",
-                "tested 8 Code",
-                "vec 2 Code",
-                "vec 12 Test",
-                "x 5 Code",
             ]
         );
     }

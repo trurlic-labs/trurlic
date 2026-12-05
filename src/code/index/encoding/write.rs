@@ -390,9 +390,11 @@ impl<S: Sink> Writer<S> {
         }
     }
 
+    /// A module file: its scope, a byte of its role in bit 0 and its
+    /// `#[macro_use]` in bit 1, then its paths.
     fn module_file(&mut self, module: &ModuleFile) {
         self.number(module.scope.at());
-        self.byte(role_code(module.role));
+        self.byte(role_code(module.role) | u8::from(module.macro_use) << 1);
         self.optional_text(module.path.as_deref());
         self.number(module.cfg_paths.len());
         for path in &module.cfg_paths {
@@ -417,9 +419,10 @@ impl<S: Sink> Writer<S> {
     }
 
     /// An import: its last step and its line, a byte of its role in bit 0,
-    /// its kind in bits 1 and 2 and its lead in bits 3 and 4, then for a
-    /// `use` leaf or an `extern crate` what it binds: a byte 0 for its last segment, 1 and the
-    /// alias, 2 for nothing, or 3 for a glob.
+    /// its kind in bits 1 and 2, its lead in bits 3 and 4 and whether a
+    /// macro is invoked by it in bit 5, then for a `use` leaf or an
+    /// `extern crate` what it binds: a byte 0 for its last segment, 1 and
+    /// the alias, 2 for nothing, or 3 for a glob.
     fn import(&mut self, import: &Import) {
         self.number(import.last);
         self.number(import.line);
@@ -434,7 +437,8 @@ impl<S: Sink> Writer<S> {
             Lead::Unresolvable => 1,
             Lead::Name => 2,
         };
-        self.byte(role_code(import.role) | kind << 1 | lead << 3);
+        let invoked = u8::from(import.invoked);
+        self.byte(role_code(import.role) | kind << 1 | lead << 3 | invoked << 5);
         match binds {
             None => {}
             Some(Binds::Last) => self.byte(0),

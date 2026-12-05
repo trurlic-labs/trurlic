@@ -48,8 +48,9 @@
 //! and a name only another holds is unknown (`twins.rs`). A path that
 //! ends in such a module, or at a name several of its files define or
 //! bind, or none, names one of them: the one a build holds. So does a
-//! path to a macro several files export to the crate's root
-//! (`macros.rs`).
+//! path to a macro several files export to the crate's root. A path that
+//! invokes a macro reads its last segment as a macro's name, which no
+//! module, type or function is (`macros.rs`).
 //!
 //! In the crates, a name an `extern crate` at the target's root binds is
 //! that crate, and `extern crate self`'s the root. The name a crate's
@@ -108,7 +109,7 @@ impl<'i> Resolver<'_, 'i> {
     /// What `import`, an import of `file`, names, as the reading states.
     pub(super) fn named(&mut self, file: &'i str, import: &Import) -> NamedNode<'i> {
         let glob = import.kind.is_glob();
-        let at = self.reach((file, import.last));
+        let at = self.reach_import(file, import);
         let naming = match (at.naming, at.position) {
             (Naming::Open, Position::Module(module)) => self.naming_of(module),
             (Naming::Open, Position::ModuleOrItem { child, of, name }) => {

@@ -16,12 +16,14 @@
 //! between: a path that ends in a module several files hold as `cfg`
 //! twins, or at a name several of them hold, and a macro several files of
 //! the crate define or export. A name's node is unknown ([`Cause`]) where
-//! the resolver cannot tell it, or a crate's manifest is unread or a
-//! dependency's crate is not one the walk holds. Such a name, and one of
-//! several files, keeps its spelling for the judgment to report. A file whose names are unknown
-//! whole stands apart: a source file with no index, one of a language
-//! whose imports the index does not read, a `Cargo.toml` with no index. A
-//! file of data or prose names nothing.
+//! the resolver cannot tell it, a `#[macro_use]` module the tree did not
+//! read may define a macro invoked by name alone, or a crate's manifest
+//! is unread or a dependency's crate is not one the walk holds. Such a
+//! name, and one of several files, keeps its spelling for the judgment to
+//! report. A file whose names are unknown whole stands apart: a source
+//! file with no index, one of a language whose imports the index does not
+//! read, a `Cargo.toml` with no index. A file of data or prose names
+//! nothing.
 
 use std::collections::BTreeMap;
 
@@ -29,11 +31,12 @@ use super::crate_graph::{Endpoint, Required};
 use super::crates::MANIFEST;
 use super::entry::Entry;
 use super::imports::Resolver;
+use super::macros::Invoked;
 use super::packages::{Packages, is_judged};
 use super::path::{file_name, parent};
 use super::reading::{Named, NamedNode};
 use super::tree::CodeTree;
-use crate::code::index::{DependencyKind, FileKind, Role};
+use crate::code::index::{DependencyKind, FileKind, Invocation, Role};
 
 /// Why a node a rule reads is unknown.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord)]
@@ -116,36 +119,21 @@ impl<'i> CodeTree<'i> {
             return;
         }
         let crate_dir = self.places.get(file).and_then(|place| place.crate_dir);
+        let code = |role: Role| role.or(file_role) == Role::Code;
         let mut written = Vec::new();
-        for import in &index.rust.imports {
-            if import.role.or(file_role) != Role::Test {
-                let node = resolver.named(file, import);
-                let named = Named {
-                    line: import.line,
-                    node,
-                };
-                let spelled = || index.rust.spelled(import.last);
-                written.extend(written_by(packages, crate_dir, named, spelled));
-            }
-        }
-        let macros = &resolver.names.macros;
-        for invocation in &index.rust.invocations {
-            if invocation.role.or(file_role) != Role::Code {
-                continue;
-            }
-            let files = macros.invoked(file, &invocation.name);
-            let node = match files.as_slice() {
-                [] => continue,
-                [defined] => NameNode::Node(defined),
-                [_, _, ..] => NameNode::OneOf {
-                    files,
-                    spelled: format!("{}!", invocation.name),
-                },
-            };
-            written.push(Name {
-                line: invocation.line,
+        for import in index.rust.imports.iter().filter(|import| code(import.role)) {
+            let node = resolver.named(file, import);
+            let named = Named {
+                line: import.line,
                 node,
-            });
+            };
+            let spelled = || index.rust.spelled(import.last);
+            written.extend(written_by(packages, crate_dir, named, spelled));
+        }
+        let invocations = index.rust.invocations.iter();
+        for invocation in invocations.filter(|invocation| code(invocation.role)) {
+            let invoked = resolver.names.macros.invoked(file, &invocation.name);
+            written.extend(invoked_name(invocation, invoked));
         }
         if file_name(file) == MANIFEST {
             written.extend(manifest_names(self.required.get(parent(file))));
@@ -154,6 +142,30 @@ impl<'i> CodeTree<'i> {
             names.written.insert(file, written);
         }
     }
+}
+
+/// The name `invocation`, a macro invoked by its name alone, makes,
+/// where it names a file of its crate or may: `invoked`.
+fn invoked_name<'i>(invocation: &Invocation, invoked: Invoked<'i>) -> Option<Name<'i>> {
+    let spelled = || format!("{}!", invocation.name);
+    let node = match invoked {
+        Invoked::Nothing => return None,
+        Invoked::Defined(files) => match files.as_slice() {
+            [defined] => NameNode::Node(defined),
+            [] | [_, _, ..] => NameNode::OneOf {
+                files,
+                spelled: spelled(),
+            },
+        },
+        Invoked::Unseen => NameNode::Unknown {
+            cause: Cause::UnknownName,
+            spelled: spelled(),
+        },
+    };
+    Some(Name {
+        line: invocation.line,
+        node,
+    })
 }
 
 /// Why the names of `file`, a walked file of `kind` at `entry`, are
