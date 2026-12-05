@@ -256,6 +256,34 @@ mod tests {
         assert_eq!(fs::read_dir(store.tmp_dir()).unwrap().count(), 0);
     }
 
+    /// A rename into a directory that takes none fails before the journal:
+    /// were it after, every read would replay the write and fail again.
+    #[cfg(unix)]
+    #[test]
+    fn a_target_directory_that_takes_no_rename_refuses_the_commit_with_nothing_written() {
+        use std::os::unix::fs::PermissionsExt;
+        let tmp = TempDir::new().unwrap();
+        let store = setup_store(tmp.path());
+        let dir = store.root().join(crate::store::model::COMPONENTS_DIR);
+        let before = files(&store);
+        fs::set_permissions(&dir, fs::Permissions::from_mode(0o555)).unwrap();
+        let mut writer = store.begin_write().unwrap();
+        let write = store
+            .prepare_write(&store.component_path("auth"), &sample_component())
+            .unwrap();
+
+        let committed = writer.commit(&[write], &[], &CommitMessage::of(Tool::Fmt));
+
+        fs::set_permissions(&dir, fs::Permissions::from_mode(0o755)).unwrap();
+        assert!(
+            matches!(&committed, Err(Error::Io { path, .. }) if path.parent() == Some(&*dir)),
+            "{committed:?}"
+        );
+        assert!(!store.has_journal().unwrap());
+        assert_eq!(fs::read_dir(store.tmp_dir()).unwrap().count(), 0);
+        assert_eq!(files(&store), before);
+    }
+
     /// A hand edit of each kind, made between a writer's load and its
     /// commit at a file the commit names: the file it writes made where the
     /// load found none, changed or deleted, and the file it removes changed.

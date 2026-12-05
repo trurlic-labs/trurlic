@@ -33,7 +33,25 @@ impl Store {
             Err(source) => Err(Error::Io { path, source }),
         }
     }
+
+    /// Refuse unless a file staged in `.state/tmp/` renames into `dir` and
+    /// is removed from it, as a commit's renames and removals there will
+    /// be: an empty file staged, renamed to [`PROBE_NAME`] in `dir`, and
+    /// removed. A failure names the probe's path in `dir`.
+    pub(super) fn check_renames_into(&self, dir: &Path) -> Result<()> {
+        let staged = self.temp_path();
+        File::create_new(&staged).map_err(Error::io(&staged))?;
+        let probe = dir.join(PROBE_NAME);
+        place(&staged, &probe)?;
+        fs::remove_file(&probe).map_err(Error::io(&probe))
+    }
 }
+
+/// The name of the empty file [`Store::check_renames_into`] renames into a
+/// directory. One name, so a probe a crash left there is replaced and
+/// removed by the next commit into that directory; no load reads it, its
+/// name not ending in `.toml`.
+const PROBE_NAME: &str = ".trurlic-probe";
 
 /// A name no other staged file of any process has: this process's id and
 /// a counter.

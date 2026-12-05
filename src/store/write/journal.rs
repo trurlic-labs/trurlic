@@ -109,6 +109,17 @@ impl Journal {
                     || !components.all(|component| matches!(component, Component::Normal(_)))
             })
     }
+
+    /// The directories the file step renames into or removes from, each
+    /// once, relative to the store root.
+    fn dirs(&self) -> BTreeSet<&Path> {
+        self.writes
+            .iter()
+            .map(|write| &write.target)
+            .chain(&self.removes)
+            .filter_map(|path| path.parent())
+            .collect()
+    }
 }
 
 /// The bytes of the file at `path`, `None` when it is gone, refused when
@@ -140,7 +151,10 @@ impl Store {
     }
 
     /// Stage `writes` and describe them, with `removes`, in a journal that
-    /// is not written yet. On failure nothing stays staged.
+    /// is not written yet, once a rename into each directory the journal
+    /// changes is proven ([`Store::check_renames_into`]): a directory that
+    /// refuses one fails the commit here, not after its commit point, where
+    /// every later read would fail on it. On failure nothing stays staged.
     pub(super) fn stage_commit(
         &self,
         lock: &StoreLock,
@@ -178,9 +192,16 @@ impl Store {
             return Err(e);
         }
         // The journal must not name a staged file a power loss can take back.
-        sync_dir(&tmp_dir)
+        let proven = sync_dir(&tmp_dir)
             .map_err(Error::io(&tmp_dir))
-            .inspect_err(|_| self.discard(lock, &journal))?;
+            .and_then(|()| {
+                let mut dirs = journal.dirs().into_iter();
+                dirs.try_for_each(|dir| self.check_renames_into(&self.root.join(dir)))
+            });
+        if let Err(e) = proven {
+            self.discard(lock, &journal);
+            return Err(e);
+        }
         Ok(journal)
     }
 
@@ -350,14 +371,7 @@ impl Store {
             }
             failpoint::hit(Site::Applied);
         }
-        let dirs: BTreeSet<&Path> = journal
-            .writes
-            .iter()
-            .map(|write| &write.target)
-            .chain(&journal.removes)
-            .filter_map(|path| path.parent())
-            .collect();
-        for dir in dirs {
+        for dir in journal.dirs() {
             let dir = self.root.join(dir);
             sync_dir(&dir).map_err(Error::io(&dir))?;
         }
