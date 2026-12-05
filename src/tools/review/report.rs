@@ -287,7 +287,8 @@ const fn word(word: &'static str) -> &'static str {
 impl Output for AcceptedItem {
     fn declare(fields: &mut Shown<'_, Self>) {
         fields.required("decision", "Its name.", &Str, |a| &a.decision);
-        let text = "The `origin` of the change: a removal's own, else the decision's.";
+        let text = "The `origin` of the change: a removal's own, else the decision's; none for \
+                    a deleted file.";
         fields.optional("origin", text, &Str, |a| a.origin.as_deref());
         let text = "`revised`, `removed` or `merged`, each waiting for the owner, or \
                     `deleted`: its file gone with no removal waiting.";
@@ -390,7 +391,8 @@ impl Output for DependentItem {
 impl Output for RevisionItem {
     fn declare(fields: &mut Shown<'_, Self>) {
         fields.required("decision", "Its name.", &Str, |r| &r.decision);
-        let text = "The `origin` it carries.";
+        let text = "The origin the side after records for it: a removal's own, else the \
+                    decision's where the change added it or changed its text.";
         fields.optional("origin", text, &Str, |r| r.origin.as_deref());
         let text = "`added`, `removed`, `merged` (removed, its anchors gained by \
                     `merged_into`), `revised` or `unread` (its file before is no decision).";

@@ -13,7 +13,8 @@ use super::interdiff::{Gone, GraphSides, Revision, RevisionKind};
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub(crate) struct AcceptedChange<'s> {
     pub(crate) name: &'s str,
-    /// The `origin` of the change: a removal's own, else the decision's.
+    /// The `origin` of the change: a removal's own, else the decision's;
+    /// `None` for a deleted file.
     pub(crate) origin: Option<&'s str>,
     /// The choice the owner accepted.
     pub(crate) accepted_choice: &'s str,

@@ -156,9 +156,14 @@ impl Args for ReviewArgs {
             ),
             origin: fields.optional(
                 "origin",
-                "Narrow `accepted_changes`, `interdiff` and `queue` to the decisions whose \
-                 origin is this; under `shared` with no `since`, `interdiff` reads the graph's \
-                 commits of this origin.",
+                "Narrow to the change of this origin. `interdiff`: under `shared` with no \
+                 `since`, every revision of the graph's commits of this origin; else the \
+                 revisions the side after records it for, a decision added or whose text \
+                 changed with this `origin` and a removal proposed under it (a deleted file \
+                 and a change of name, anchors, edges, component or status alone record \
+                 none). `accepted_changes`: those waiting for the owner under it. `queue`: \
+                 what waits under it, as `accept` and `status` read the queue with this \
+                 `origin`.",
                 &Text {
                     max_bytes: MAX_ORIGIN_BYTES,
                 },
@@ -370,8 +375,9 @@ fn summary(compare: Compare<'_>, facts: &ChangeFacts) -> Summary {
 
 /// What the change did to `store`'s graph, `shared` or not, read from
 /// `graph` beside `state`: the accepted decisions changed, each with its
-/// restore, and the revisions, both under `origin`; and the decisions it
-/// recorded, by name.
+/// restore, those waiting under `origin`; the revisions, every one where
+/// `graph` holds that origin's commits alone, else those the side after
+/// records it for; and the decisions it recorded, by name.
 fn graph_items<'s>(
     store: &Store,
     state: &'s ProjectState,
@@ -382,7 +388,9 @@ fn graph_items<'s>(
     let mut revisions = review::interdiff(graph, state);
     let accepted = review::accepted_changes(state, graph, &revisions, origin);
     let recorded = review::recorded(&revisions);
-    revisions.retain(|revision| origin.is_none_or(|origin| revision.origin == Some(origin)));
+    if let Some(origin) = origin.filter(|_| !graph.is_of_one_origin()) {
+        revisions.retain(|revision| revision.origin == Some(origin));
+    }
     let interdiff = revisions.iter().map(revision_item).collect();
     (
         accepted_items(store, shared, &accepted),

@@ -347,6 +347,94 @@ fn under_shared_an_origin_selects_the_decisions_its_writes_touched() {
     assert_eq!(all["summary"]["graph_since"], init.trim(), "{all}");
 }
 
+/// An `apply` op that records `name` anchored on `src/store.rs` alone,
+/// so no decision anchored on `src/lib.rs` reads as its heir.
+fn on_store(name: &str, choice: &str) -> Value {
+    let mut op = record(name, "project", choice);
+    op["anchors"] = json!([{ "file": "src/store.rs" }]);
+    op
+}
+
+/// An `apply` op that adds to `name` an anchor on `load`, which leaves its
+/// text, and so its `origin`, as it was.
+fn anchored_on_load(name: &str) -> Value {
+    let anchor = json!({ "file": "src/store.rs", "symbol": "load" });
+    json!({ "op": "revise", "name": name, "add_anchors": [anchor] })
+}
+
+/// Under `shared` an origin lists every revision of its commits, whatever
+/// `origin` the decision records: an anchor it added to a decision of
+/// another origin and a proposal of that origin it removed, neither of
+/// which writes the key.
+#[test]
+fn under_shared_an_origin_lists_its_commits_revisions_whatever_the_decision_records() {
+    let project = shared();
+    apply(
+        &project,
+        "two",
+        &[
+            record("theirs", "project", "Of two"),
+            on_store("dropped", "Of two, dropped"),
+        ],
+    );
+    apply(
+        &project,
+        "one",
+        &[
+            anchored_on_load("theirs"),
+            json!({ "op": "remove", "name": "dropped" }),
+        ],
+    );
+
+    let one = reviewed(&project, &["--origin", "one"]);
+
+    assert_eq!(
+        items(&one, "interdiff", "kind"),
+        ["removed \"dropped\"", "revised \"theirs\""],
+        "{one}"
+    );
+}
+
+/// Under `tracked` an origin lists the revisions whose side after records
+/// it: a decision it added or whose text it changed. An anchor added and a
+/// proposal deleted record no origin, so no origin lists them, not even
+/// the one the decision's text carries.
+#[test]
+fn under_tracked_an_origin_lists_the_revisions_the_side_after_records_it_for() {
+    let project = Project::init();
+    project.source("src/store.rs", CODE);
+    apply(
+        &project,
+        "two",
+        &[
+            record("theirs", "project", "Of two"),
+            on_store("dropped", "Of two, dropped"),
+            record("rewritten", "project", "Of two, rewritten"),
+        ],
+    );
+    commit(&project);
+    apply(
+        &project,
+        "one",
+        &[
+            anchored_on_load("theirs"),
+            json!({ "op": "remove", "name": "dropped" }),
+            json!({ "op": "revise", "name": "rewritten", "choice": "Of one, rewritten" }),
+            record("mine", "project", "Of one"),
+        ],
+    );
+
+    let one = reviewed(&project, &["--origin", "one"]);
+    let two = reviewed(&project, &["--origin", "two"]);
+
+    assert_eq!(
+        items(&one, "interdiff", "kind"),
+        ["added \"mine\"", "revised \"rewritten\""],
+        "{one}"
+    );
+    assert_eq!(two["interdiff"]["total"], 0, "{two}");
+}
+
 /// Under `shared`, `since` starts the interdiff after the commit it names,
 /// and a removal the owner confirmed after it is no change of accepted
 /// text: an `accept` deleted its file.

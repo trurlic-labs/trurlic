@@ -2785,7 +2785,7 @@
           "type": "integer"
         },
         "origin": {
-          "description": "Narrow `accepted_changes`, `interdiff` and `queue` to the decisions whose origin is this; under `shared` with no `since`, `interdiff` reads the graph's commits of this origin.",
+          "description": "Narrow to the change of this origin. `interdiff`: under `shared` with no `since`, every revision of the graph's commits of this origin; else the revisions the side after records it for, a decision added or whose text changed with this `origin` and a removal proposed under it (a deleted file and a change of name, anchors, edges, component or status alone record none). `accepted_changes`: those waiting for the owner under it. `queue`: what waits under it, as `accept` and `status` read the queue with this `origin`.",
           "maxLength": 200,
           "type": "string"
         },
@@ -2888,7 +2888,7 @@
                     "type": "string"
                   },
                   "origin": {
-                    "description": "The `origin` of the change: a removal's own, else the decision's.",
+                    "description": "The `origin` of the change: a removal's own, else the decision's; none for a deleted file.",
                     "type": "string"
                   },
                   "restore": {
@@ -3463,7 +3463,7 @@
                     "type": "integer"
                   },
                   "origin": {
-                    "description": "The `origin` it carries.",
+                    "description": "The origin the side after records for it: a removal's own, else the decision's where the change added it or changed its text.",
                     "type": "string"
                   },
                   "removal": {
@@ -4188,7 +4188,7 @@
           "type": "string"
         },
         "origin": {
-          "description": "Count only the decisions whose origin is this.",
+          "description": "Narrow to this origin, in the graph as it stands: the counts and findings to the decisions whose `origin`, the change that last wrote their text, is this; the queue and `accepted_changes` to what waits for the owner under it, a removal under its own, as `accept` asks it. `review`'s `origin` lists what the change did instead.",
           "maxLength": 200,
           "type": "string"
         },

@@ -833,7 +833,7 @@ export type ReviewQuery = {
   base?: string;
   /** With `section`: the position of the first item to list, a previous call's `next`. */
   from_position?: number;
-  /** Narrow `accepted_changes`, `interdiff` and `queue` to the decisions whose origin is this; under `shared` with no `since`, `interdiff` reads the graph's commits of this origin. */
+  /** Narrow to the change of this origin. `interdiff`: under `shared` with no `since`, every revision of the graph's commits of this origin; else the revisions the side after records it for, a decision added or whose text changed with this `origin` and a removal proposed under it (a deleted file and a change of name, anchors, edges, component or status alone record none). `accepted_changes`: those waiting for the owner under it. `queue`: what waits under it, as `accept` and `status` read the queue with this `origin`. */
   origin?: string;
   /** With `section: "hunks"`, which needs it: the changed file whose hunks to give. */
   path?: string;
@@ -871,7 +871,7 @@ export type ReviewResult = {
       governs?: boolean;
       /** The decision a merge folds it into, or a removal moves its edges to. */
       into?: string;
-      /** The `origin` of the change: a removal's own, else the decision's. */
+      /** The `origin` of the change: a removal's own, else the decision's; none for a deleted file. */
       origin?: string;
       /** The command that brings the accepted text back, from the code root. */
       restore?: string;
@@ -1061,7 +1061,7 @@ export type ReviewResult = {
       merged_into?: string;
       /** The entries of its lists left out, from their ends, so it fits a page alone. */
       omitted?: number;
-      /** The `origin` it carries. */
+      /** The origin the side after records for it: a removal's own, else the decision's where the change added it or changed its text. */
       origin?: string;
       /** Removed or merged: `waits` for the owner, its file keeping it; `confirmed` by the owner; or `deleted` with no removal waiting before. */
       removal?: "waits" | "confirmed" | "deleted";
@@ -1307,7 +1307,7 @@ export type StatusQuery = {
   from?: string;
   /** With `section: "decision"`, which needs it: the decision to show whole. */
   name?: string;
-  /** Count only the decisions whose origin is this. */
+  /** Narrow to this origin, in the graph as it stands: the counts and findings to the decisions whose `origin`, the change that last wrote their text, is this; the queue and `accepted_changes` to what waits for the owner under it, a removal under its own, as `accept` asks it. `review`'s `origin` lists what the change did instead. */
   origin?: string;
   /** The one section to return. */
   section?: "issues" | "history" | "components" | "lint" | "anchors" | "queue" | "rules" | "decision";

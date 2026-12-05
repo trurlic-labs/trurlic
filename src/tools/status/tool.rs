@@ -72,7 +72,11 @@ impl Args for StatusArgs {
             section: fields.optional("section", "The one section to return.", &section),
             origin: fields.optional(
                 "origin",
-                "Count only the decisions whose origin is this.",
+                "Narrow to this origin, in the graph as it stands: the counts and findings to \
+                 the decisions whose `origin`, the change that last wrote their text, is this; \
+                 the queue and `accepted_changes` to what waits for the owner under it, a \
+                 removal under its own, as `accept` asks it. `review`'s `origin` lists what \
+                 the change did instead.",
                 &Text {
                     max_bytes: MAX_ORIGIN_BYTES,
                 },
