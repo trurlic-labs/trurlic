@@ -1,7 +1,8 @@
 //! What a Cargo manifest states of its crate, as a TOML document's index
-//! holds it: the package's name, its targets and their discovery, its
-//! `path` and workspace dependencies, each with its name and the line of
-//! its key, and a workspace root's dependencies and excluded paths. The
+//! holds it: the package's name and edition, its targets and their
+//! discovery, its `path` and workspace dependencies, each with its name
+//! and the line of its key, and a workspace root's dependencies, excluded
+//! paths and edition. The
 //! TOML resolver reads them from any document (`lexical/manifest.rs`), so
 //! an index stays a function of its kind and bytes; the facts over a tree
 //! read them for a `Cargo.toml` alone (`facts/crate_graph.rs`,
@@ -26,6 +27,9 @@ pub(crate) struct Workspace {
     /// The strings of `exclude`, each a path from the root's directory
     /// as written.
     pub(in crate::code) exclude: Vec<String>,
+    /// `[workspace.package] edition`, which a package's
+    /// `edition.workspace = true` takes; `None` where it states none.
+    pub(in crate::code) edition: Option<Edition>,
 }
 
 /// What `[package]` states.
@@ -37,6 +41,7 @@ pub(crate) struct Package {
     /// `package.workspace`, the path of its workspace root's directory
     /// as written, when it is a string.
     pub(in crate::code) workspace: Option<String>,
+    pub(in crate::code) edition: PackageEdition,
     /// `[lib]`, each `[[bin]]`, `[[test]]`, `[[bench]]` and `[[example]]`
     /// that is a table, and `package.build` when it is a string, in the
     /// order of [`TargetKind::ALL`], those of one kind as written.
@@ -58,14 +63,31 @@ impl Package {
             .filter(move |target| target.kind == kind)
     }
 
-    /// Whether cargo discovers the targets of `kind` by their files: as
-    /// the manifest states, else on. The edition is not read, so an
-    /// unstated kind is on as from edition 2018, where edition 2015 turns
-    /// it off beside a target of the kind the manifest states.
-    pub(in crate::code) fn discovers(&self, kind: TargetKind) -> bool {
+    /// Whether cargo discovers the targets of `kind` by their files, as
+    /// the manifest states it; `None` where it states nothing of it.
+    pub(in crate::code) fn discovery_of(&self, kind: TargetKind) -> Option<bool> {
         let stated = self.discovery.iter().find(|(each, _)| *each == kind);
-        stated.is_none_or(|(_, on)| *on)
+        stated.map(|(_, on)| *on)
     }
+}
+
+/// The edition `package.edition` states.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub(crate) enum PackageEdition {
+    /// Its own: edition 2015 where the key is absent, as cargo reads it.
+    Own(Edition),
+    /// `edition.workspace = true`: its workspace root's.
+    Workspace,
+}
+
+/// The editions whose rules the reading of paths and the discovery of
+/// targets tell apart.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub(crate) enum Edition {
+    Rust2015,
+    /// Edition 2018 and every later one, whose rules here are 2018's: a
+    /// year the tool does not know included, as a newer edition.
+    Rust2018,
 }
 
 /// The kind of a cargo target.

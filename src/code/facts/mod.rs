@@ -14,6 +14,7 @@ mod coverage;
 mod crate_graph;
 mod crates;
 mod definitions;
+mod editions;
 mod entry;
 mod frame;
 mod globs;

@@ -70,7 +70,7 @@ impl<'t, 'i> Judge<'t, 'i> {
         let found = (&tree.files, &tree.places);
         let modules = (&reading.modules, &reading.held);
         let reader = Reader::Names(&reading.packages);
-        let mut resolver = Resolver::of(found, &reading.paths, modules, reader);
+        let mut resolver = Resolver::of(found, &reading.paths, modules, reader, &tree.first_reads);
         for file in files {
             tree.read_file(file, (&mut resolver, &reading.packages), &mut self.names);
             self.read.insert(file);
@@ -131,7 +131,7 @@ mod tests {
         let modules = (&reading.modules, &reading.held);
         let reader = Reader::Names(&reading.packages);
         let found = (&tree.files, &tree.places);
-        let mut resolver = Resolver::of(found, &reading.paths, modules, reader);
+        let mut resolver = Resolver::of(found, &reading.paths, modules, reader, &tree.first_reads);
         let mut names = Names::default();
         tree.read_file("src/lib.rs", (&mut resolver, &reading.packages), &mut names);
 

@@ -1,13 +1,13 @@
 component = "code"
 choice = "A Rust index keeps each path as spelled, never its target, and only a path led by crate, $crate, self, super or a declared child module is a dependency of its file"
-reason = "A cached index is a function of its file's kind and bytes. A path's target depends on other files, so the facts over the tree resolve each path on every call. Any other first name can name a binding, an item, std or another crate, so the index keeps that path for a rule. std, core and alloc lead like any other name, because a dependency can be renamed to them. Self, a metavariable and a path in test code lead nothing. $crate in a macro_rules! body is an import of the file that defines the macro. A macro invoked by its name alone is no path: the index keeps its name, which the facts read against the macros of its crate."
+reason = "A cached index is a function of its file's kind and bytes. A path's target depends on other files, so the facts over the tree resolve each path on every call. Any other first name can name a binding, an item, std or another crate, so the index keeps that path for a rule. std, core and alloc lead like any other name, because a dependency can be renamed to them. Self, a metavariable and a path in test code lead nothing. $crate in a macro_rules! body is an import of the file that defines the macro. A macro invoked by its name alone is no path: the index keeps its name, which the facts read against the macros of its crate. The edition is the manifest's fact, applied where the facts read a first step."
 alternatives = [
     "Cache each file's resolved targets: a target moves when another file changes, so the entry is not a function of its bytes",
     "Keep only the use declarations: a qualified path in code, such as crate::x::f(), is a dependency as much as a use",
     "Leave std, core and alloc unread: a dependency renamed core is that crate to rustc",
 ]
 status = "proposed"
-origin = "a macro invoked by its name alone, or by crate:: where #[macro_export] puts it, names the file that defines it"
+origin = "a 2015-edition crate's paths are read as edition 2015 reads them"
 created = "2026-11-27T23:27:09.715654771Z"
 anchors = [
     { file = "src/code/index/file.rs", symbol = "RustFacts" },

@@ -1,12 +1,12 @@
 component = "code"
 choice = "A first name that no scope binds names the package's library by its lib name, a normal or build path dependency by its key, else no node"
-reason = "A module names another crate of a workspace by a path, and a rule that missed it would hold falsely. The library's name is lib.name, else the package name with each - as _. A dependency keyed std or core comes before the sysroot crate, as in rustc. An extern crate at a target's root binds its name in every module. A library whose root the walk does not read leaves its node unknown."
+reason = "A module names another crate of a workspace by a path, and a rule that missed it would hold falsely. The library's name is lib.name, else the package name with each - as _. A dependency keyed std or core comes before the sysroot crate, as in rustc. An extern crate at a target's root binds its name in every module. A library whose root the walk does not read leaves its node unknown. In an edition 2015 crate a use path, or one led by ::, is read in the crate's root module before the crates."
 alternatives = [
     "Leave a path led by the package's own name unknown: each package with a library and a binary would leave its rules undecided",
     "Read the library's name only from the package name: a separate lib.name would make every path it leads name nothing",
 ]
 status = "proposed"
-origin = "a crate's targets are the ones its manifest states"
+origin = "a 2015-edition crate's paths are read as edition 2015 reads them"
 created = "2026-12-02T16:14:01.293502299Z"
 anchors = [
     { file = "src/code/facts/modules.rs", symbol = "Modules::of" },

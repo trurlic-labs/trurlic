@@ -19,9 +19,10 @@ use std::ops::Bound::{Excluded, Included};
 use super::code_facts::CodeFacts;
 use super::crate_graph::{Crate, Required, crates};
 use super::crates::{Crates, Files};
+use super::editions::{FirstRead, first_reads};
 use super::entry::Entry;
 use super::held::{HeldNames, Reads};
-use super::imports::{FileEdge, Reader, Resolver, UnresolvedImport, file_edges};
+use super::imports::{FileEdge, Reader, Resolver, StepKey, UnresolvedImport, file_edges};
 use super::links::Links;
 use super::modules::Modules;
 use super::node::directory_modules;
@@ -68,6 +69,9 @@ pub(crate) struct CodeTree<'i> {
     pub(super) required: BTreeMap<&'i str, Vec<Required<'i>>>,
     /// The roots of the targets of its packages.
     pub(super) roots: Roots<'i>,
+    /// The first steps the edition of their crate reads apart
+    /// (`editions.rs`).
+    pub(super) first_reads: BTreeMap<StepKey<'i>, FirstRead>,
 }
 
 /// A node of the code tree: its path, `""` for the code root. Only the
@@ -125,7 +129,8 @@ impl<'i> CodeTree<'i> {
             .names(&tree.files, Reads::Edges, |path| facts.file_role(path));
         let found = (&tree.files, &tree.places);
         let modules = (&tree.resolved, &held);
-        let mut resolver = Resolver::of(found, &tree.paths, modules, Reader::Edges);
+        let reads = &tree.first_reads;
+        let mut resolver = Resolver::of(found, &tree.paths, modules, Reader::Edges, reads);
         let edges = file_edges(&mut resolver, |path| facts.file_role(path));
         tree.imports = edges;
         tree.edge_names = Some(held);
@@ -145,7 +150,8 @@ impl<'i> CodeTree<'i> {
         };
         let found = (&self.files, &self.places);
         let modules = (&self.resolved, held);
-        let mut resolver = Resolver::of(found, &self.paths, modules, Reader::Edges);
+        let reads = &self.first_reads;
+        let mut resolver = Resolver::of(found, &self.paths, modules, Reader::Edges, reads);
         resolver.unresolved(file, index)
     }
 
@@ -161,10 +167,11 @@ impl<'i> CodeTree<'i> {
     fn unlinked(facts: &'i CodeFacts, anchored: impl IntoIterator<Item = &'i str>) -> Self {
         let (files, unread) = walked_files(facts);
         let layout = Crates::of(files.keys().copied(), []);
-        let roots = Roots::of(&files, &layout, &unread);
+        let graph = crates(&files, &layout, &unread);
+        let roots = Roots::of(&files, &layout, &unread, &graph.editions);
         let mut paths = ModulePaths::default();
         let (places, path_only) = places(&files, &layout, &roots, &mut paths);
-        let graph = crates(&files, &unread);
+        let first_reads = first_reads(&files, &places, &graph.editions);
         let resolved = Modules::of(&files, &places, &mut paths);
         let nodes = nodes(facts, &places, anchored);
         let modules = directory_modules(&nodes, &places, &path_only);
@@ -181,6 +188,7 @@ impl<'i> CodeTree<'i> {
             files,
             resolved,
             required: graph.required,
+            first_reads,
             roots,
         }
     }
@@ -609,7 +617,7 @@ mod tests {
     /// name a stated target takes elsewhere is none.
     #[test]
     fn a_target_the_manifest_states_leaves_discovery_on_but_takes_its_name() {
-        let manifest = "[package]\nname = 'app'\n[[bin]]\nname = 'tool'\n\
+        let manifest = "[package]\nname = 'app'\nedition = '2021'\n[[bin]]\nname = 'tool'\n\
                         [[test]]\nname = 'flow'\npath = 'checks/flow.rs'\n\
                         [[bench]]\nname = 'speed'\npath = 'benches/fast.rs'\n";
         let files = [
@@ -639,6 +647,37 @@ mod tests {
                 "benches/fast.rs: . benches > ",
                 "benches/speed.rs: . unreached",
                 "examples/demo/main.rs: . examples/demo > ",
+            ]
+        );
+    }
+
+    /// Edition 2015, no `edition` key, turns a kind's discovery off beside
+    /// a target of the kind its manifest states, but where its `auto*`
+    /// key turns it on.
+    #[test]
+    fn a_2015_package_discovers_no_target_of_a_kind_it_states_one_of_unless_told_to() {
+        let stated = "[package]\nname = 'app'\nautobenches = true\n\
+                      [[bin]]\nname = 'run'\npath = 'cli/run.rs'\n\
+                      [[bench]]\nname = 'speed'\npath = 'perf/speed.rs'\n";
+        let files = [
+            ("Cargo.toml", stated),
+            ("cli/run.rs", ""),
+            ("perf/speed.rs", ""),
+            ("src/main.rs", ""),
+            ("src/bin/tool.rs", ""),
+            ("benches/b.rs", ""),
+            ("tests/t.rs", ""),
+        ];
+
+        assert_eq!(
+            places_of(&files)[1..],
+            [
+                "cli/run.rs: . cli > ",
+                "perf/speed.rs: . perf > ",
+                "src/main.rs: . unreached",
+                "src/bin/tool.rs: . unreached",
+                "benches/b.rs: . benches > ",
+                "tests/t.rs: . tests > ",
             ]
         );
     }

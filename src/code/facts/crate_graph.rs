@@ -36,12 +36,19 @@
 //! naming a directory with no manifest finds none, where cargo refuses
 //! both; and two packages whose workspace root is no other crate that name
 //! each other are both path dependencies.
+//!
+//! A package's edition is its own, edition 2015 where it states none, or
+//! for `edition.workspace = true` its workspace root's `[workspace.package]
+//! edition`, the root found by the same search. It is unknown where no
+//! root is found, the root is unread or states no edition ([`editions`]).
 
 use std::collections::{BTreeMap, BTreeSet};
 
-use super::crates::{Files, MANIFEST};
-use super::path::{ancestors, file_name, is_below, parent, resolve};
-use crate::code::index::{Dependency, DependencyKind, DependencySource, Manifest, Package};
+use super::crates::{Crates, Files, MANIFEST};
+use super::path::{ancestors, is_below, join, resolve};
+use crate::code::index::{
+    Dependency, DependencyKind, DependencySource, Edition, Manifest, Package, PackageEdition,
+};
 
 /// A crate of the tree.
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -165,23 +172,52 @@ enum Found<'i> {
 pub(super) struct CrateGraph<'i> {
     pub(super) crates: BTreeMap<&'i str, Crate<'i>>,
     pub(super) required: BTreeMap<&'i str, Vec<Required<'i>>>,
+    /// The edition of each package whose edition is known.
+    pub(super) editions: BTreeMap<&'i str, Edition>,
 }
 
-/// The crates of `files`, the walked files, those of `unread` having no
-/// index.
-pub(super) fn crates<'i>(files: &Files<'i>, unread: &BTreeSet<&str>) -> CrateGraph<'i> {
-    let manifests: BTreeMap<&str, Found<'_>> = files
-        .iter()
-        .filter(|(path, _)| file_name(path) == MANIFEST)
-        .map(|(&path, (_, index))| {
-            let found = match unread.contains(path) {
-                true => Found::Unread,
-                false => Found::Read(index.manifest.as_deref()),
-            };
-            (parent(path), found)
-        })
-        .collect();
+/// The walked manifests of `files`, by directory: one `layout` holds as
+/// walked, unread where `files` lacks it or `unread` holds it.
+fn manifests<'i>(
+    files: &Files<'i>,
+    layout: &Crates<'i>,
+    unread: &BTreeSet<&str>,
+) -> BTreeMap<&'i str, Found<'i>> {
+    let found = layout.walked().iter().map(|&dir| {
+        let path = join(dir, MANIFEST);
+        let index = files
+            .get(path.as_str())
+            .filter(|_| !unread.contains(path.as_str()));
+        let found = match index {
+            Some((_, index)) => Found::Read(index.manifest.as_deref()),
+            None => Found::Unread,
+        };
+        (dir, found)
+    });
+    found.collect()
+}
+
+/// The edition of each package of `files`, the walked files whose crates
+/// `layout` holds, whose edition is known, by directory; a manifest
+/// `files` lacks or `unread` holds is unread.
+pub(super) fn editions<'i>(
+    files: &Files<'i>,
+    layout: &Crates<'i>,
+    unread: &BTreeSet<&str>,
+) -> BTreeMap<&'i str, Edition> {
+    Graph::of(&manifests(files, layout, unread)).editions()
+}
+
+/// The crates of `files`, the walked files whose crates `layout` holds,
+/// those of `unread` having no index.
+pub(super) fn crates<'i>(
+    files: &Files<'i>,
+    layout: &Crates<'i>,
+    unread: &BTreeSet<&str>,
+) -> CrateGraph<'i> {
+    let manifests = manifests(files, layout, unread);
     let graph = Graph::of(&manifests);
+    let editions = graph.editions();
     let stated: BTreeMap<&str, Option<Stated<'i>>> = manifests
         .iter()
         .map(|(&dir, found)| {
@@ -196,6 +232,7 @@ pub(super) fn crates<'i>(files: &Files<'i>, unread: &BTreeSet<&str>) -> CrateGra
     let mut graph = CrateGraph {
         crates: BTreeMap::new(),
         required: BTreeMap::new(),
+        editions,
     };
     for (dir, stated) in stated {
         let Some(stated) = stated else {
@@ -316,6 +353,31 @@ impl<'m, 'i> Graph<'m, 'i> {
         required.collect()
     }
 
+    /// The edition of each package whose edition is known, by directory.
+    fn editions(&self) -> BTreeMap<&'i str, Edition> {
+        let packages = self
+            .manifests
+            .iter()
+            .filter_map(|(&dir, found)| match found {
+                Found::Read(manifest) => Some((dir, manifest.as_ref()?.package.as_ref()?)),
+                Found::Unread => None,
+            });
+        let editions = packages.filter_map(|(dir, package)| {
+            let edition = match package.edition {
+                PackageEdition::Own(edition) => edition,
+                PackageEdition::Workspace => {
+                    let root = self.workspace_root(dir, package.workspace.as_deref())?;
+                    let Found::Read(Some(manifest)) = *self.manifests.get(root)? else {
+                        return None;
+                    };
+                    manifest.workspace.as_ref()?.edition?
+                }
+            };
+            Some((dir, edition))
+        });
+        editions.collect()
+    }
+
     /// The crate `path`, written in the manifest at `dir`, names.
     fn at(&self, dir: &str, path: &'i str) -> Endpoint<'i> {
         let found =
@@ -388,6 +450,7 @@ fn is_root(found: Found<'_>) -> bool {
 
 #[cfg(test)]
 mod tests {
+    use super::super::path::parent;
     use super::super::tree::CodeTree;
     use super::*;
     use crate::code::testing::facts;

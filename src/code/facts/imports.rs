@@ -19,8 +19,7 @@
 //!   at once;
 //! - a `self` or `super` path in a `macro_rules!` body, read from the
 //!   module that defines the macro, where rustc reads it from each module
-//!   that invokes it;
-//! - the 2015 edition, whose `use` paths start at the crate root.
+//!   that invokes it.
 //!
 //! Nor is a dependency read that no path into the crate spells where it
 //! stands: a name an `extern crate` or a `use` led by a name binds, a path
@@ -30,6 +29,7 @@
 use std::collections::{BTreeMap, BTreeSet};
 
 use super::crates::Files;
+use super::editions::FirstRead;
 use super::held::{HeldNames, Holder};
 use super::modules::{ModuleKey, Modules};
 use super::packages::Packages;
@@ -342,6 +342,9 @@ pub(super) struct Resolver<'t, 'i> {
     /// reads it.
     pub(super) names: &'t HeldNames<'i>,
     pub(super) reader: Reader<'t, 'i>,
+    /// The first steps the edition of their crate reads apart
+    /// (`editions.rs`).
+    pub(super) first_reads: &'t BTreeMap<StepKey<'i>, FirstRead>,
     /// What each step resolved so far reaches. A step a binding ends at
     /// is read by every path through it, of whichever file: its position
     /// is each one's, its naming only that of a path of its own file.
@@ -357,12 +360,14 @@ pub(super) struct Resolver<'t, 'i> {
 impl<'t, 'i> Resolver<'t, 'i> {
     /// A resolver over `files` at `places`, with `paths`, `modules` and
     /// `names`, what their holders define and bind, whose first segments
-    /// are read by `reader`, as `names` was gathered.
+    /// are read by `reader`, as `names` was gathered, and by the editions
+    /// of their crates where `first_reads` holds them.
     pub(super) fn of(
         (files, places): (&'t Files<'i>, &'t BTreeMap<&'i str, Place<'i>>),
         paths: &'t ModulePaths<'i>,
         (modules, names): (&'t Modules<'i>, &'t HeldNames<'i>),
         reader: Reader<'t, 'i>,
+        first_reads: &'t BTreeMap<StepKey<'i>, FirstRead>,
     ) -> Self {
         Self {
             files,
@@ -371,6 +376,7 @@ impl<'t, 'i> Resolver<'t, 'i> {
             places,
             names,
             reader,
+            first_reads,
             reached: BTreeMap::new(),
             brought: BTreeMap::new(),
             gathered: 0,
@@ -381,7 +387,7 @@ impl<'t, 'i> Resolver<'t, 'i> {
     /// `Some(None)` where it does not resolve; `None` for a path led by a
     /// name, which no edge holds.
     fn edge_target(&mut self, file: &'i str, import: &Import) -> Option<Option<&'i str>> {
-        match (import.lead, &import.kind) {
+        match (self.lead_of(file, import), &import.kind) {
             (Lead::Name, _) => None,
             (Lead::Unresolvable, _) => Some(None),
             (Lead::Crate, ImportKind::Use(Binds::Glob) | ImportKind::Reexport(Binds::Glob)) => {
@@ -505,6 +511,9 @@ impl<'t, 'i> Resolver<'t, 'i> {
         let (module, naming) = match step.before {
             Before::Start(scope) => {
                 let module = self.modules.of.get(&(file, scope)).copied();
+                if let Some(read) = self.first_reads.get(&(file, at)) {
+                    return self.by_edition(*read, (file, at), module, &step.segment);
+                }
                 return match (self.reader, module) {
                     (Reader::Edges, Some(module)) => {
                         self.next(file, module, Naming::Open, &step.segment)
@@ -802,7 +811,7 @@ mod tests {
     #[test]
     fn a_pub_use_is_a_re_export_apart_and_a_path_through_it_reaches_the_file_defining_the_item() {
         let files = [
-            ("Cargo.toml", "[package]\n"),
+            ("Cargo.toml", "[package]\nedition = \"2021\"\n"),
             (
                 "src/lib.rs",
                 "mod model;\nmod store;\nmod user;\npub(crate) use store::Store;\n",
@@ -878,7 +887,7 @@ mod tests {
     #[test]
     fn a_child_module_whose_name_may_be_bound_anew_is_unresolved() {
         let files = [
-            ("Cargo.toml", "[package]\n"),
+            ("Cargo.toml", "[package]\nedition = \"2021\"\n"),
             (
                 "src/lib.rs",
                 "mod x;\nmod y;\nmod c;\nmod d;\n\

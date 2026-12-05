@@ -30,7 +30,8 @@ pub(in crate::code) use import::{
 pub(crate) use kinds::{DefinitionKind, Role, TestMark, Visibility};
 pub(in crate::code) use kinds::{SelfType, What};
 pub(in crate::code) use manifest::{
-    Dependency, DependencySource, Manifest, Package, Target, Workspace, WorkspaceDependency,
+    Dependency, DependencySource, Edition, Manifest, Package, PackageEdition, Target, Workspace,
+    WorkspaceDependency,
 };
 pub(crate) use manifest::{DependencyKind, TargetKind};
 pub(crate) use scope::{MAX_NESTING, Scope, ScopeId, Scopes};

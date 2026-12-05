@@ -13,7 +13,8 @@
 //! A path led by `::` is read in the crates alone. Any other is read in
 //! each local scope over it, from the innermost out (`parse/rust/
 //! locals.rs`), then in the module it stands in, then in the crates. In
-//! each scope:
+//! an edition 2015 crate a `use` path and one led by `::` are read in the
+//! crate's root module instead (`editions.rs`). In each scope:
 //!
 //! - a type, a module or a generic parameter of the file's own is that
 //!   item: the path names its own file;
@@ -252,7 +253,12 @@ impl<'i> Resolver<'_, 'i> {
     /// What `segment` reaches in `module`, the module of the step `key`,
     /// as its file reads it ([`Resolver::seen`]): what the module holds of
     /// it ([`Resolver::own`]), else what its globs bring, else the crates.
-    fn in_module(&self, key: StepKey<'i>, module: ModuleKey<'i>, segment: &'i str) -> Advance<'i> {
+    pub(super) fn in_module(
+        &self,
+        key: StepKey<'i>,
+        module: ModuleKey<'i>,
+        segment: &'i str,
+    ) -> Advance<'i> {
         let holders = match self.seen(key, module, segment) {
             Ok(Some(holders)) => holders,
             Ok(None) => return Advance::Known(At::NOWHERE),
@@ -558,7 +564,7 @@ mod tests {
     }
 
     /// `app`'s manifest.
-    const APP: &str = "[package]\nname = \"app\"\n[dependencies]\nkit = { workspace = true }\n";
+    const APP: &str = "[package]\nname = \"app\"\nedition = \"2021\"\n[dependencies]\nkit = { workspace = true }\n";
 
     /// [`workspace`], `manifest` the text of `app`'s manifest.
     fn with_manifest<'f>(
@@ -638,7 +644,8 @@ mod tests {
     }
 
     /// `app`'s manifest with a second dependency, `other`.
-    const TWO: &str = "[package]\nname = \"app\"\n[dependencies]\nkit = { workspace = true }\n\
+    const TWO: &str = "[package]\nname = \"app\"\nedition = \"2021\"\n\
+                       [dependencies]\nkit = { workspace = true }\n\
                        other = { path = \"../other\" }\n";
 
     /// [`workspace`] with `other`, a second dependency of `app`'s.
@@ -1383,7 +1390,7 @@ mod tests {
     #[test]
     fn a_path_names_the_file_of_the_module_its_steps_reach_before_a_re_export_is_followed() {
         let files = [
-            ("Cargo.toml", "[package]\n"),
+            ("Cargo.toml", "[package]\nedition = \"2021\"\n"),
             (
                 "src/lib.rs",
                 "mod model;\nmod store;\nmod user;\npub(crate) use store::Store;\n",

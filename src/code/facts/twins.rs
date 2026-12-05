@@ -10,8 +10,9 @@ use super::imports::{Pending, Resolver, StepKey};
 use super::modules::ModuleKey;
 
 impl<'t, 'i> Resolver<'t, 'i> {
-    /// The holders of `module` a path at the step `key` in it reads
-    /// `segment` in: all of them where its file is the only one; else its
+    /// The holders of `module` a path at the step `key` reads `segment`
+    /// in: all of them where its file is the only one, or none of them, as
+    /// a path read from the crate's root module (`editions.rs`); else its
     /// file's, where another file holds `segment` only where its file does
     /// too. `None` where another file alone holds it, which is unknown;
     /// `Err` with what to reach or gather first.
@@ -22,7 +23,8 @@ impl<'t, 'i> Resolver<'t, 'i> {
         segment: &'i str,
     ) -> Result<Option<Cow<'t, [Holder<'i>]>>, Pending<'i>> {
         let holders = self.holders_of(module);
-        if holders.iter().all(|(file, _)| *file == key.0) {
+        let own = |(file, _): &Holder<'i>| *file == key.0;
+        if holders.iter().all(own) || !holders.iter().any(own) {
             return Ok(Some(Cow::Borrowed(holders)));
         }
         let (own, others): (Vec<Holder<'i>>, Vec<Holder<'i>>) =

@@ -13,6 +13,7 @@
 
 use std::collections::BTreeSet;
 
+use super::crate_graph::editions;
 use super::crates::{Crates, Files};
 use super::targets::{Root, Roots};
 use super::walk::{Declared, Reach, walk};
@@ -28,7 +29,8 @@ pub(super) fn test_files<'i>(
     crates: &Crates<'i>,
 ) -> BTreeSet<&'i str> {
     // A manifest with no index is not among `files`.
-    let roots = Roots::of(files, crates, &BTreeSet::new());
+    let unread = BTreeSet::new();
+    let roots = Roots::of(files, crates, &unread, &editions(files, crates, &unread));
     let reached = walk::<ReachedAs>(files, outside, &roots, &mut ()).reached;
     let is_test = |path: &str, kind: FileKind| {
         if kind != FileKind::Rust {

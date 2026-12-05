@@ -8,15 +8,16 @@ use crate::code::index::import::{
     PathStep, ReadFrom,
 };
 use crate::code::index::manifest::{
-    Dependency, DependencySource, Manifest, Package, Target, TargetKind, WorkspaceDependency,
+    Dependency, DependencySource, Manifest, Package, PackageEdition, Target, TargetKind,
+    WorkspaceDependency,
 };
 use crate::code::index::scope::{Scope, ScopeId};
 use crate::code::index::span::{Span, SpanHash};
 use crate::code::index::symbol::Segment;
 
 use super::codes::{
-    dependency_kind_code, doc_code, kind_code, role_code, self_type_code, target_kind_code,
-    test_mark_code, visibility_code,
+    dependency_kind_code, doc_code, edition_code, kind_code, role_code, self_type_code,
+    target_kind_code, test_mark_code, visibility_code,
 };
 use super::room::{DEPTH_BYTES, block};
 
@@ -297,6 +298,7 @@ impl<S: Sink> Writer<S> {
                 for path in &workspace.exclude {
                     self.text(path);
                 }
+                self.byte(edition_code(workspace.edition));
             }
         }
     }
@@ -304,6 +306,11 @@ impl<S: Sink> Writer<S> {
     fn package(&mut self, package: &Package) {
         self.optional_text(package.name.as_deref());
         self.optional_text(package.workspace.as_deref());
+        // 0, the code of no edition, for the workspace's.
+        self.byte(match package.edition {
+            PackageEdition::Own(edition) => edition_code(Some(edition)),
+            PackageEdition::Workspace => edition_code(None),
+        });
         self.number(package.targets.len());
         for target in &package.targets {
             self.byte(target_kind_code(target.kind));

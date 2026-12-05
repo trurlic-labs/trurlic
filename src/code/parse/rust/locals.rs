@@ -8,7 +8,8 @@
 //! `use`; an item binds its generic parameters over the item. A function,
 //! a `const`, a `static` or a `macro_rules!` of a block binds no name a
 //! path with segments after it leads with. A macro statement's output is
-//! not seen. A path led by `::` is read from the crates alone.
+//! not seen. A path led by `::` is read from the crates alone, or in an
+//! edition 2015 crate from its root module (`facts/editions.rs`).
 
 use std::cmp::Reverse;
 use std::collections::BTreeMap;

@@ -9,8 +9,8 @@ use crate::code::index::import::{
 };
 use crate::code::index::kinds::{DefinitionKind, Role, SelfType, TestMark, Visibility};
 use crate::code::index::manifest::{
-    Dependency, DependencyKind, DependencySource, Manifest, Package, Target, TargetKind, Workspace,
-    WorkspaceDependency,
+    Dependency, DependencyKind, DependencySource, Edition, Manifest, Package, PackageEdition,
+    Target, TargetKind, Workspace, WorkspaceDependency,
 };
 use crate::code::index::scope::{MAX_NESTING, Scope, ScopeId};
 use crate::code::index::span::{Span, SpanHash};
@@ -55,6 +55,18 @@ pub(crate) fn decode(bytes: &[u8], kind: FileKind, source_bytes: usize) -> Optio
 /// writes it.
 fn role_of(code: u8) -> Option<Role> {
     [Role::Code, Role::Test].get(usize::from(code)).copied()
+}
+
+/// The edition whose code is `code`, as
+/// [`edition_code`](super::codes::edition_code) writes it; `None` for a
+/// code it writes for no edition.
+const fn edition_of(code: u8) -> Option<Option<Edition>> {
+    match code {
+        0 => Some(None),
+        1 => Some(Some(Edition::Rust2015)),
+        2 => Some(Some(Edition::Rust2018)),
+        _ => None,
+    }
 }
 
 /// The self type of a definition of `kind` whose code is `code`, as
@@ -434,6 +446,10 @@ impl<'b> Reader<'b> {
     fn package(&mut self) -> Option<Package> {
         let name = self.optional_text()?;
         let workspace = self.optional_text()?;
+        let edition = match edition_of(self.byte()?)? {
+            Some(edition) => PackageEdition::Own(edition),
+            None => PackageEdition::Workspace,
+        };
         let count = self.items::<Target>()?;
         let mut targets = Vec::with_capacity(count);
         for _ in 0..count {
@@ -462,6 +478,7 @@ impl<'b> Reader<'b> {
         Some(Package {
             name,
             workspace,
+            edition,
             targets,
             discovery,
             dependencies,
@@ -506,6 +523,7 @@ impl<'b> Reader<'b> {
         Some(Workspace {
             dependencies,
             exclude,
+            edition: edition_of(self.byte()?)?,
         })
     }
 

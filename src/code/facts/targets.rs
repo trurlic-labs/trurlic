@@ -10,9 +10,12 @@
 //! its path, and for the library and the build script, one a package,
 //! unless one is stated. Discovery finds `src/lib.rs`, `build.rs`,
 //! `src/main.rs` named as the package, and each `x.rs` and `x/main.rs`
-//! named `x` in `src/bin/`, `tests/`, `benches/` and `examples/`. The
-//! edition is not read: an unstated discovery is on, as from edition
-//! 2018, and edition 2015's legacy places are not searched.
+//! named `x` in `src/bin/`, `tests/`, `benches/` and `examples/`. A kind's
+//! discovery the manifest does not state is on, but in edition 2015 beside
+//! a target of the kind it states, as cargo reads it; a package whose
+//! edition is unknown is read by the newest rules. Edition 2015's legacy
+//! places, `src/<name>.rs` for a stated binary among them, are not
+//! searched.
 //!
 //! Cargo builds the targets of a package alone, so a manifest with no
 //! `[package]`, a virtual workspace's root or one with neither table,
@@ -26,7 +29,7 @@ use std::ops::Bound;
 
 use super::crates::{Crates, Files, MANIFEST};
 use super::path::{join, resolve};
-use crate::code::index::{FileKind, Manifest, Package, Target, TargetKind};
+use crate::code::index::{Edition, FileKind, Manifest, Package, Target, TargetKind};
 
 /// The root of a target.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord)]
@@ -48,9 +51,15 @@ pub(super) struct Roots<'i> {
 
 impl<'i> Roots<'i> {
     /// The roots of the targets of the packages whose manifests `crates`
-    /// holds as walked, among `files`, the walked files. A manifest that
-    /// `files` lacks or `unread` holds has no index.
-    pub(super) fn of(files: &Files<'i>, crates: &Crates<'i>, unread: &BTreeSet<&str>) -> Self {
+    /// holds as walked, among `files`, the walked files, each package of
+    /// its edition in `editions`. A manifest that `files` lacks or `unread`
+    /// holds has no index.
+    pub(super) fn of(
+        files: &Files<'i>,
+        crates: &Crates<'i>,
+        unread: &BTreeSet<&str>,
+        editions: &BTreeMap<&str, Edition>,
+    ) -> Self {
         let mut roots = BTreeSet::new();
         for &dir in crates.walked() {
             let path = join(dir, MANIFEST);
@@ -72,6 +81,7 @@ impl<'i> Roots<'i> {
                 dir,
                 files,
                 package,
+                edition: editions.get(dir).copied(),
             };
             for kind in TargetKind::ALL {
                 let found = discovery.roots(kind).into_iter();
@@ -117,12 +127,13 @@ impl<'i> Roots<'i> {
 }
 
 /// What a package's targets are found among: its directory, the walked
-/// files, and what its manifest states, `None` where it states nothing
-/// that reads.
+/// files, what its manifest states, `None` where it states nothing that
+/// reads, and its edition, `None` where it is unknown.
 struct Discovery<'f, 'i> {
     dir: &'i str,
     files: &'f Files<'i>,
     package: Option<&'i Package>,
+    edition: Option<Edition>,
 }
 
 /// A file discovery finds: its target's name, `None` for the library, the
@@ -150,7 +161,11 @@ impl<'i> Discovery<'_, 'i> {
                 None => named(&found, kind, target.name.as_deref()),
             })
             .collect();
-        let discovers = self.package.is_none_or(|package| package.discovers(kind));
+        let stated_discovery = self.package.and_then(|package| package.discovery_of(kind));
+        let discovers = match stated_discovery {
+            Some(on) => on,
+            None => self.edition != Some(Edition::Rust2015) || stated.is_empty(),
+        };
         if discovers && (has_many(kind) || stated.is_empty()) {
             let taken = |(name, file): &Found<'i>| {
                 stated

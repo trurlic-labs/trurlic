@@ -193,6 +193,7 @@ mod tests {
             workspace: Some(crate::code::index::Workspace {
                 dependencies: Vec::new(),
                 exclude: vec![path.to_owned()],
+                edition: None,
             }),
         };
         let room = encoding::room_of(FileKind::Toml, 2);

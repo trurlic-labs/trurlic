@@ -12,6 +12,7 @@ src/code/facts/coverage.rs: . src > code::facts::coverage
 src/code/facts/crate_graph.rs: . src > code::facts::crate_graph
 src/code/facts/crates.rs: . src > code::facts::crates
 src/code/facts/definitions.rs: . src > code::facts::definitions
+src/code/facts/editions.rs: . src > code::facts::editions
 src/code/facts/entry.rs: . src > code::facts::entry
 src/code/facts/frame.rs: . src > code::facts::frame
 src/code/facts/globs.rs: . src > code::facts::globs
