@@ -45,19 +45,19 @@ paths; `rules`, each decision whose rule the side after breaks or leaves undecid
 definitions, or its proof's test, differ between the sides), with what holds it (`held_by`, \
 absent: on trust), its choice and what it rejected; `interdiff`, what the change did to the \
 decisions, by `origin`: under `tracked` over the change, under `shared` from the graph's \
-history after the last `accept` (`since` another commit of it; `origin` alone, that origin's \
-commits); `accepted_changes`, each accepted decision the change gave a revision, removal or \
-merge that waits for the owner, or whose file it deleted, with the command that restores it; \
-`nearby`, decisions reached by a file or directory anchor alone; `dependents`, those depending \
-on a touched one within 2 edges; `coverage`, the changed definitions no symbol anchor covers, \
-test code counted apart; `queue`, the owner's queue as `status` counts it. `touched` and \
-`accepted_changes` come first, within half the budget, a touched decision too large cut to \
-fit, its lists' entries left out counted in `omitted`; the other sections share the rest. A \
-section past the budget gives `omitted` and `more`; `section` gives it alone the whole \
-budget, paged by `from_position` from `next`, an item no page holds counted in `too_large`. \
-`section: \"hunks\"` with `path`: that file's changed lines, each with its runs no decision \
-covers. `origin` narrows `interdiff`, `accepted_changes` and `queue`. Writes nothing but the \
-index cache.";
+history after the last `accept`, or its first commit before any (`since` another commit of \
+it; `origin` alone, that origin's commits); `accepted_changes`, each accepted decision the \
+change gave a revision, removal or merge that waits for the owner, or whose file it deleted, \
+with the command that restores it; `nearby`, decisions reached by a file or directory anchor \
+alone; `dependents`, those depending on a touched one within 2 edges; `coverage`, the changed \
+definitions no symbol anchor covers, test code counted apart; `queue`, the owner's queue as \
+`status` counts it. `touched` and `accepted_changes` come first, within half the budget, a \
+touched decision too large cut to fit, its lists' entries left out counted in `omitted`; the \
+other sections share the rest. A section past the budget gives `omitted` and `more`; `section` \
+gives it alone the whole budget, paged by `from_position` from `next`, an item no page holds \
+counted in `too_large`. `section: \"hunks\"` with `path`: that file's changed lines, each with \
+its runs no decision covers. `origin` narrows `interdiff`, `accepted_changes` and `queue`. \
+Writes nothing but the index cache.";
 
 /// The arguments of `review`, and the flags of `trurlic review`.
 #[derive(Debug)]
@@ -166,7 +166,8 @@ impl Args for ReviewArgs {
             since: fields.optional(
                 "since",
                 "Under `shared`: the commit of the graph's history `interdiff` starts after, \
-                 a revision of the graph's repository; by default the last `accept`'s.",
+                 a revision of the graph's repository; by default the last `accept`'s, or the \
+                 first commit's before any.",
                 &revision,
             ),
             section: fields.optional(

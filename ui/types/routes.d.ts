@@ -843,7 +843,7 @@ export type ReviewQuery = {
   range?: string;
   /** The one section to return, with the whole budget. */
   section?: "accepted_changes" | "files" | "rules" | "anchors" | "touched" | "interdiff" | "nearby" | "dependents" | "coverage" | "hunks";
-  /** Under `shared`: the commit of the graph's history `interdiff` starts after, a revision of the graph's repository; by default the last `accept`'s. */
+  /** Under `shared`: the commit of the graph's history `interdiff` starts after, a revision of the graph's repository; by default the last `accept`'s, or the first commit's before any. */
   since?: string;
   /** Review what the index stages, against HEAD or `base`. */
   staged?: boolean;
@@ -1225,7 +1225,7 @@ export type ReviewResult = {
     compared: string;
     /** The graph's own files the change changed. */
     graph_files: number;
-    /** Under `shared`, the commit of the graph's history `interdiff` starts after: the last `accept`'s, or `since`'s. */
+    /** Under `shared`, the commit of the graph's history `interdiff` starts after: the last `accept`'s, the first commit's before any, or `since`'s. */
     graph_since?: string;
     /** Under `shared`, whether the walk of the graph's history stopped at its bound before the stretch's start. */
     history_cut: boolean;

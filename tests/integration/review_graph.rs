@@ -44,9 +44,9 @@ fn apply(project: &Project, origin: &str, ops: &[Value]) {
     let _ = std::fs::remove_file(project.path().join("batch.json"));
 }
 
-/// Accepted decisions written by hand, put in order and committed to the
-/// graph's history as the owner's `accept`.
-fn accepted(project: &Project, names: &[&str]) {
+/// Accepted decisions on `load` written by hand, put in order and staged
+/// in the graph's repository.
+fn staged(project: &Project, names: &[&str]) {
     for name in names {
         let anchors = "anchors = [{ file = \"src/store.rs\", symbol = \"load\" }]\n";
         let text = decision("project", &format!("Choice of {name}"), anchors);
@@ -54,6 +54,12 @@ fn accepted(project: &Project, names: &[&str]) {
     }
     project.run_ok(&["fmt"]);
     graph_git(&project.graph(), &["add", "--all"]);
+}
+
+/// Accepted decisions written by hand and committed to the graph's
+/// history as the owner's `accept`.
+fn accepted(project: &Project, names: &[&str]) {
+    staged(project, names);
     git(
         &project.graph(),
         &[
@@ -63,6 +69,28 @@ fn accepted(project: &Project, names: &[&str]) {
             "--allow-empty",
             "-m",
             "accept",
+        ],
+    );
+}
+
+/// Accepted decisions written by hand into the graph's first commit, as a
+/// migration to `shared` leaves them: its history holds no `accept`.
+fn migrated(project: &Project, names: &[&str]) {
+    staged(project, names);
+    let first = graph_git(&project.graph(), &["rev-list", "--max-parents=0", "HEAD"]);
+    git(
+        &project.graph(),
+        &["reset", "--quiet", "--soft", first.trim()],
+    );
+    git(
+        &project.graph(),
+        &[
+            "commit",
+            "--quiet",
+            "--no-verify",
+            "--amend",
+            "-m",
+            "migrate",
         ],
     );
 }
@@ -277,8 +305,8 @@ fn a_tracked_decision_renamed_is_revised_from_its_old_name() {
 
 /// Under `shared` an origin selects exactly the decisions its writes
 /// touched, from the graph's history, though another origin's writes
-/// come between; with no origin, everything since the last `accept`, or
-/// since the first commit before any.
+/// come between; with no origin, everything after the last `accept`, or
+/// after the first commit, `init`'s, before any.
 #[test]
 fn under_shared_an_origin_selects_the_decisions_its_writes_touched() {
     let project = shared();
@@ -315,7 +343,8 @@ fn under_shared_an_origin_selects_the_decisions_its_writes_touched() {
         every,
         ["added \"first\"", "added \"other\"", "added \"second\""]
     );
-    assert!(all["summary"].get("graph_since").is_none(), "{all}");
+    let init = graph_git(&project.graph(), &["rev-list", "--max-parents=0", "HEAD"]);
+    assert_eq!(all["summary"]["graph_since"], init.trim(), "{all}");
 }
 
 /// Under `shared`, `since` starts the interdiff after the commit it names,
@@ -356,4 +385,47 @@ fn since_starts_the_shared_interdiff_and_a_confirmed_removal_is_no_loss() {
     assert_eq!(since["accepted_changes"]["total"], 0, "{since}");
     let unknown = trurlic_refused(project.path(), &["review", "--since", "no-such-commit"]);
     assert!(unknown.contains("no-such-commit"), "{unknown}");
+}
+
+/// Under `shared`, a graph whose history holds no `accept` is read after
+/// its first commit: a change of the code a decision there names touches
+/// it, in the work tree and in a range, and the change recorded none.
+#[test]
+fn a_shared_graph_never_accepted_lists_the_decisions_a_change_touched() {
+    let project = shared();
+    migrated(&project, &["kept"]);
+    let first = graph_git(&project.graph(), &["rev-parse", "HEAD"]);
+    project.source("src/store.rs", &CODE.replace("    1", "    10"));
+
+    let work_tree = reviewed(&project, &[]);
+    commit(&project);
+    let range = reviewed(&project, &["--range", "HEAD~1..HEAD"]);
+
+    for report in [&work_tree, &range] {
+        let touched = report["touched"]["items"].as_array().unwrap();
+        let names: Vec<&Value> = touched.iter().map(|item| &item["decision"]).collect();
+        assert_eq!(names, [&json!("kept")], "{report}");
+        assert_eq!(report["interdiff"]["total"], 0, "{report}");
+        assert_eq!(report["summary"]["graph_since"], first.trim(), "{report}");
+    }
+}
+
+/// A clean tree of a shared graph whose history holds no `accept` is no
+/// change: no decision of its first commit is listed as added.
+#[test]
+fn a_clean_tree_of_a_shared_graph_never_accepted_is_no_change() {
+    let project = shared();
+    migrated(&project, &["kept"]);
+    let first = graph_git(&project.graph(), &["rev-parse", "--short=12", "HEAD"]);
+
+    let text = trurlic_ok(project.path(), &["review"]);
+
+    assert_eq!(
+        text,
+        format!(
+            "Review of the working tree against HEAD: no change.\n\
+             The graph's history is read after {}.\n",
+            first.trim()
+        )
+    );
 }

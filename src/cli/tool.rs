@@ -113,7 +113,8 @@ pub(super) enum ToolCommand {
         origin: Option<String>,
 
         /// Under `shared`: the commit of the graph's history the interdiff
-        /// starts after, by default the last `accept`'s.
+        /// starts after, by default the last `accept`'s, or the first commit's
+        /// before any.
         #[arg(long)]
         since: Option<String>,
 

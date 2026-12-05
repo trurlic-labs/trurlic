@@ -1,7 +1,8 @@
 //! What the graph's repository says of its past, for a review of the
 //! graph's changes: the commits of a stretch of the branch with the files
-//! each changed, the commit of the last `accept`, how the files on disk
-//! differ from a commit, and the bytes of blobs.
+//! each changed, the commit of the last `accept`, the branch's first
+//! commit, how the files on disk differ from a commit, and the bytes of
+//! blobs.
 
 use std::collections::BTreeMap;
 use std::ffi::OsStr;
@@ -93,6 +94,17 @@ impl Repository {
         .map(OsStr::new);
         let stdout = self.run(&args, None)?;
         one_oid(&stdout).ok_or_else(|| Error::GitOutput {
+            args: shown(&args),
+            detail: "a line that is no object name",
+        })
+    }
+
+    /// The first commit of the branch's first-parent line. Fails where git
+    /// does, or the branch has no commit.
+    pub(crate) fn first_commit(&self) -> Result<Oid> {
+        let args = ["rev-list", "--first-parent", "--max-parents=0", "HEAD"].map(OsStr::new);
+        let stdout = self.run(&args, None)?;
+        one_oid(&stdout).flatten().ok_or_else(|| Error::GitOutput {
             args: shown(&args),
             detail: "a line that is no object name",
         })
@@ -366,10 +378,10 @@ mod tests {
     }
 
     /// The last `accept` is found by its subject, and none where no commit
-    /// has it; a revision is read as its commit, and one that names none
-    /// fails.
+    /// has it; the first commit is the line's root; a revision is read as
+    /// its commit, and one that names none fails.
     #[test]
-    fn the_last_accept_and_a_revision_are_read_as_commits() {
+    fn the_last_accept_the_first_commit_and_a_revision_are_read_as_commits() {
         let (_tmp, repository, commits) = history();
 
         assert_eq!(
@@ -377,6 +389,7 @@ mod tests {
             Some(commits[1].clone())
         );
         assert_eq!(repository.last_with_subject("migrate").unwrap(), None);
+        assert_eq!(repository.first_commit().unwrap(), commits[0]);
         assert_eq!(repository.commit_of("HEAD~2").unwrap(), commits[0]);
         let unknown = repository.commit_of("no-such-thing");
         assert!(

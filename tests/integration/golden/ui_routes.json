@@ -2826,7 +2826,7 @@
           "type": "string"
         },
         "since": {
-          "description": "Under `shared`: the commit of the graph's history `interdiff` starts after, a revision of the graph's repository; by default the last `accept`'s.",
+          "description": "Under `shared`: the commit of the graph's history `interdiff` starts after, a revision of the graph's repository; by default the last `accept`'s, or the first commit's before any.",
           "maxLength": 256,
           "type": "string"
         },
@@ -3966,7 +3966,7 @@
               "type": "integer"
             },
             "graph_since": {
-              "description": "Under `shared`, the commit of the graph's history `interdiff` starts after: the last `accept`'s, or `since`'s.",
+              "description": "Under `shared`, the commit of the graph's history `interdiff` starts after: the last `accept`'s, the first commit's before any, or `since`'s.",
               "type": "string"
             },
             "history_cut": {

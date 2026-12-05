@@ -1,10 +1,11 @@
 //! What a shared graph's own history says of its decisions, for a review
 //! of what a stretch of it changed: the decisions each side holds and the
 //! commit that holds the side before. The stretch is the commits after a
-//! revision, those of one origin, or those after the last `accept`; the
-//! side after is the graph on disk, but for an origin, whose side after is
-//! each decision at the last commit of that origin. Reads only: the graph
-//! repository is asked, never written.
+//! revision, those of one origin, or those after the last `accept`, after
+//! the first commit where none is; the side after is the graph on disk,
+//! but for an origin, whose side after is each decision at the last commit
+//! of that origin. Reads only: the graph repository is asked, never
+//! written.
 
 use std::collections::{BTreeMap, BTreeSet};
 
@@ -26,7 +27,8 @@ pub(crate) enum GraphRange<'a> {
     Since(&'a str),
     /// The commits whose `Origin:` is this.
     Origin(&'a str),
-    /// The commits after the last `accept`'s, or every one before any.
+    /// The commits after the last `accept`'s, or after the first commit
+    /// where none is: a decision that commit holds was not written since.
     SinceAccept,
 }
 
@@ -59,11 +61,11 @@ impl Store {
     /// What `range` of the graph's history changed, from its repository:
     /// for `Since`, a `rev-parse`, a `log` of the stretch, a `diff-index`
     /// and an `ls-files`; for `SinceAccept`, a `rev-list` for the last
-    /// `accept`, then the same `diff-index` and `ls-files`; for `Origin`, a
-    /// `log` of the branch. Each ends in one `cat-file` of the blobs it
-    /// names. A repository with no commit holds every decision file on
-    /// disk as written since. Fails where git does, or a revision names no
-    /// commit.
+    /// `accept`, one more for the first commit where none is, then the
+    /// same `diff-index` and `ls-files`; for `Origin`, a `log` of the
+    /// branch. Each ends in one `cat-file` of the blobs it names. A
+    /// repository with no commit holds every decision file on disk as
+    /// written since. Fails where git does, or a revision names no commit.
     pub(crate) fn graph_history(&self, range: GraphRange<'_>) -> Result<GraphHistory> {
         let repository = Repository::of(&self.root);
         let pathspec = format!("{DECISIONS_DIR}/");
@@ -84,10 +86,13 @@ impl Store {
                 since.0.cut = log.cut;
                 since
             }
-            GraphRange::SinceAccept => match repository.last_with_subject(Tool::Accept.as_str())? {
-                Some(start) => after_start(&start, &repository.differ_from(&start, &pathspec)?),
-                None => return self.all_written(),
-            },
+            GraphRange::SinceAccept => {
+                let start = match repository.last_with_subject(Tool::Accept.as_str())? {
+                    Some(start) => start,
+                    None => repository.first_commit()?,
+                };
+                after_start(&start, &repository.differ_from(&start, &pathspec)?)
+            }
         };
         let ids: Vec<&Oid> = blobs.values().flatten().collect();
         let read = repository.blobs(&ids)?;

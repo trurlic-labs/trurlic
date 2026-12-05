@@ -3982,7 +3982,7 @@
         "readOnlyHint": true,
         "title": "Review"
       },
-      "description": "What a change did to the architecture: run it before handing a change over. The change is the work tree against where its branch forked from the main work tree's (HEAD itself there), untracked files included; `staged` the index against HEAD; `base` another base; `range` `a..b` two commits. `paths` narrows it. Sections: `files`, the changed paths; `rules`, each decision whose rule the side after breaks or leaves undecided (as `status` section `rules` judges); `anchors`, the anchor findings on the changed paths as `check` gives them; `touched`, each decision whose code the change touched (a symbol anchor's definitions, or its proof's test, differ between the sides), with what holds it (`held_by`, absent: on trust), its choice and what it rejected; `interdiff`, what the change did to the decisions, by `origin`: under `tracked` over the change, under `shared` from the graph's history after the last `accept` (`since` another commit of it; `origin` alone, that origin's commits); `accepted_changes`, each accepted decision the change gave a revision, removal or merge that waits for the owner, or whose file it deleted, with the command that restores it; `nearby`, decisions reached by a file or directory anchor alone; `dependents`, those depending on a touched one within 2 edges; `coverage`, the changed definitions no symbol anchor covers, test code counted apart; `queue`, the owner's queue as `status` counts it. `touched` and `accepted_changes` come first, within half the budget, a touched decision too large cut to fit, its lists' entries left out counted in `omitted`; the other sections share the rest. A section past the budget gives `omitted` and `more`; `section` gives it alone the whole budget, paged by `from_position` from `next`, an item no page holds counted in `too_large`. `section: \"hunks\"` with `path`: that file's changed lines, each with its runs no decision covers. `origin` narrows `interdiff`, `accepted_changes` and `queue`. Writes nothing but the index cache.",
+      "description": "What a change did to the architecture: run it before handing a change over. The change is the work tree against where its branch forked from the main work tree's (HEAD itself there), untracked files included; `staged` the index against HEAD; `base` another base; `range` `a..b` two commits. `paths` narrows it. Sections: `files`, the changed paths; `rules`, each decision whose rule the side after breaks or leaves undecided (as `status` section `rules` judges); `anchors`, the anchor findings on the changed paths as `check` gives them; `touched`, each decision whose code the change touched (a symbol anchor's definitions, or its proof's test, differ between the sides), with what holds it (`held_by`, absent: on trust), its choice and what it rejected; `interdiff`, what the change did to the decisions, by `origin`: under `tracked` over the change, under `shared` from the graph's history after the last `accept`, or its first commit before any (`since` another commit of it; `origin` alone, that origin's commits); `accepted_changes`, each accepted decision the change gave a revision, removal or merge that waits for the owner, or whose file it deleted, with the command that restores it; `nearby`, decisions reached by a file or directory anchor alone; `dependents`, those depending on a touched one within 2 edges; `coverage`, the changed definitions no symbol anchor covers, test code counted apart; `queue`, the owner's queue as `status` counts it. `touched` and `accepted_changes` come first, within half the budget, a touched decision too large cut to fit, its lists' entries left out counted in `omitted`; the other sections share the rest. A section past the budget gives `omitted` and `more`; `section` gives it alone the whole budget, paged by `from_position` from `next`, an item no page holds counted in `too_large`. `section: \"hunks\"` with `path`: that file's changed lines, each with its runs no decision covers. `origin` narrows `interdiff`, `accepted_changes` and `queue`. Writes nothing but the index cache.",
       "inputSchema": {
         "additionalProperties": false,
         "properties": {
@@ -4038,7 +4038,7 @@
             "type": "string"
           },
           "since": {
-            "description": "Under `shared`: the commit of the graph's history `interdiff` starts after, a revision of the graph's repository; by default the last `accept`'s.",
+            "description": "Under `shared`: the commit of the graph's history `interdiff` starts after, a revision of the graph's repository; by default the last `accept`'s, or the first commit's before any.",
             "maxLength": 256,
             "type": "string"
           },
@@ -5179,7 +5179,7 @@
                 "type": "integer"
               },
               "graph_since": {
-                "description": "Under `shared`, the commit of the graph's history `interdiff` starts after: the last `accept`'s, or `since`'s.",
+                "description": "Under `shared`, the commit of the graph's history `interdiff` starts after: the last `accept`'s, the first commit's before any, or `since`'s.",
                 "type": "string"
               },
               "history_cut": {

@@ -51,7 +51,8 @@ pub(crate) struct Summary {
     /// side after does not read as its kind.
     pub(crate) interdiff_cause: Option<String>,
     /// Under `shared`, the commit of the graph's history the interdiff
-    /// starts after: the last `accept`'s, or `since`'s.
+    /// starts after: the last `accept`'s, the first commit's before any, or
+    /// `since`'s.
     pub(crate) graph_since: Option<String>,
     /// Under `shared`, whether the walk of the graph's history stopped at
     /// its bound before the stretch's start.
@@ -263,7 +264,7 @@ impl Output for Summary {
             s.interdiff_cause.as_deref()
         });
         let text = "Under `shared`, the commit of the graph's history `interdiff` starts \
-                    after: the last `accept`'s, or `since`'s.";
+                    after: the last `accept`'s, the first commit's before any, or `since`'s.";
         fields.optional("graph_since", text, &Str, |s| s.graph_since.as_deref());
         let text = "Under `shared`, whether the walk of the graph's history stopped at its \
                     bound before the stretch's start.";
