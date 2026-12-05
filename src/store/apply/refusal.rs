@@ -317,7 +317,8 @@ impl fmt::Display for Rule {
             Self::ListedRepairOfArchitecture => f.write_str(
                 "lists a repair of an accepted decision that asks the owner first, which may \
                  narrow what it governs: give `repair_anchors` no `repairs`, which applies the \
-                 repairs `trurlic check` carries, where git says the code moved",
+                 repairs of stale anchors `trurlic check` carries, where git says the code moved, \
+                 or `revise` its anchors, which the owner accepts",
             ),
             Self::LeavesAskFirst { component } => write!(
                 f,

@@ -3,11 +3,11 @@
 
 use std::fmt;
 
-use crate::code::index::{Definition, DefinitionKind, Role, Span, SpanHash, TestMark};
+use crate::code::index::{Definition, DefinitionKind, Role, Segment, Span, SpanHash, TestMark};
 
-/// The definitions of one path, one at least. It holds each one's span,
-/// kind and role in file order; a span two share counts once for its
-/// lines. Its one hash is over the
+/// The definitions of one path, one at least. It holds the path, each
+/// one's span, kind and role in file order; a span two share counts once
+/// for its lines. Its one hash is over the
 /// members' hashes in their own order ([`SpanHash::of_members`]), so twins
 /// that swap places move nothing. The cfg twins of an item, a field and
 /// its getter, a key an array's elements each hold: each is one thing an
@@ -18,6 +18,9 @@ pub(crate) struct Definitions {
     /// By span, then kind, then role; none twice. One at least.
     members: Vec<Member>,
     hash: SpanHash,
+    /// The path, spelled as a symbol: its segments as the index spells
+    /// them, outermost first, joined by `::`.
+    path: String,
 }
 
 /// One definition of a [`Definitions`]: where it is, what it is, whether
@@ -32,9 +35,15 @@ pub(crate) struct Member {
 }
 
 impl Definitions {
-    /// The set of `first` and `rest`, definitions of one path, in a file
-    /// whose role is `file_role`.
-    pub(super) fn of(first: &Definition, rest: &[&Definition], file_role: Role) -> Self {
+    /// The set of `first` and `rest`, definitions of the path whose
+    /// segments, from its last, are `from_end`, in a file whose role is
+    /// `file_role`.
+    pub(super) fn of(
+        from_end: &[&Segment],
+        first: &Definition,
+        rest: &[&Definition],
+        file_role: Role,
+    ) -> Self {
         let mut members: Vec<Member> = std::iter::once(first)
             .chain(rest.iter().copied())
             .map(|d| Member {
@@ -54,10 +63,18 @@ impl Definitions {
         hashes.dedup_by_key(|(span, _)| *span);
         let mut hashes: Vec<SpanHash> = hashes.into_iter().map(|(_, hash)| hash).collect();
         hashes.sort_unstable();
+        let path: Vec<String> = from_end.iter().rev().map(ToString::to_string).collect();
         Self {
             members,
             hash: SpanHash::of_members(&hashes),
+            path: path.join("::"),
         }
+    }
+
+    /// The path, spelled as a symbol: what an anchor that names these
+    /// definitions by their whole path writes after its file.
+    pub(crate) fn path(&self) -> &str {
+        &self.path
     }
 
     /// The hash of the set: one definition's own, or that of several.
@@ -138,7 +155,7 @@ mod tests {
             .map(|at| definition(at, DefinitionKind::Key, &at.to_string()))
             .collect();
         let rest: Vec<&Definition> = members.iter().skip(1).collect();
-        let set = Definitions::of(&members[0], &rest, Role::Code);
+        let set = Definitions::of(&[], &members[0], &rest, Role::Code);
         let printed = set.to_string();
 
         assert_eq!(set.spans().count(), 20_000);
@@ -155,9 +172,9 @@ mod tests {
         let getter = definition(20, DefinitionKind::Method, "b");
         let swapped_field = definition(20, DefinitionKind::Field, "a");
         let swapped_getter = definition(10, DefinitionKind::Method, "b");
-        let set = Definitions::of(&field, &[&getter], Role::Code);
-        let swapped = Definitions::of(&swapped_getter, &[&swapped_field], Role::Code);
-        let shared_span = Definitions::of(&field, &[&field], Role::Code);
+        let set = Definitions::of(&[], &field, &[&getter], Role::Code);
+        let swapped = Definitions::of(&[], &swapped_getter, &[&swapped_field], Role::Code);
+        let shared_span = Definitions::of(&[], &field, &[&field], Role::Code);
 
         assert_eq!(
             set.hash(),

@@ -191,16 +191,20 @@ fn marks(item: &TouchedItem) -> String {
 
 /// How the change touched an anchor, in words.
 fn how(touch: &TouchItem) -> String {
-    match (touch.how, &touch.cause, touch.paths) {
+    let replaced = (&touch.was, &touch.now);
+    match (touch.how, &touch.cause, replaced, touch.paths) {
         ("code_changed", ..) => "its code changed".to_owned(),
         ("code_added", ..) => "its definition was added".to_owned(),
         ("code_removed", ..) => "its definition was removed".to_owned(),
-        ("unjudged", Some(cause), _) => {
+        ("code_replaced", _, (Some(was), Some(now)), _) => {
+            format!("its symbol named `{}` and now names `{}`", v(was), v(now))
+        }
+        ("unjudged", Some(cause), ..) => {
             format!("its file changed and its code cannot be judged: {cause}")
         }
         ("file_added", ..) => "the file was added".to_owned(),
         ("file_deleted", ..) => "the file was deleted".to_owned(),
-        ("under_directory", _, Some(paths)) => {
+        ("under_directory", .., Some(paths)) => {
             format!("{} under it", count(paths, "changed path"))
         }
         _ => "the file changed".to_owned(),

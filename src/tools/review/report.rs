@@ -122,6 +122,12 @@ pub(crate) struct TouchItem {
     pub(crate) how: &'static str,
     /// Why the code of a symbol that cannot be judged is not.
     pub(crate) cause: Option<String>,
+    /// What a replaced symbol named on the side before, as an anchor
+    /// writes that path whole.
+    pub(crate) was: Option<String>,
+    /// What a replaced symbol names on the side after, as an anchor writes
+    /// that path whole.
+    pub(crate) now: Option<String>,
     /// The changed paths under a directory anchor.
     pub(crate) paths: Option<usize>,
 }
@@ -367,11 +373,19 @@ impl Output for TouchItem {
         fields.required("anchor", text, &Str, |t| &t.anchor);
         let text = "The test the decision's proof names, not one of its anchors.";
         fields.required("proof", text, &Bool, |t| &t.proof);
-        let text = "`code_changed`, `code_added`, `code_removed`, `unjudged`, `file_added`, \
-                    `file_deleted`, `file_modified` or `under_directory`.";
+        let text = "`code_changed`, `code_added`, `code_removed`, `code_replaced` (its symbol \
+                    names the definitions of another path on each side, `was` and `now`), \
+                    `unjudged`, `file_added`, `file_deleted`, `file_modified` or \
+                    `under_directory`.";
         fields.required("how", text, &Str, |t| t.how);
         let text = "Why its code cannot be judged.";
         fields.optional("cause", text, &Str, |t| t.cause.as_deref());
+        let text = "What its symbol named before a `code_replaced`, as an anchor writes that \
+                    path whole.";
+        fields.optional("was", text, &Str, |t| t.was.as_deref());
+        let text = "What its symbol names after a `code_replaced`, as an anchor writes that \
+                    path whole: the repair that keeps what it names now.";
+        fields.optional("now", text, &Str, |t| t.now.as_deref());
         let text = "The changed paths under the directory.";
         fields.optional("paths", text, &Count, |t| t.paths.as_ref());
     }

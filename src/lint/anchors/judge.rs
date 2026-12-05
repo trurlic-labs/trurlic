@@ -6,11 +6,12 @@
 
 use std::collections::BTreeSet;
 
-use crate::code::{Resolution, Role, Target, TestMark};
+use crate::code::{CodeFacts, Resolution, Role, Target, TestMark};
 use crate::store::{Anchor, Status};
 
 use super::finding::{
-    Checked, Class, Finding, InTree, Kind, KindName, NotTest, Part, Unasked, Unread, Verdict,
+    Checked, Class, Finding, InTree, Kind, KindName, NotTest, Part, Replaced, Unasked, Unread,
+    Verdict,
 };
 use super::trees::{Asked, Decisions, Here, named};
 
@@ -19,13 +20,14 @@ use super::trees::{Asked, Decisions, Here, named};
 pub(crate) const WEAK_FILES: usize = 10;
 
 /// The findings of `decisions`' anchors with git asked, judged from what
-/// they resolve to `here` and in the other worktrees `asked` read.
+/// they resolve to `here`, in the other worktrees `asked` read and by the
+/// losses git's history shows.
 pub(crate) fn findings<'s>(
     decisions: &Decisions<'s>,
     here: &Here<'s, '_>,
     asked: &Asked<'s>,
 ) -> Vec<Finding<'s, Checked>> {
-    judged(decisions, here, |anchor, accepted| {
+    judged(decisions, here, &asked.replaced, |anchor, accepted| {
         if !accepted {
             return Some(Checked::Planned);
         }
@@ -53,7 +55,9 @@ pub(crate) fn unasked<'s>(
     decisions: &Decisions<'s>,
     here: &Here<'s, '_>,
 ) -> Vec<Finding<'s, Unasked>> {
-    judged(decisions, here, |_, accepted| accepted.then_some(Unasked))
+    judged(decisions, here, &BTreeSet::new(), |_, accepted| {
+        accepted.then_some(Unasked)
+    })
 }
 
 /// The decisions of `decisions` with an anchor or a test missing in the
@@ -62,7 +66,9 @@ pub(crate) fn unasked<'s>(
 /// included, whose missing anchor `check` calls stale. Git is not asked:
 /// code that another tree holds is not written here.
 pub(crate) fn planned<'s>(decisions: &Decisions<'s>, here: &Here<'s, '_>) -> BTreeSet<&'s str> {
-    let found = judged(decisions, here, |_, _| Some(InTree::Planned));
+    let found = judged(decisions, here, &BTreeSet::new(), |_, _| {
+        Some(InTree::Planned)
+    });
     let planned = found
         .into_iter()
         .filter(|finding| finding.kind.name() == KindName::Planned);
@@ -150,12 +156,32 @@ fn unresolved<V: Verdict>(
     }
 }
 
+/// What `anchor`, which resolves to `target` in `facts` through a path
+/// its symbol only ends, names now, and its repair: that path whole, where
+/// it names the same definitions.
+fn replaced(anchor: &Anchor, target: &Target, facts: &CodeFacts) -> Option<Replaced> {
+    let Target::Symbol(set) = target else {
+        return None;
+    };
+    let now = set.path().to_owned();
+    // clone: the repair owns its file and its symbol.
+    let whole = Anchor::new(anchor.file().to_owned(), Some(now.clone())).ok();
+    // clone: the resolution compared with holds its own definitions.
+    let same = |to: &Anchor| facts.resolve(to) == Resolution::Resolved(target.clone());
+    Some(Replaced {
+        now,
+        repair: whole.filter(same),
+    })
+}
+
 /// The findings of `decisions`' anchors and of the tests their proofs
 /// name ([`named`]), a missing one judged by `missing` from whether it is
-/// judged as a decision ever accepted judges its anchors, sorted.
+/// judged as a decision ever accepted judges its anchors, one of
+/// `replaced` replaced, sorted.
 fn judged<'s, V: Verdict>(
     decisions: &Decisions<'s>,
     here: &Here<'s, '_>,
+    replaced: &BTreeSet<&'s Anchor>,
     missing: impl Fn(&Anchor, bool) -> Option<V>,
 ) -> Vec<Finding<'s, V>> {
     let spread = here.facts.spread(here.resolutions.keys().copied());
@@ -164,6 +190,9 @@ fn judged<'s, V: Verdict>(
         if let Resolution::Resolved(target) = resolution {
             if let Some(kind) = tested(part, target) {
                 return Some(kind);
+            }
+            if replaced.contains(anchor) {
+                return self::replaced(anchor, target, here.facts).map(Kind::Replaced);
             }
             let files = *spread.get(anchor)?;
             return (files >= WEAK_FILES).then_some(Kind::Weak(files));

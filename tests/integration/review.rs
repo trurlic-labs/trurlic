@@ -407,7 +407,8 @@ fn a_report_past_its_budget_counts_the_decisions_it_leaves_out() {
 /// of each label among them, in the order of a brief: a revision of one
 /// that asks first shows the accepted choice standing, any other revision
 /// the proposed choice binding, one a rule holds says so and asks first,
-/// and one a test holds says so alone.
+/// and one a test holds says so alone. A function removed beside a method
+/// of its name says what its symbol names now.
 #[test]
 fn the_report_lists_each_touch_and_label_in_order() {
     let revised = "status = \"proposed\"\norigin = \"rework\"\n";
@@ -436,7 +437,14 @@ fn the_report_lists_each_touch_and_label_in_order() {
             "status = \"proposed\"\n",
         ),
         ("h-untouched", "store", &["app/view.py::render"], ACCEPTED),
+        ("i-area", "store", &["src/shape.rs::area"], ACCEPTED),
     ]);
+    let method =
+        "pub struct Square;\nimpl Square {\n    pub fn area() -> u32 {\n        4\n    }\n}\n";
+    project.source(
+        "src/shape.rs",
+        &format!("pub fn area() -> u32 {{\n    1\n}}\n{method}"),
+    );
     for revision in ["decisions/c-save.toml", "decisions/d-parse.toml"] {
         project.write(
             revision,
@@ -451,6 +459,7 @@ fn the_report_lists_each_touch_and_label_in_order() {
     );
     project.source("app/view.py", &PYTHON.replace("return 1", "return 0"));
     project.source("src/new.rs", "pub fn fresh() {}\n");
+    project.source("src/shape.rs", method);
 
     let report = trurlic_ok(project.path(), &["review"]);
 

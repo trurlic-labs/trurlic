@@ -1,14 +1,13 @@
 component = "review"
-choice = "A change touches a decision through a symbol anchor or a proof's test whose code differs or cannot be judged, and a file or directory anchor alone makes it nearby"
-reason = "A review lists the decisions an agent must read again, so a touch follows the code that a decision constrains. A span hash leaves out comments, layout and position, so an edit of a comment or a move within the file touches nothing. A symbol that cannot be judged is touched with its cause, because a decision missed in silence is never read again. Any edit reaches a file or directory anchor, so its decision is listed apart as nearby. A decision that the change records is in the interdiff and is not touched."
+choice = "A change touches a decision through a symbol anchor or a proof's test whose code or path differs or cannot be judged, and a file or directory anchor alone makes it nearby"
+reason = "A review lists the decisions an agent must read again, so a touch follows the code that a decision constrains. A span hash leaves out comments, layout and position, so an edit of a comment or a move within the file touches nothing. A symbol that names another path on each side touches its decision though the hash is the same, because the decision now governs other code. A symbol that cannot be judged is touched with its cause, because a decision missed in silence is never read again. Any edit reaches a file or directory anchor, so its decision is listed apart as nearby. A decision that the change records is in the interdiff and is not touched."
 alternatives = [
     "Overlap of diff hunks with the lines of a definition: a reformat or a comment touches it, and an insertion moves every line below it",
     "Drop a symbol whose side cannot be read: a decision on a file past the read bound would be missed in silence",
     "Count a file or directory reach as a touch: every edit under a module would list its arrow decision beside the decisions on the changed code",
 ]
-status = "accepted"
-accepted_via = "elicitation"
-origin = "decision cleanup"
+status = "proposed"
+origin = "an anchor whose definition is removed no longer names a namesake in silence"
 created = "2026-12-02T10:13:36.271761279Z"
 anchors = [
     { file = "src/review/touched.rs", symbol = "Unjudged" },
@@ -23,5 +22,19 @@ depends_on = [
 ]
 
 [proof.test]
+file = "src/review/touched.rs"
+symbol = "tests::a_symbol_is_touched_when_its_code_differs_between_the_sides"
+
+[accepted_text]
+choice = "A change touches a decision through a symbol anchor or a proof's test whose code differs or cannot be judged, and a file or directory anchor alone makes it nearby"
+reason = "A review lists the decisions an agent must read again, so a touch follows the code that a decision constrains. A span hash leaves out comments, layout and position, so an edit of a comment or a move within the file touches nothing. A symbol that cannot be judged is touched with its cause, because a decision missed in silence is never read again. Any edit reaches a file or directory anchor, so its decision is listed apart as nearby. A decision that the change records is in the interdiff and is not touched."
+alternatives = [
+    "Overlap of diff hunks with the lines of a definition: a reformat or a comment touches it, and an insertion moves every line below it",
+    "Drop a symbol whose side cannot be read: a decision on a file past the read bound would be missed in silence",
+    "Count a file or directory reach as a touch: every edit under a module would list its arrow decision beside the decisions on the changed code",
+]
+accepted_via = "elicitation"
+
+[accepted_text.proof.test]
 file = "src/review/touched.rs"
 symbol = "tests::a_symbol_is_touched_when_its_code_differs_between_the_sides"

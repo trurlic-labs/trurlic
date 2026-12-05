@@ -11,7 +11,7 @@
 use serde_json::{Value, json};
 
 use crate::lint::Severity;
-use crate::lint::anchors::{Checked, Finding};
+use crate::lint::anchors::{Checked, Finding, KindName};
 use crate::sources;
 use crate::store::{Anchor, ProjectState, Store};
 use crate::tools::result::ToolError;
@@ -64,12 +64,15 @@ pub(crate) fn decision_check(
     })
 }
 
-/// The text that has an agent apply the repairs `findings`, of the
-/// decision `name`, carry, those alone, as a batch that lists them;
-/// `None` when none carries one.
+/// The text that has an agent apply the repairs the stale anchors of
+/// `findings`, of the decision `name`, carry, those alone, as a batch that
+/// lists them; `None` when none carries one. A replaced anchor's repair
+/// keeps what it names now, which the decision may not mean, so no prompt
+/// writes it unread.
 fn prompt(name: &str, findings: &[Finding<'_, Checked>]) -> Option<String> {
     let repairs: Vec<Value> = findings
         .iter()
+        .filter(|finding| finding.kind.name() == KindName::Stale)
         .filter_map(|finding| {
             let to = finding.kind.repair()?;
             let (from, to) = (input(finding.anchor), input(to));

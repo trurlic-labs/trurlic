@@ -130,21 +130,27 @@ pub(super) fn touched_item(touched: &Touched<'_>, alternatives: bool) -> Touched
 
 /// `touch` as a touched decision lists it: its anchor and how.
 fn touch_item(touch: &Touch<'_>) -> TouchItem {
-    let (how, cause, paths) = match &touch.how {
-        How::Code(CodeEdit::Changed) => ("code_changed", None, None),
-        How::Code(CodeEdit::Added) => ("code_added", None, None),
-        How::Code(CodeEdit::Removed) => ("code_removed", None, None),
-        How::Unjudged(unjudged) => ("unjudged", Some(cause(unjudged)), None),
-        How::File(Edit::Added) => ("file_added", None, None),
-        How::File(Edit::Deleted) => ("file_deleted", None, None),
-        How::File(Edit::Modified) => ("file_modified", None, None),
-        How::Directory(paths) => ("under_directory", None, Some(*paths)),
+    let whole = |path: &str| Some(format!("{}::{path}", touch.anchor.file()));
+    let (how, cause, was, now, paths) = match &touch.how {
+        How::Code(CodeEdit::Changed) => ("code_changed", None, None, None, None),
+        How::Code(CodeEdit::Added) => ("code_added", None, None, None, None),
+        How::Code(CodeEdit::Removed) => ("code_removed", None, None, None, None),
+        How::Code(CodeEdit::Replaced { was, now }) => {
+            ("code_replaced", None, whole(was), whole(now), None)
+        }
+        How::Unjudged(unjudged) => ("unjudged", Some(cause(unjudged)), None, None, None),
+        How::File(Edit::Added) => ("file_added", None, None, None, None),
+        How::File(Edit::Deleted) => ("file_deleted", None, None, None, None),
+        How::File(Edit::Modified) => ("file_modified", None, None, None, None),
+        How::Directory(paths) => ("under_directory", None, None, None, Some(*paths)),
     };
     TouchItem {
         anchor: touch.anchor.to_string(),
         proof: touch.proof,
         how,
         cause,
+        was,
+        now,
         paths,
     }
 }

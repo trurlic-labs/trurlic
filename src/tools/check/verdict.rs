@@ -13,7 +13,7 @@ use std::fmt;
 
 use crate::Error;
 use crate::lint::Severity;
-use crate::lint::anchors::{Checked, Finding, FindingLine};
+use crate::lint::anchors::{Checked, Finding, FindingLine, KindName};
 use crate::lint::rules::RuleFinding;
 use crate::sources::{self, CheckedTree, UnreadLine, UnreadWorktree};
 use crate::store::{Issue, Placement, PlacementFacts, ProjectState, Store};
@@ -197,16 +197,21 @@ impl Verdict {
         counts
     }
 
-    /// The text that has an agent apply every repair the anchor findings
+    /// The text that has an agent apply every repair the stale anchors
     /// carry, through `apply`'s `repair_anchors`, the one template of it.
-    /// `None` when no finding carries one, or while an item refuses every
-    /// write, so `apply` could write none of them.
+    /// `None` when no stale anchor carries one, or while an item refuses
+    /// every write, so `apply` could write none of them. A replaced
+    /// anchor's repair is no stale one's: the op with no `repairs` writes
+    /// none of them.
     pub(super) fn repair_prompt(&self) -> Option<String> {
         if self.items.iter().any(Item::refuses_writes) {
             return None;
         }
         let repairs = self.items.iter().filter_map(|item| match item {
-            Item::Anchor(anchor) => anchor.finding.repair.as_ref(),
+            Item::Anchor(anchor) if anchor.finding.kind == KindName::Stale => {
+                anchor.finding.repair.as_ref()
+            }
+            Item::Anchor(_) => None,
             Item::Issue(_)
             | Item::Placement(_)
             | Item::Pattern(_)

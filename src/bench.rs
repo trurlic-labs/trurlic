@@ -46,6 +46,7 @@ pub fn checked_findings(store: &Store, state: &ProjectState) -> GitVerdicts {
             | Kind::NotTest(_)
             | Kind::Unverified(_)
             | Kind::Ambiguous(_)
+            | Kind::Replaced(_)
             | Kind::Weak(_) => {}
         }
     }

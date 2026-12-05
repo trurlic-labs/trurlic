@@ -1,7 +1,8 @@
 //! What an anchor finding says: the cause of a missing, malformed or
 //! unread anchor, the [`Kind`] of a finding with the verdict of the git it
 //! was or was not judged by, its severity, the [`Worktree`] a pending
-//! anchor names, and the [`Repair`] a stale anchor carries; the [`Part`] of
+//! anchor names, the [`Repair`] a stale anchor carries, and what a
+//! replaced anchor names now ([`Replaced`]); the [`Part`] of
 //! the decision that holds the anchor, one of its anchors or the test its
 //! proof names; and what a result keeps of it ([`AnchorFinding`]) and the
 //! line it prints ([`FindingLine`]).
@@ -41,6 +42,18 @@ pub(crate) enum Unread {
     /// Its definitions are what the index cannot tell of a test: `0` is
     /// [`TestMark::UnreadForm`] or [`TestMark::UnreadAttribute`].
     Test(TestMark),
+}
+
+/// What an anchor names whose file's history shows a change that removed
+/// the definitions of its symbol's whole path: those of another path,
+/// which the symbol only ends.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub(crate) struct Replaced {
+    /// That path, spelled as a symbol.
+    pub(crate) now: String,
+    /// The anchor of that path whole, which names the same definitions:
+    /// `None` where that spelling names other ones.
+    pub(crate) repair: Option<Anchor>,
 }
 
 /// What a proof names that is no test: the kind of the definition that is
@@ -184,6 +197,9 @@ pub(crate) enum Kind<V> {
     /// Its symbol names definitions of this many paths, which a fuller
     /// spelling tells apart.
     Ambiguous(usize),
+    /// It resolves, through a path its symbol only ends, where git's
+    /// history shows its file lost its whole path.
+    Replaced(Replaced),
     /// Its symbol is one name, not the whole path of what it names, that
     /// this many files of its kind define.
     Weak(usize),
@@ -229,6 +245,7 @@ pub(crate) enum KindName {
     Malformed,
     NotTest,
     Ambiguous,
+    Replaced,
     Unverified,
     Weak,
     Pending,
@@ -236,12 +253,13 @@ pub(crate) enum KindName {
 }
 
 impl KindName {
-    pub(crate) const ALL: [Self; 9] = [
+    pub(crate) const ALL: [Self; 10] = [
         Self::Stale,
         Self::Unresolved,
         Self::Malformed,
         Self::NotTest,
         Self::Ambiguous,
+        Self::Replaced,
         Self::Unverified,
         Self::Weak,
         Self::Pending,
@@ -251,14 +269,14 @@ impl KindName {
     /// Whether an anchor of this kind counts as not resolving in the
     /// calling tree: a kind `check` fails on, or unresolved, which only git
     /// tells stale from pending. A pending anchor resolves in another
-    /// worktree; an unverified, weak or planned one is no fault of the
-    /// anchor.
+    /// worktree, a replaced one here; an unverified, weak or planned one is
+    /// no fault of the anchor.
     pub(crate) const fn is_not_resolving(self) -> bool {
         match self {
             Self::Stale | Self::Unresolved | Self::Malformed | Self::NotTest | Self::Ambiguous => {
                 true
             }
-            Self::Pending | Self::Unverified | Self::Weak | Self::Planned => false,
+            Self::Replaced | Self::Pending | Self::Unverified | Self::Weak | Self::Planned => false,
         }
     }
 
@@ -269,6 +287,7 @@ impl KindName {
             Self::Malformed => "malformed",
             Self::NotTest => "not_test",
             Self::Ambiguous => "ambiguous",
+            Self::Replaced => "replaced",
             Self::Unverified => "unverified",
             Self::Weak => "weak",
             Self::Pending => "pending",
@@ -366,15 +385,17 @@ impl<V: Verdict> Kind<V> {
             Self::Unverified(_) => KindName::Unverified,
             Self::NotTest(_) => KindName::NotTest,
             Self::Ambiguous(_) => KindName::Ambiguous,
+            Self::Replaced(_) => KindName::Replaced,
             Self::Weak(_) => KindName::Weak,
         }
     }
 
     /// The anchor a missing one is repaired as, when its verdict carries
-    /// one.
+    /// one, and a replaced one, when its whole path names what it names.
     pub(crate) fn repair(&self) -> Option<&Anchor> {
         match self {
             Self::Missing(_, verdict) => verdict.repair(),
+            Self::Replaced(replaced) => replaced.repair.as_ref(),
             Self::Malformed(_)
             | Self::Unverified(_)
             | Self::NotTest(_)
@@ -386,15 +407,15 @@ impl<V: Verdict> Kind<V> {
 
 impl Kind<Checked> {
     /// How `check` reports it: a stale, malformed or ambiguous anchor, and
-    /// a proof that names no test, fails it, an unverified or weak one is a
-    /// warning, a pending or planned one a note.
+    /// a proof that names no test, fails it, a replaced, unverified or weak
+    /// one is a warning, a pending or planned one a note.
     pub(crate) const fn severity(&self) -> Severity {
         match self {
             Self::Missing(_, Checked::Stale { .. })
             | Self::Malformed(_)
             | Self::NotTest(_)
             | Self::Ambiguous(_) => Severity::Error,
-            Self::Unverified(_) | Self::Weak(_) => Severity::Warning,
+            Self::Replaced(_) | Self::Unverified(_) | Self::Weak(_) => Severity::Warning,
             Self::Missing(_, Checked::Pending(_) | Checked::Planned) => Severity::Note,
         }
     }
@@ -409,6 +430,12 @@ impl<V: Verdict> fmt::Display for Kind<V> {
             Self::Unverified(cause) => cause.fmt(f),
             Self::NotTest(named) => named.fmt(f),
             Self::Ambiguous(paths) => write!(f, "its symbol names definitions of {paths} paths"),
+            Self::Replaced(replaced) => write!(
+                f,
+                "a change of its file removed the definitions of its whole path, so its symbol \
+                 now names `{}`, a path it ends",
+                replaced.now
+            ),
             Self::Weak(files) => {
                 write!(
                     f,

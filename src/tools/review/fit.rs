@@ -491,6 +491,8 @@ mod tests {
             proof: false,
             how: "code_changed",
             cause: None,
+            was: None,
+            now: None,
             paths: None,
         };
         TouchedItem {

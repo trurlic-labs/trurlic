@@ -302,8 +302,9 @@ impl CodeFacts {
     }
 
     /// Whether `anchor`'s file defines its symbol as the whole path of a
-    /// definition, no outer segment left out.
-    fn defines_whole(&self, anchor: &Anchor) -> bool {
+    /// definition, no outer segment left out: false where it resolves, it
+    /// resolves through a path its symbol only ends.
+    pub(crate) fn defines_whole(&self, anchor: &Anchor) -> bool {
         !self.whole(anchor).is_empty()
     }
 
@@ -482,11 +483,12 @@ impl CodeFacts {
             true => named,
             false => whole,
         };
-        let mut sets = sets_by_path(chosen, scopes).into_values();
+        let mut sets = sets_by_path(chosen, scopes).into_iter();
         match (sets.next(), sets.len()) {
             (None, _) => Resolution::SymbolMissing,
-            (Some((first, rest)), 0) => {
-                Resolution::Resolved(Target::Symbol(Definitions::of(first, &rest, file_role)))
+            (Some((path, (first, rest))), 0) => {
+                let set = Definitions::of(&path, first, &rest, file_role);
+                Resolution::Resolved(Target::Symbol(set))
             }
             (Some(_), others) => Resolution::Ambiguous(others + 1),
         }

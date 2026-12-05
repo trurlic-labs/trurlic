@@ -1,4 +1,4 @@
-use super::finding::{Broken, Missing, NotTest, Unread};
+use super::finding::{Broken, Missing, NotTest, Replaced, Unread};
 use super::testing::decision;
 use super::*;
 use crate::code::testing::facts;
@@ -6,6 +6,7 @@ use crate::code::{
     CodeFacts, DefinitionKind, Entry, FileFault, FileKind, ReadFault, Resolution, Role,
 };
 use crate::lint::Severity;
+use crate::store::limits::MAX_ANCHOR_SYMBOL_BYTES;
 use crate::store::testing::test_proof;
 use crate::store::{AcceptedText, Decision, Status, StatusName};
 
@@ -429,8 +430,8 @@ fn findings_sort_by_kind_then_decision_then_anchor() {
 }
 
 /// `check` fails on a stale, a malformed and an ambiguous anchor and on a
-/// proof that names no test, warns
-/// of an unverified or a weak one and notes a pending or a planned one.
+/// proof that names no test, warns of a replaced, an unverified or a weak
+/// one and notes a pending or a planned one.
 #[test]
 fn each_kind_has_its_severity() {
     let missing = || Missing(Resolution::FileMissing);
@@ -442,7 +443,11 @@ fn each_kind_has_its_severity() {
         kind: DefinitionKind::Function,
         role: Role::Test,
     };
-    let kinds: [Kind<Checked>; 8] = [
+    let replaced = Replaced {
+        now: "S::alpha".into(),
+        repair: None,
+    };
+    let kinds: [Kind<Checked>; 9] = [
         Kind::Missing(
             missing(),
             Checked::Stale {
@@ -453,6 +458,7 @@ fn each_kind_has_its_severity() {
         Kind::Malformed(Broken(Resolution::SymbolOnDirectory)),
         Kind::NotTest(not_test),
         Kind::Ambiguous(2),
+        Kind::Replaced(replaced),
         Kind::Unverified(Unread::File(Resolution::NoResolver)),
         Kind::Weak(10),
         Kind::Missing(missing(), Checked::Pending(worktree)),
@@ -468,6 +474,7 @@ fn each_kind_has_its_severity() {
             Severity::Error,
             Severity::Warning,
             Severity::Warning,
+            Severity::Warning,
             Severity::Note,
             Severity::Note
         ]
@@ -475,8 +482,8 @@ fn each_kind_has_its_severity() {
 }
 
 /// The kinds `check` fails on, and unresolved, which may be stale, count
-/// as not resolving; a pending, an unverified, a weak and a planned
-/// anchor do not.
+/// as not resolving; a replaced, a pending, an unverified, a weak and a
+/// planned anchor do not.
 #[test]
 fn a_kind_check_fails_on_or_unresolved_counts_as_not_resolving() {
     let not_resolving: Vec<KindName> = KindName::ALL
@@ -771,5 +778,78 @@ fn a_test_a_proof_names_by_one_name_ten_files_define_is_weak() {
             "proof `tests/t1.rs::holds` of `d` is weak: its symbol is one name, defined in \
              {WEAK_FILES} files of its kind"
         )]
+    );
+}
+
+/// The anchors git's history is asked about are those that resolve through
+/// a path their symbol only ends, of any status: never one that names its
+/// whole path, nor one that names nothing.
+#[test]
+fn only_an_anchor_that_resolves_through_a_path_it_ends_is_asked_whether_it_was_replaced() {
+    let here = facts(&[("src/lib.rs", LIB)], &[]);
+    let decisions = [
+        (
+            "a",
+            decision(
+                &["src/lib.rs::open", "src/lib.rs::gone"],
+                StatusName::Accepted,
+            ),
+        ),
+        (
+            "b",
+            decision(
+                &["src/lib.rs::pages", "src/lib.rs::Book::pages"],
+                StatusName::Proposed,
+            ),
+        ),
+        ("c", decision(&["src/lib.rs::Book"], StatusName::Proposed)),
+    ];
+    let named: Vec<(&str, &Decision)> = decisions.iter().map(|(n, d)| (*n, d)).collect();
+
+    let suffixed: Vec<String> = Here::of(&named, &here)
+        .suffixed()
+        .iter()
+        .map(ToString::to_string)
+        .collect();
+
+    assert_eq!(suffixed, ["src/lib.rs::pages"]);
+}
+
+/// An anchor git's history shows replaced says what its symbol names now,
+/// with that path whole as its repair where the whole path is an anchor
+/// that names the same definitions: a path past the bound of a symbol has
+/// no such spelling, so no repair.
+#[test]
+fn a_replaced_anchor_is_repaired_by_its_whole_path_where_that_names_it() {
+    let module = "m".repeat(MAX_ANCHOR_SYMBOL_BYTES);
+    let nested = format!("mod {module} {{\n    pub fn alpha() {{}}\n}}\n");
+    let here = facts(&[("src/lib.rs", LIB), ("src/deep.rs", &nested)], &[]);
+    let decisions = [(
+        "d",
+        decision(
+            &["src/lib.rs::pages", "src/deep.rs::alpha"],
+            StatusName::Accepted,
+        ),
+    )];
+    let named: Vec<(&str, &Decision)> = decisions.iter().map(|(n, d)| (*n, d)).collect();
+    let here = Here::of(&named, &here);
+    let asked = Asked::new(here.unresolved(&named)).with_replaced(here.suffixed());
+
+    let lines: Vec<String> = findings(&named, &here, &asked)
+        .iter()
+        .map(ToString::to_string)
+        .collect();
+
+    let cause = "is replaced: a change of its file removed the definitions of its whole path, \
+                 so its symbol now names";
+    assert_eq!(
+        lines,
+        [
+            format!("anchor `src/deep.rs::alpha` of `d` {cause} `{module}::alpha`, a path it ends"),
+            format!(
+                "anchor `src/lib.rs::pages` of `d` {cause} `Book::pages`, a path it ends; \
+                 repair: `src/lib.rs::Book::pages`"
+            ),
+        ]
     );
 }
