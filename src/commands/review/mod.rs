@@ -222,7 +222,7 @@ fn header(report: &ReviewReport) -> Result<()> {
 }
 
 /// The lines under the first: what of the graph or of the change was not
-/// read, or read only so far.
+/// read, or read only so far, and a range judged by today's decisions.
 fn notes(summary: &Summary) -> Result<()> {
     match (summary.interdiff_read, &summary.interdiff_cause) {
         (true, _) => {}
@@ -238,6 +238,9 @@ fn notes(summary: &Summary) -> Result<()> {
     }
     if summary.history_cut {
         out!("The graph's history is read no further than its bound.")?;
+    }
+    if summary.decisions_today {
+        out!("The decisions on disk today judge it, not those of the range's end.")?;
     }
     if summary.unread_paths > 0 {
         let paths = count(summary.unread_paths, "path");

@@ -75,7 +75,9 @@ export type CheckResult = {
     answer?: string;
     /** `revised`, `removed` or `merged`, each waiting for the owner; `deleted`: its file gone with no removal waiting; `accepted`: its accepted text is one the side before did not hold, which under `tracked` an `accept` or a hand edit wrote, as the project's diff cannot tell them; `accepted_by_hand`: under `shared`, one that no `accept` of the graph's history wrote, which `trurlic check` fails on. */
     change: "revised" | "removed" | "merged" | "deleted" | "accepted" | "accepted_by_hand";
-    /** A revision's choice, which replaces the accepted one if taken. */
+    /** On a revision: the fields it changes of the accepted text, each as a decision file keys it, `choice`, `reason`, `alternatives` or `proof`. */
+    changed?: Array<string>;
+    /** A revision's choice, which replaces the accepted one if taken, where the two differ. */
     choice?: string;
     /** A deleted one's: the commit that still holds its file. */
     commit?: string;
@@ -886,7 +888,9 @@ export type ReviewResult = {
       answer?: string;
       /** `revised`, `removed` or `merged`, each waiting for the owner; `deleted`: its file gone with no removal waiting; `accepted`: its accepted text is one the side before did not hold, which under `tracked` an `accept` or a hand edit wrote, as the project's diff cannot tell them; `accepted_by_hand`: under `shared`, one that no `accept` of the graph's history wrote, which `trurlic check` fails on. */
       change: "revised" | "removed" | "merged" | "deleted" | "accepted" | "accepted_by_hand";
-      /** A revision's choice, which replaces the accepted one if taken. */
+      /** On a revision: the fields it changes of the accepted text, each as a decision file keys it, `choice`, `reason`, `alternatives` or `proof`. */
+      changed?: Array<string>;
+      /** A revision's choice, which replaces the accepted one if taken, where the two differ. */
       choice?: string;
       /** A deleted one's: the commit that still holds its file. */
       commit?: string;
@@ -1258,6 +1262,8 @@ export type ReviewResult = {
     changed: number;
     /** `work_tree`, `index` or `range`. */
     compared: string;
+    /** Present, `true`, where the decisions that judge a range are the graph on disk today, not those of the range's end: where no commit of the project holds the graph, as under `shared`, or where the end's graph does not read (`interdiff_cause`). */
+    decisions_today?: boolean;
     /** The graph's own files the change changed. */
     graph_files: number;
     /** Under `shared`, the commit of the graph's history `interdiff` starts after: the last `accept`'s, the first commit's before any, or `since`'s. */
@@ -1991,10 +1997,12 @@ export type StatusResult = {
   queue?: {
     /** The items that fit, in order. */
     items: Array<{
-      /** On a revision of an accepted decision: the choice the owner accepted, kept beside the proposed one until the owner answers. */
+      /** On a revision of an accepted decision that changes its choice: the choice the owner accepted, kept beside the proposed one until the owner answers. */
       accepted_choice?: string;
       /** Whether it asks the owner first: its component is one `[ownership] ask_first` lists, or a rule is its proof or the proof the owner accepted; a test as its proof asks nothing. */
       asks_first: boolean;
+      /** On a revision: the fields it changes of the accepted text, each as a decision file keys it, `choice`, `reason`, `alternatives` or `proof`. */
+      changed?: Array<string>;
       /** The proposed choice. */
       choice: string;
       /** Its component, or `project`. */

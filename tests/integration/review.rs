@@ -7,7 +7,7 @@
 use crate::golden::{assert_golden, redacted};
 use serde_json::json;
 
-use crate::harness::{McpClient, Project, git, trurlic, trurlic_ok, trurlic_refused};
+use crate::harness::{McpClient, Project, anchored, git, trurlic, trurlic_ok, trurlic_refused};
 
 /// Two functions in a Rust file and two in a Python file.
 const RUST: &str = "pub fn load() -> u32 {\n    1\n}\n\npub fn save() -> u32 {\n    2\n}\n";
@@ -590,6 +590,99 @@ fn a_range_reviews_the_decisions_its_commits_changed_and_an_origin_narrows_them(
     listed.sort();
     assert_eq!(listed, both, "{ranged}");
     assert_eq!(changed(&narrowed), ["\"added\" \"third\""], "{narrowed}");
+}
+
+/// Under `tracked` a range is judged by the graph its end holds: a
+/// decision recorded after that end, anchored on a definition the end
+/// lacks, is no finding of it, and a range whose end holds the decision
+/// reports its anchor.
+#[test]
+fn a_tracked_range_is_judged_by_the_decisions_its_end_holds() {
+    let project = on_both_functions();
+    project.source("src/store.rs", &RUST.replace("    1", "    10"));
+    commit(&project);
+    project.source("src/store.rs", &RUST.replace("    1", "    11"));
+    anchored(&project, "on-cache", &["src/store.rs::Cache"], "proposed");
+    commit(&project);
+    let cached = format!("{}pub struct Cache;\n", RUST.replace("    1", "    11"));
+    project.source("src/store.rs", &cached);
+    commit(&project);
+
+    let before = json(&project, &["--range", "HEAD~3..HEAD~2"]);
+    let holding = json(&project, &["--range", "HEAD~2..HEAD~1"]);
+
+    let found = |report: &serde_json::Value| -> Vec<String> {
+        let items = report["anchors"]["items"].as_array().unwrap();
+        let decision = |item: &serde_json::Value| item["decision"].as_str().unwrap().to_owned();
+        items.iter().map(decision).collect()
+    };
+    assert_eq!(found(&before), Vec::<String>::new(), "{before}");
+    assert_eq!(found(&holding), ["on-cache"], "{holding}");
+}
+
+/// The graph files a range's end may hold that do not read as their kind:
+/// a decision file, and a `project.toml` of an older format.
+const UNREAD_AT_END: [(&str, &str); 2] = [
+    ("decisions/on-load.toml", "choice = [unclosed\n"),
+    (
+        "project.toml",
+        "format_version = \"0.5.0\"\nname = \"old\"\n",
+    ),
+];
+
+/// A project whose commit `HEAD~1` holds `bytes` at the graph's `file`,
+/// which do not read as its kind, and changes the code: the end of the
+/// range `HEAD~2..HEAD~1`. `HEAD` mends the file and rewrites the accepted
+/// choice of `on-load`.
+fn unread_at_a_range_s_end((file, bytes): (&str, &str)) -> Project {
+    let project = on_both_functions();
+    let path = project.node(file);
+    let text = std::fs::read_to_string(&path).unwrap();
+    std::fs::write(&path, bytes).unwrap();
+    project.source("src/store.rs", &RUST.replace("    1", "    10"));
+    commit(&project);
+    std::fs::write(&path, text).unwrap();
+    let decision = project.node("decisions/on-load.toml");
+    let rewritten = std::fs::read_to_string(&decision)
+        .unwrap()
+        .replace("Choice of on-load", "Choice of on-load, rewritten");
+    std::fs::write(&decision, rewritten).unwrap();
+    commit(&project);
+    project
+}
+
+/// A range whose end's graph does not read, by a decision file or by its
+/// `project.toml`, is judged by the decisions on disk today, which its
+/// summary and a line say.
+#[test]
+fn a_tracked_range_whose_end_s_graph_does_not_read_says_today_s_decisions_judge_it() {
+    for unread in UNREAD_AT_END {
+        let project = unread_at_a_range_s_end(unread);
+
+        let report = json(&project, &["--range", "HEAD~2..HEAD~1"]);
+        let text = trurlic_ok(project.path(), &["review", "--range", "HEAD~2..HEAD~1"]);
+
+        assert_eq!(report["summary"]["decisions_today"], true, "{report}");
+        let line = "\nThe decisions on disk today judge it, not those of the range's end.\n";
+        assert!(text.contains(line), "{text}");
+    }
+}
+
+/// A range whose end's graph does not read, by a decision file or by its
+/// `project.toml`, compares no side of the graph with today's: it lists no
+/// change of a decision, though today's text of one differs from the
+/// range's start.
+#[test]
+fn a_tracked_range_whose_end_s_graph_does_not_read_lists_no_change_of_the_graph() {
+    for unread in UNREAD_AT_END {
+        let project = unread_at_a_range_s_end(unread);
+
+        let report = json(&project, &["--range", "HEAD~2..HEAD~1"]);
+
+        assert_eq!(report["summary"]["interdiff_read"], false, "{report}");
+        assert_eq!(report["accepted_changes"]["total"], 0, "{report}");
+        assert_eq!(report["interdiff"]["total"], 0, "{report}");
+    }
 }
 
 /// No review writes the project's index, though a file whose time moved

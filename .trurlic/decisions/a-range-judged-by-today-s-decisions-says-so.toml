@@ -1,0 +1,25 @@
+component = "sources"
+choice = "A range whose end holds no graph that reads is judged by the graph on disk and says so in the summary's decisions_today and a line; under tracked no side of its graph is then read"
+reason = "Under tracked a range's end holds its own graph, which the review reads from the commit, so every section is judged by the decisions of that end. Under shared no commit of the project holds the graph, nor for a graph that is not the code root's own, and an end whose graph file does not read as the current format, as before a migration, holds none a review can load. The disk's graph then judges the range, and a decision recorded after its end can be reported on code the end could not hold, so the report says so. With no graph of the end read, the project's diff holds no side after to compare the base's decision files with: the interdiff and accepted_changes list nothing rather than the changes of later commits."
+alternatives = [
+    "Read the end's graph through the format migrations in memory: a second reader of a past graph, for a range alone, which the store does not have",
+    "Refuse a range whose end holds no graph that reads: a range under shared, or one across a format migration, could not be reviewed",
+    "Judge it by the graph on disk and say nothing: a decision recorded after the range's end is reported stale in a range that could not hold it",
+    "Compare the base's decision files with today's: the interdiff lists the changes of later commits as the range's own",
+]
+status = "proposed"
+origin = "a revision names the fields it changed, and a range says when today's decisions judge it"
+created = "2026-12-05T12:14:50.527562814Z"
+anchors = [
+    { file = "src/sources/diff/change.rs", symbol = "change" },
+    { file = "src/tools/review/report.rs", symbol = "Summary" },
+    { file = "src/tools/review/tool.rs", symbol = "summary" },
+]
+depends_on = [
+    "a-shared-review-reads-the-side-before-from-the-graph-history",
+    "under-tracked-a-review-reads-each-side-s-graph-from-the-diff",
+]
+
+[proof.test]
+file = "tests/integration/review_graph.rs"
+symbol = "under_shared_a_range_says_today_s_decisions_judge_it"

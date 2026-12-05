@@ -27,7 +27,10 @@
 //! the graph's own history holds its changes, read by the store from its
 //! own repository over the stretch a review names
 //! ([`Store::graph_history`]): its git processes come on top of those
-//! below.
+//! below. Where the side after holds no graph that reads, under `shared`,
+//! for a graph that is not the code root's own, or for a graph file of
+//! the side after that does not read as its kind, the disk's graph
+//! judges it; under `tracked` neither side of the graph is then read.
 //!
 //! The git processes, each form: the work tree runs a `rev-parse`, a
 //! `worktree list` and, off the main work tree's commit, a `merge-base`,
@@ -94,8 +97,9 @@ pub(crate) struct ChangeFacts {
     /// The decisions of the graph's two sides, where they are read.
     pub(crate) graph: GraphSides,
     /// Whether the graph's two sides are read: under `tracked`, with the
-    /// graph the code root's own, from the project's diff; under `shared`,
-    /// from the graph's history.
+    /// graph the code root's own and the side after's reading, which then
+    /// judges the change, from the project's diff; under `shared`, from
+    /// the graph's history.
     pub(crate) graph_read: bool,
     /// Why the graph's two sides are not read, where a graph file of the
     /// side after does not read as its kind.
@@ -144,7 +148,6 @@ pub(crate) fn change(
     range: Option<GraphRange<'_>>,
 ) -> Result<(ChangeFacts, ChangeSources)> {
     let root = store.code_root();
-    in_git(root)?;
     let (diff, held) = diffed(root, compare, paths)?;
     let mut reads = Reads::of_tree(store);
     let staged = staged(&mut reads, root, held.as_ref());
@@ -155,9 +158,12 @@ pub(crate) fn change(
     let blobs = read_blobs(store, ids)?;
     let (mut state, unread) = side_after(store, &files.overlay(&blobs), compare)?;
     let strictness = files.hold(&mut state, &blobs);
-    let (graph, graph_start, history_cut) = match shared {
-        true => shared_sides(store, range)?,
-        false => (files.sides(&blobs, diff.base.as_deref()), None, false),
+    let (graph, graph_start, history_cut) = match (shared, &unread) {
+        (true, _) => shared_sides(store, range)?,
+        (false, None) => (files.sides(&blobs, diff.base.as_deref()), None, false),
+        // The disk's graph judges it, of which the base's decision files
+        // are no side before.
+        (false, Some(_)) => (GraphSides::default(), None, false),
     };
     let facts = ChangeFacts {
         // clone: the sources keep the diff for the sides read later.
@@ -214,12 +220,14 @@ fn staged(reads: &mut Reads, root: &Path, held: Option<&Held>) -> Vec<(String, S
 /// work tree against where its branch forked by default, the index
 /// against `HEAD`, or a range; and what its side after holds in place of
 /// the disk, the index's or a commit's, nothing for the work tree. The
-/// index's two reads share one `rev-parse` of `HEAD` and the index.
+/// index's two reads share one `rev-parse` of `HEAD` and the index. Fails
+/// first where `root` is in no git work tree ([`in_git`]).
 fn diffed(
     root: &Path,
     compare: Compare<'_>,
     paths: &[String],
 ) -> Result<(DiffFacts, Option<Held>)> {
+    in_git(root)?;
     match compare {
         Compare::WorkTree { base } => {
             let compared = Compared::WorkTree(base.map_or(Base::Fork, Base::Commit));

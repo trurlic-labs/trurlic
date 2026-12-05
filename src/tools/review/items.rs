@@ -46,6 +46,7 @@ pub(super) fn accepted_item(change: &AcceptedChange<'_>, restorer: Restorer<'_>)
         change: "",
         accepted_choice: change.accepted_choice.to_owned(),
         choice: None,
+        changed: Vec::new(),
         into: None,
         governs: None,
         commit: None,
@@ -53,9 +54,10 @@ pub(super) fn accepted_item(change: &AcceptedChange<'_>, restorer: Restorer<'_>)
         answer: Some("reject"),
     };
     match change.kind {
-        AcceptedKind::Revised { choice } => {
+        AcceptedKind::Revised { ref fields } => {
             item.change = "revised";
-            item.choice = Some(choice.to_owned());
+            item.choice = fields.choice.map(|[_, proposed]| proposed.to_owned());
+            item.changed = fields.names().into_iter().map(str::to_owned).collect();
         }
         AcceptedKind::Removed { heir, stopped } => {
             item.change = "removed";
@@ -281,17 +283,11 @@ fn revised(item: &mut RevisionItem, from: Option<&str>, fields: &Fields<'_>) {
         item.choice_before = Some(before.to_owned());
         item.choice = Some(after.to_owned());
     }
-    let changed = [
-        ("reason", fields.reason),
-        ("proof", fields.proof),
-        ("component", fields.component.is_some()),
-        ("status", fields.status.is_some()),
-    ];
-    item.changed = changed
-        .into_iter()
-        .filter(|(_, changed)| *changed)
-        .map(|(name, _)| name.to_owned())
-        .collect();
+    // The choice is its pair, and each list its entries added and removed.
+    let shown = ["choice", "alternatives", "anchors", "depends_on"];
+    let changed = fields.names().into_iter();
+    let changed = changed.filter(|name| !shown.contains(name));
+    item.changed = changed.map(str::to_owned).collect();
     item.alternatives_added = owned(&fields.alternatives.added);
     item.alternatives_removed = owned(&fields.alternatives.removed);
     // clone: the item outlives the revision it reads.

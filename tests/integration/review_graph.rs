@@ -271,6 +271,72 @@ fn a_tracked_graph_lists_each_accepted_change_with_its_restore() {
     assert!(refused.contains("`since`"), "{refused}");
 }
 
+/// A revision of an accepted decision's reason alone names the field it
+/// changes and shows the accepted choice once, no proposed choice
+/// repeating it, in the text and in the JSON; a revision of the choice
+/// shows both.
+#[test]
+fn a_revision_of_an_accepted_reason_names_the_field_and_shows_its_choice_once() {
+    let project = Project::init();
+    project.source("src/store.rs", CODE);
+    for name in ["reasoned", "rechosen"] {
+        let anchors = "anchors = [{ file = \"src/store.rs\", symbol = \"load\" }]\n";
+        let text = decision("project", &format!("Choice of {name}"), anchors);
+        project.write(&format!("decisions/{name}.toml"), &text);
+    }
+    project.run_ok(&["fmt"]);
+    commit(&project);
+    apply(
+        &project,
+        "work",
+        &[
+            json!({ "op": "revise", "name": "reasoned", "reason": "A reason the test revised" }),
+            json!({ "op": "revise", "name": "rechosen", "choice": "The revised choice" }),
+        ],
+    );
+
+    let report = reviewed(&project, &[]);
+    let text = trurlic_ok(project.path(), &["review"]);
+
+    let changes = report["accepted_changes"]["items"].as_array().unwrap();
+    let shown = |item: &Value| (item.get("choice").cloned(), item["changed"].clone());
+    assert_eq!(shown(&changes[0]), (None, json!(["reason"])), "{report}");
+    let rechosen = (Some(json!("The revised choice")), json!(["choice"]));
+    assert_eq!(shown(&changes[1]), rechosen, "{report}");
+    assert!(
+        text.contains(
+            "  revised reasoned (origin \"work\")\n    accepted: Choice of reasoned\n    \
+             changed: reason\n    restore: "
+        ),
+        "{text}"
+    );
+}
+
+/// Under `shared` no commit of the project holds the graph, so a range is
+/// judged by the decisions on disk today, which its summary and a line
+/// say; a review of the work tree, judged by its own, says neither.
+#[test]
+fn under_shared_a_range_says_today_s_decisions_judge_it() {
+    let project = shared();
+    project.source("src/store.rs", &CODE.replace("    1", "    10"));
+    let work_tree = reviewed(&project, &[]);
+    let work_tree_text = trurlic_ok(project.path(), &["review"]);
+    commit(&project);
+
+    let range = reviewed(&project, &["--range", "HEAD~1..HEAD"]);
+    let range_text = trurlic_ok(project.path(), &["review", "--range", "HEAD~1..HEAD"]);
+
+    let line = "\nThe decisions on disk today judge it, not those of the range's end.\n";
+    assert_eq!(range["summary"]["decisions_today"], true, "{range}");
+    assert!(range_text.contains(line), "{range_text}");
+    assert_eq!(
+        work_tree["summary"].get("decisions_today"),
+        None,
+        "{work_tree}"
+    );
+    assert!(!work_tree_text.contains(line), "{work_tree_text}");
+}
+
 /// Under `tracked` a decision renamed is its revision, keyed at the base
 /// by the name it had there: the interdiff of the staged change, where
 /// git pairs the two files, lists it revised and renamed, never as a

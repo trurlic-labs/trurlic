@@ -50,10 +50,10 @@ pub(crate) use graph::{
 };
 pub(crate) use model::limits;
 pub(crate) use model::{
-    AcceptedVia, Anchor, CommitGate, DECISIONS_DIR, Decision, EdgeRule, FormatVersion, Level,
-    PROJECT_COMPONENT, PROJECT_FILE, PathFault, Proof, ProofInput, ProofKind, Quality, Reach,
-    Removal, RemovalKind, RuleInput, STORE_DIR, Status, StatusName, TestInput, Timestamp,
-    TimestampError, visible, visible_lines,
+    AcceptedText, AcceptedVia, Anchor, CommitGate, DECISIONS_DIR, Decision, EdgeRule,
+    FormatVersion, Level, PROJECT_COMPONENT, PROJECT_FILE, PathFault, Proof, ProofInput, ProofKind,
+    Quality, Reach, Removal, RemovalKind, RuleInput, STORE_DIR, Status, StatusName, TestInput,
+    Timestamp, TimestampError, visible, visible_lines,
 };
 pub use model::{FORMAT_VERSION, Placement};
 pub(crate) use quality::Bar;
@@ -67,8 +67,7 @@ pub(crate) use apply::{NodeKind, OpAt, Rule};
 pub(crate) use graph::NodeFile;
 #[cfg(test)]
 pub(crate) use model::{
-    AcceptedText, AnchorFault, DecisionField, NameFault, Pattern, STATE_DIR, TextFault, TextField,
-    WordRange,
+    AnchorFault, DecisionField, NameFault, Pattern, STATE_DIR, TextFault, TextField, WordRange,
 };
 #[cfg(test)]
 pub(crate) use quality::PatternMatch;

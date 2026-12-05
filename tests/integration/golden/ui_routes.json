@@ -241,8 +241,15 @@
                 ],
                 "type": "string"
               },
+              "changed": {
+                "description": "On a revision: the fields it changes of the accepted text, each as a decision file keys it, `choice`, `reason`, `alternatives` or `proof`.",
+                "items": {
+                  "type": "string"
+                },
+                "type": "array"
+              },
               "choice": {
-                "description": "A revision's choice, which replaces the accepted one if taken.",
+                "description": "A revision's choice, which replaces the accepted one if taken, where the two differ.",
                 "type": "string"
               },
               "commit": {
@@ -2945,8 +2952,15 @@
                     ],
                     "type": "string"
                   },
+                  "changed": {
+                    "description": "On a revision: the fields it changes of the accepted text, each as a decision file keys it, `choice`, `reason`, `alternatives` or `proof`.",
+                    "items": {
+                      "type": "string"
+                    },
+                    "type": "array"
+                  },
                   "choice": {
-                    "description": "A revision's choice, which replaces the accepted one if taken.",
+                    "description": "A revision's choice, which replaces the accepted one if taken, where the two differ.",
                     "type": "string"
                   },
                   "commit": {
@@ -4066,6 +4080,10 @@
             "compared": {
               "description": "`work_tree`, `index` or `range`.",
               "type": "string"
+            },
+            "decisions_today": {
+              "description": "Present, `true`, where the decisions that judge a range are the graph on disk today, not those of the range's end: where no commit of the project holds the graph, as under `shared`, or where the end's graph does not read (`interdiff_cause`).",
+              "type": "boolean"
             },
             "graph_files": {
               "description": "The graph's own files the change changed.",
@@ -6381,12 +6399,19 @@
                 "additionalProperties": false,
                 "properties": {
                   "accepted_choice": {
-                    "description": "On a revision of an accepted decision: the choice the owner accepted, kept beside the proposed one until the owner answers.",
+                    "description": "On a revision of an accepted decision that changes its choice: the choice the owner accepted, kept beside the proposed one until the owner answers.",
                     "type": "string"
                   },
                   "asks_first": {
                     "description": "Whether it asks the owner first: its component is one `[ownership] ask_first` lists, or a rule is its proof or the proof the owner accepted; a test as its proof asks nothing.",
                     "type": "boolean"
+                  },
+                  "changed": {
+                    "description": "On a revision: the fields it changes of the accepted text, each as a decision file keys it, `choice`, `reason`, `alternatives` or `proof`.",
+                    "items": {
+                      "type": "string"
+                    },
+                    "type": "array"
                   },
                   "choice": {
                     "description": "The proposed choice.",

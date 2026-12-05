@@ -466,6 +466,7 @@ mod tests {
             interdiff_cause: None,
             graph_since: None,
             history_cut: false,
+            decisions_today: false,
         }
     }
 
@@ -546,6 +547,7 @@ mod tests {
             change: "revised",
             accepted_choice: "x".repeat(200),
             choice: Some("y".repeat(200)),
+            changed: vec!["choice".to_owned()],
             into: None,
             governs: None,
             commit: None,

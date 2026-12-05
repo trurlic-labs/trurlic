@@ -23,7 +23,9 @@
 
 use std::collections::{BTreeMap, BTreeSet};
 
-use crate::store::{Anchor, Decision, ProjectState, RemovalKind, StatusName};
+use crate::store::{
+    AcceptedText, Anchor, Decision, ProjectState, Proof, RemovalKind, Status, StatusName,
+};
 
 /// The decisions a change changed, as the side before holds them, and
 /// which names it changed on the side after.
@@ -159,7 +161,31 @@ impl<T> Delta<T> {
     }
 }
 
-impl Fields<'_> {
+impl<'s> Fields<'s> {
+    /// The fields the text of `decision`, a revision, changes of
+    /// `accepted`, the text the owner accepted that it keeps: what the
+    /// owner's answer takes or rejects.
+    pub(crate) fn revised(accepted: &'s AcceptedText, decision: &'s Decision) -> Self {
+        text_fields(Text::kept(accepted), Text::of(decision))
+    }
+
+    /// The name of each field it changed, as a decision file keys it, in
+    /// the order of its fields.
+    pub(crate) fn names(&self) -> Vec<&'static str> {
+        let changed = [
+            ("choice", self.choice.is_some()),
+            ("reason", self.reason),
+            ("alternatives", !self.alternatives.is_empty()),
+            ("proof", self.proof),
+            ("component", self.component.is_some()),
+            ("anchors", !self.anchors.is_empty()),
+            ("depends_on", !self.depends_on.is_empty()),
+            ("status", self.status.is_some()),
+        ];
+        let changed = changed.into_iter().filter(|(_, changed)| *changed);
+        changed.map(|(name, _)| name).collect()
+    }
+
     /// Whether it changed the text, the fields whose write sets `origin`.
     fn changes_text(&self) -> bool {
         self.choice.is_some() || self.reason || !self.alternatives.is_empty() || self.proof
@@ -314,18 +340,74 @@ fn merged_into<'s>(
         .map(|(survivor, _)| survivor.as_str())
 }
 
-/// The fields `new` changed of `old`.
-fn fields<'s>(old: &'s Decision, new: &'s Decision) -> Fields<'s> {
-    let changed = |a: &'s str, b: &'s str| (a != b).then_some([a, b]);
-    let (old_status, new_status) = (old.status.kind(), new.status.kind());
+/// The text of a decision the owner accepts: what an `accept` takes of a
+/// proposal and a revision keeps of the accepted decision.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub(super) struct Text<'s> {
+    pub(super) choice: &'s str,
+    reason: &'s str,
+    alternatives: &'s [String],
+    proof: Option<&'s Proof>,
+}
+
+impl<'s> Text<'s> {
+    /// The text `decision` holds.
+    fn of(decision: &'s Decision) -> Self {
+        Self {
+            choice: &decision.choice,
+            reason: &decision.reason,
+            alternatives: &decision.alternatives,
+            proof: decision.proof.as_ref(),
+        }
+    }
+
+    /// The text `accepted`, kept by a revision, holds.
+    fn kept(accepted: &'s AcceptedText) -> Self {
+        Self {
+            choice: &accepted.choice,
+            reason: &accepted.reason,
+            alternatives: &accepted.alternatives,
+            proof: accepted.proof.as_ref(),
+        }
+    }
+
+    /// The text `decision` holds as accepted: its own where it is
+    /// accepted, the one a revision keeps; `None` for a proposal never
+    /// accepted.
+    pub(super) fn accepted(decision: &'s Decision) -> Option<Self> {
+        match &decision.status {
+            Status::Accepted { .. } => Some(Self::of(decision)),
+            Status::Proposed {
+                accepted_text: Some(text),
+            } => Some(Self::kept(text)),
+            Status::Proposed {
+                accepted_text: None,
+            } => None,
+        }
+    }
+}
+
+/// The fields of the text `new` changed of `old`, the others unchanged:
+/// the one comparison of two texts that a revision of the change and a
+/// revision of an accepted text are both read by.
+fn text_fields<'s>(old: Text<'s>, new: Text<'s>) -> Fields<'s> {
     Fields {
-        choice: changed(&old.choice, &new.choice),
+        choice: (old.choice != new.choice).then_some([old.choice, new.choice]),
         reason: old.reason != new.reason,
         alternatives: delta(
             old.alternatives.iter().map(String::as_str),
             new.alternatives.iter().map(String::as_str),
         ),
         proof: old.proof != new.proof,
+        ..Fields::default()
+    }
+}
+
+/// The fields `new` changed of `old`.
+fn fields<'s>(old: &'s Decision, new: &'s Decision) -> Fields<'s> {
+    let changed = |a: &'s str, b: &'s str| (a != b).then_some([a, b]);
+    let (old_status, new_status) = (old.status.kind(), new.status.kind());
+    Fields {
         component: changed(&old.component, &new.component),
         anchors: delta(
             old.anchors.iter().map(Anchor::to_string),
@@ -336,6 +418,7 @@ fn fields<'s>(old: &'s Decision, new: &'s Decision) -> Fields<'s> {
             new.depends_on.iter().map(String::as_str),
         ),
         status: (old_status != new_status).then_some([old_status, new_status]),
+        ..text_fields(Text::of(old), Text::of(new))
     }
 }
 
@@ -362,8 +445,8 @@ fn delta<T: Ord + Clone>(old: impl Iterator<Item = T>, new: impl Iterator<Item =
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::store::Removal;
     use crate::store::testing::{empty_state, sample_decision};
-    use crate::store::{Removal, Status};
 
     fn decision(choice: &str, anchors: &[&str], origin: Option<&str>) -> Decision {
         let mut decision = sample_decision("store");
@@ -562,6 +645,25 @@ mod tests {
                 ("rewritten", Some("later"))
             ]
         );
+    }
+
+    /// A revision of the reason alone, read against the text the owner
+    /// accepted, changes no choice and is named by that field alone.
+    #[test]
+    fn a_revision_of_the_reason_alone_names_the_reason_and_no_choice() {
+        let revision = decision("same", &[], None);
+        let accepted = AcceptedText {
+            choice: "same".to_owned(),
+            reason: "The reason the owner accepted".to_owned(),
+            alternatives: Vec::new(),
+            via: None,
+            proof: None,
+        };
+
+        let fields = Fields::revised(&accepted, &revision);
+
+        assert_eq!(fields.choice, None);
+        assert_eq!(fields.names(), ["reason"]);
     }
 
     /// Where the side after is not the graph loaded, its decisions are

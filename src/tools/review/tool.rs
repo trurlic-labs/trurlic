@@ -368,6 +368,10 @@ fn summary(compare: Compare<'_>, facts: &ChangeFacts) -> Summary {
         interdiff_cause: facts.graph_unread.clone(),
         graph_since: facts.graph_start.clone(),
         history_cut: facts.history_cut,
+        // Under `tracked` the graph read is its side after's; no commit of
+        // the project holds a shared graph.
+        decisions_today: matches!(compare, Compare::Range { .. })
+            && (facts.shared || !facts.graph_read),
     }
 }
 

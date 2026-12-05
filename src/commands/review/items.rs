@@ -85,8 +85,9 @@ pub(super) fn decision(item: &TouchedItem) -> Result<()> {
     }
 }
 
-/// One accepted decision changed: what the owner accepted, what replaces
-/// it, and the command that restores it.
+/// One accepted decision changed: what the owner accepted, the choice that
+/// replaces it where a revision changes the choice, the fields a revision
+/// changes, and the command that restores it.
 pub(super) fn accepted_change(item: &AcceptedItem) -> Result<()> {
     let origin = origin(item.origin.as_deref());
     let into = item
@@ -98,6 +99,9 @@ pub(super) fn accepted_change(item: &AcceptedItem) -> Result<()> {
     out!("    accepted: {}", v(&item.accepted_choice))?;
     if let Some(choice) = &item.choice {
         out!("    proposed: {}", v(choice))?;
+    }
+    if !item.changed.is_empty() {
+        out!("    changed: {}", item.changed.join("; "))?;
     }
     if let Some(commit) = &item.commit {
         out!("    held by commit {}", v(short(commit)))?;

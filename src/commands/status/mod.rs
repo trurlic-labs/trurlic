@@ -163,8 +163,9 @@ pub(super) fn read_on(section: &str, origin: Option<&str>, next: Option<&str>) -
 
 /// One item of the queue: its flags, name, component, when it was
 /// recorded, how many depend on it and its origin, then its choice, beside
-/// a revision the accepted choice and beside a removal what it does, then
-/// the key the owner's answer names.
+/// a revision the accepted choice where it changes it and the fields it
+/// changes, beside a removal what it does, then the key the owner's answer
+/// names.
 fn queued(item: &QueueItem) -> Result<()> {
     let change = match (&item.removal, item.revised) {
         (Some(_), _) => "removal",
@@ -188,6 +189,9 @@ fn queued(item: &QueueItem) -> Result<()> {
     )?;
     if let Some(accepted) = &item.accepted_choice {
         out!("    accepted: {}", visible(accepted))?;
+    }
+    if !item.changed.is_empty() {
+        out!("    changed: {}", item.changed.join("; "))?;
     }
     if let Some(removal) = &item.removal {
         out!("    {}", removal_text(removal))?;

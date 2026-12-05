@@ -6,7 +6,7 @@ use crate::store::{ProofKind, StatusName};
 use crate::tools::part::Part;
 use crate::tools::spec::output::{Bool, Count, Items, Nested, Str, Tag, Texts};
 use crate::tools::spec::{Output, Shown};
-use crate::tools::status::{AnchorItem, RulesItem};
+use crate::tools::status::{AnchorItem, CHANGED, RulesItem};
 
 use super::code::{CoverageReport, HunkItem};
 
@@ -57,6 +57,9 @@ pub(crate) struct Summary {
     /// Under `shared`, whether the walk of the graph's history stopped at
     /// its bound before the stretch's start.
     pub(crate) history_cut: bool,
+    /// Whether the decisions that judge a range are the graph on disk
+    /// today, its end holding none that reads.
+    pub(crate) decisions_today: bool,
 }
 
 /// A change of a decision the owner accepted, and how to undo it.
@@ -69,8 +72,11 @@ pub(crate) struct AcceptedItem {
     /// one a shared graph's history tells no `accept` wrote.
     pub(crate) change: &'static str,
     pub(crate) accepted_choice: String,
-    /// A revision's choice, which replaces the accepted one if taken.
+    /// A revision's choice, which replaces the accepted one if taken,
+    /// where the two differ.
     pub(crate) choice: Option<String>,
+    /// The fields a revision changes of the accepted text, by name.
+    pub(crate) changed: Vec<String>,
     /// The decision a merge folds it into, or a removal moves its edges to.
     pub(crate) into: Option<String>,
     /// A removal's or a merge's: whether it governs until the owner
@@ -277,6 +283,13 @@ impl Output for Summary {
         let text = "Under `shared`, whether the walk of the graph's history stopped at its \
                     bound before the stretch's start.";
         fields.required("history_cut", text, &Bool, |s| &s.history_cut);
+        let text = "Present, `true`, where the decisions that judge a range are the graph on \
+                    disk today, not those of the range's end: where no commit of the project \
+                    holds the graph, as under `shared`, or where the end's graph does not read \
+                    (`interdiff_cause`).";
+        fields.optional("decisions_today", text, &Bool, |s| {
+            s.decisions_today.then_some(&true)
+        });
     }
 }
 
@@ -319,8 +332,12 @@ impl Output for AcceptedItem {
         let text = "The choice the owner accepted; of `accepted` and `accepted_by_hand`, the \
                     one its file now holds as accepted.";
         fields.required("accepted_choice", text, &Str, |a| &a.accepted_choice);
-        let text = "A revision's choice, which replaces the accepted one if taken.";
+        let text = "A revision's choice, which replaces the accepted one if taken, where the \
+                    two differ.";
         fields.optional("choice", text, &Str, |a| a.choice.as_deref());
+        fields.optional("changed", CHANGED, &Texts, |a| {
+            (!a.changed.is_empty()).then_some(&a.changed)
+        });
         let text = "The decision a merge folds it into, or a removal moves its edges to.";
         fields.optional("into", text, &Str, |a| a.into.as_deref());
         let text = "A removal's or a merge's: whether the decision governs until the owner \

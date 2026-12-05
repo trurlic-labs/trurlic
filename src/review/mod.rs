@@ -40,6 +40,7 @@ pub(crate) mod tests {
     const REVIEW: AllowList = AllowList {
         modules: &["review", "code"],
         store_items: &[
+            "AcceptedText",
             "Anchor",
             "Decision",
             "ProjectState",

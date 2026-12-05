@@ -15,6 +15,7 @@ accepted decisions changed, waiting for the owner, deleted or accepted:
   revised revised (origin "work")
     accepted: Choice of revised
     proposed: The revised choice
+    changed: choice
     restore: trurlic accept revised, answering reject
 
 kept (accepted, on trust; asks the owner first)

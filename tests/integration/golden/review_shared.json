@@ -31,6 +31,9 @@
         "accepted_choice": "Choice of revised",
         "answer": "reject",
         "change": "revised",
+        "changed": [
+          "choice"
+        ],
         "choice": "The revised choice",
         "decision": "revised",
         "origin": "work",

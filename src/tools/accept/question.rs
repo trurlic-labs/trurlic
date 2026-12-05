@@ -46,8 +46,12 @@ pub(super) enum Waits {
     /// A decision never accepted.
     Proposal,
     /// A revision of the text the owner accepted, `accepted_choice` its
-    /// choice.
-    Revision { accepted_choice: String },
+    /// choice where the revision changes it, `changed` the fields it
+    /// changes, by name.
+    Revision {
+        accepted_choice: Option<String>,
+        changed: Vec<String>,
+    },
     /// The removal or merge of a decision the owner accepted.
     Removal(RemovalKind),
 }
@@ -144,10 +148,13 @@ fn question(state: &ProjectState, item: QueueItem) -> Option<Result<Question, (S
     if text_faulty(&item.decision, decision) {
         return Some(Err((item.decision, NotAsked::TextFault)));
     }
-    let waits = match (item.removal, item.accepted_choice) {
+    let waits = match (item.removal, item.revised) {
         (Some(removal), _) => Waits::Removal(removal.kind),
-        (None, Some(accepted_choice)) => Waits::Revision { accepted_choice },
-        (None, None) => Waits::Proposal,
+        (None, true) => Waits::Revision {
+            accepted_choice: item.accepted_choice,
+            changed: item.changed,
+        },
+        (None, false) => Waits::Proposal,
     };
     Some(Ok(Question {
         key: state.text_key(&item.decision, decision),

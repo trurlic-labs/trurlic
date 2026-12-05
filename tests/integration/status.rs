@@ -85,6 +85,30 @@ fn the_queue_ranks_each_decision_by_one_rule_of_its_order() {
     assert_golden("status_queue.json", &json);
 }
 
+/// A revision of an accepted decision's reason alone is listed in the
+/// queue by the field it changes, its choice shown once, in the text and
+/// in the JSON.
+#[test]
+fn a_queued_revision_of_the_reason_alone_shows_its_choice_once_and_names_the_reason() {
+    const REASONED: &str = "[accepted_text]\nchoice = \"Choice of reasoned\"\n\
+                            reason = \"The accepted reason\"\n\
+                            alternatives = [\"Nothing: rejected\"]\n";
+    let project = review(&[("reasoned", "store", "proposed", NEW, "change", REASONED)]);
+
+    let text = trurlic_ok(project.path(), &["status", "--section", "queue"]);
+    let json = trurlic_ok(project.path(), &["status", "--section", "queue", "--json"]);
+
+    assert!(
+        text.contains("): Choice of reasoned\n    changed: reason\n    key "),
+        "{text}"
+    );
+    let report: Value = serde_json::from_str(&json).unwrap();
+    let item = &report["queue"]["items"][0];
+    assert_eq!(item["revised"], true, "{item}");
+    assert_eq!(item.get("accepted_choice"), None, "{item}");
+    assert_eq!(item["changed"], serde_json::json!(["reason"]), "{item}");
+}
+
 /// The removal of `rule`, which asks first, and of `user`, which does
 /// not, each wait in the queue with the key of the text it shows and the
 /// change that proposed it: `rule` governs until the owner answers, `user`

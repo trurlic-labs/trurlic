@@ -10,9 +10,9 @@
 //! cannot tell them, so there every one is. What waits from before the
 //! change is the queue's, not the change's.
 
-use crate::store::{Decision, ProjectState, Proof, RemovalKind, Status, Waits};
+use crate::store::{Decision, ProjectState, RemovalKind, Status, Waits};
 
-use super::interdiff::{Gone, GraphSides, Revision, RevisionKind};
+use super::interdiff::{Fields, Gone, GraphSides, Revision, RevisionKind, Text};
 
 /// One change of a decision the owner accepted.
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -31,9 +31,9 @@ pub(crate) struct AcceptedChange<'s> {
 /// What a change did to an accepted decision.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub(crate) enum AcceptedKind<'s> {
-    /// A revision waits; `choice` replaces the accepted one if the owner
-    /// takes it.
-    Revised { choice: &'s str },
+    /// A revision waits, which changes `fields` of the accepted text if
+    /// the owner takes it.
+    Revised { fields: Fields<'s> },
     /// A removal waits; the decision's edges move to `heir` once the owner
     /// confirms it. `stopped`: it governs no more meanwhile.
     Removed {
@@ -173,43 +173,6 @@ fn acceptance<'s>(
     })
 }
 
-/// The text of a decision the owner accepts: what an `accept` takes of a
-/// proposal and a revision keeps of the accepted decision.
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
-struct Text<'s> {
-    choice: &'s str,
-    reason: &'s str,
-    alternatives: &'s [String],
-    proof: Option<&'s Proof>,
-}
-
-impl<'s> Text<'s> {
-    /// The text `decision` holds as accepted: its own where it is
-    /// accepted, the one a revision keeps; `None` for a proposal never
-    /// accepted.
-    fn accepted(decision: &'s Decision) -> Option<Self> {
-        match &decision.status {
-            Status::Accepted { .. } => Some(Self {
-                choice: &decision.choice,
-                reason: &decision.reason,
-                alternatives: &decision.alternatives,
-                proof: decision.proof.as_ref(),
-            }),
-            Status::Proposed {
-                accepted_text: Some(text),
-            } => Some(Self {
-                choice: &text.choice,
-                reason: &text.reason,
-                alternatives: &text.alternatives,
-                proof: text.proof.as_ref(),
-            }),
-            Status::Proposed {
-                accepted_text: None,
-            } => None,
-        }
-    }
-}
-
 /// `decision`, named `name`, where a change of it the owner accepted
 /// waits in `state` for the owner.
 fn waiting<'s>(
@@ -229,8 +192,8 @@ fn waiting<'s>(
                 RemovalKind::Merge { into } => AcceptedKind::Merged { into, stopped },
             }
         }
-        Waits::Revision(_) => AcceptedKind::Revised {
-            choice: &decision.choice,
+        Waits::Revision(accepted) => AcceptedKind::Revised {
+            fields: Fields::revised(accepted, decision),
         },
         Waits::Proposal => return None,
     };
@@ -353,6 +316,11 @@ mod tests {
             .iter()
             .map(|c| (c.name, c.accepted_choice, &c.kind))
             .collect();
+        let fields = Fields {
+            choice: Some(["accepted", "new"]),
+            reason: true,
+            ..Fields::default()
+        };
         assert_eq!(
             kinds,
             [
@@ -380,11 +348,7 @@ mod tests {
                         stopped: true
                     }
                 ),
-                (
-                    "revised",
-                    "accepted",
-                    &AcceptedKind::Revised { choice: "new" }
-                ),
+                ("revised", "accepted", &AcceptedKind::Revised { fields }),
             ]
         );
         let of_p = accepted_changes(&state, &sides, &revisions, Some("p"));

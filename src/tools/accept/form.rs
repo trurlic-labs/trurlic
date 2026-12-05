@@ -184,9 +184,9 @@ fn proposal(question: &Question) -> Form {
 }
 
 /// The message of a proposal's or a revision's form: what it is, its
-/// text, the accepted choice a revision revises, why it cannot be accepted
-/// while planned, and how many alternatives its file holds past those
-/// offered.
+/// text, of a revision the accepted choice where it changes it and the
+/// fields it changes, why it cannot be accepted while planned, and how many
+/// alternatives its file holds past those offered.
 fn proposal_message(question: &Question) -> String {
     let mut message = format!("`{}`", question.name);
     match &question.waits {
@@ -195,11 +195,12 @@ fn proposal_message(question: &Question) -> String {
     }
     describe(&mut message, question);
     let _ = write!(message, "\nChoice: {}", question.choice);
-    if let Waits::Revision { accepted_choice } = &question.waits {
-        let _ = write!(
-            message,
-            "\nAccepted choice, which this revises: {accepted_choice}"
-        );
+    if let Waits::Revision {
+        accepted_choice,
+        changed,
+    } = &question.waits
+    {
+        revision_lines(&mut message, accepted_choice.as_deref(), changed);
     }
     let _ = write!(message, "\nWhy: {}", cut_reason(&question.reason));
     if question.planned {
@@ -220,6 +221,21 @@ fn proposal_message(question: &Question) -> String {
         );
     }
     message
+}
+
+/// The lines of a revision's form, after its choice: `accepted_choice`, the
+/// choice the owner accepted where the revision changes it, then the
+/// fields it `changed` of the accepted text.
+fn revision_lines(message: &mut String, accepted_choice: Option<&str>, changed: &[String]) {
+    if let Some(accepted_choice) = accepted_choice {
+        let _ = write!(
+            message,
+            "\nAccepted choice, which this revises: {accepted_choice}"
+        );
+    }
+    if !changed.is_empty() {
+        let _ = write!(message, "\nRevised: {}", changed.join(", "));
+    }
 }
 
 /// A removal or merge that waits: confirmed, or the decision kept.
@@ -378,7 +394,10 @@ mod tests {
     fn a_form_alone_at_every_limit_fits_its_bound_and_counts_the_alternatives_it_leaves() {
         let most = MAX_NODE_FILE_BYTES / MAX_ALTERNATIVE_BYTES;
         let revision = Waits::Revision {
-            accepted_choice: text(MAX_CHOICE_BYTES),
+            accepted_choice: Some(text(MAX_CHOICE_BYTES)),
+            changed: ["choice", "reason", "alternatives", "proof"]
+                .map(str::to_owned)
+                .into(),
         };
         let into = format!("{:0>MAX_NAME_BYTES$}", 1);
         let merge = Waits::Removal(RemovalKind::Merge { into });
