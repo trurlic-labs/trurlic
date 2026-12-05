@@ -18,19 +18,23 @@
 //! index cache, which is never authoritative. The side before writes
 //! none.
 //!
-//! Under `tracked`, with the graph the code root's own `.trurlic/`, the
-//! graph's files are paths of the project's diff: the side before of each
-//! decision file is its blob at the base, and the graph of the side after
-//! is the disk's, with the index's or the commit's bytes in place of each
-//! graph file that differs from it, handed to the store as bytes, so the
-//! store asks git nothing about the project's repository. Under `shared`
-//! the graph's own history holds its changes, read by the store from its
-//! own repository over the stretch a review names
-//! ([`Store::graph_history`]): its git processes come on top of those
-//! below. Where the side after holds no graph that reads, under `shared`,
-//! for a graph that is not the code root's own, or for a graph file of
-//! the side after that does not read as its kind, the disk's graph
-//! judges it; under `tracked` neither side of the graph is then read.
+//! With the graph the code root's own `.trurlic/`, where the project's git
+//! holds its `project.toml` at the base or on the side after, whatever
+//! `placement` either states, or on neither and the disk states
+//! `tracked`, the graph's files are paths of the project's diff: the side
+//! before of each decision file is its blob at the base, and the graph of
+//! the side after is the disk's, with the index's or the commit's bytes in
+//! place of each graph file that differs from it, handed to the store as
+//! bytes, so the store asks git nothing about the project's repository.
+//! That graph is placed `tracked`. Under `shared`, the project's git
+//! holding the graph on neither side, the graph's own history holds its
+//! changes, read by the store from its own repository over the stretch a
+//! review names ([`Store::graph_history`]): its git processes come on top
+//! of those below. Where the side after holds no graph that reads, under
+//! `shared`, for a graph that is not the code root's own, for a change
+//! that takes the graph out of the project's git, or for a graph file of
+//! the side after that does not read as its kind, the disk's graph judges
+//! it; under `tracked` neither side of the graph is then read.
 //!
 //! The git processes, each form: the work tree runs a `rev-parse`, a
 //! `worktree list` and, off the main work tree's commit, a `merge-base`,
@@ -61,7 +65,9 @@ use crate::sources::read::Reads;
 use crate::store::{GraphRange, ProjectState, Reached, STORE_DIR, Store};
 use crate::{Error, Result};
 
-use super::graph_files::{GraphFiles, StrictnessChange, placed, shared_sides, side_after};
+use super::graph_files::{
+    GraphFiles, Placed, PlacementChange, StrictnessChange, placed, shared_sides, side_after,
+};
 use super::held::side_facts;
 use super::sides::{before, on_disk, read_blobs};
 
@@ -92,23 +98,28 @@ pub(crate) struct ChangeFacts {
     /// The changed paths named in bytes that are not UTF-8.
     pub(crate) unread: usize,
     /// The graph of the side after, held to how strictly the side before's
-    /// `project.toml` judges a commit.
+    /// `project.toml` judges a commit, and placed `tracked` where the
+    /// project's git holds it there.
     pub(crate) state: ProjectState,
     /// The decisions of the graph's two sides, where they are read.
     pub(crate) graph: GraphSides,
-    /// Whether the graph's two sides are read: under `tracked`, with the
-    /// graph the code root's own and the side after's reading, which then
-    /// judges the change, from the project's diff; under `shared`, from
-    /// the graph's history.
+    /// Whether the graph's two sides are read: from the project's diff,
+    /// where it holds the graph and the side after's reads, which then
+    /// judges the change; under `shared`, from the graph's history.
     pub(crate) graph_read: bool,
     /// Why the graph's two sides are not read, where a graph file of the
     /// side after does not read as its kind.
     pub(crate) graph_unread: Option<String>,
-    /// Whether the graph is `shared`, its history its own.
+    /// Whether the graph is `shared`, its history its own: the disk
+    /// states it, and the project's git holds the graph on neither side
+    /// or it is not the code root's own.
     pub(crate) shared: bool,
     /// How strictly each side's `project.toml` judges a commit, where the
     /// project's diff holds the graph and the change changed the file.
     pub(crate) strictness: Option<StrictnessChange>,
+    /// What the change states or makes of where the graph is held, where
+    /// the project's diff holds the graph.
+    pub(crate) placement: Option<PlacementChange>,
     /// Under `shared`, the commit of the graph's history its side before
     /// is read at; `None` from the first, or for an origin.
     pub(crate) graph_start: Option<String>,
@@ -147,17 +158,16 @@ pub(crate) fn change(
     paths: &[String],
     range: Option<GraphRange<'_>>,
 ) -> Result<(ChangeFacts, ChangeSources)> {
-    let root = store.code_root();
-    let (diff, held) = diffed(root, compare, paths)?;
+    let (diff, held) = diffed(store.code_root(), compare, paths)?;
     let mut reads = Reads::of_tree(store);
-    let staged = staged(&mut reads, root, held.as_ref());
-    let (in_diff, shared) = placed(store)?;
-    let files = in_diff.then(|| GraphFiles::of(&diff, held.as_ref(), store));
-    let files = files.transpose()?.unwrap_or_default();
+    let staged = staged(&mut reads, store.code_root(), held.as_ref());
+    let placed = placed(store, &diff, held.as_ref())?;
+    let files = GraphFiles::of(&diff, held.as_ref(), placed, store)?;
     let ids = files.ids().chain(staged.iter().map(|(_, id)| id.as_str()));
     let blobs = read_blobs(store, ids)?;
     let (mut state, unread) = side_after(store, &files.overlay(&blobs), compare)?;
-    let strictness = files.hold(&mut state, &blobs);
+    let (strictness, placement) = files.hold(placed, &mut state, &blobs);
+    let shared = placed == Placed::Shared;
     let (graph, graph_start, history_cut) = match (shared, &unread) {
         (true, _) => shared_sides(store, range, &state)?,
         (false, None) => (files.sides(&blobs, diff.base.as_deref()), None, false),
@@ -174,10 +184,11 @@ pub(crate) fn change(
         unread: diff.unread.len(),
         state,
         graph,
-        graph_read: (in_diff && unread.is_none()) || (shared && range.is_some()),
+        graph_read: (placed.reads_diff() && unread.is_none()) || (shared && range.is_some()),
         graph_unread: unread,
         shared,
         strictness,
+        placement,
         graph_start,
         history_cut,
     };

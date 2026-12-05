@@ -253,6 +253,95 @@ fn a_commit_that_stages_report_beside_a_break_is_refused_where_head_blocks() {
     assert_golden("hook_mode_lowered.txt", &stderr(&output));
 }
 
+/// Set `placement = "shared"` in `project.toml` on disk and take out its
+/// `[hooks] commit = "block"`.
+fn stating_shared(project: &Project) {
+    let toml = project.read("project.toml");
+    let shared = toml
+        .replace("\n[hooks]\ncommit = \"block\"\n", "")
+        .replace("placement = \"tracked\"", "placement = \"shared\"");
+    let stated = ["placement = \"tracked\"", "commit = \"block\""];
+    assert!(!stated.iter().any(|line| shared.contains(line)), "{shared}");
+    project.write("project.toml", &shared);
+}
+
+/// A commit that stages `placement = "shared"` and `[hooks] commit =
+/// "report"` beside a break, while the project's git holds the graph on
+/// both sides, is judged as tracked by the `"block"` at `HEAD`, and its
+/// output names both changes.
+#[test]
+fn a_commit_that_stages_shared_beside_a_break_is_judged_as_tracked_where_head_blocks() {
+    let project = gated("block", "accepted");
+    let before = head(project.path());
+    stating_shared(&project);
+    project.source("src/a.rs", BREAKING);
+    git(project.path(), &["add", "--all"]);
+
+    let output = commit(project.path(), &[]);
+
+    assert_refused(&output, project.path(), &before);
+    assert_golden("hook_placement_changed.txt", &stderr(&output));
+}
+
+/// The index holds the graph as `HEAD` does, so `placement = "shared"`
+/// and `"report"` on disk alone judge nothing.
+#[test]
+fn a_disk_that_states_shared_beside_a_staged_break_is_refused_where_the_index_blocks() {
+    let project = gated("block", "accepted");
+    let before = head(project.path());
+    project.source("src/a.rs", BREAKING);
+    git(project.path(), &["add", "src/a.rs"]);
+    stating_shared(&project);
+
+    let output = commit(project.path(), &[]);
+
+    assert_refused(&output, project.path(), &before);
+}
+
+/// [`stating_shared`], and the graph taken out of the index, as the move
+/// to `shared` is made.
+fn moved_to_shared(project: &Project) {
+    stating_shared(project);
+    git(
+        project.path(),
+        &["rm", "-r", "--cached", "--quiet", ".trurlic"],
+    );
+}
+
+/// The move from `tracked` to `shared` commits under the gate, which names
+/// it.
+#[test]
+fn a_commit_that_takes_the_graph_out_of_git_passes_and_says_so() {
+    let project = gated("block", "accepted");
+    let before = head(project.path());
+    moved_to_shared(&project);
+
+    let output = commit(project.path(), &[]);
+
+    assert_committed(&output, project.path(), &before);
+    let text = stderr(&output);
+    assert!(
+        text.contains("project.toml: the commit takes `.trurlic/` out of the project's git"),
+        "{text}"
+    );
+}
+
+/// A commit that takes the graph out of the project's git beside a break
+/// is judged by the graph on disk, held to the `"block"` at `HEAD`.
+#[test]
+fn a_commit_that_takes_the_graph_out_of_git_beside_a_break_is_refused_where_head_blocks() {
+    let project = gated("block", "accepted");
+    let before = head(project.path());
+    moved_to_shared(&project);
+    project.source("src/a.rs", BREAKING);
+    git(project.path(), &["add", "src/a.rs"]);
+
+    let output = commit(project.path(), &[]);
+
+    assert_refused(&output, project.path(), &before);
+    assert_golden("hook_graph_left_git.txt", &stderr(&output));
+}
+
 #[test]
 fn a_commit_that_stages_block_beside_a_break_is_refused_where_head_reports() {
     let project = gated("report", "accepted");

@@ -367,6 +367,24 @@ fn a_tracked_decision_renamed_is_revised_from_its_old_name() {
     assert_eq!(interdiff[0]["renamed_from"], "kept", "{report}");
 }
 
+/// Where the project's git holds the graph, a `placement = "shared"` the
+/// disk states does not make it shared: the interdiff is read from the
+/// project's diff, which holds no change of a decision, never from a
+/// history the graph does not have.
+#[test]
+fn a_graph_git_holds_is_reviewed_from_the_diff_whatever_placement_the_disk_states() {
+    let project = tracked("report");
+    let toml = project.read("project.toml");
+    let shared = toml.replace("placement = \"tracked\"", "placement = \"shared\"");
+    assert_ne!(shared, toml, "no placement to change:\n{toml}");
+    project.write("project.toml", &shared);
+
+    let report = reviewed(&project, &[]);
+
+    assert_eq!(report["summary"]["interdiff_read"], true, "{report}");
+    assert_eq!(report["interdiff"]["total"], 0, "{report}");
+}
+
 /// Under `shared` an origin selects exactly the decisions its writes
 /// touched, from the graph's history, though another origin's writes
 /// come between; with no origin, everything after the last `accept`, or

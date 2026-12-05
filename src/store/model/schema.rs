@@ -60,6 +60,19 @@ impl Placement {
             Self::Shared => "shared",
         }
     }
+
+    /// The placement the bytes of a `project.toml` of any format state,
+    /// read past every other key; `None` where they state none, or are no
+    /// TOML, or the key holds no placement.
+    #[must_use]
+    pub(crate) fn stated_in(project: &[u8]) -> Option<Self> {
+        /// `project.toml` with every key but `placement` passed over.
+        #[derive(Deserialize)]
+        struct Stated {
+            placement: Option<Placement>,
+        }
+        toml::from_slice::<Stated>(project).ok()?.placement
+    }
 }
 
 // -- components/<name>.toml --------------------------------------------------

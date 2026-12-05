@@ -15,24 +15,31 @@
 //! What refuses is the stricter of what `HEAD`'s and the commit's
 //! `project.toml` state ([`ProjectState::hold_to`]): the stricter mode, and
 //! a decision asks the owner first where either side's `[ownership]
-//! ask_first` lists its component. So no commit lowers its own bar.
+//! ask_first` lists its component. So no commit lowers its own bar. Nor
+//! does a commit choose its graph by its `placement`: where the project's
+//! git holds the graph at `HEAD` or in the commit, the graph is judged as
+//! under `tracked`, and the disk's judges a commit that takes it out.
 
 use std::collections::BTreeSet;
 
 use crate::Error;
 use crate::lint::Severity;
 use crate::review::{self, Touched, Unread};
-use crate::sources::{self, ChangeFacts, ChangeSources, Compare, StrictnessChange};
-use crate::store::{CommitGate, Decision, ProjectState, RemovalKind, Store, Strictness, Waits};
+use crate::sources::{
+    self, ChangeFacts, ChangeSources, Compare, PlacementChange, StrictnessChange,
+};
+use crate::store::{
+    CommitGate, Decision, ProjectState, RemovalKind, STORE_DIR, Store, Strictness, Waits,
+};
 
 use super::check::commit_verdict;
 use super::review::{AcceptedItem, accepted_items};
 use super::shell;
 
 /// What the gate finds of a commit, a line each, in the order printed: a
-/// change of what `project.toml` judges it by, then `check`'s findings by
-/// severity, then the pending changes the commit touches, then the
-/// accepted decisions it changed.
+/// change of where its graph is held and of what `project.toml` judges it
+/// by, then `check`'s findings by severity, then the pending changes the
+/// commit touches, then the accepted decisions it changed.
 #[derive(Debug)]
 pub(crate) struct Gate {
     /// The mode that judges the commit.
@@ -58,7 +65,8 @@ pub(crate) struct GateLine {
 /// What a line of the gate states.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub(crate) enum LineKind {
-    /// The commit changes `[hooks] commit` or `[ownership] ask_first`.
+    /// The commit changes `[hooks] commit`, `[ownership] ask_first` or
+    /// where its graph is held.
     Project,
     /// What `check` finds, with its severity.
     Check(Severity),
@@ -121,12 +129,13 @@ pub(crate) fn gate(store: &Store) -> Result<Gate, Unjudged> {
     })?;
     let in_force = facts.state.strictness();
     let mode = in_force.commit;
+    let placed = facts.placement.map(placement_line);
     let changed = facts.strictness.as_ref();
     let changed = changed.map_or_else(Vec::new, |changed| project_lines(changed, &in_force));
     match findings(store, facts, sources) {
         Ok(found) => Ok(Gate {
             mode,
-            lines: changed.into_iter().chain(found).collect(),
+            lines: placed.into_iter().chain(changed).chain(found).collect(),
         }),
         Err(error) => Err(Unjudged {
             mode: Some(mode),
@@ -208,6 +217,30 @@ fn judgeable(facts: &ChangeFacts) -> Result<(), Error> {
     match unmerged.is_empty() {
         true => Ok(()),
         false => Err(Error::IndexUnmerged(unmerged)),
+    }
+}
+
+/// The line of `change`, what the commit states or makes of where its
+/// graph is held, naming the graph that judges it.
+fn placement_line(change: PlacementChange) -> GateLine {
+    let text = match change {
+        PlacementChange::Stated { before, after } => format!(
+            "the commit changes `placement` from {} to {:?}; the project's git holds the graph \
+             at `HEAD` and in the commit, so the commit's graph judges it as \"tracked\"",
+            before.map_or_else(
+                || "none".to_owned(),
+                |before| format!("{:?}", before.as_str())
+            ),
+            after.as_str()
+        ),
+        PlacementChange::Left => format!(
+            "the commit takes `{STORE_DIR}/` out of the project's git; the graph on disk judges \
+             it, held to `HEAD`'s `project.toml`"
+        ),
+    };
+    GateLine {
+        kind: LineKind::Project,
+        text,
     }
 }
 
