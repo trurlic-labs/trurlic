@@ -5,7 +5,7 @@ use crate::tools::part::Part;
 use crate::tools::spec::output::{Bool, Count, Items, Nested, Str, Tag};
 use crate::tools::spec::{Output, Shown};
 
-use super::report::{OMITTED, word};
+use super::report::OMITTED;
 
 /// The changed definitions no decision covers.
 pub(crate) struct CoverageReport {
@@ -49,9 +49,9 @@ pub(crate) struct HunkItem {
     pub(crate) uncovered: Vec<RunItem>,
     /// The entries of `uncovered` left out to fit a page.
     pub(crate) omitted: usize,
-    /// Why the coverage leaves its file out, one of [`LEFT_OUT`]; `None`
-    /// where its lines are judged.
-    pub(crate) left_out: Option<&'static str>,
+    /// Why the coverage leaves its file out; `None` where its lines are
+    /// judged.
+    pub(crate) left_out: Option<LeftOutCause>,
 }
 
 /// Lines `start..start + count`.
@@ -60,8 +60,33 @@ pub(crate) struct RunItem {
     pub(crate) count: usize,
 }
 
-/// Why the coverage leaves a file out, each the key of its count.
-pub(super) const LEFT_OUT: [&str; 4] = ["not_code", "unindexed", "path_dependency", "passed_over"];
+/// Why the coverage leaves a file out, each named by the key of its count.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub(crate) enum LeftOutCause {
+    NotCode,
+    Unindexed,
+    PathDependency,
+    PassedOver,
+}
+
+impl LeftOutCause {
+    const ALL: [Self; 4] = [
+        Self::NotCode,
+        Self::Unindexed,
+        Self::PathDependency,
+        Self::PassedOver,
+    ];
+
+    /// The key of its count.
+    const fn key(self) -> &'static str {
+        match self {
+            Self::NotCode => "not_code",
+            Self::Unindexed => "unindexed",
+            Self::PathDependency => "path_dependency",
+            Self::PassedOver => "passed_over",
+        }
+    }
+}
 
 /// A count of the coverage: its key, its text and where it is.
 type Counted = (&'static str, &'static str, fn(&CoverageReport) -> &usize);
@@ -117,7 +142,7 @@ impl Output for CoverageReport {
             fields.required(name, text, &Count, get);
         }
         let files = Nested::<Part<UncoveredItem>>::new();
-        let text = "Each file with uncovered code, and each unindexed, by path.";
+        let text = "Each file with uncovered code, by path, then each unindexed, by path.";
         fields.required("files", text, &files, |c| &c.files);
     }
 }
@@ -171,11 +196,11 @@ impl Output for HunkItem {
             (h.omitted > 0).then_some(&h.omitted)
         });
         let text = "Why the coverage leaves its file out, so no line of it is judged and \
-                    `uncovered` is empty, in the word of its count: `not_code`, `unindexed`, \
-                    `path_dependency` or `passed_over`; absent where its lines are judged.";
+                    `uncovered` is empty, as the key of its count; absent where its lines are \
+                    judged.";
         let causes = Tag {
-            all: &LEFT_OUT,
-            name: word,
+            all: &LeftOutCause::ALL,
+            name: LeftOutCause::key,
         };
         fields.optional("left_out", text, &causes, |h| h.left_out.as_ref());
     }

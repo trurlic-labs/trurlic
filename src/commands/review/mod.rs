@@ -21,7 +21,8 @@ use crate::Result;
 use crate::console::out;
 use crate::store::visible;
 use crate::tools::{
-    Part, REVIEW, ReviewReport, ReviewSummary as Summary, ToolError, full_review, to_value,
+    LeftOutCause, Part, REVIEW, ReviewReport, ReviewSummary as Summary, ToolError, full_review,
+    to_value,
 };
 
 use super::status::ruled;
@@ -271,15 +272,15 @@ fn coverage(report: &ReviewReport) -> Result<()> {
         count(coverage.test_definitions, "test definition")
     )?;
     let left_out = [
-        (coverage.not_code, "not_code"),
-        (coverage.unindexed, "unindexed"),
-        (coverage.path_dependency, "path_dependency"),
-        (coverage.passed_over, "passed_over"),
+        (coverage.not_code, LeftOutCause::NotCode),
+        (coverage.unindexed, LeftOutCause::Unindexed),
+        (coverage.path_dependency, LeftOutCause::PathDependency),
+        (coverage.passed_over, LeftOutCause::PassedOver),
     ];
     let left_out: Vec<String> = left_out
-        .iter()
+        .into_iter()
         .filter(|(n, _)| *n > 0)
-        .map(|(n, why)| format!("{n} {}", left_out_words(why)))
+        .map(|(n, cause)| format!("{n} {}", left_out_words(cause)))
         .collect();
     if !left_out.is_empty() {
         out!("  left out: {}", left_out.join(", "))?;
@@ -290,15 +291,13 @@ fn coverage(report: &ReviewReport) -> Result<()> {
     cut(&coverage.files, "coverage")
 }
 
-/// Why the coverage leaves a file out, by the key of its count, in the
-/// words of the text.
-fn left_out_words(key: &str) -> &str {
-    match key {
-        "not_code" => "not code",
-        "path_dependency" => "under a path dependency",
-        "passed_over" => "passed over by the walk",
-        // `unindexed`, its own words.
-        key => key,
+/// Why the coverage leaves a file out, in the words of the text.
+const fn left_out_words(cause: LeftOutCause) -> &'static str {
+    match cause {
+        LeftOutCause::NotCode => "not code",
+        LeftOutCause::Unindexed => "unindexed",
+        LeftOutCause::PathDependency => "under a path dependency",
+        LeftOutCause::PassedOver => "passed over by the walk",
     }
 }
 

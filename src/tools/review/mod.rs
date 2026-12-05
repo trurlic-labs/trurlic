@@ -8,7 +8,7 @@ mod items;
 mod report;
 mod tool;
 
-pub(crate) use code::{HunkItem, UncoveredItem};
+pub(crate) use code::{HunkItem, LeftOutCause, UncoveredItem};
 pub(crate) use report::{
     AcceptedItem, DependentItem, FileItem, Report as ReviewReport, RevisionItem,
     Summary as ReviewSummary, TouchItem, TouchedItem,

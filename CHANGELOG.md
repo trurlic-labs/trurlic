@@ -20,7 +20,7 @@ This project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.htm
 - **`review` agrees with git on a file taken out of the index and kept on disk.** It is no change where `git add` would stage `HEAD`'s mode and blob again, as git hashes it, so a file checked out under `core.autocrlf`, an `eol` attribute or a clean filter is no longer reported changed; a flipped execute bit is a change, and a link kept with its target is none.
 - **A revision that keeps the accepted choice.** `review`, `status --section queue` and the form of `accept` name the fields a revision changes of the accepted text (`changed`), and show the accepted choice beside the proposed one only where the two differ, where they printed one choice twice.
 - **`review --range` judged by today's decisions.** A range whose end holds no graph that reads, under `shared` or where its graph file does not read as the current format, says so (`decisions_today`, and a line), and lists no interdiff or accepted change computed against today's graph.
-- `review` names each changed file the index holds none of, of a kind no resolver reads or one it refused, with its cause, and the hunks of any file its coverage leaves out say why (`left_out`): it counted such a file as lines outside every definition or as not code, and gave its hunks 0 uncovered lines.
+- **A changed file the index holds none of.** `review` names each, of a kind no resolver reads or one the index refused, with its cause, after the files with uncovered code so a page cut short leaves it out first, and the hunks of any file its coverage leaves out say why (`left_out`): it counted such a file as lines outside every definition or as not code, and gave its hunks 0 uncovered lines.
 
 ## [0.4.0] — 2026-12-04
 

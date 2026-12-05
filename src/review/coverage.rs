@@ -15,8 +15,9 @@
 //! project depends on by path, and passed over by the walk. A file is
 //! unindexed as `map` counts one: of a kind no resolver reads, or of code
 //! the index refused. No line of it is judged, so it is named with its
-//! cause, never counted as covered or as lines outside every definition;
-//! the others are left out by rule and counted alone. The hunks of a file
+//! cause, after every file with uncovered code, never counted as covered
+//! or as lines outside every definition; the others are left out by rule
+//! and counted alone. The hunks of a file
 //! left out carry its cause, never an uncovered run. A file deleted has no
 //! side after and no line here. Code a tool generated, of a kind the index
 //! reads, is counted as written.
@@ -68,7 +69,8 @@ pub(crate) struct Coverage {
     /// The changed files of code the walk passes over.
     pub(crate) passed_over: usize,
     /// Each file with an uncovered definition or a line outside every
-    /// definition, and each unindexed, by path.
+    /// definition, by path, then each unindexed, by path, so a page cut
+    /// short leaves out the unindexed first.
     pub(crate) files: Vec<UncoveredFile>,
 }
 
@@ -180,6 +182,8 @@ pub(crate) fn coverage(
             }
         }
     }
+    // Stable: each group stays in path order.
+    coverage.files.sort_by_key(|file| file.unindexed.is_some());
     coverage
 }
 

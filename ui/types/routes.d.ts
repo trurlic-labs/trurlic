@@ -947,7 +947,7 @@ export type ReviewResult = {
   coverage?: {
     /** The changed definitions of code that is not a test. */
     definitions: number;
-    /** Each file with uncovered code, and each unindexed, by path. */
+    /** Each file with uncovered code, by path, then each unindexed, by path. */
     files: {
       /** The items that fit, in order. */
       items: Array<{
@@ -1043,7 +1043,7 @@ export type ReviewResult = {
     items: Array<{
       /** Its lines on the side after. */
       count: number;
-      /** Why the coverage leaves its file out, so no line of it is judged and `uncovered` is empty, in the word of its count: `not_code`, `unindexed`, `path_dependency` or `passed_over`; absent where its lines are judged. */
+      /** Why the coverage leaves its file out, so no line of it is judged and `uncovered` is empty, as the key of its count; absent where its lines are judged. */
       left_out?: "not_code" | "unindexed" | "path_dependency" | "passed_over";
       /** The entries of its lists left out, from their ends, so it fits a page alone. */
       omitted?: number;

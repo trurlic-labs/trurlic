@@ -1,14 +1,14 @@
 component = "review"
 choice = "A review counts by file the changed definitions no symbol anchor covers, counts test definitions and lines outside definitions apart, and names each changed file the index holds none of"
-reason = "The owner asks what the change did that no decision covers. Each changed line that is not blank goes to the innermost definition that contains it, never to a field or a variant. A definition is covered when one of its changed lines is in a span that a symbol anchor resolves to. A file or directory anchor is no cover, because any edit reaches it. A changed file is unindexed as map counts one: of a kind no resolver reads, or of code the index refused. It is named with its cause, never counted as covered, as lines outside every definition or as not code. A file passed over by the walk or under a path dependency is left out by rule and only counted. The hunks of a file left out carry its cause, never an uncovered run. Generated code of a code kind is counted as written."
+reason = "The owner asks what of a change no decision covers. Each changed line but a blank one goes to the innermost definition holding it, never a field or a variant. A definition is covered when a changed line of it lies in a symbol anchor's span. A file or directory anchor is no cover, because any edit reaches it. A changed file is unindexed as map counts one: of a kind no resolver reads, or of code the index refused. It is named with its cause after the files with uncovered code, so a cut drops it first, never counted as covered, as lines outside every definition or as not code. A file the walk passes over or under a path dependency is only counted. The hunks of a file left out carry its cause, never an uncovered run. Generated code of a code kind is counted as written."
 alternatives = [
     "A share of changed lines under a symbol anchor: measured over real ranges it stays at the baseline of the tree whatever the change",
     "Leave out generated code by git attributes or a header: no project marks it, and a heuristic would hide written code",
     "Count a refused file's changed lines as outside every definition and a kind no resolver reads as not code: the review then claims to have read files it never read",
     "Mark only an unindexed file's hunks: the hunks of a file passed over or under a path dependency then claim that no line of it is uncovered",
+    "List every file in one order by path: a change that touches many assets pushes the uncovered definitions past a page's cut",
 ]
-status = "accepted"
-accepted_via = "ui"
+status = "proposed"
 origin = "review names the changed files the index holds none of"
 created = "2026-12-03T11:45:37.846343127Z"
 anchors = [
@@ -19,5 +19,20 @@ anchors = [
 ]
 
 [proof.test]
+file = "src/review/coverage.rs"
+symbol = "tests::a_line_outside_every_anchored_span_is_uncovered_and_a_test_counts_apart"
+
+[accepted_text]
+choice = "A review counts by file the changed definitions no symbol anchor covers, counts test definitions and lines outside definitions apart, and names each changed file the index holds none of"
+reason = "The owner asks what the change did that no decision covers. Each changed line that is not blank goes to the innermost definition that contains it, never to a field or a variant. A definition is covered when one of its changed lines is in a span that a symbol anchor resolves to. A file or directory anchor is no cover, because any edit reaches it. A changed file is unindexed as map counts one: of a kind no resolver reads, or of code the index refused. It is named with its cause, never counted as covered, as lines outside every definition or as not code. A file passed over by the walk or under a path dependency is left out by rule and only counted. The hunks of a file left out carry its cause, never an uncovered run. Generated code of a code kind is counted as written."
+alternatives = [
+    "A share of changed lines under a symbol anchor: measured over real ranges it stays at the baseline of the tree whatever the change",
+    "Leave out generated code by git attributes or a header: no project marks it, and a heuristic would hide written code",
+    "Count a refused file's changed lines as outside every definition and a kind no resolver reads as not code: the review then claims to have read files it never read",
+    "Mark only an unindexed file's hunks: the hunks of a file passed over or under a path dependency then claim that no line of it is uncovered",
+]
+accepted_via = "ui"
+
+[accepted_text.proof.test]
 file = "src/review/coverage.rs"
 symbol = "tests::a_line_outside_every_anchored_span_is_uncovered_and_a_test_counts_apart"

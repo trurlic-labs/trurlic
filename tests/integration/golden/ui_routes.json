@@ -3135,7 +3135,7 @@
             },
             "files": {
               "additionalProperties": false,
-              "description": "Each file with uncovered code, and each unindexed, by path.",
+              "description": "Each file with uncovered code, by path, then each unindexed, by path.",
               "properties": {
                 "items": {
                   "description": "The items that fit, in order.",
@@ -3414,7 +3414,7 @@
                     "type": "integer"
                   },
                   "left_out": {
-                    "description": "Why the coverage leaves its file out, so no line of it is judged and `uncovered` is empty, in the word of its count: `not_code`, `unindexed`, `path_dependency` or `passed_over`; absent where its lines are judged.",
+                    "description": "Why the coverage leaves its file out, so no line of it is judged and `uncovered` is empty, as the key of its count; absent where its lines are judged.",
                     "enum": [
                       "not_code",
                       "unindexed",

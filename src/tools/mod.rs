@@ -40,8 +40,9 @@ pub(crate) use map::{DECISIONS, FRAME, MAP, SEARCH};
 pub(crate) use registry::{TOOLS, listed};
 pub(crate) use result::{ResultKind, ToolError, ToolResult};
 pub(crate) use review::{
-    AcceptedItem, DependentItem, FileItem, HunkItem, REVIEW, ReviewReport, ReviewSummary,
-    RevisionItem, TouchItem, TouchedItem, UncoveredItem, full_review, review_sections,
+    AcceptedItem, DependentItem, FileItem, HunkItem, LeftOutCause, REVIEW, ReviewReport,
+    ReviewSummary, RevisionItem, TouchItem, TouchedItem, UncoveredItem, full_review,
+    review_sections,
 };
 #[cfg(test)]
 pub(crate) use spec::result_schema;

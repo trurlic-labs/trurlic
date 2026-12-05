@@ -14,7 +14,7 @@ use crate::review::{
 use crate::store::{Anchor, DECISIONS_DIR, Label, ProjectState};
 use crate::tools::status::{AnchorItem, counted, ranked};
 
-use super::code::{CoverageReport, DefinitionItem, HunkItem, RunItem, UncoveredItem};
+use super::code::{CoverageReport, DefinitionItem, HunkItem, LeftOutCause, RunItem, UncoveredItem};
 use super::fit::Items;
 use super::report::{
     AcceptedItem, DependentItem, FileItem, QUEUE_MORE, QueueCounts, RevisionItem, TouchItem,
@@ -355,7 +355,7 @@ pub(super) fn hunk_items(hunks: &review::Hunks) -> Vec<HunkItem> {
         start: run.start,
         count: run.count,
     };
-    let left_out = hunks.left_out.map(left_out_word);
+    let left_out = hunks.left_out.map(left_out_cause);
     let items = hunks.hunks.iter().map(|hunk| HunkItem {
         start: hunk.run.start,
         count: hunk.run.count,
@@ -366,13 +366,13 @@ pub(super) fn hunk_items(hunks: &review::Hunks) -> Vec<HunkItem> {
     items.collect()
 }
 
-/// Why the coverage leaves a file out, in the word of its count.
-const fn left_out_word(left_out: LeftOut) -> &'static str {
+/// Why the coverage leaves a file out, as its count names it.
+const fn left_out_cause(left_out: LeftOut) -> LeftOutCause {
     match left_out {
-        LeftOut::NotCode => "not_code",
-        LeftOut::Unindexed(_) => "unindexed",
-        LeftOut::PathDependency => "path_dependency",
-        LeftOut::PassedOver => "passed_over",
+        LeftOut::NotCode => LeftOutCause::NotCode,
+        LeftOut::Unindexed(_) => LeftOutCause::Unindexed,
+        LeftOut::PathDependency => LeftOutCause::PathDependency,
+        LeftOut::PassedOver => LeftOutCause::PassedOver,
     }
 }
 

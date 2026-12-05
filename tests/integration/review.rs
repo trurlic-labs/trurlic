@@ -887,6 +887,25 @@ fn a_file_the_index_holds_none_of_is_named_unindexed_in_every_form() {
     assert!(hunks.ends_with("\n  +1,110000 (unindexed)\n"), "{hunks}");
 }
 
+/// Files the index holds none of come after the files with uncovered
+/// code, so assets that fill a page never push an uncovered definition
+/// late in path order off the first.
+#[test]
+fn an_uncovered_definition_is_on_the_first_page_before_many_unindexed_files() {
+    let project = on_both_functions();
+    for at in 0..400 {
+        project.source(&format!("assets/image-{at:04}.png"), "png");
+    }
+    project.source("src/store.rs", &format!("{RUST}\npub fn added() {{}}\n"));
+
+    let report = json(&project, &["--section", "coverage"]);
+
+    let files = &report["coverage"]["files"];
+    assert!(files["omitted"].as_u64().unwrap() > 0, "{files}");
+    assert_eq!(files["items"][0]["path"], "src/store.rs");
+    assert_eq!(files["items"][0]["definitions"][0]["name"], "added");
+}
+
 /// An anchored file made a symbolic link to a file outside the code root
 /// is a link in both reviews: no side reads what it names.
 #[cfg(unix)]
