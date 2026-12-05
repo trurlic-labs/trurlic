@@ -39,8 +39,9 @@
 //!
 //! A package's edition is its own, edition 2015 where it states none, or
 //! for `edition.workspace = true` its workspace root's `[workspace.package]
-//! edition`, the root found by the same search. It is unknown where no
-//! root is found, the root is unread or states no edition ([`editions`]).
+//! edition`, the root found by the same search. It is unknown where the
+//! value read is no string, and where no root is found, the root is
+//! unread or states no edition ([`editions`]).
 
 use std::collections::{BTreeMap, BTreeSet};
 
@@ -364,7 +365,7 @@ impl<'m, 'i> Graph<'m, 'i> {
             });
         let editions = packages.filter_map(|(dir, package)| {
             let edition = match package.edition {
-                PackageEdition::Own(edition) => edition,
+                PackageEdition::Own(edition) => edition?,
                 PackageEdition::Workspace => {
                     let root = self.workspace_root(dir, package.workspace.as_deref())?;
                     let Found::Read(Some(manifest)) = *self.manifests.get(root)? else {

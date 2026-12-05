@@ -48,9 +48,9 @@ pub(crate) enum Cause {
     RefusedFile,
     /// A source file of a language whose imports the index does not read.
     UnreadLanguage,
-    /// A crate whose manifest has no index, or a dependency whose crate
-    /// is no walked one: a path the walk does not hold, no workspace root,
-    /// or none of the root's entries.
+    /// A crate whose manifest has no index or whose edition is unknown,
+    /// or a dependency whose crate is no walked one: a path the walk does
+    /// not hold, no workspace root, or none of the root's entries.
     UnknownCrate,
 }
 
@@ -251,6 +251,7 @@ fn written_by<'i>(
             spelled: spelled(),
         })],
         (NamedNode::Unknown, _) => vec![name(unknown(Cause::UnknownName))],
+        (NamedNode::UnknownEdition, _) => vec![name(unknown(Cause::UnknownCrate))],
         (NamedNode::Outward(_), None) => Vec::new(),
         (NamedNode::Outward(crate_name), Some(dir)) => match packages.nodes(dir, crate_name) {
             Some(nodes) => nodes

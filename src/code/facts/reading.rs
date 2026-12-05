@@ -14,7 +14,8 @@
 //! each local scope over it, from the innermost out (`parse/rust/
 //! locals.rs`), then in the module it stands in, then in the crates. In
 //! an edition 2015 crate a `use` path and one led by `::` are read in the
-//! crate's root module instead (`editions.rs`). In each scope:
+//! crate's root module instead, or in the crates where their first name
+//! leads out of the crate (`editions.rs`). In each scope:
 //!
 //! - a type, a module or a generic parameter of the file's own is that
 //!   item: the path names its own file;
@@ -47,10 +48,11 @@
 //! several files hold, `cfg` twins, a path reads what its own file holds,
 //! and a name only another holds is unknown (`twins.rs`). A path that
 //! ends in such a module, or at a name several of its files define or
-//! bind, or none, names one of them: the one a build holds. So does a
-//! path to a macro several files export to the crate's root. A path that
-//! invokes a macro reads its last segment as a macro's name, which no
-//! module, type or function is (`macros.rs`).
+//! bind, or none, names one of them: the one a build holds, a file only a
+//! test's build holds none (`modules.rs`). So does a path to a macro
+//! several files export to the crate's root. A path that invokes a macro
+//! reads its last segment as a macro's name, which no module, type or
+//! function is (`macros.rs`).
 //!
 //! In the crates, a name an `extern crate` at the target's root binds is
 //! that crate, and `extern crate self`'s the root. The name a crate's
@@ -95,6 +97,9 @@ pub(crate) enum NamedNode<'i> {
     OneOf(Vec<&'i str>),
     /// Nothing it can tell.
     Unknown,
+    /// Nothing it can tell, as the edition of its crate, which says where
+    /// its first name is read, is unknown.
+    UnknownEdition,
 }
 
 /// What a binding gives a first segment: what it reaches, nothing of the
@@ -139,7 +144,10 @@ impl<'i> Resolver<'_, 'i> {
             Naming::File(file) => NamedNode::File(file),
             Naming::Outward(name) => NamedNode::Outward(name),
             Naming::OneOf(candidates) => NamedNode::OneOf(self.candidates(candidates)),
-            Naming::Open | Naming::Unknown => NamedNode::Unknown,
+            Naming::Open | Naming::Unknown => match self.edition_unknown(file, import) {
+                true => NamedNode::UnknownEdition,
+                false => NamedNode::Unknown,
+            },
         }
     }
 

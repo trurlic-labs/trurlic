@@ -339,12 +339,15 @@ impl Walk<'_> {
             let macro_use = visit.marks.macro_use;
             return Ok(self.enter_textual(visit.node, context.textual, macro_use));
         }
-        let (path, cfg_paths) = marks::module_paths(&visit.attached, self.text);
+        let (path, cfg_paths, own) = marks::module_paths(&visit.attached, self.text);
+        let cfg_paths = cfg_paths
+            .into_iter()
+            .map(|(path, of)| (path, context.role.or(of)));
         self.build.add_module_file(ModuleFile {
             scope,
-            role: context.role,
-            path: path.map(str::to_owned),
-            cfg_paths: cfg_paths.into_iter().map(str::to_owned).collect(),
+            role: context.role.or(own),
+            path,
+            cfg_paths: cfg_paths.collect(),
             macro_use: visit.marks.macro_use,
         })?;
         Ok(context.textual)

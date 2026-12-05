@@ -52,7 +52,7 @@ pub(super) fn manifest(document: &DeTable<'_>, lines: &Lines) -> Option<Manifest
             }),
         edition: table(workspace, "package")
             .and_then(|package| package.get("edition"))
-            .map(|edition| edition_of(edition.get_ref())),
+            .and_then(|edition| edition_of(edition.get_ref())),
     });
     (package.is_some() || workspace.is_some()).then_some(Manifest { package, workspace })
 }
@@ -61,7 +61,7 @@ pub(super) fn manifest(document: &DeTable<'_>, lines: &Lines) -> Option<Manifest
 /// has no `edition`, its workspace root's for `edition.workspace = true`.
 fn package_edition(package: &DeTable<'_>) -> PackageEdition {
     let Some(edition) = package.get("edition").map(|edition| edition.get_ref()) else {
-        return PackageEdition::Own(Edition::Rust2015);
+        return PackageEdition::Own(Some(Edition::Rust2015));
     };
     let inherited = edition
         .as_table()
@@ -74,13 +74,14 @@ fn package_edition(package: &DeTable<'_>) -> PackageEdition {
 }
 
 /// The edition `value`, an `edition` key's value, states: 2015 for the
-/// string `"2015"`, else the newest rules, as for a year the tool does
-/// not know or a value cargo refuses.
-fn edition_of(value: &DeValue<'_>) -> Edition {
-    match value.as_str() {
-        Some("2015") => Edition::Rust2015,
-        Some(_) | None => Edition::Rust2018,
-    }
+/// string `"2015"`, the newest rules for any other string, a year the
+/// tool does not know included; `None` for a value that is no string,
+/// which cargo refuses.
+fn edition_of(value: &DeValue<'_>) -> Option<Edition> {
+    value.as_str().map(|year| match year {
+        "2015" => Edition::Rust2015,
+        _ => Edition::Rust2018,
+    })
 }
 
 /// The targets `document`, whose `[package]` is `package`, states, in the
@@ -341,19 +342,15 @@ path = 'it/flow.rs'
         };
         let root = read("[workspace]\n[workspace.package]\nedition = '2015'\n");
 
-        assert_eq!(edition(""), Some(PackageEdition::Own(Edition::Rust2015)));
-        assert_eq!(
-            edition("edition = '2015'\n"),
-            Some(PackageEdition::Own(Edition::Rust2015))
-        );
-        assert_eq!(
-            edition("edition = '2021'\n"),
-            Some(PackageEdition::Own(Edition::Rust2018))
-        );
-        assert_eq!(
-            edition("edition = '2030'\n"),
-            Some(PackageEdition::Own(Edition::Rust2018))
-        );
+        let own = |edition| Some(PackageEdition::Own(edition));
+
+        assert_eq!(edition(""), own(Some(Edition::Rust2015)));
+        assert_eq!(edition("edition = '2015'\n"), own(Some(Edition::Rust2015)));
+        assert_eq!(edition("edition = '2021'\n"), own(Some(Edition::Rust2018)));
+        assert_eq!(edition("edition = '2030'\n"), own(Some(Edition::Rust2018)));
+        for unknown in ["7", "[]", "{ workspace = false }", "{}"] {
+            assert_eq!(edition(&format!("edition = {unknown}\n")), own(None));
+        }
         assert_eq!(
             edition("edition.workspace = true\n"),
             Some(PackageEdition::Workspace)

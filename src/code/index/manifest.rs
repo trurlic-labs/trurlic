@@ -74,8 +74,9 @@ impl Package {
 /// The edition `package.edition` states.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub(crate) enum PackageEdition {
-    /// Its own: edition 2015 where the key is absent, as cargo reads it.
-    Own(Edition),
+    /// Its own: edition 2015 where the key is absent, as cargo reads it;
+    /// `None` for a value that is no edition.
+    Own(Option<Edition>),
     /// `edition.workspace = true`: its workspace root's.
     Workspace,
 }

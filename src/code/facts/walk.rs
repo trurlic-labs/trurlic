@@ -226,10 +226,10 @@ impl<'i> Declaring<'i> {
         });
         let declared = files
             .into_iter()
-            .map(|(file, second_file, by_path)| Declared {
+            .map(|(file, second_file, by_path, role)| Declared {
                 file,
                 second_file,
-                role: module.role,
+                role,
                 // clone: each file of the declaration is reached at its path.
                 segments: segments.clone(),
                 by_path,
@@ -239,14 +239,15 @@ impl<'i> Declaring<'i> {
 
     /// Each file `module`, named `name` inside the inline modules
     /// `inline_names`, may be, as `find` finds it by its path: with the
-    /// second file of its name, and whether a `#[path]` names it.
+    /// second file of its name, whether a `#[path]` names it, and its
+    /// role, code where any way that names it is.
     fn files(
         &self,
         module: &ModuleFile,
         name: &str,
         inline_names: &[&str],
         find: impl Fn(&str) -> Option<&'i str>,
-    ) -> Vec<(&'i str, Option<&'i str>, bool)> {
+    ) -> Vec<(&'i str, Option<&'i str>, bool, Role)> {
         let Some(dir) = children_directory(self.path, self.owns_directory) else {
             return Vec::new();
         };
@@ -262,18 +263,25 @@ impl<'i> Declaring<'i> {
         };
         let mut files = Vec::new();
         match &module.path {
-            Some(path) => files.extend(by_path(path).map(|file| (file, None, true))),
+            Some(path) => files.extend(by_path(path).map(|file| (file, None, true, module.role))),
             None => {
                 let candidates = [format!("{name}.rs"), format!("{name}/mod.rs")];
                 let mut found = candidates
                     .iter()
                     .filter_map(|file| find(&resolve(&inline, file)?));
-                files.extend(found.next().map(|file| (file, found.next(), false)));
+                let own = found
+                    .next()
+                    .map(|file| (file, found.next(), false, module.role));
+                files.extend(own);
             }
         }
-        for file in module.cfg_paths.iter().filter_map(|path| by_path(path)) {
-            if files.iter().all(|(each, ..)| *each != file) {
-                files.push((file, None, true));
+        for (path, role) in &module.cfg_paths {
+            let Some(file) = by_path(path) else {
+                continue;
+            };
+            match files.iter_mut().find(|(each, ..)| *each == file) {
+                Some((.., named)) => *named = (*named).min(*role),
+                None => files.push((file, None, true, *role)),
             }
         }
         files

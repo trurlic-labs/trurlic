@@ -108,6 +108,7 @@ fn role_of_place(path: &str, crates: &Crates<'_>) -> Role {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::code::facts::tree::CodeTree;
     use crate::code::index::FileIndex;
 
     fn test_files_of(files: &[(&str, &str)]) -> Vec<String> {
@@ -230,6 +231,48 @@ mod tests {
         ];
 
         assert_eq!(test_files_of(&files), ["src/m.rs"]);
+    }
+
+    /// A crate whose `net` is `mock.rs` under `test` and whose `io` is
+    /// `real.rs` but under `test`, and `user.rs`, which names both.
+    const TWINS_UNDER_TEST: [(&str, &str); 7] = [
+        ("Cargo.toml", "[package]\nedition = \"2021\"\n"),
+        (
+            "src/lib.rs",
+            "#[cfg_attr(test, path = \"mock.rs\")]\nmod net;\n\
+             #[cfg_attr(not(test), path = \"real.rs\")]\nmod io;\nmod user;\n",
+        ),
+        ("src/net.rs", "pub fn f() {}\n"),
+        ("src/mock.rs", "pub fn f() {}\n"),
+        ("src/io.rs", "pub fn f() {}\n"),
+        ("src/real.rs", "pub fn f() {}\n"),
+        (
+            "src/user.rs",
+            "fn g() {\n    crate::net::f();\n    crate::io::f();\n}\n",
+        ),
+    ];
+
+    /// A file a `cfg_attr` names under `test` alone is test code, and so is
+    /// the module's own file where the `cfg_attr` names another but under
+    /// `test`.
+    #[test]
+    fn a_cfg_attr_s_file_only_test_builds_is_test_code() {
+        assert_eq!(
+            test_files_of(&TWINS_UNDER_TEST),
+            ["src/io.rs", "src/mock.rs"]
+        );
+    }
+
+    /// Code names the one of `cfg` twins a build of the code holds.
+    #[test]
+    fn code_names_no_twin_only_test_builds() {
+        let facts = crate::code::testing::facts(&TWINS_UNDER_TEST, &[]);
+        let tree = CodeTree::of(&facts, []);
+        let names = tree.names();
+        let user = names.written.get("src/user.rs").into_iter().flatten();
+        let user: Vec<String> = user.map(|name| format!("{:?}", name.node)).collect();
+
+        assert_eq!(user, ["Node(\"src/net.rs\")", "Node(\"src/real.rs\")"]);
     }
 
     #[test]

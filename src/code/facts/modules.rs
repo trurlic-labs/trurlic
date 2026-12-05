@@ -13,11 +13,14 @@ use std::collections::{BTreeMap, BTreeSet};
 
 use super::code_facts::CodeFacts;
 use super::crates::Files;
+use super::editions::{FirstRead, leads};
 use super::held::{HeldNames, Holder, Reads};
+use super::imports::StepKey;
 use super::macros::Macros;
 use super::places::{Module, ModulePath, ModulePaths, Place, inline_modules};
 use super::targets::{Root, Roots};
 use super::walk::{Declared, Reach, walk};
+use crate::code::index::Role;
 
 /// A module: the directory of its root module's root, or for a reading of
 /// names the root file of the target that reaches it, and its path from
@@ -66,9 +69,11 @@ impl<'i> Modules<'i> {
 
     /// The modules of `files`, each keyed by the root of a target, one of
     /// `roots`, whose walk reaches its holders, at the path that walk
-    /// reaches them at, which `target_walk`'s paths gain: a holder in the module
-    /// of each such target, and the module of a holder only where one
-    /// target reaches its file, at one path.
+    /// reaches them at, which `target_walk`'s paths gain: a holder in the
+    /// module of each such target, and the module of a holder only where
+    /// one target reaches its file, at one path. A file only declarations
+    /// in test code reach holds none, as no build of the code holds it:
+    /// of `cfg` twins, the one a test's build alone holds.
     pub(super) fn by_target(
         files: &Files<'i>,
         roots: &Roots<'i>,
@@ -96,11 +101,12 @@ impl<'i> Modules<'i> {
     }
 
     /// What the files of `files` that hold a module, at `paths`, define
-    /// and bind, as `reads` reads it, the tree read from `facts`.
+    /// and bind, as `reads` reads it, the tree read from `facts`, and how
+    /// the first steps of `first_reads` lead.
     pub(super) fn names(
         &self,
         (files, paths): (&Files<'i>, &ModulePaths<'i>),
-        reads: Reads,
+        (reads, first_reads): (Reads, &BTreeMap<StepKey<'i>, FirstRead>),
         facts: &CodeFacts,
     ) -> HeldNames<'i> {
         let holders = self.holders.values().flatten();
@@ -110,7 +116,9 @@ impl<'i> Modules<'i> {
             .collect();
         let held = files.iter().map(|(&file, (_, index))| (file, *index));
         let held = held.filter(|(file, _)| own.contains(file));
-        HeldNames::of(held, reads, Macros::of(self, paths, files, facts))
+        let macros = Macros::of(self, paths, files, facts);
+        let leads = leads(first_reads, (files, self), &macros);
+        HeldNames::of(held, reads, (macros, leads))
     }
 }
 
@@ -119,7 +127,7 @@ impl<'i> Modules<'i> {
 /// path that reaches the file, so the walk follows each file once for
 /// each (`walk.rs`). A file no module path reaches, one a function
 /// declares or one of two files of a declaration, is in no target's
-/// module.
+/// module, nor is one a declaration in test code reaches.
 #[derive(Debug, Clone)]
 struct Targets<'i>(BTreeSet<(&'i str, ModulePath)>);
 
@@ -131,7 +139,9 @@ impl<'i> Reach<'i> for Targets<'i> {
     }
 
     fn through(&self, declared: &Declared<'i>, walk: &mut TargetWalk<'i>) -> Self {
-        let (None, Some(segments)) = (declared.second_file, &declared.segments) else {
+        let (None, Some(segments), Role::Code) =
+            (declared.second_file, &declared.segments, declared.role)
+        else {
             return Self(BTreeSet::new());
         };
         walk.carried += self.0.len();

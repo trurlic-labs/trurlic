@@ -125,7 +125,9 @@ impl<'i> CodeTree<'i> {
     pub(crate) fn of(facts: &'i CodeFacts, anchored: impl IntoIterator<Item = &'i str>) -> Self {
         let mut tree = Self::unlinked(facts, anchored);
         let found = (&tree.files, &tree.paths);
-        let held = tree.resolved.names(found, Reads::Edges, facts);
+        let held = tree
+            .resolved
+            .names(found, (Reads::Edges, &tree.first_reads), facts);
         let found = (&tree.files, &tree.places);
         let modules = (&tree.resolved, &held);
         let reads = &tree.first_reads;
@@ -691,6 +693,33 @@ mod tests {
                 "src/sys/unix.rs: . src > sys",
                 "src/sys/fd.rs: . src > sys::fd",
                 "src/sys/windows.rs: . src > sys",
+            ]
+        );
+    }
+
+    /// A `#[path]`'s string is read in every form of a string literal:
+    /// raw, raw with hashes, and with escapes.
+    #[test]
+    fn a_path_attribute_s_string_is_read_in_every_form_of_a_literal() {
+        let files = [
+            ("Cargo.toml", "[package]\n"),
+            (
+                "src/lib.rs",
+                "#[path = r\"x/a.rs\"]\nmod a;\n\
+                 #[cfg_attr(unix, path = r#\"x/b.rs\"#)]\nmod b;\n\
+                 #[cfg_attr(unix, path = \"x/\\x63.rs\")]\nmod c;\n",
+            ),
+            ("src/x/a.rs", ""),
+            ("src/x/b.rs", ""),
+            ("src/x/c.rs", ""),
+        ];
+
+        assert_eq!(
+            places_of(&files)[2..],
+            [
+                "src/x/a.rs: . src > a",
+                "src/x/b.rs: . src > b",
+                "src/x/c.rs: . src > c",
             ]
         );
     }

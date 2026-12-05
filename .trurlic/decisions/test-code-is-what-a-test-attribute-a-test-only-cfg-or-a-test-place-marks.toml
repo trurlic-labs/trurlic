@@ -1,13 +1,13 @@
 component = "code"
 choice = "Test code is code under a test attribute, #[bench] or a test-only cfg, a Rust file under tests/, a test target's root or one declared only by test code, and a file at its language's test places"
-reason = "A diff review leaves tests out of the uncovered code, and a rule judges only code outside tests, so each definition has a role. A cfg marks test code only when it is true only under test. A Rust file's role comes from the mod walk over the targets, so a module named tests under src is test code only when test code declares it. A test target's root is test code wherever its manifest puts it, as cargo builds it as a test. A file's bytes do not say whether a runner collects it, so each other language lists its test places as data in its row."
+reason = "A diff review leaves tests out of the uncovered code, and a rule judges only code outside tests, so each definition has a role. A cfg marks test code only when it is true only under test, and the same reading makes a file a cfg_attr path names only under test test code, and the declaration's own file where a cfg_attr names another under not(test). A Rust file's role comes from the mod walk over the targets, so a module named tests under src is test code only when test code declares it. A test target's root is test code wherever its manifest puts it, as cargo builds it as a test. A file's bytes do not say whether a runner collects it, so each other language lists its test places as data in its row."
 alternatives = [
     "Mark test code by a tests segment anywhere in the path: a module named tests under src is not always test code",
     "Any cfg that mentions test: cfg(any(test, feature)) builds into a release with the feature",
     "Test places as code for each language: each new language then needs new code",
 ]
 status = "proposed"
-origin = "a crate's targets are the ones its manifest states"
+origin = "a use's first name leads as its crate's edition reads it, and a cfg_attr path is read in every string form and as test code where only a test builds it"
 created = "2026-11-24T10:33:26.877207089Z"
 anchors = [
     { file = "src/code/facts/roles.rs", symbol = "test_files" },

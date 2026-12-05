@@ -166,7 +166,8 @@ fn macro_use_modules(index: &FileIndex, scope: Option<ScopeId>) -> impl Iterator
     })
 }
 
-/// Whether a file the index read holds the child `name` of `module`.
+/// Whether a file the index read holds the child `name` of `module`, one
+/// a build of the code holds: of `cfg` twins, a test's alone is none.
 fn is_read_module(
     modules: &Modules<'_>,
     paths: &ModulePaths<'_>,
@@ -176,7 +177,8 @@ fn is_read_module(
 ) -> bool {
     let child = paths.find(path, name);
     let holders = child.and_then(|child| modules.holders.get(&(root, child)));
-    holders.is_some_and(|holders| holders.iter().any(|(file, _)| is_read(facts, file)))
+    let built = |file: &str| is_read(facts, file) && facts.file_role(file) == Role::Code;
+    holders.is_some_and(|holders| holders.iter().any(|(file, _)| built(file)))
 }
 
 /// Whether the index read the walked file at `file`.
@@ -485,6 +487,39 @@ mod tests {
         assert_eq!(
             names(&files),
             ["src/a.rs:2 OneOf { files: [\"src/b.rs\", \"src/gen.rs\"], spelled: \"mm!\" }"]
+        );
+    }
+
+    /// `gen`'s file is `mock.rs` under `test` alone, and its own, which
+    /// every other build holds, is unread: the twin a test builds stands
+    /// in for it nowhere.
+    #[test]
+    fn a_macro_use_module_whose_file_but_a_test_s_twin_is_unread_leaves_a_bare_invocation_unknown()
+    {
+        let root = "#[macro_use]\n#[cfg_attr(test, path = \"mock.rs\")]\nmod gen;\nmod a;\n";
+        let files = [
+            ("Cargo.toml", "[package]\nname = \"app\"\n"),
+            ("src/lib.rs", root),
+            ("src/a.rs", "pub fn f() {\n    mm!();\n}\n"),
+            ("src/gen.rs", DEFINES),
+            ("src/mock.rs", DEFINES),
+        ];
+        let refused = Entry::File {
+            kind: FileKind::Rust,
+            lines: None,
+            index: Err(FileFault::Index(IndexFault::TooLarge { bytes: 1, max: 0 })),
+        };
+        let other = [("src/gen.rs", refused)];
+        let facts = facts(&files, &other);
+        let tree = CodeTree::of(&facts, []);
+
+        assert_eq!(
+            names_with(&files, &other),
+            ["src/a.rs:2 Unknown { cause: UnknownName, spelled: \"mm!\" }"]
+        );
+        assert!(
+            tree.spelled_imports()
+                .contains(&"src/a.rs -> ? 1".to_owned())
         );
     }
 

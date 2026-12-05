@@ -8,6 +8,7 @@
 
 use std::collections::{BTreeMap, BTreeSet};
 
+use super::imports::StepKey;
 use super::macros::Macros;
 use crate::code::index::{
     Before, Binds, DefinitionKind, FileIndex, Import, ImportKind, Lead, ScopeId, Segment,
@@ -39,10 +40,11 @@ pub(super) struct HeldNames<'i> {
     /// What they are gathered for.
     reads: Reads,
     /// Each name a holder defines: whether anything but a module. For an
-    /// edge, a name a `use` leaf or an `extern crate` led by a name binds
-    /// is one, and anything but a module: the edge reads no path led by a
-    /// name, so a path through the binding ends at its file, the facade it
-    /// goes through, and a child module of the name is a module or an item.
+    /// edge, a name a `use` leaf or an `extern crate` that leads out of the
+    /// crate binds is one, and anything but a module: the edge reads no
+    /// path out of the crate, so a path through the binding ends at its
+    /// file, the facade it goes through, and a child module of the name is
+    /// a module or an item.
     pub(super) defined: BTreeMap<HeldName<'i>, bool>,
     /// Each name a holder defines as a type: a struct, a union, an enum,
     /// a trait or a type alias.
@@ -50,8 +52,9 @@ pub(super) struct HeldNames<'i> {
     /// The last step of each `use` leaf into the crate that binds a name
     /// in a holder.
     pub(super) bound: BTreeMap<HeldName<'i>, Vec<usize>>,
-    /// The last step of each `use` leaf or `extern crate` led by a name
-    /// that binds a name in a holder.
+    /// For a reading of names, the last step of each `use` leaf or `extern
+    /// crate` that binds a name in a holder and leads out of the crate or
+    /// may.
     pub(super) bound_by_name: BTreeMap<HeldName<'i>, Vec<usize>>,
     /// Each name a `use` leaf or an `extern crate` binds in a holder, as
     /// `bound` and `bound_by_name` hold it whatever the reading: what a
@@ -62,7 +65,7 @@ pub(super) struct HeldNames<'i> {
     /// The holders a glob `use` into the crate, or a macro invocation as
     /// an item, may bind any name in.
     pub(super) opaque: BTreeSet<Holder<'i>>,
-    /// The first name of each glob `use` led by a name, by its holder.
+    /// The first name of each glob `use` out of the crate, by its holder.
     pub(super) globbed_by_name: BTreeMap<Holder<'i>, BTreeSet<&'i str>>,
     /// The first step of each `use` and `extern crate` of a holder, a
     /// path rustc refuses where a glob brings a name a crate goes by.
@@ -73,15 +76,19 @@ pub(super) struct HeldNames<'i> {
     pub(super) extern_crates: BTreeMap<(&'i str, &'i str), Vec<usize>>,
     /// The macros the files of each crate define outside test code.
     pub(super) macros: Macros<'i>,
+    /// How each first step the edition of its crate reads apart leads
+    /// (`editions.rs`).
+    leads: BTreeMap<StepKey<'i>, Lead>,
 }
 
 impl<'i> HeldNames<'i> {
     /// What `holders`, the files that hold a module, define and bind, as
-    /// `reads` reads it, and `macros`, those of their crates.
+    /// `reads` reads it, `macros` those of their crates and `leads` how
+    /// the first steps their crates' editions read apart lead.
     pub(super) fn of(
         holders: impl Iterator<Item = (&'i str, &'i FileIndex)>,
         reads: Reads,
-        macros: Macros<'i>,
+        (macros, leads): (Macros<'i>, BTreeMap<StepKey<'i>, Lead>),
     ) -> Self {
         let mut names = Self {
             reads,
@@ -96,11 +103,20 @@ impl<'i> HeldNames<'i> {
             use_firsts: BTreeSet::new(),
             extern_crates: BTreeMap::new(),
             macros,
+            leads,
         };
         for (file, index) in holders {
             names.add(file, index);
         }
         names
+    }
+
+    /// How a path of a file whose first step is `first` leads: as `stated`,
+    /// its index's lead, but where its crate's edition reads that step
+    /// apart, as the edition leads it. The one reading of a first step's
+    /// lead, of what a holder binds and of an edge alike.
+    pub(super) fn lead(&self, first: StepKey<'i>, stated: Lead) -> Lead {
+        self.leads.get(&first).copied().unwrap_or(stated)
     }
 
     /// Add what `index`, the file at `file`, defines and binds.
@@ -137,9 +153,10 @@ impl<'i> HeldNames<'i> {
             return;
         };
         let first = index.rust.first_of(import.last);
-        let Some((scope, lead)) = start(index, first) else {
+        let Some((scope, first_name)) = start(index, first) else {
             return;
         };
+        let lead = self.lead((file, first), import.lead);
         if self.reads == Reads::Names {
             self.use_firsts.insert((file, first));
         }
@@ -148,7 +165,7 @@ impl<'i> HeldNames<'i> {
             Binds::Last => last.map(|step| step.segment.as_str()),
             Binds::Alias(name) => Some(name.as_str()),
             Binds::Glob => {
-                self.add_glob((file, scope), (import.lead, lead), import.last);
+                self.add_glob((file, scope), (lead, first_name), import.last);
                 None
             }
             Binds::Nothing => None,
@@ -156,7 +173,7 @@ impl<'i> HeldNames<'i> {
         let Some(name) = name else {
             return;
         };
-        let bound = self.bind((file, scope, name), import);
+        let bound = self.bind((file, scope, name), lead, import.last);
         if let (true, Reads::Names, ImportKind::ExternCrate(_), None) =
             (bound, self.reads, &import.kind, scope)
         {
@@ -165,32 +182,33 @@ impl<'i> HeldNames<'i> {
         }
     }
 
-    /// Add `key`, the name `import`, a `use` leaf or an `extern crate` of
-    /// a holder, binds, by its lead; whether any binding holds it.
-    fn bind(&mut self, key: HeldName<'i>, import: &Import) -> bool {
-        match (import.lead, self.reads) {
-            (Lead::Crate, _) => self.bound.entry(key).or_default().push(import.last),
-            (Lead::Name, Reads::Names) => {
-                let bound = self.bound_by_name.entry(key).or_default();
-                bound.push(import.last);
+    /// Add `key`, the name a `use` leaf or an `extern crate` of a holder
+    /// whose last step is `last` binds, by `lead`, how it leads; whether
+    /// any binding holds it.
+    fn bind(&mut self, key: HeldName<'i>, lead: Lead, last: usize) -> bool {
+        match (lead, self.reads) {
+            (Lead::Crate, _) => self.bound.entry(key).or_default().push(last),
+            (Lead::Name | Lead::Unresolvable, Reads::Names) => {
+                self.bound_by_name.entry(key).or_default().push(last);
             }
             (Lead::Name, Reads::Edges) => {
                 self.defined.insert(key, true);
             }
-            (Lead::Unresolvable, _) => return false,
+            (Lead::Unresolvable, Reads::Edges) => return false,
         }
         self.used.insert(key);
         true
     }
 
     /// Add the glob `use` of `holder` whose last step is `last`, led by
-    /// `lead`, whose first name is `first`.
+    /// `lead`, whose first name is `first`: one that leads into the crate,
+    /// or may, may bind any name.
     fn add_glob(&mut self, holder: Holder<'i>, (lead, first): (Lead, &'i str), last: usize) {
         match (lead, self.reads) {
-            (Lead::Crate, Reads::Edges) => {
+            (Lead::Crate | Lead::Unresolvable, Reads::Edges) => {
                 self.opaque.insert(holder);
             }
-            (Lead::Crate, Reads::Names) => {
+            (Lead::Crate | Lead::Unresolvable, Reads::Names) => {
                 self.opaque.insert(holder);
                 self.globs.entry(holder).or_default().push(last);
             }
@@ -200,7 +218,7 @@ impl<'i> HeldNames<'i> {
                     .or_default()
                     .insert(first);
             }
-            (Lead::Name, Reads::Edges) | (Lead::Unresolvable, _) => {}
+            (Lead::Name, Reads::Edges) => {}
         }
     }
 }

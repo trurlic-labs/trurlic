@@ -187,20 +187,25 @@ impl Doc {
 }
 
 /// A `mod name;` whose items are in a file of their own: the module's
-/// scope, whether the declaration is test code, the file a
+/// scope, the role of each file it may name, the file a
 /// `#[path = ".."]` names, each file a `cfg_attr` may name instead, and
 /// whether its macros stay in scope past it.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub(crate) struct ModuleFile {
     pub(in crate::code) scope: ScopeId,
+    /// The role of the file `path` or the module's name gives: the
+    /// declaration's, and test code where a `cfg_attr` names another file
+    /// in every build but a test's.
     pub(in crate::code) role: Role,
-    /// The string of the last `#[path = ".."]`, as written.
+    /// The string of the last `#[path = ".."]`.
     pub(in crate::code) path: Option<String>,
     /// The string of each `#[path = ".."]` a `cfg_attr` applies, nested
-    /// ones included, in order, as written. Whether its predicate holds
-    /// is not known, so the module's file may be any of these or the one
-    /// `path` or the module's name gives.
-    pub(in crate::code) cfg_paths: Vec<String>,
+    /// ones included, in order, with the role of its file: the
+    /// declaration's, and test code where its `cfg_attr`s hold only under
+    /// `test`. Whether a predicate holds is not known otherwise, so the
+    /// module's file may be any of these or the one `path` or the
+    /// module's name gives.
+    pub(in crate::code) cfg_paths: Vec<(String, Role)>,
     /// Whether `#[macro_use]`, or a `cfg_attr` that may apply it, keeps
     /// the module's macros in scope past its declaration.
     pub(in crate::code) macro_use: bool,

@@ -1,24 +1,34 @@
 //! What a crate's edition reads apart in its paths ([`FirstRead`]): the
 //! first steps edition 2015 reads from the crate's root module, and those
-//! a crate whose edition is unknown leaves unknown.
+//! a crate whose edition is unknown leaves unknown; and how each such
+//! step leads ([`leads`]), into the crate or out of it, which every
+//! reading of the step takes: what a holder binds, an edge and a name.
 //!
 //! In edition 2015 a `use` path is read from the crate's root module,
-//! where an `extern crate` is an item: a name the root holds is that item,
-//! a name it does not is read in the crates, as a dependency or a crate
-//! the code goes by. So is a path led by `::`, in a `use` or in code; a
-//! path in code led by a name is read as from edition 2018, from the
-//! scopes it stands in. `use crate::`, `self::` and `super::` read as in
-//! every edition. A crate whose edition is unknown, one that takes its
-//! workspace root's where no read root states one, leaves each such first
-//! step unknown, never read as either edition.
+//! wherever it stands, a module in a function included: a name the root
+//! holds as an item or a module leads into the crate, one an `extern
+//! crate` binds out of it to that crate, one a `use` binds as that `use`'s
+//! first name leads ([`RootNames`]); a name it holds none of is read in
+//! the crates, as a dependency or a crate the code goes by, but where a
+//! glob of the root may bring it from the crate, where it leads nowhere an
+//! edge can tell. So is a path led by `::`, in a `use` or in code; a path
+//! in code led by a name is read as from edition 2018, from the scopes it
+//! stands in. `use crate::`, `self::` and `super::` read as in every
+//! edition. A crate whose edition is unknown, one whose manifest is
+//! unread, states an edition that is no string, or takes its workspace
+//! root's where no read root states one, leaves each such first step
+//! unknown, never read as either edition: a name of an unknown crate.
 
-use std::collections::BTreeMap;
+use std::collections::{BTreeMap, BTreeSet};
 
 use super::crates::Files;
 use super::imports::{Advance, At, Held, Meaning, Naming, Reader, Resolver, StepKey};
-use super::modules::ModuleKey;
+use super::macros::Macros;
+use super::modules::{ModuleKey, Modules};
 use super::places::{ModulePath, Place};
-use crate::code::index::{Before, Edition, Import, ImportKind, Lead, ReadFrom};
+use crate::code::index::{
+    Before, Binds, DefinitionKind, Edition, FileIndex, Import, ImportKind, Lead, ReadFrom, Segment,
+};
 use crate::code::parse::{Led, lead};
 
 /// How a first step's edition reads it, where it reads it apart from
@@ -78,78 +88,289 @@ pub(super) fn first_reads<'i>(
     reads
 }
 
-impl<'i> Resolver<'_, 'i> {
-    /// How `import`, an import of `file`, leads as an edge reads it: as
-    /// its index states, but where its crate's edition reads its first
-    /// step apart. There it leads into the crate where the crate's root
-    /// module holds its first name or a `#[macro_export]` macro puts it
-    /// there, and out of it where neither, in edition 2015; it is
-    /// unresolvable where the edition is unknown or the step stands in no
-    /// one module.
-    pub(super) fn lead_of(&self, file: &'i str, import: &Import) -> Lead {
-        let Some((_, index)) = self.files.get(file) else {
-            return import.lead;
+/// How each first step of `first_reads` leads, as an edge reads it: in
+/// edition 2015 as its name leads in the root module of its file's crate,
+/// one of `modules` ([`RootNames`]); unresolvable where the edition is
+/// unknown or the file is in no module. What each root holds is gathered
+/// once, and each name of it led once.
+pub(super) fn leads<'i>(
+    first_reads: &BTreeMap<StepKey<'i>, FirstRead>,
+    (files, modules): (&Files<'i>, &Modules<'i>),
+    macros: &Macros<'i>,
+) -> BTreeMap<StepKey<'i>, Lead> {
+    let mut roots: BTreeMap<ModuleKey<'i>, (RootNames<'i>, Followed<'i>)> = BTreeMap::new();
+    let mut leads = BTreeMap::new();
+    for (&(file, at), read) in first_reads {
+        let root = modules.of.get(&(file, None)).map(|&(root, _)| root);
+        let step = files
+            .get(file)
+            .and_then(|(_, index)| index.rust.steps.get(at));
+        let lead = match (read, root, step) {
+            (FirstRead::Root, Some(root), Some(step)) => {
+                let (names, led) = roots.entry((root, ModulePath::ROOT)).or_insert_with(|| {
+                    let names = RootNames::of(root, first_reads, (files, modules), macros);
+                    (names, BTreeMap::new())
+                });
+                names.lead(&step.segment, names.unheld, (led, macros))
+            }
+            (FirstRead::Root | FirstRead::Unknown, _, _) => Lead::Unresolvable,
         };
-        let first = index.rust.first_of(import.last);
-        let Some(read) = self.first_reads.get(&(file, first)) else {
-            return import.lead;
+        leads.insert((file, at), lead);
+    }
+    leads
+}
+
+/// How each name of a root module already followed leads.
+type Followed<'i> = BTreeMap<&'i str, Lead>;
+
+/// What a crate's root module holds of a name, as edition 2015 reads a
+/// first name in it.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+enum Holding<'i> {
+    /// An item or a module it defines: into the crate.
+    Item,
+    /// What leads as stated: an `extern crate`, out of the crate but for
+    /// `extern crate self`, or a `use` led by `crate`, `self` or `super`.
+    Stated(Lead),
+    /// A `use` whose first name, this, is read in the root too.
+    Use(&'i str),
+}
+
+/// What a crate's root module holds of each name, as edition 2015 reads
+/// a `use`'s first name, or one after `::`, there: an item or a module
+/// it defines leads into the crate, and so does a `#[macro_export]` macro
+/// of the name; an `extern crate` as it states, out of the crate; a `use`
+/// as its own first name leads, followed through the root's `use`s, each
+/// name once, a cycle unresolvable. Several bindings that are no item
+/// leave the name unresolvable. A name it holds none of leads out of the
+/// crate, or nowhere it can tell where a glob of the root may bring it
+/// from the crate, as may a macro invoked as an item.
+struct RootNames<'i> {
+    /// The root module's root, which the crate's macros are keyed by.
+    root: &'i str,
+    held: BTreeMap<&'i str, Vec<Holding<'i>>>,
+    /// How a name it holds none of leads.
+    unheld: Lead,
+}
+
+impl<'i> RootNames<'i> {
+    /// What the root module of `root`, one of `modules`, holds, read
+    /// from its holders in `files`, `first_reads` the steps read in it.
+    fn of(
+        root: &'i str,
+        first_reads: &BTreeMap<StepKey<'i>, FirstRead>,
+        (files, modules): (&Files<'i>, &Modules<'i>),
+        macros: &Macros<'i>,
+    ) -> Self {
+        let mut names = Self {
+            root,
+            held: BTreeMap::new(),
+            unheld: Lead::Name,
         };
-        let Some(step) = index.rust.steps.get(first) else {
-            return Lead::Unresolvable;
-        };
-        let module = match step.before {
-            Before::Start(scope) => self.modules.of.get(&(file, scope)),
-            // A first step is a path's start: no other step comes before it.
-            Before::Step(_) => None,
-        };
-        let (FirstRead::Root, Some(&(root, _))) = (read, module) else {
-            return Lead::Unresolvable;
-        };
-        let segment = step.segment.as_str();
-        let held = self.meaning((root, ModulePath::ROOT), segment);
-        let exported = self.names.macros.exported(root, segment);
-        match held {
-            Meaning::Name(Held::Neither) => match exported.is_empty() {
-                true => Lead::Name,
-                false => Lead::Crate,
-            },
-            Meaning::Name(Held::Defined(_) | Held::Bound(_) | Held::BoundSeveral(_))
-            | Meaning::Led(_)
-            | Meaning::AboveRoot
-            | Meaning::Hollow
-            | Meaning::Metavariable
-            | Meaning::Child(_)
-            | Meaning::ModuleOrItem(_) => Lead::Crate,
+        let mut globs = Vec::new();
+        let mut opaque = false;
+        let holders = modules.holders.get(&(root, ModulePath::ROOT));
+        for &(file, _) in holders
+            .into_iter()
+            .flatten()
+            .filter(|(_, scope)| scope.is_none())
+        {
+            if let Some(&(_, index)) = files.get(file) {
+                opaque |= index.rust.macro_modules().contains(&None);
+                names.add((file, index), first_reads, &mut globs);
+            }
+        }
+        // A glob's name led as though no glob may bring it: where one
+        // into the crate brings it, the root is opaque all the same.
+        let mut led = BTreeMap::new();
+        for glob in globs {
+            opaque |= match glob {
+                Holding::Item => true,
+                Holding::Stated(lead) => lead != Lead::Name,
+                Holding::Use(name) => {
+                    names.lead(name, Lead::Name, (&mut led, macros)) != Lead::Name
+                }
+            };
+        }
+        if opaque {
+            names.unheld = Lead::Unresolvable;
+        }
+        names
+    }
+
+    /// Add what `index`, the file at `file`, holds in its own module, the
+    /// root, `first_reads` the steps read in it: each name it defines or
+    /// binds, and to `globs` each of its globs.
+    fn add(
+        &mut self,
+        (file, index): (&'i str, &'i FileIndex),
+        first_reads: &BTreeMap<StepKey<'i>, FirstRead>,
+        globs: &mut Vec<Holding<'i>>,
+    ) {
+        for definition in &index.definitions {
+            let scope = index.scopes.get(definition.scope.at());
+            let Some((None, [Segment::Name(name)])) =
+                scope.map(|scope| (scope.parent, scope.name.as_slice()))
+            else {
+                continue;
+            };
+            if definition.kind != DefinitionKind::Reexport {
+                self.held.entry(name).or_default().push(Holding::Item);
+            }
+        }
+        for import in &index.rust.imports {
+            self.add_use((file, index), import, (first_reads, globs));
         }
     }
 
-    /// What `segment`, the first segment at the step `key`, in `module`,
-    /// reaches where its crate's edition reads it as `read` says: unknown,
-    /// or from the root module of `module`'s crate, as any next segment
-    /// for an edge, and for a reading of names what the root holds of it,
-    /// else what its globs bring, else the crates. Unknown where the step
-    /// stands in no one module.
+    /// Add what `import`, of `index`, the file at `file`, binds where it
+    /// is a `use` leaf or an `extern crate` of the file's own module, or
+    /// to `globs` the glob it is, `first_reads` the steps read in it.
+    fn add_use(
+        &mut self,
+        (file, index): (&'i str, &'i FileIndex),
+        import: &'i Import,
+        (first_reads, globs): (&BTreeMap<StepKey<'i>, FirstRead>, &mut Vec<Holding<'i>>),
+    ) {
+        let (ImportKind::Use(binds) | ImportKind::Reexport(binds) | ImportKind::ExternCrate(binds)) =
+            &import.kind
+        else {
+            return;
+        };
+        let first = index.rust.first_of(import.last);
+        let Some(step) = index
+            .rust
+            .steps
+            .get(first)
+            .filter(|step| step.before == Before::Start(None))
+        else {
+            return;
+        };
+        let holding = match (&import.kind, first_reads.contains_key(&(file, first))) {
+            (ImportKind::Use(_) | ImportKind::Reexport(_), true) => Holding::Use(&step.segment),
+            (ImportKind::Use(_) | ImportKind::Reexport(_), false)
+            | (ImportKind::ExternCrate(_) | ImportKind::Code, _) => Holding::Stated(import.lead),
+        };
+        let name = match binds {
+            Binds::Last => index
+                .rust
+                .steps
+                .get(import.last)
+                .map(|last| last.segment.as_str()),
+            Binds::Alias(name) => Some(name.as_str()),
+            Binds::Glob => {
+                globs.push(holding);
+                None
+            }
+            Binds::Nothing => None,
+        };
+        if let Some(name) = name {
+            self.held.entry(name).or_default().push(holding);
+        }
+    }
+
+    /// How `name` leads, `unheld` where the root holds none of it, each
+    /// name followed recorded in `led`, which it reads first, and
+    /// `macros` those of the root's crate.
+    fn lead(
+        &self,
+        name: &'i str,
+        unheld: Lead,
+        (led, macros): (&mut Followed<'i>, &Macros<'i>),
+    ) -> Lead {
+        let mut followed = BTreeSet::new();
+        let mut at = name;
+        let lead = loop {
+            if let Some(&lead) = led.get(at) {
+                break lead;
+            }
+            if !followed.insert(at) {
+                break Lead::Unresolvable;
+            }
+            if !macros.exported(self.root, at).is_empty() {
+                break Lead::Crate;
+            }
+            match self.held.get(at).map_or(&[][..], Vec::as_slice) {
+                [] => break unheld,
+                held if held.contains(&Holding::Item) => break Lead::Crate,
+                [Holding::Use(next)] => at = next,
+                [Holding::Stated(lead)] => break *lead,
+                // Several bindings of one name, `cfg` twins: none is the one.
+                _ => break Lead::Unresolvable,
+            }
+        };
+        led.extend(followed.into_iter().map(|name| (name, lead)));
+        lead
+    }
+}
+
+impl<'i> Resolver<'_, 'i> {
+    /// How `import`, an import of `file`, leads as an edge reads it: as
+    /// its index states, but where its crate's edition reads its first
+    /// step apart ([`super::held::HeldNames::lead`]).
+    pub(super) fn lead_of(&self, file: &'i str, import: &Import) -> Lead {
+        match self.files.get(file) {
+            Some((_, index)) => self
+                .names
+                .lead((file, index.rust.first_of(import.last)), import.lead),
+            None => import.lead,
+        }
+    }
+
+    /// Whether the edition of the crate of `file` reads the first step of
+    /// `import`, an import of it, and is unknown.
+    pub(super) fn edition_unknown(&self, file: &'i str, import: &Import) -> bool {
+        let first = self
+            .files
+            .get(file)
+            .map(|(_, index)| index.rust.first_of(import.last));
+        let read = first.and_then(|first| self.first_reads.get(&(file, first)));
+        read == Some(&FirstRead::Unknown)
+    }
+
+    /// What `segment`, the first segment at the step `key`, reaches where
+    /// its crate's edition reads it as `read` says: unknown; or from the
+    /// root module of its file's crate, where its name leads into the
+    /// crate or may, as any next segment for an edge, and for a reading
+    /// of names what the root holds of it, else what its globs bring,
+    /// else the crates; in the crates where it leads out of the crate.
     pub(super) fn by_edition(
         &self,
         read: FirstRead,
         key: StepKey<'i>,
-        module: Option<ModuleKey<'i>>,
         segment: &'i str,
     ) -> Advance<'i> {
-        let (FirstRead::Root, Some((root, _))) = (read, module) else {
+        let root = self.modules.of.get(&(key.0, None));
+        let (FirstRead::Root, Some(&(root, _))) = (read, root) else {
             return Advance::Known(At::NOWHERE);
         };
         let root = (root, ModulePath::ROOT);
-        match self.reader {
-            Reader::Edges => self.next(key.0, root, Naming::Open, segment),
-            Reader::Names(_) => self.in_module(key, root, segment),
+        match (self.names.lead(key, Lead::Crate), self.reader) {
+            (Lead::Name, _) => self.crates(key, Some(root), segment),
+            (Lead::Crate | Lead::Unresolvable, Reader::Edges) => {
+                self.next(key.0, root, Naming::Open, segment)
+            }
+            (Lead::Crate | Lead::Unresolvable, Reader::Names(_)) => {
+                // A name the root holds as nothing but a `#[macro_export]`
+                // macro's, as an edge reads it there.
+                let exported = match self.meaning(root, segment) {
+                    Meaning::Name(Held::Neither) => self.exported_step(root, segment),
+                    _ => None,
+                };
+                match exported {
+                    Some((position, naming)) => Advance::Known(At { position, naming }),
+                    None => self.in_module(key, root, segment),
+                }
+            }
         }
     }
 }
 
 #[cfg(test)]
 mod tests {
+    use super::super::entry::{Entry, FileFault};
     use super::super::tree::CodeTree;
+    use crate::code::index::{FileKind, IndexFault};
     use crate::code::testing::facts;
 
     /// A crate root that declares `a`, `b` and `c`.
@@ -303,7 +524,8 @@ mod tests {
     }
 
     /// A member that takes its workspace's edition: 2015 as the root
-    /// states it, then unknown where the root states none.
+    /// states it, then unknown where the root states none, as the crate
+    /// is that the path leads in.
     #[test]
     fn a_crate_that_takes_its_workspace_s_edition_reads_it_and_is_unknown_without_one() {
         let manifest = "[package]\nname = \"app\"\nedition.workspace = true\n\
@@ -324,19 +546,46 @@ mod tests {
         assert_eq!(
             with_root("[workspace]\n"),
             [
-                "app/src/a.rs:1 Unknown { cause: UnknownName, spelled: \"b::f\" }",
-                "app/src/c/d.rs:1 Unknown { cause: UnknownName, spelled: \"b::f\" }"
+                "app/src/a.rs:1 Unknown { cause: UnknownCrate, spelled: \"b::f\" }",
+                "app/src/c/d.rs:1 Unknown { cause: UnknownCrate, spelled: \"b::f\" }"
             ]
+        );
+    }
+
+    /// A crate whose manifest has no index has no edition it can tell.
+    #[test]
+    fn a_use_path_of_a_crate_whose_manifest_is_unread_is_of_an_unknown_crate() {
+        let files = [
+            ("Cargo.toml", ""),
+            ("src/lib.rs", LIB),
+            ("src/a.rs", "use b::f;\n"),
+            ("src/b.rs", ""),
+        ];
+        let refused = Entry::File {
+            kind: FileKind::Toml,
+            lines: None,
+            index: Err(FileFault::Index(IndexFault::TooLarge { bytes: 1, max: 0 })),
+        };
+        // The walk takes the manifest, which has no index.
+        let facts = facts(&files, &[("Cargo.toml", refused)]);
+        let tree = CodeTree::of(&facts, []);
+        let names = tree.names();
+
+        assert_eq!(
+            names
+                .written
+                .get("src/a.rs")
+                .map(|names| format!("{:?}", names[0].node)),
+            Some("Unknown { cause: UnknownCrate, spelled: \"b::f\" }".to_owned())
         );
     }
 
     /// `crate::facade::f` through `pub use b::f;` in 2015 and
     /// `pub use crate::b::f;` in 2018, `b` a root module: a rule judges
-    /// both on the facade's file, which binds the name; an edge follows
-    /// the 2018 one to `b.rs` and ends the 2015 one at the facade, as an
-    /// edge reads what a `use` led by a name binds as an item of its file.
+    /// both on the facade's file, which binds the name, and an edge
+    /// follows both to `b.rs`.
     #[test]
-    fn a_re_export_led_by_a_root_module_s_name_ends_an_edge_at_its_facade_in_2015() {
+    fn a_re_export_led_by_a_root_module_s_name_is_followed_as_one_led_by_crate() {
         let lib = "pub mod a;\npub mod b;\npub mod c;\npub mod facade;\n";
         let a = "pub fn g() {\n    crate::facade::f();\n}\n";
         let read_with = |manifest, facade| {
@@ -344,27 +593,161 @@ mod tests {
             files.push(("src/facade.rs".to_owned(), facade));
             read(&files)
         };
-        let (names_2015, edges_2015) = read_with(EDITION_2015, "pub use b::f;\n");
-        let (names_2018, edges_2018) = read_with(EDITION_2018, "pub use crate::b::f;\n");
+        let edition_2015 = read_with(EDITION_2015, "pub use b::f;\n");
+        let edition_2018 = read_with(EDITION_2018, "pub use crate::b::f;\n");
 
-        assert_eq!(names_2015, names_2018);
+        assert_eq!(edition_2015, edition_2018);
+        assert_eq!(
+            edition_2015,
+            (
+                vec![
+                    "src/a.rs:2 Node(\"src/facade.rs\")".to_owned(),
+                    "src/c/d.rs:2 Node(\"src/facade.rs\")".to_owned()
+                ],
+                vec![
+                    "src/a.rs -> src/b.rs 1".to_owned(),
+                    "src/c/d.rs -> src/b.rs 1".to_owned()
+                ]
+            )
+        );
+    }
+
+    /// [`LIB`] declaring `m` too.
+    const LIB_AND_M: &str = "pub mod a;\npub mod b;\npub mod c;\npub mod m;\n";
+
+    /// [`package`] whose root is `lib`, with `m/mod.rs`, which declares
+    /// `deep`, and `m/deep.rs`, which defines `f` and `leaf`, an inline
+    /// module.
+    fn with_m<'f>(manifest: &'f str, lib: &'f str, a: &'f str) -> Vec<(String, &'f str)> {
+        let mut files = package("", manifest, lib, a);
+        files.push(("src/m/mod.rs".to_owned(), "pub mod deep;\n"));
+        files.push((
+            "src/m/deep.rs".to_owned(),
+            "pub mod leaf {\n    pub fn f() {}\n}\npub fn f() {}\n",
+        ));
+        files
+    }
+
+    /// A glob led by a root module's name brings what that module holds,
+    /// as one led by `crate` does.
+    #[test]
+    fn a_2015_glob_led_by_a_root_module_s_name_brings_its_names() {
+        let a = "pub fn g() {\n    deep::f();\n}\n";
+        let (names_2015, edges_2015) =
+            read(&with_m(EDITION_2015, LIB_AND_M, &format!("use m::*;\n{a}")));
+        let (names_2018, edges_2018) = read(&with_m(
+            EDITION_2018,
+            LIB_AND_M,
+            &format!("use crate::m::*;\n{a}"),
+        ));
+
+        assert_eq!((&names_2015, &edges_2015), (&names_2018, &edges_2018));
         assert_eq!(
             names_2015,
             [
-                "src/a.rs:2 Node(\"src/facade.rs\")",
-                "src/c/d.rs:2 Node(\"src/facade.rs\")"
+                "src/a.rs:1 Node(\"src/m/mod.rs\")",
+                "src/a.rs:3 Node(\"src/m/deep.rs\")",
+                "src/c/d.rs:1 Node(\"src/m/mod.rs\")",
+                "src/c/d.rs:3 Node(\"src/m/deep.rs\")",
             ]
         );
+    }
+
+    /// The root binds `d` by a `use` led by a root module's name, and
+    /// globs it: a 2015 `use` reads a name the glob brings, and so does
+    /// one in a module inside a function, whose path starts at the root
+    /// all the same.
+    #[test]
+    fn a_2015_use_path_reads_what_a_root_glob_through_a_root_use_brings() {
+        let lib = "pub mod a;\npub mod b;\npub mod c;\npub mod m;\n\
+                   pub use m::deep as d;\npub use d::*;\n";
+        let a = "use leaf::f;\npub fn g() {\n    mod inner {\n        use m::deep::leaf::f;\n    }\n}\n";
+        let (names, _) = read(&with_m(EDITION_2015, lib, a));
+
         assert_eq!(
-            edges_2015,
+            names,
             [
-                "src/a.rs -> src/facade.rs 1",
-                "src/c/d.rs -> src/facade.rs 1"
+                "src/a.rs:1 Node(\"src/m/deep.rs\")",
+                "src/a.rs:4 Node(\"src/m/deep.rs\")",
+                "src/c/d.rs:1 Node(\"src/m/deep.rs\")",
+                "src/c/d.rs:4 Node(\"src/m/deep.rs\")",
             ]
         );
+    }
+
+    /// `kit` an `extern crate` of the root binds, by its name and by an
+    /// alias: the dependency, which no edge goes into.
+    #[test]
+    fn a_2015_use_path_led_by_a_root_extern_crate_names_that_crate() {
+        let by_name = "pub mod a;\npub mod b;\npub mod c;\nextern crate kit;\n";
+        let by_alias = "pub mod a;\npub mod b;\npub mod c;\nextern crate kit as k;\n";
+        let (names, edges) = read(&package("", EDITION_2015, by_name, "use kit::f;\n"));
+
         assert_eq!(
-            edges_2018,
-            ["src/a.rs -> src/b.rs 1", "src/c/d.rs -> src/b.rs 1"]
+            (&names, &edges),
+            (
+                &read(&package("", EDITION_2015, by_alias, "use k::f;\n")).0,
+                &Vec::new()
+            )
+        );
+        assert_eq!(
+            names,
+            ["src/a.rs:1 Node(\"kit\")", "src/c/d.rs:1 Node(\"kit\")"]
+        );
+    }
+
+    /// A name the root holds by no item and no `use` but may by a glob is
+    /// read as one led by `crate` is: an edge that does not resolve.
+    #[test]
+    fn a_2015_use_path_through_a_root_glob_is_unresolved_as_one_led_by_crate() {
+        let unresolved = |manifest, a| {
+            let lib = "pub mod a;\npub mod b;\npub mod c;\npub mod m;\npub use m::*;\n";
+            let files = with_m(manifest, lib, a);
+            let files: Vec<(&str, &str)> = files
+                .iter()
+                .map(|(path, text)| (path.as_str(), *text))
+                .collect();
+            let facts = facts(&files, &[]);
+            let tree = CodeTree::of(&facts, []);
+            let lines = tree.unresolved_imports("src/a.rs").into_iter();
+            (
+                lines.map(|import| import.line).collect::<Vec<_>>(),
+                tree.spelled_imports(),
+            )
+        };
+
+        let edition_2015 = unresolved(EDITION_2015, "use deep::f;\n");
+
+        assert_eq!(
+            edition_2015,
+            unresolved(EDITION_2018, "use crate::deep::f;\n")
+        );
+        assert_eq!(edition_2015.0, [1]);
+    }
+
+    /// `b.rs` exports `mm`: a `use` of it led by its name, a path to it
+    /// led by `crate` and its name alone name the file that defines it.
+    #[test]
+    fn a_2015_path_to_an_exported_macro_names_the_file_that_defines_it() {
+        let a = "use mm;\npub fn g() {\n    crate::mm!();\n    mm!();\n}\n";
+        let mut files = package("", EDITION_2015, LIB, a);
+        for (path, text) in &mut files {
+            if path == "src/b.rs" {
+                *text = "#[macro_export]\nmacro_rules! mm {\n    () => {};\n}\n";
+            }
+        }
+        let (names, _) = read(&files);
+
+        assert_eq!(
+            names,
+            [
+                "src/a.rs:1 Node(\"src/b.rs\")",
+                "src/a.rs:3 Node(\"src/b.rs\")",
+                "src/a.rs:4 Node(\"src/b.rs\")",
+                "src/c/d.rs:1 Node(\"src/b.rs\")",
+                "src/c/d.rs:3 Node(\"src/b.rs\")",
+                "src/c/d.rs:4 Node(\"src/b.rs\")",
+            ]
         );
     }
 

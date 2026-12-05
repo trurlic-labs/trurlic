@@ -36,6 +36,10 @@ pub(super) const fn edition_code(edition: Option<Edition>) -> u8 {
     }
 }
 
+/// The code of a package's `edition.workspace = true`, past every
+/// edition's.
+pub(super) const WORKSPACE_EDITION: u8 = 3;
+
 /// A target kind's code: its place in [`TargetKind::ALL`].
 pub(super) fn target_kind_code(kind: TargetKind) -> u8 {
     place_in(&TargetKind::ALL, &kind)

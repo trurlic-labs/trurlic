@@ -16,6 +16,7 @@ use crate::code::index::scope::{MAX_NESTING, Scope, ScopeId};
 use crate::code::index::span::{Span, SpanHash};
 use crate::code::index::symbol::Segment;
 
+use super::codes::WORKSPACE_EDITION;
 use super::room::{DEPTH_BYTES, block, max_entry_bytes};
 
 /// The index `bytes` hold for a file of `kind` of `source_bytes` bytes;
@@ -428,10 +429,10 @@ impl<'b> Reader<'b> {
             _ => return None,
         };
         let path = self.optional_text()?;
-        let count = self.items::<String>()?;
+        let count = self.items::<(String, Role)>()?;
         let mut cfg_paths = Vec::with_capacity(count);
         for _ in 0..count {
-            cfg_paths.push(self.text()?);
+            cfg_paths.push((self.text()?, role_of(self.byte()?)?));
         }
         Some(ModuleFile {
             scope,
@@ -460,9 +461,9 @@ impl<'b> Reader<'b> {
     fn package(&mut self) -> Option<Package> {
         let name = self.optional_text()?;
         let workspace = self.optional_text()?;
-        let edition = match edition_of(self.byte()?)? {
-            Some(edition) => PackageEdition::Own(edition),
-            None => PackageEdition::Workspace,
+        let edition = match self.byte()? {
+            WORKSPACE_EDITION => PackageEdition::Workspace,
+            code => PackageEdition::Own(edition_of(code)?),
         };
         let count = self.items::<Target>()?;
         let mut targets = Vec::with_capacity(count);

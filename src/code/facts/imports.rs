@@ -462,10 +462,10 @@ impl<'t, 'i> Resolver<'t, 'i> {
         };
         let (module, naming) = match step.before {
             Before::Start(scope) => {
-                let module = self.modules.of.get(&(file, scope)).copied();
                 if let Some(read) = self.first_reads.get(&(file, at)) {
-                    return self.by_edition(*read, (file, at), module, &step.segment);
+                    return self.by_edition(*read, (file, at), &step.segment);
                 }
+                let module = self.modules.of.get(&(file, scope)).copied();
                 return match (self.reader, module) {
                     (Reader::Edges, Some(module)) => {
                         self.next(file, module, Naming::Open, &step.segment)

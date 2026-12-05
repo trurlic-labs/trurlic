@@ -7,6 +7,7 @@ use crate::code::index::import::{
     Before, Binds, FirstStep, Import, ImportKind, Invocation, Lead, LocalBinding, LocalBound,
     PathStep, ReadFrom,
 };
+use crate::code::index::kinds::Role;
 use crate::code::index::manifest::{
     Dependency, DependencySource, Manifest, Package, PackageEdition, Target, TargetKind,
     WorkspaceDependency,
@@ -16,8 +17,8 @@ use crate::code::index::span::{Span, SpanHash};
 use crate::code::index::symbol::Segment;
 
 use super::codes::{
-    dependency_kind_code, doc_code, edition_code, kind_code, role_code, self_type_code,
-    target_kind_code, test_mark_code, visibility_code,
+    WORKSPACE_EDITION, dependency_kind_code, doc_code, edition_code, kind_code, role_code,
+    self_type_code, target_kind_code, test_mark_code, visibility_code,
 };
 use super::room::{DEPTH_BYTES, block};
 
@@ -78,7 +79,10 @@ impl Measure {
 
     /// `module`, each of its `cfg_attr` paths a value of its collection.
     pub(in crate::code::index) fn module_file(module: &ModuleFile) -> usize {
-        let slots = module.cfg_paths.len().saturating_mul(size_of::<String>());
+        let slots = module
+            .cfg_paths
+            .len()
+            .saturating_mul(size_of::<(String, Role)>());
         Self::of(size_of::<ModuleFile>().saturating_add(slots), |out| {
             out.module_file(module);
         })
@@ -306,10 +310,9 @@ impl<S: Sink> Writer<S> {
     fn package(&mut self, package: &Package) {
         self.optional_text(package.name.as_deref());
         self.optional_text(package.workspace.as_deref());
-        // 0, the code of no edition, for the workspace's.
         self.byte(match package.edition {
-            PackageEdition::Own(edition) => edition_code(Some(edition)),
-            PackageEdition::Workspace => edition_code(None),
+            PackageEdition::Own(edition) => edition_code(edition),
+            PackageEdition::Workspace => WORKSPACE_EDITION,
         });
         self.number(package.targets.len());
         for target in &package.targets {
@@ -391,14 +394,16 @@ impl<S: Sink> Writer<S> {
     }
 
     /// A module file: its scope, a byte of its role in bit 0 and its
-    /// `#[macro_use]` in bit 1, then its paths.
+    /// `#[macro_use]` in bit 1, then its paths, each a `cfg_attr` names
+    /// with a byte of its file's role.
     fn module_file(&mut self, module: &ModuleFile) {
         self.number(module.scope.at());
         self.byte(role_code(module.role) | u8::from(module.macro_use) << 1);
         self.optional_text(module.path.as_deref());
         self.number(module.cfg_paths.len());
-        for path in &module.cfg_paths {
+        for (path, role) in &module.cfg_paths {
             self.text(path);
+            self.byte(role_code(*role));
         }
     }
 
