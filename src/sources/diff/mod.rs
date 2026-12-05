@@ -8,3 +8,4 @@ mod held;
 mod sides;
 
 pub(crate) use change::{ChangeFacts, ChangeSources, Compare, Written, change, judged_side};
+pub(crate) use graph_files::CommitGates;

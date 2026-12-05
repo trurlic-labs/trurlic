@@ -9,25 +9,37 @@
 //! commit makes, as the review lists them with their restore: a revision,
 //! a removal or a merge waiting for the owner, or a file deleted. An error
 //! of `check` and a pending change refuse the commit where
-//! `[hooks] commit` blocks.
+//! `[hooks] commit` blocks: the stricter of its mode at `HEAD` and the one
+//! the commit holds, so no commit lowers its own gate.
 
 use std::collections::BTreeSet;
 
 use crate::Error;
 use crate::lint::Severity;
 use crate::review::{self, Touched, Unread};
-use crate::sources::{self, ChangeFacts, Compare};
-use crate::store::{Decision, ProjectState, RemovalKind, Store, Waits};
+use crate::sources::{self, ChangeFacts, ChangeSources, CommitGates, Compare};
+use crate::store::{CommitGate, Decision, ProjectState, RemovalKind, Store, Waits};
 
 use super::check::commit_verdict;
 use super::review::{AcceptedItem, accepted_items};
 
-/// What the gate finds of a commit, a line each, in the order printed:
-/// `check`'s findings by severity, then the pending changes the commit
-/// touches, then the accepted decisions it changed.
+/// What the gate finds of a commit, a line each, in the order printed: a
+/// change of the mode, then `check`'s findings by severity, then the
+/// pending changes the commit touches, then the accepted decisions it
+/// changed.
 #[derive(Debug)]
 pub(crate) struct Gate {
+    /// The mode that judges the commit.
+    pub(crate) mode: CommitGate,
     pub(crate) lines: Vec<GateLine>,
+}
+
+/// A commit the gate could not judge, for `error`, and the mode that
+/// judges it; `None` where no mode could be read.
+#[derive(Debug)]
+pub(crate) struct Unjudged {
+    pub(crate) mode: Option<CommitGate>,
+    pub(crate) error: Box<Error>,
 }
 
 /// One finding of the gate.
@@ -40,6 +52,8 @@ pub(crate) struct GateLine {
 /// What a line of the gate states.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub(crate) enum LineKind {
+    /// The commit changes `[hooks] commit`.
+    Hooks,
     /// What `check` finds, with its severity.
     Check(Severity),
     /// A pending change of a decision that asks the owner first, which the
@@ -56,12 +70,13 @@ impl LineKind {
     pub(crate) const fn refuses(self) -> bool {
         match self {
             Self::Check(Severity::Error) | Self::Pending => true,
-            Self::Check(Severity::Warning | Severity::Note) | Self::Accepted => false,
+            Self::Hooks | Self::Check(Severity::Warning | Severity::Note) | Self::Accepted => false,
         }
     }
 
     pub(crate) const fn as_str(self) -> &'static str {
         match self {
+            Self::Hooks => "hooks",
             Self::Check(severity) => severity.as_str(),
             Self::Pending => "pending",
             Self::Accepted => "accepted",
@@ -77,14 +92,42 @@ impl Gate {
 }
 
 /// What the gate finds of the commit the index of the repository holding
-/// `store`'s code root stages against `HEAD`. Fails as a staged review
+/// `store`'s code root stages against `HEAD`, and the mode that judges it,
+/// the stricter of `HEAD`'s and the commit's. Fails as a staged review
 /// fails: no git work tree holds the code root, git fails or a hook names
 /// an index elsewhere, or a graph file cannot be read; and where the index
 /// holds a path unmerged or a graph file that does not read as its kind.
-pub(crate) fn gate(store: &Store) -> Result<Gate, Error> {
+/// A failure before the two sides are read is judged by the mode the
+/// disk's `project.toml` states, the one mode left to read.
+pub(crate) fn gate(store: &Store) -> Result<Gate, Unjudged> {
     // The gate reports no interdiff under `shared`: its history is not read.
     let staged = Compare::Staged { base: None };
-    let (facts, mut sources) = sources::change(store, staged, &[], None)?;
+    let (facts, sources) = sources::change(store, staged, &[], None).map_err(|error| Unjudged {
+        mode: store.commit_gate().ok(),
+        error: Box::new(error),
+    })?;
+    let gates = facts.commit_gates;
+    let mode = gates.before.max(gates.after);
+    match findings(store, facts, sources) {
+        Ok(found) => Ok(Gate {
+            mode,
+            lines: mode_line(gates, mode).into_iter().chain(found).collect(),
+        }),
+        Err(error) => Err(Unjudged {
+            mode: Some(mode),
+            error: Box::new(error),
+        }),
+    }
+}
+
+/// What the gate finds of `facts`, the staged change, from its `sources`,
+/// but a change of the mode. Fails where the change is no commit the gate
+/// judges ([`judgeable`]) or git cannot read the side before.
+fn findings(
+    store: &Store,
+    facts: ChangeFacts,
+    mut sources: ChangeSources,
+) -> Result<Vec<GateLine>, Error> {
     judgeable(&facts)?;
     let ChangeFacts {
         mut changes,
@@ -126,7 +169,7 @@ pub(crate) fn gate(store: &Store) -> Result<Gate, Error> {
         let items = accepted_items(store, shared, &accepted);
         lines.extend(items.into_iter().map(accepted_line));
     }
-    Ok(Gate { lines })
+    Ok(lines)
 }
 
 /// Fails where `facts`, a staged change, is no commit the gate judges: its
@@ -151,6 +194,21 @@ fn judgeable(facts: &ChangeFacts) -> Result<(), Error> {
         true => Ok(()),
         false => Err(Error::IndexUnmerged(unmerged)),
     }
+}
+
+/// The line of `gates`, `[hooks] commit` at `HEAD` and in the commit,
+/// where the commit changes it, naming `mode`, the one that judges it;
+/// `None` where it does not.
+fn mode_line(gates: CommitGates, mode: CommitGate) -> Option<GateLine> {
+    (gates.before != gates.after).then(|| GateLine {
+        kind: LineKind::Hooks,
+        text: format!(
+            "the commit changes `[hooks] commit` from {:?} to {:?}; the stricter, {:?}, judges it",
+            gates.before.as_str(),
+            gates.after.as_str(),
+            mode.as_str()
+        ),
+    })
 }
 
 /// The line of `touched` where it asks the owner first and waits in

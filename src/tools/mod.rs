@@ -35,7 +35,7 @@ pub(crate) use accept::{
 pub(crate) use accept::{Choice, FormAnswer};
 pub(crate) use apply::{APPLY, AcceptedChange, Answer, Change, Duplicates, SharedAnchor};
 pub(crate) use brief::{BRIEF, depth_names};
-pub(crate) use gate::gate;
+pub(crate) use gate::{Unjudged, gate};
 pub(crate) use map::{DECISIONS, FRAME, MAP, SEARCH};
 pub(crate) use registry::{TOOLS, listed};
 pub(crate) use result::{ResultKind, ToolError, ToolResult};

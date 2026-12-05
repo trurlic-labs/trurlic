@@ -2,8 +2,8 @@
 //! project's diff changed, with their blobs at the base, and the graph
 //! files the side after holds otherwise than the disk; the side after's
 //! graph read with those in place, or the disk's where one does not read
-//! as its kind; and the graph's two sides, from that diff or, under
-//! `shared`, from its own history.
+//! as its kind; the graph's two sides, from that diff or, under `shared`,
+//! from its own history; and `[hooks] commit` on each side.
 
 use std::collections::{BTreeMap, BTreeSet};
 
@@ -11,8 +11,8 @@ use crate::git::renames::Blobs;
 use crate::git::{DiffFacts, Held, Mode, Side};
 use crate::review::GraphSides;
 use crate::store::{
-    DECISIONS_DIR, Decision, GraphRange, Overlay, Placement, ProjectState, STORE_DIR, Store,
-    parse_decision,
+    CommitGate, DECISIONS_DIR, Decision, GraphRange, Overlay, PROJECT_FILE, Placement,
+    ProjectState, STORE_DIR, Store, parse_decision,
 };
 use crate::{Error, Result};
 
@@ -73,6 +73,16 @@ pub(super) fn side_after(
     }
 }
 
+/// The blob of `side` where it holds a file; `None` where it holds none,
+/// a link or a submodule.
+fn file_blob(side: &Side) -> Option<String> {
+    match side {
+        // clone: the files outlive the diff.
+        Side::Blob(Mode::File { .. }, id) => Some(id.clone()),
+        Side::Blob(..) | Side::Absent | Side::Disk(_) | Side::Untracked | Side::Unmerged => None,
+    }
+}
+
 /// The graph's files a change holds, where the project's diff holds them.
 #[derive(Default)]
 pub(super) struct GraphFiles {
@@ -84,6 +94,16 @@ pub(super) struct GraphFiles {
     /// The blob of each graph file the side after holds otherwise than the
     /// disk, by path from the graph's root; `None` where it holds none.
     after: BTreeMap<String, Option<String>>,
+    /// The blob of `project.toml` at the base, where the change changed
+    /// it; `None` inside where the base holds no file there.
+    project: Option<Option<String>>,
+}
+
+/// `[hooks] commit` on the two sides of a change.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub(crate) struct CommitGates {
+    pub(crate) before: CommitGate,
+    pub(crate) after: CommitGate,
 }
 
 impl GraphFiles {
@@ -100,8 +120,14 @@ impl GraphFiles {
     }
 
     /// Note each decision file `diff` changed: its blob at the base under
-    /// the name it had there, the names it is changed under, and a rename.
+    /// the name it had there, the names it is changed under, and a rename;
+    /// and the base's blob of `project.toml`, where it changed.
     fn changed_in(&mut self, diff: &DiffFacts) {
+        let project = format!("{STORE_DIR}/{PROJECT_FILE}");
+        self.project = diff
+            .paths()
+            .get(project.as_str())
+            .map(|changed| file_blob(changed.before));
         let decisions = format!("{STORE_DIR}/{DECISIONS_DIR}/");
         let name = |path: &str| -> Option<String> {
             let stem = path
@@ -116,16 +142,7 @@ impl GraphFiles {
             let Some(was) = from.clone().or_else(|| to.clone()) else {
                 continue;
             };
-            let blob = match &change.before {
-                // clone: the files outlive the diff.
-                Side::Blob(Mode::File { .. }, id) => Some(id.clone()),
-                Side::Blob(..)
-                | Side::Absent
-                | Side::Disk(_)
-                | Side::Untracked
-                | Side::Unmerged => None,
-            };
-            files.before.insert(was, blob);
+            files.before.insert(was, file_blob(&change.before));
             // clone: the name keys each map it is in.
             files.changed.extend(to.clone());
             if let Some(from) = from {
@@ -166,7 +183,25 @@ impl GraphFiles {
         let before = self.before.values().flatten();
         before
             .chain(self.after.values().flatten())
+            .chain(self.project.iter().flatten())
             .map(String::as_str)
+    }
+
+    /// `[hooks] commit` on each side, read from `blobs`, as the side's
+    /// `project.toml` states it ([`CommitGate::stated_in`]), the default
+    /// where it holds none. A side whose `project.toml` is the disk's, as
+    /// every side is where the project's diff does not hold the graph,
+    /// states `disk`, the mode of the disk's.
+    pub(super) fn commit_gates(&self, blobs: &Blobs, disk: CommitGate) -> CommitGates {
+        let stated = |id: &Option<String>| {
+            let bytes = id.as_deref().and_then(|id| blobs.get(id));
+            bytes.map_or_else(CommitGate::default, CommitGate::stated_in)
+        };
+        let after = self.after.get(PROJECT_FILE).map_or(disk, stated);
+        CommitGates {
+            before: self.project.as_ref().map_or(after, stated),
+            after,
+        }
     }
 
     /// The bytes of the graph files of the side after, from `blobs`.

@@ -9,6 +9,7 @@ use std::ffi::OsString;
 use std::path::{Path, PathBuf};
 use std::process::Output;
 
+use crate::golden::assert_golden;
 use crate::harness::{Project, decision, git, isolated_git, trurlic};
 
 /// What `src/a.rs` holds when it names nothing.
@@ -208,6 +209,43 @@ fn a_commit_that_breaks_an_accepted_rule_is_reported_and_made_where_the_gate_rep
     let text = stderr(&output);
     assert!(text.contains("a-names-nothing"), "{text}");
     assert!(text.contains("trurlic review --staged"), "{text}");
+}
+
+/// A commit that stages `[hooks] commit = "report"` beside a break is
+/// judged by the `"block"` at `HEAD`, and its output names the change.
+#[test]
+fn a_commit_that_stages_report_beside_a_break_is_refused_where_head_blocks() {
+    let project = gated("block", "accepted");
+    let before = head(project.path());
+    let toml = project.read("project.toml");
+    let reporting = toml.replace("\n[hooks]\ncommit = \"block\"\n", "");
+    assert_ne!(reporting, toml, "no [hooks] table to take out:\n{toml}");
+    project.write("project.toml", &reporting);
+    project.source("src/a.rs", BREAKING);
+    git(project.path(), &["add", "--all"]);
+
+    let output = commit(project.path(), &[]);
+
+    assert_refused(&output, project.path(), &before);
+    assert_golden("hook_mode_lowered.txt", &stderr(&output));
+}
+
+#[test]
+fn a_commit_that_stages_block_beside_a_break_is_refused_where_head_reports() {
+    let project = gated("report", "accepted");
+    let before = head(project.path());
+    blocking(&project);
+    project.source("src/a.rs", BREAKING);
+    git(project.path(), &["add", "--all"]);
+
+    let output = commit(project.path(), &[]);
+
+    assert_refused(&output, project.path(), &before);
+    let text = stderr(&output);
+    assert!(
+        text.contains("hooks: the commit changes `[hooks] commit` from \"report\" to \"block\""),
+        "{text}"
+    );
 }
 
 #[test]

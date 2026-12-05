@@ -53,8 +53,8 @@ impl Store {
     }
 
     /// What the commit gate does, as the disk's `project.toml` states it,
-    /// read as [`load_project`](Self::load_project) reads it: the one
-    /// file a gate must read to know whether a failure refuses the commit.
+    /// read as [`load_project`](Self::load_project) reads it: the mode of
+    /// a commit the gate failed to read the two sides of.
     pub(crate) fn commit_gate(&self) -> Result<CommitGate> {
         Ok(self.load_project()?.hooks.commit)
     }

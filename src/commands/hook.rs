@@ -9,9 +9,12 @@
 //! Under `[hooks] commit = "report"` it prints what it finds and lets
 //! every commit through; under `"block"` it refuses a commit any line of
 //! which refuses, an error of `check` or a pending change of a decision
-//! that asks the owner first, and one it could not judge. A
-//! `project.toml` it cannot read leaves the mode unknown: it prints why
-//! and lets the commit through, as `check` names the fault.
+//! that asks the owner first, and one it could not judge. The mode is the
+//! stricter of the one at `HEAD` and the one the commit holds
+//! ([`tools::gate`]). Where it fails before it reads them, the disk's
+//! `project.toml` states the mode, and one it cannot read leaves the mode
+//! unknown: it prints why and lets the commit through, as `check` names
+//! the fault.
 //!
 //! A refusal exits [`REFUSED`] and nothing else does: the hook takes every
 //! other status, clap's usage status 2 from a `trurlic` with no gate among
@@ -24,7 +27,7 @@ use crate::Error;
 use crate::console::diag;
 use crate::discovery::discover;
 use crate::store::{CommitGate, visible};
-use crate::tools;
+use crate::tools::{self, Unjudged};
 
 use super::graph_name;
 
@@ -50,13 +53,9 @@ fn judged(cwd: &Path) -> ExitCode {
         Err(Error::StoreNotFound(_)) => return ExitCode::SUCCESS,
         Err(error) => return unchecked(None, error),
     };
-    let mode = match store.commit_gate() {
-        Ok(mode) => mode,
-        Err(error) => return unchecked(None, error),
-    };
     let gate = match tools::gate(&store) {
         Ok(gate) => gate,
-        Err(error) => return unchecked(Some(mode), error),
+        Err(Unjudged { mode, error }) => return unchecked(mode, *error),
     };
     if gate.lines.is_empty() {
         return ExitCode::SUCCESS;
@@ -69,7 +68,7 @@ fn judged(cwd: &Path) -> ExitCode {
     for line in &gate.lines {
         diag!("  {}: {}", line.kind.as_str(), visible(&line.text));
     }
-    match (mode, gate.refusing()) {
+    match (gate.mode, gate.refusing()) {
         (CommitGate::Block, refusing @ 1..) => refused(&Error::CommitRefused(refusing)),
         (CommitGate::Block | CommitGate::Report, _) => {
             diag!("trurlic: `trurlic review --staged` shows the decisions the commit touches");

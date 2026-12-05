@@ -40,7 +40,9 @@ pub(crate) use anchors::{
     CheckedTree, Seen, UnreadLine, UnreadWorktree, checked_findings, checked_tree, planned,
     still_holding, tree_findings, tree_rules,
 };
-pub(crate) use diff::{ChangeFacts, ChangeSources, Compare, Written, change, judged_side};
+pub(crate) use diff::{
+    ChangeFacts, ChangeSources, CommitGates, Compare, Written, change, judged_side,
+};
 pub(crate) use map::{
     AnchorDefinition, AnchorReading, AnchoredDecision, CargoTarget, Child, CrateRole,
     CrateStanding, DEFINITION_KINDS, DecisionCounts, Definitions, Dependencies, Dependency,
