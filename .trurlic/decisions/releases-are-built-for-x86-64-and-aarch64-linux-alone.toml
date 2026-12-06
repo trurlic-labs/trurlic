@@ -1,13 +1,13 @@
 component = "project"
 choice = "A release builds the x86_64 and aarch64 linux-gnu targets on Ubuntu 22.04 runners, and install.sh refuses every other target"
-reason = "Every CI job runs on Linux, so a binary for macOS or Windows ships untested. Each target builds natively on ubuntu-22.04 or ubuntu-22.04-arm, so the binary needs glibc 2.35 or newer. install.sh refuses another target before it downloads anything, and names cargo install --locked --git. The cfg(windows) and cfg(not(unix)) code stays, so a build from source on another system still works. No test holds the targets a release builds or the ones install.sh refuses, so only review checks this decision."
+reason = "Every CI job runs on Linux, so a binary for macOS or Windows ships untested. Each target builds natively on ubuntu-22.04 or ubuntu-22.04-arm, so the binary needs glibc 2.35 or newer. install.sh refuses another target before it downloads anything, and names cargo install --locked --git. The cfg(windows) and cfg(not(unix)) code is kept for a build from source on another system, but no job builds or tests it there. No test holds the targets a release builds or the ones install.sh refuses, so only review checks this decision."
 alternatives = [
     "Keep the macOS and Windows targets: no CI job runs the tests there, so each such binary ships untested",
     "Remove the non-Unix code with the targets: a build from source on another system then fails",
     "Build on ubuntu-latest: the glibc floor then moves with the runner image, and the binary does not start on Ubuntu 22.04, Debian 12 or RHEL 9",
 ]
 status = "proposed"
-origin = "install.sh installs where gh is logged out"
+origin = "record the wasm spike and what the non-Unix source is"
 created = "2026-12-04T17:11:57.174902750Z"
 anchors = [
     { file = ".github/workflows/release.yml" },

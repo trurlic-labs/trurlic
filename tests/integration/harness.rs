@@ -273,7 +273,13 @@ pub fn git(dir: &Path, args: &[&str]) -> Output {
 /// A `git` command in `dir` that reads neither the user's nor the system's
 /// configuration and no repository the test process's environment names.
 pub fn isolated_git(dir: &Path) -> Command {
-    let mut command = Command::new("git");
+    isolated("git", dir)
+}
+
+/// `program` run in `dir` with the environment of [`isolated_git`], so a
+/// shell's script runs every git of its own as that one runs.
+pub fn isolated(program: &str, dir: &Path) -> Command {
+    let mut command = Command::new(program);
     command
         .current_dir(dir)
         .env_remove("GIT_DIR")

@@ -14,7 +14,7 @@ use serde_json::{Value, json};
 use crate::golden::{assert_golden, redacted};
 use crate::harness::{
     McpClient, Project, accept_in_history, accept_through_form, answer_through_form, decision, git,
-    graph_git, record, trurlic, trurlic_ok, trurlic_refused,
+    graph_git, isolated, record, trurlic, trurlic_ok, trurlic_refused,
 };
 
 const CODE: &str = "pub fn load() -> u32 {\n    1\n}\n\npub fn save() -> u32 {\n    2\n}\n";
@@ -684,11 +684,8 @@ fn gate(project: &Project) -> Output {
 
 /// Run `command`, a restore a report gave, with `sh` in `project`.
 fn run_restore(project: &Project, command: &str) {
-    let output = std::process::Command::new("sh")
+    let output = isolated("sh", project.path())
         .args(["-c", command])
-        .current_dir(project.path())
-        .env("GIT_CONFIG_NOSYSTEM", "1")
-        .env("GIT_CONFIG_GLOBAL", "/dev/null")
         .output()
         .unwrap();
     assert!(output.status.success(), "{command}: {output:?}");

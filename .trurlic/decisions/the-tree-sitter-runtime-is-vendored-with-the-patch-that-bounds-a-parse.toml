@@ -4,10 +4,10 @@ reason = "The bound on a parse needs a change to the runtime that no release has
 alternatives = [
     "A git dependency on a fork: crates.io refuses it, cargo deny allows no git source, and every build needs the fork's host",
     "A [patch.crates-io] entry: cargo install ignores a package's patches, so an installed trurlic would parse on the unbounded runtime",
+    "Parse in a wasm guest: a spike kept every Rust file's index byte-identical, but wasmi parses many times slower, wasmtime compiles with Cranelift in every process that parses and adds 62 crates and 3 proc macros, the grammars' wasm builds need patches, and the crate stops being one package",
 ]
-status = "accepted"
-accepted_via = "elicitation"
-origin = "decision cleanup"
+status = "proposed"
+origin = "record the wasm spike and what the non-Unix source is"
 created = "2026-11-26T09:47:30.725930774Z"
 anchors = [
     { file = "Cargo.toml", symbol = "dependencies::tree-sitter" },
@@ -18,5 +18,18 @@ anchors = [
 ]
 
 [proof.test]
+file = "src/code/dispatch.rs"
+symbol = "the_vendored_runtime_is_the_one_the_index_format_names"
+
+[accepted_text]
+choice = "The tree-sitter runtime 0.27.2 is a path dependency in vendor/tree-sitter, and only vendor/tree-sitter-0.27.2-bounds.patch changes its upstream files"
+reason = "The bound on a parse needs a change to the runtime that no release has. A path dependency builds the patched runtime from every checkout, and cargo deny still refuses git sources and every registry but crates.io. crates.io refuses a path dependency, so trurlic is publish = false. A new release is vendored the same way, with the patch applied and regenerated, and INDEX_FORMAT raised. This crate reads the bound only through the safe progress callback."
+alternatives = [
+    "A git dependency on a fork: crates.io refuses it, cargo deny allows no git source, and every build needs the fork's host",
+    "A [patch.crates-io] entry: cargo install ignores a package's patches, so an installed trurlic would parse on the unbounded runtime",
+]
+accepted_via = "elicitation"
+
+[accepted_text.proof.test]
 file = "src/code/dispatch.rs"
 symbol = "the_vendored_runtime_is_the_one_the_index_format_names"
