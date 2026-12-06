@@ -71,7 +71,7 @@ export async function system(route) {
     node: frame(chain, levels, change, head(node, name, own.results, edges.length > 0, drawn), body, readout),
     keys,
     ...up,
-    ...(drawing ? { mounted: drawing.mounted } : {}),
+    ...(drawing ? { mounted: drawing.mounted, unmounted: drawing.unmounted } : {}),
     onKey: (key) => {
       if (edges.length === 0 || (key !== 'm' && key !== 'd')) return false;
       location.hash = href({ place: key === 'm' ? 'system' : 'decisions', node });
@@ -163,11 +163,12 @@ function tile(child, pill, light, dim) {
  * The map of `children`: the tiles, the pills under them and the drawing
  * of a focused tile's edges, which `readout` reads out; the tiles placed
  * in rows as wide as the board, once it is mounted and its width known,
- * and again on each resize that changes that width.
+ * and again on each resize of the window that changes that width, until
+ * it is unmounted.
  * @param {Child[]} children
  * @param {Edge[]} edges
  * @param {HTMLElement} readout
- * @returns {{ node: HTMLElement, mounted: () => void }}
+ * @returns {{ node: HTMLElement, mounted: () => void, unmounted: () => void }}
  */
 function map(children, edges, readout) {
   const loud = children.length <= MAX_TILES
@@ -212,17 +213,11 @@ function map(children, edges, readout) {
     surface.style.height = `${board.height}px`;
     dim();
   };
-  // A resize lays the map out again while it is shown; the first after it
-  // is gone takes the listener away.
-  const resized = () => {
-    if (box.isConnected) lay();
-    else removeEventListener('resize', resized);
-  };
   const mounted = () => {
     lay();
-    addEventListener('resize', resized);
+    addEventListener('resize', lay);
   };
-  return { node: box, mounted };
+  return { node: box, mounted, unmounted: () => removeEventListener('resize', lay) };
 }
 
 /**

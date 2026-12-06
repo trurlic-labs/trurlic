@@ -74,9 +74,11 @@ async function render() {
     ...placedView,
     keys: [...placedView.keys, ['\u21e7\u21b5', 'send the answers'], ...(own.has('u') ? [] : /** @type {[string, string][]} */ ([['u', 'unmark the last']]))],
   };
+  const left = shown;
   shown = view;
   shownHash = hash;
   stage.replaceChildren(view.node);
+  left?.unmounted?.();
   byId('submit', HTMLElement).replaceChildren(...(control === null ? [] : [control]));
   showFrame(view, status);
   view.mounted?.();

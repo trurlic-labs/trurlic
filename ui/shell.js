@@ -23,10 +23,11 @@ import { href } from './logic/route.js';
 
 /**
  * What a place gives: where it stands, its element, the keys acting on
- * it, what a key does there, where `esc` goes, and what to do once it is
- * in the page. The frame shows it only once the view is the one shown, so
- * a slow place never writes over a newer one.
- * @typedef {{ where: Where, node: HTMLElement, keys: Key[], onKey?: (key: string) => boolean, up?: string, mounted?: () => void }} View
+ * it, what a key does there, where `esc` goes, what to do once it is in
+ * the page, and what to undo once another view took its place there. The
+ * frame shows it only once the view is the one shown, so a slow place
+ * never writes over a newer one.
+ * @typedef {{ where: Where, node: HTMLElement, keys: Key[], onKey?: (key: string) => boolean, up?: string, mounted?: () => void, unmounted?: () => void }} View
  */
 
 /**
