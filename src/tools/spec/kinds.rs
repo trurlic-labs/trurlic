@@ -11,7 +11,7 @@ use serde_json::{Map, Value, json};
 use super::args::{Args, Fields, Kind, declared_schema, input_schema, parse, read_fields, schema};
 use super::invalid::{At, Fault, InvalidArgument};
 use crate::sources::{MAX_QUERY_BYTES, MIN_QUERY_BYTES, Query};
-use crate::store::{CODE_ROOT, path_fault};
+use crate::store::{CODE_ROOT, PathFault, path_fault};
 use crate::tools::message::Argument;
 use crate::tools::result::ToolError;
 
@@ -96,7 +96,7 @@ impl Kind for AnchorPath<'_> {
     type Out = String;
 
     fn schema(&self) -> Map<String, Value> {
-        schema([("type", "string".into())])
+        schema([("type", "string".into()), ("minLength", 1.into())])
     }
 
     fn parse(&self, value: &Value, at: At<'_>) -> Result<String, InvalidArgument> {
@@ -124,10 +124,12 @@ impl Kind for Address<'_> {
     type Out = String;
 
     fn schema(&self) -> Map<String, Value> {
-        Text {
+        let mut schema = Text {
             max_bytes: self.max_bytes,
         }
-        .schema()
+        .schema();
+        schema.insert("minLength".into(), 1.into());
+        schema
     }
 
     fn parse(&self, value: &Value, at: At<'_>) -> Result<String, InvalidArgument> {
@@ -140,29 +142,39 @@ impl Kind for Address<'_> {
 }
 
 /// `text` as the path below `code_root` it names, read as a command reads
-/// a path it is given at the code root ([`below_code_root`]): an absolute
-/// path, or one relative to the root joined to it. With no code root, as
-/// in an object the arguments nest, `text` as it is.
+/// a path it is given at the code root ([`given_below`]). With no code
+/// root, as in an object the arguments nest, `text` as it is.
 fn below(text: &str, code_root: Option<&Path>, at: At<'_>) -> Result<String, InvalidArgument> {
     match code_root {
-        Some(code_root) => below_code_root(code_root, &code_root.join(text))
+        Some(code_root) => given_below(code_root, code_root, Path::new(text))
             .map_err(|fault| InvalidArgument::new(at, fault)),
         None => Ok(text.to_owned()),
     }
 }
 
-/// The path a command gives for `argument`, absolute, as its tool reads
-/// it: the path from `code_root` it names ([`below_code_root`]), refused
-/// as the tool refuses it.
+/// The path a command is given for `argument` in `cwd`, as its tool reads
+/// it ([`given_below`]), refused as the tool refuses it.
 pub(crate) fn path_argument(
     code_root: &Path,
+    cwd: &Path,
     path: &Path,
     argument: Argument,
 ) -> Result<String, ToolError> {
-    below_code_root(code_root, path).map_err(|fault| {
+    given_below(code_root, cwd, path).map_err(|fault| {
         let field = Some(argument);
         ToolError::from(InvalidArgument { field, fault })
     })
+}
+
+/// `path`, given in `dir`, as the path from `code_root` it names
+/// ([`below_code_root`]): an absolute path, or one relative to `dir` joined
+/// to it. An empty path is refused, more often a caller's slip than the
+/// code root, which `.` names.
+fn given_below(code_root: &Path, dir: &Path, path: &Path) -> Result<String, Fault> {
+    if path.as_os_str().is_empty() {
+        return Err(Fault::Path(PathFault::Empty));
+    }
+    below_code_root(code_root, &dir.join(path))
 }
 
 /// `path`, absolute, as the path from `code_root` it names, both read
@@ -897,6 +909,30 @@ mod tests {
             assert_eq!(as_path(text), below, "{text}");
             assert_eq!(as_address(text), below, "{text}");
         }
+    }
+
+    /// An empty path names no place, in a tool and in its twin: it is
+    /// refused as empty, where it read as the code root.
+    #[test]
+    fn an_empty_path_is_refused_as_empty_by_a_tool_and_its_twin() {
+        let code_root = Path::new("/work/tree");
+        let path = AnchorPath {
+            code_root: Some(code_root),
+        };
+        let address = Address {
+            max_bytes: 64,
+            code_root: Some(code_root),
+        };
+        let empty = Fault::Path(PathFault::Empty);
+
+        let twin = given_below(code_root, Path::new("/work/tree/src"), Path::new(""));
+
+        assert_eq!(path.parse(&json!(""), At::Root).unwrap_err().fault, empty);
+        assert_eq!(
+            address.parse(&json!(""), At::Root).unwrap_err().fault,
+            empty
+        );
+        assert_eq!(twin, Err(empty));
     }
 
     /// `path` as a path of the file system, of any bytes.

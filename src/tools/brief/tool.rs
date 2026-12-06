@@ -87,8 +87,9 @@ impl Args for BriefArgs {
                  `file::symbol` names its file, and `.` or the code root's own path the code \
                  root. Each is read as a command reads a path from the code root: a `.` or \
                  empty segment and a trailing `/` dropped, a `..` taking the segment before \
-                 it. Refused: a path outside the code root, and one no anchor's file can hold (a \
-                 backslash, a drive, a hidden character, past the bound of its bytes).",
+                 it. Refused: an empty path, a path outside the code root, and one no \
+                 anchor's file can hold (a backslash, a drive, a hidden character, past the \
+                 bound of its bytes).",
                 &files,
             ),
             component: fields.optional(

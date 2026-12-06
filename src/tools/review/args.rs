@@ -154,7 +154,7 @@ fn code_paths(fields: &mut Fields<'_, '_>) -> (Option<Vec<String>>, Option<Strin
         "path",
         "With `section: \"hunks\"`, which needs it: the changed file whose hunks to give, \
          its address as `map` gives it, read as `paths` reads a path and refused only \
-         outside the code root; a directory, `.` among them, has none.",
+         empty or outside the code root; a directory, `.` among them, has none.",
         &Address {
             max_bytes: MAX_ADDRESS_BYTES,
             code_root,

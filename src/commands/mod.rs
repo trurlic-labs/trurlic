@@ -102,7 +102,7 @@ fn from_cwd(
     name: &str,
     path: Option<&Path>,
 ) -> std::result::Result<Option<Value>, ToolError> {
-    let read = path.map(|path| path_argument(code_root, &cwd.join(path), Argument::from(name)));
+    let read = path.map(|path| path_argument(code_root, cwd, path, Argument::from(name)));
     Ok(read.transpose()?.map(Value::from))
 }
 
@@ -119,7 +119,7 @@ fn list_from_cwd(
     }
     let each = paths.iter().enumerate().map(|(index, path)| {
         let argument = Argument::from(name).item(index);
-        path_argument(code_root, &cwd.join(path), argument).map(Value::from)
+        path_argument(code_root, cwd, path, argument).map(Value::from)
     });
     each.collect::<std::result::Result<Value, _>>().map(Some)
 }

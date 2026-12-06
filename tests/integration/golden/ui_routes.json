@@ -1016,6 +1016,7 @@
         "node": {
           "description": "The address of the node whose children to list: its path from the code root, as a level gives it, or the absolute path under it, `.` for the code root, which it lists without it.",
           "maxLength": 24576,
+          "minLength": 1,
           "type": "string"
         }
       },
@@ -1931,6 +1932,7 @@
         "node": {
           "description": "The address of the node, its path from the code root, as a level gives it, or the absolute path under it; every decision of the graph without it.",
           "maxLength": 24576,
+          "minLength": 1,
           "type": "string"
         }
       },
@@ -2055,6 +2057,7 @@
         "file": {
           "description": "The address of a file node, its path from the code root, as a level gives it, or the absolute path under it.",
           "maxLength": 24576,
+          "minLength": 1,
           "type": "string"
         },
         "from_position": {
@@ -2933,13 +2936,15 @@
           "type": "string"
         },
         "path": {
-          "description": "With `section: \"hunks\"`, which needs it: the changed file whose hunks to give, its address as `map` gives it, read as `paths` reads a path and refused only outside the code root; a directory, `.` among them, has none.",
+          "description": "With `section: \"hunks\"`, which needs it: the changed file whose hunks to give, its address as `map` gives it, read as `paths` reads a path and refused only empty or outside the code root; a directory, `.` among them, has none.",
           "maxLength": 24576,
+          "minLength": 1,
           "type": "string"
         },
         "paths": {
           "description": "Review only the changes at or under these paths, relative to the code root or absolute under it, `.` the code root, each read as `brief` reads `files`.",
           "items": {
+            "minLength": 1,
             "type": "string"
           },
           "maxItems": 100,

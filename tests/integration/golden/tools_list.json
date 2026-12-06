@@ -26,8 +26,9 @@
             "type": "string"
           },
           "files": {
-            "description": "The files, or directories, whose decisions to give: paths relative to the code root, `/`-separated, or absolute under it, which need not exist; `file::symbol` names its file, and `.` or the code root's own path the code root. Each is read as a command reads a path from the code root: a `.` or empty segment and a trailing `/` dropped, a `..` taking the segment before it. Refused: a path outside the code root, and one no anchor's file can hold (a backslash, a drive, a hidden character, past the bound of its bytes).",
+            "description": "The files, or directories, whose decisions to give: paths relative to the code root, `/`-separated, or absolute under it, which need not exist; `file::symbol` names its file, and `.` or the code root's own path the code root. Each is read as a command reads a path from the code root: a `.` or empty segment and a trailing `/` dropped, a `..` taking the segment before it. Refused: an empty path, a path outside the code root, and one no anchor's file can hold (a backslash, a drive, a hidden character, past the bound of its bytes).",
             "items": {
+              "minLength": 1,
               "type": "string"
             },
             "maxItems": 100,
@@ -4186,13 +4187,15 @@
             "type": "string"
           },
           "path": {
-            "description": "With `section: \"hunks\"`, which needs it: the changed file whose hunks to give, its address as `map` gives it, read as `paths` reads a path and refused only outside the code root; a directory, `.` among them, has none.",
+            "description": "With `section: \"hunks\"`, which needs it: the changed file whose hunks to give, its address as `map` gives it, read as `paths` reads a path and refused only empty or outside the code root; a directory, `.` among them, has none.",
             "maxLength": 24576,
+            "minLength": 1,
             "type": "string"
           },
           "paths": {
             "description": "Review only the changes at or under these paths, relative to the code root or absolute under it, `.` the code root, each read as `brief` reads `files`.",
             "items": {
+              "minLength": 1,
               "type": "string"
             },
             "maxItems": 100,
