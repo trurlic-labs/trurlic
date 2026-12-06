@@ -274,11 +274,11 @@ fn an_anchor_on_a_file_the_walk_does_not_take_resolves_in_a_level_and_is_a_node(
     assert_eq!(level["children"][0]["kind"], "file");
 }
 
-/// The walk passes over a directory git ignores, so no definition of its
-/// files is a hit of a search, and none of its files is a child of its
-/// level but the file an anchor names. That file is read, as an anchored
-/// file the walk does not take, so the anchors on it and on a symbol it
-/// defines resolve, and `check` passes.
+/// The walk passes over a directory git ignores, so no file of it but the
+/// one an anchor names is a child of its level or holds a definition a
+/// search finds. That file is read, as an anchored file the walk does not
+/// take, so the anchors on it and on a symbol it defines resolve, `check`
+/// passes, and a search finds its definition.
 #[test]
 fn a_directory_git_ignores_is_unread_but_for_the_file_an_anchor_names() {
     let project = Project::init();
@@ -294,7 +294,9 @@ fn a_directory_git_ignores_is_unread_but_for_the_file_an_anchor_names() {
 
     let children = level["children"].as_array().unwrap().iter();
     let children: Vec<&Value> = children.map(|child| &child["address"]).collect();
-    assert_eq!(found["total"], 0, "{found}");
+    let hits = found["hits"].as_array().unwrap().iter();
+    let hits: Vec<&Value> = hits.map(|hit| &hit["definition"]["file"]).collect();
+    assert_eq!(hits, ["dist/bundle.js"], "{found}");
     assert_eq!(children, ["dist/bundle.js"], "{level}");
     assert_eq!(level["decisions"]["decisions_not_resolving"], 0, "{level}");
 }
@@ -367,6 +369,75 @@ fn a_file_of_another_language_than_rust_has_no_place() {
     let level = map(&project, &["tools"]);
 
     assert_eq!(level["children"][0].get("place"), None, "{level}");
+}
+
+/// A TOML file under a hidden directory, which the walk passes over, that
+/// the anchor on its key brings to the TOML resolver, and a
+/// `pyproject.toml` the walk takes and no anchor names.
+fn configured() -> Project {
+    let project = Project::init();
+    project.source(".config/tool.toml", "[tool.ruff]\nline-length = 100\n");
+    project.source("pyproject.toml", "[project]\nname = \"app\"\n");
+    let anchor = ".config/tool.toml::tool::ruff::line-length";
+    anchored(&project, "ruff-width", &[anchor], "proposed");
+    project
+}
+
+/// The anchor's key lies on line 2, which its range covers.
+#[test]
+fn a_data_file_an_anchor_reads_has_its_frame_with_lines_keys_and_ranges() {
+    let project = configured();
+
+    let frame = map(&project, &["--frame", ".config/tool.toml"]);
+
+    assert_eq!(frame["index_state"], "indexed", "{frame}");
+    let paths = frame["definitions"].as_array().unwrap().iter();
+    let paths: Vec<&Value> = paths.map(|definition| &definition["path"]).collect();
+    let key = serde_json::json!(["tool", "ruff", "line-length"]);
+    assert!(paths.contains(&&key), "{frame}");
+    let ranges = frame["ranges"].as_array().unwrap().iter().map(|range| {
+        let lines = format!("{}-{}", range["first_line"], range["last_line"]);
+        format!("{lines} {:?}", decided(&range["decisions"]))
+    });
+    let ranges: Vec<String> = ranges.collect();
+    assert_eq!(
+        ranges,
+        ["1-1 []", "2-2 [\"ruff-width proposed\"]"],
+        "{frame}"
+    );
+}
+
+#[test]
+fn a_search_finds_the_keys_of_a_data_file_an_anchor_reads() {
+    let project = configured();
+
+    let found = map(&project, &["--search", "line-length"]);
+
+    let hit = serde_json::json!({
+        "definition": {
+            "file": ".config/tool.toml",
+            "first_line": 2,
+            "kind": "key",
+            "last_line": 2,
+            "path": ["tool", "ruff", "line-length"],
+        },
+        "kind": "definition",
+        "match": "exact_name",
+    });
+    assert_eq!(found["hits"], serde_json::json!([hit]), "{found}");
+}
+
+/// No anchor names `pyproject.toml`, so it is not read: its frame says
+/// why, and a search finds it by its path alone.
+#[test]
+fn a_data_file_no_anchor_names_is_framed_as_not_read_saying_an_anchor_reads_it() {
+    let project = configured();
+
+    let frame = map(&project, &["--frame", "pyproject.toml"]);
+
+    assert_eq!(frame["index_state"], "not_read", "{frame}");
+    let cause = "is data or prose, which is read only where an anchor names it";
+    assert_eq!(frame["cause"], cause, "{frame}");
 }
 
 /// Decisions are anchored on this file: its frame lists them, and the

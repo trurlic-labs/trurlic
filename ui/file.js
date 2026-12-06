@@ -9,8 +9,7 @@
 // the change under review wrote, amber and hatched where no decision covers
 // them, and with its changes only every other stretch folded into one row.
 // An accepted decision whose code the change touched is drawn `~`. A file
-// the index refused or no read took is shown unread, with why; a file the
-// walk does not take, which an anchor names, is its text alone.
+// the index refused or no read took is shown unread, with why.
 
 /** @import { MapFrameResult } from './types/routes.js' */
 /** @import { Run } from './logic/fold.js' */
@@ -44,7 +43,6 @@ const NOTE_GAP = 6;
 const UNREAD = {
   indexed: '',
   not_read: 'not read',
-  not_walked: 'not walked: the index does not read it',
   too_large: 'unread: too large',
   not_a_file: 'unread: not a file',
   unreadable: 'unread: cannot be read',

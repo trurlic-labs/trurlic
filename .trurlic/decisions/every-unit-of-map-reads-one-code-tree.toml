@@ -1,14 +1,14 @@
 component = "sources"
 choice = "Every unit of map reads one code tree of the walk and every anchored path, so each address one unit gives opens in every other unit"
-reason = "A search hit opens the level that lists it, and a level's child opens its frame or its own level. with_code_tree is the only function that builds CodeTree::of for map. A file that an anchor names and the walk does not take still has a frame, marked not_walked, with no lines and with its decisions listed. The frame gives text_given from is_text_given, the judgement of the text route, so the page requests no text that is refused."
+reason = "A search hit opens the level that lists it, and a level's child opens its frame or its own level. with_code_tree is the only function that builds CodeTree::of for map. Every file node has a frame: one the index read, walked or brought by an anchor, with its lines and definitions, so a frame agrees with what an anchor on it resolves to; one no read took marked not_read, with why, and its decisions listed. The frame gives text_given from is_text_given, the judgement of the text route, so the page requests no text that is refused."
 alternatives = [
     "A search over only the walk: a hit's address and a level's address then disagree on an anchored file",
     "No frame for a file the walk does not take: a level then lists a node that no unit opens",
     "The page requests the text route and reads a refusal as no text: an ordinary click then ends in a refusal",
+    "A frame of the walked files' index alone: a key an anchor resolves in a TOML file outside the walk is in no frame, as the frame says the file is not read",
 ]
-status = "accepted"
-accepted_via = "elicitation"
-origin = "decision cleanup"
+status = "proposed"
+origin = "map frames and searches every file the index read"
 created = "2026-12-01T12:24:03.038450987Z"
 anchors = [
     { file = "src/sources/anchors/findings.rs", symbol = "with_code_tree" },
@@ -18,3 +18,13 @@ anchors = [
     { file = "src/sources/map/search.rs", symbol = "search" },
     { file = "src/sources/read/text.rs", symbol = "is_text_given" },
 ]
+
+[accepted_text]
+choice = "Every unit of map reads one code tree of the walk and every anchored path, so each address one unit gives opens in every other unit"
+reason = "A search hit opens the level that lists it, and a level's child opens its frame or its own level. with_code_tree is the only function that builds CodeTree::of for map. A file that an anchor names and the walk does not take still has a frame, marked not_walked, with no lines and with its decisions listed. The frame gives text_given from is_text_given, the judgement of the text route, so the page requests no text that is refused."
+alternatives = [
+    "A search over only the walk: a hit's address and a level's address then disagree on an anchored file",
+    "No frame for a file the walk does not take: a level then lists a node that no unit opens",
+    "The page requests the text route and reads a refusal as no text: an ordinary click then ends in a refusal",
+]
+accepted_via = "elicitation"

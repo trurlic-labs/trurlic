@@ -2076,7 +2076,7 @@
           "type": "string"
         },
         "cause": {
-          "description": "Present when it is neither `indexed` nor `not_walked`: why, as a sentence.",
+          "description": "Present when it is not `indexed`: why, as a sentence.",
           "type": "string"
         },
         "crate": {
@@ -2446,11 +2446,10 @@
           "type": "object"
         },
         "index_state": {
-          "description": "`indexed`, or why the index holds none of it, so it lists no definition: `not_read` (a file the walk takes and no read does, of a kind no resolver reads or data or prose no anchor names, its lines not read either), `not_walked` (a file an anchor names that the walk does not take, its lines not read either), `too_large` (past the size a source file may have, or its kind is indexed within), `not_a_file`, `unreadable`, `no_thread` (no thread to index it on started), `not_utf8`, `syntax` (TOML or JSON that does not parse), `too_complex` (past its budget of work or size), `too_deep` (a path past the nesting bound), `grammar` (a grammar the parser does not load), `too_many_indentations` (a Python file).",
+          "description": "`indexed`, or why the index holds none of it, so it lists no definition: `not_read` (a file no read took, of a kind no resolver reads or data or prose no anchor names, its lines not read either), `too_large` (past the size a source file may have, or its kind is indexed within), `not_a_file`, `unreadable`, `no_thread` (no thread to index it on started), `not_utf8`, `syntax` (TOML or JSON that does not parse), `too_complex` (past its budget of work or size), `too_deep` (a path past the nesting bound), `grammar` (a grammar the parser does not load), `too_many_indentations` (a Python file).",
           "enum": [
             "indexed",
             "not_read",
-            "not_walked",
             "too_large",
             "not_a_file",
             "unreadable",

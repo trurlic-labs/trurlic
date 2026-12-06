@@ -646,7 +646,7 @@ export type MapFrameQuery = {
 export type MapFrameResult = {
   /** Its address, its path from the code root, as a level gives it. */
   address: string;
-  /** Present when it is neither `indexed` nor `not_walked`: why, as a sentence. */
+  /** Present when it is not `indexed`: why, as a sentence. */
   cause?: string;
   /** Present on a directory that holds a walked Cargo.toml alone: the crate whose root it is. */
   crate?: {
@@ -749,8 +749,8 @@ export type MapFrameResult = {
     /** The paragraph, on one line. */
     text: string;
   };
-  /** `indexed`, or why the index holds none of it, so it lists no definition: `not_read` (a file the walk takes and no read does, of a kind no resolver reads or data or prose no anchor names, its lines not read either), `not_walked` (a file an anchor names that the walk does not take, its lines not read either), `too_large` (past the size a source file may have, or its kind is indexed within), `not_a_file`, `unreadable`, `no_thread` (no thread to index it on started), `not_utf8`, `syntax` (TOML or JSON that does not parse), `too_complex` (past its budget of work or size), `too_deep` (a path past the nesting bound), `grammar` (a grammar the parser does not load), `too_many_indentations` (a Python file). */
-  index_state: "indexed" | "not_read" | "not_walked" | "too_large" | "not_a_file" | "unreadable" | "no_thread" | "not_utf8" | "syntax" | "too_complex" | "too_deep" | "grammar" | "too_many_indentations";
+  /** `indexed`, or why the index holds none of it, so it lists no definition: `not_read` (a file no read took, of a kind no resolver reads or data or prose no anchor names, its lines not read either), `too_large` (past the size a source file may have, or its kind is indexed within), `not_a_file`, `unreadable`, `no_thread` (no thread to index it on started), `not_utf8`, `syntax` (TOML or JSON that does not parse), `too_complex` (past its budget of work or size), `too_deep` (a path past the nesting bound), `grammar` (a grammar the parser does not load), `too_many_indentations` (a Python file). */
+  index_state: "indexed" | "not_read" | "too_large" | "not_a_file" | "unreadable" | "no_thread" | "not_utf8" | "syntax" | "too_complex" | "too_deep" | "grammar" | "too_many_indentations";
   /** `directory` or `file`, as on disk; `missing`: a path an anchor names where nothing is, or a directory above one where nothing is either. */
   kind: "directory" | "file" | "missing";
   /** Its line count; absent when its bytes were not read, which `index_state` says why. */

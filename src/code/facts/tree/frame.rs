@@ -1,7 +1,8 @@
-//! A walked file as its frame shows it: what the shell found of it, and
-//! each definition its index holds with its path, kind, visibility, role,
-//! lines and doc. A type of a Rust file carries the impls that other
-//! walked Rust files hold of its name.
+//! A file of the tree as its frame shows it: what the shell found of it,
+//! and each definition its index holds with its path, kind, visibility,
+//! role, lines and doc, whether the walk or an anchor brought it. A type
+//! of a walked Rust file carries the impls that other walked Rust files
+//! hold of its name.
 //!
 //! The index holds no type an `impl` resolves to, only the segment its
 //! path is given: its self type's name, its own path dropped
@@ -19,7 +20,7 @@
 
 use std::collections::{BTreeMap, BTreeSet};
 
-use super::code_tree::{CodeTree, Node};
+use super::code_tree::{CodeTree, Node, Shape};
 use crate::code::facts::anchors::Entry;
 use crate::code::index::{
     Definition, DefinitionKind, Doc, FileIndex, FileKind, Role, Scope, ScopeId, Scopes, Segment,
@@ -80,17 +81,27 @@ struct Named<'i> {
 }
 
 impl<'i> CodeTree<'i> {
-    /// What the shell found of the walked file at `path`; `None` for a
-    /// path no walked file is at.
+    /// What the shell found of the walked file at `path` that the walk or
+    /// an anchor read; `None` for any other path.
     pub(crate) fn entry(&self, path: &str) -> Option<&'i Entry> {
         self.places.get(path)?;
         self.facts.entries.get(path)
     }
 
-    /// Each definition of the walked file at `path`, in its index's order
+    /// What the shell found of the file node at `path`, one the walk took
+    /// or an anchor names; `None` for a path no file node is at.
+    pub(crate) fn file_entry(&self, path: &str) -> Option<&'i Entry> {
+        let node = self.node(path)?;
+        if self.shape(node) != Shape::File {
+            return None;
+        }
+        self.facts.entries.get(path)
+    }
+
+    /// Each definition of the file node at `path`, in its index's order
     /// (by span, then scope); none when it has no index.
     pub(crate) fn file_definitions(&self, path: &str) -> Vec<FileDefinition<'i>> {
-        let Some((kind, index)) = self.walked_index(path) else {
+        let Some((kind, index)) = self.file_index(path) else {
             return Vec::new();
         };
         let scopes = Scopes(&index.scopes);
@@ -113,9 +124,9 @@ impl<'i> CodeTree<'i> {
         definitions.collect()
     }
 
-    /// The kind and index of the walked file at `path`, when it has one.
-    pub(super) fn walked_index(&self, path: &str) -> Option<(FileKind, &'i FileIndex)> {
-        match self.entry(path)? {
+    /// The kind and index of the file node at `path`, when it has one.
+    pub(super) fn file_index(&self, path: &str) -> Option<(FileKind, &'i FileIndex)> {
+        match self.file_entry(path)? {
             Entry::File {
                 kind,
                 index: Ok(index),
@@ -143,7 +154,7 @@ impl<'i> CodeTree<'i> {
         }
         let mut named = Named::default();
         for &other in self.places.keys() {
-            let Some((FileKind::Rust, index)) = self.walked_index(other) else {
+            let Some((FileKind::Rust, index)) = self.file_index(other) else {
                 continue;
             };
             named.read_types(other, index, &names);

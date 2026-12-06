@@ -3,9 +3,9 @@
 //! given, its definitions, its imports that resolve to no file, and where
 //! the decisions' anchors lie in it.
 //! Read as a level is, from the one code tree, so every file node has a
-//! frame: a file the walk read nothing of, and one an anchor names that
-//! the walk does not take, has no lines and no definitions, and its
-//! decisions are listed all the same. An
+//! frame, one an anchor brings from outside the walk with its lines and
+//! definitions as one the walk took: a file no read took has no lines and
+//! no definitions, and its decisions are listed all the same. An
 //! anchor resolves against the walk and every file one names, and git is
 //! asked nothing but what the walk passes over.
 //!
@@ -49,8 +49,7 @@ pub(crate) struct Frame {
     /// `None` when its bytes were not read, which `index_state` says why.
     pub(crate) line_count: Option<usize>,
     pub(crate) index_state: IndexState,
-    /// Why the index holds none of it, a sentence; `None` when it does or
-    /// the walk does not take it.
+    /// Why the index holds none of it, a sentence; `None` when it does.
     pub(crate) cause: Option<String>,
     /// Every decision the lists below name, once, by name.
     pub(crate) decisions: Vec<ListedDecision>,
@@ -82,12 +81,9 @@ pub(crate) struct UnresolvedImport {
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub(crate) enum IndexState {
     Indexed,
-    /// A file the walk takes and no read takes: of a kind no resolver
-    /// reads, or data or prose no anchor names.
+    /// A file no read took: of a kind no resolver reads, or data or prose
+    /// no anchor names.
     NotRead,
-    /// A file an anchor names that the walk does not take: its lines and
-    /// its definitions are not read.
-    NotWalked,
     /// Past the size a source file may have or its kind is indexed within.
     TooLarge,
     NotAFile,
@@ -102,10 +98,9 @@ pub(crate) enum IndexState {
 }
 
 impl IndexState {
-    pub(crate) const ALL: [Self; 13] = [
+    pub(crate) const ALL: [Self; 12] = [
         Self::Indexed,
         Self::NotRead,
-        Self::NotWalked,
         Self::TooLarge,
         Self::NotAFile,
         Self::Unreadable,
@@ -122,7 +117,6 @@ impl IndexState {
         match self {
             Self::Indexed => "indexed",
             Self::NotRead => "not_read",
-            Self::NotWalked => "not_walked",
             Self::TooLarge => "too_large",
             Self::NotAFile => "not_a_file",
             Self::Unreadable => "unreadable",
@@ -277,16 +271,7 @@ pub(crate) fn frame_in(
         return None;
     }
     let path = node.path();
-    let (line_count, index_state, cause) = match tree.entry(path) {
-        Some(Entry::File { lines, index, .. }) => {
-            let fault = index.as_ref().err();
-            let state = fault.map_or(IndexState::Indexed, |fault| IndexState::of(*fault));
-            (*lines, state, fault.map(ToString::to_string))
-        }
-        Some(Entry::Directory | Entry::Unreached | Entry::Unindexed) | None => {
-            unread_state(tree, path)
-        }
-    };
+    let (line_count, index_state, cause) = index_state(tree, path);
     let anchors = state.decisions.iter().flat_map(|(name, decision)| {
         let key = Key { name, decision };
         decision.anchors.iter().map(move |anchor| (key, anchor))
@@ -316,18 +301,25 @@ pub(crate) fn frame_in(
     })
 }
 
-/// The line count, index state and cause of the file node at `path` of
-/// `tree` that no read of the walk took: one the walk took and read
-/// nothing of, or one an anchor names that it did not take.
-fn unread_state(tree: &CodeTree<'_>, path: &str) -> (Option<usize>, IndexState, Option<String>) {
-    if !tree.is_walked(path) {
-        return (None, IndexState::NotWalked, None);
+/// The line count of the file node at `path` of `tree`, whether the index
+/// holds it, and why not as a sentence: a fault, or why no read took it,
+/// data or prose no anchor names or a kind no resolver reads.
+fn index_state(tree: &CodeTree<'_>, path: &str) -> (Option<usize>, IndexState, Option<String>) {
+    match tree.file_entry(path) {
+        Some(Entry::File { lines, index, .. }) => {
+            let fault = index.as_ref().err();
+            let state = fault.map_or(IndexState::Indexed, |fault| IndexState::of(*fault));
+            (*lines, state, fault.map(ToString::to_string))
+        }
+        // A file no read took: a file node's entry is a file's.
+        Some(Entry::Directory | Entry::Unreached | Entry::Unindexed) | None => {
+            let cause = match FileKind::of(path) {
+                Some(_) => "is data or prose, which is read only where an anchor names it",
+                None => "is of a kind no resolver reads",
+            };
+            (None, IndexState::NotRead, Some(cause.to_owned()))
+        }
     }
-    let cause = match FileKind::of(path) {
-        Some(_) => "is data or prose, which is read only where an anchor names it",
-        None => "is of a kind no resolver reads",
-    };
-    (None, IndexState::NotRead, Some(cause.to_owned()))
 }
 
 /// The imports of the file at `path` of `tree` that resolve to no file;
@@ -443,7 +435,7 @@ mod tests {
         let read = |fault| Some((FileFault::Read(fault), false));
         let index = |fault| Some((FileFault::Index(fault), true));
         match state {
-            IndexState::Indexed | IndexState::NotRead | IndexState::NotWalked => None,
+            IndexState::Indexed | IndexState::NotRead => None,
             IndexState::TooLarge => read(ReadFault::TooLarge { bytes: 9, max: 8 }),
             IndexState::NotAFile => read(ReadFault::NotAFile),
             IndexState::Unreadable => read(ReadFault::Unreadable(std::io::ErrorKind::Other)),
@@ -498,6 +490,6 @@ mod tests {
             assert_eq!(ranges, expected, "{state:?}");
             assert_eq!(frame.line_count, read.then_some(3), "{state:?}");
         }
-        assert_eq!(faults.len(), IndexState::ALL.len() - 3);
+        assert_eq!(faults.len(), IndexState::ALL.len() - 2);
     }
 }

@@ -6,11 +6,12 @@
 //! segments joined by `::`, as an anchor's symbol spells them, and its
 //! name the last of them. The text is matched with the ASCII letters of
 //! either case alike. A search is one pass over the tree's nodes and the
-//! definitions of its walked files, and a sort of its hits.
+//! definitions of its file nodes the index read, walked or anchored, and a
+//! sort of its hits.
 
 use std::cmp::Ordering;
 
-use super::code_tree::{CodeTree, Node};
+use super::code_tree::{CodeTree, Node, Shape};
 use super::frame::spelled;
 use crate::code::facts::path::file_name;
 use crate::code::index::{DefinitionKind, ScopeId, Scopes, Segment};
@@ -38,7 +39,7 @@ pub(crate) enum Found<'i> {
     Definition(FoundDefinition<'i>),
 }
 
-/// A definition a search found, in the walked file `file`.
+/// A definition a search found, in the file node `file`.
 pub(crate) struct FoundDefinition<'i> {
     pub(crate) file: Node<'i>,
     /// Its path's segments joined by `::`.
@@ -68,7 +69,7 @@ impl<'i> Hit<'i> {
 }
 
 impl<'i> CodeTree<'i> {
-    /// Every node and every definition of the walked files whose name or
+    /// Every node and every definition of the file nodes whose name or
     /// path holds `text`, in the rank [`rank`] states.
     pub(crate) fn search(&self, text: &str) -> Vec<Hit<'i>> {
         let needle = text.to_ascii_lowercase();
@@ -89,15 +90,14 @@ impl<'i> CodeTree<'i> {
         hits
     }
 
-    /// Add to `hits` each definition of the walked files whose name or
-    /// path holds `needle`, an ASCII-lowercased text; `lowered` is a
-    /// buffer a path is lowercased into.
+    /// Add to `hits` each definition of the file nodes whose name or path
+    /// holds `needle`, an ASCII-lowercased text; `lowered` is a buffer a
+    /// path is lowercased into.
     fn add_definition_hits(&self, needle: &str, lowered: &mut String, hits: &mut Vec<Hit<'i>>) {
-        for &path in self.places.keys() {
-            let Some((_, index)) = self.walked_index(path) else {
+        for (file, _) in self.nodes().filter(|(_, shape)| *shape == Shape::File) {
+            let Some((_, index)) = self.file_index(file.path()) else {
                 continue;
             };
-            let file = Node::at(path);
             let scopes = Scopes(&index.scopes);
             for definition in &index.definitions {
                 let (path, name_at) = joined(scopes, definition.scope);
