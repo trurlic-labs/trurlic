@@ -3,11 +3,11 @@
 //! pseudo-terminal opened by `script` stands in for.
 
 use std::io::Write;
-use std::process::{Command, Output, Stdio};
+use std::process::{Output, Stdio};
 
 use serde_json::{Value, json};
 
-use crate::harness::{McpClient, Project, accept_through_form, graph_log, record};
+use crate::harness::{McpClient, Project, accept_through_form, graph_log, record, trurlic_runner};
 
 /// `names` recorded in `auth` under the origin `change`.
 fn proposed(project: &Project, names: &[String]) {
@@ -153,12 +153,8 @@ fn a_revision_that_replaces_a_proof_whose_test_is_gone_is_accepted_and_check_pas
 #[cfg(unix)]
 fn on_a_terminal(project: &Project, args: &str, input: &[u8]) -> Output {
     let command = format!("{} {args}", env!("CARGO_BIN_EXE_trurlic"));
-    let mut script = Command::new("script")
+    let mut script = trurlic_runner("script", project.path())
         .args(["-qec", &command, "/dev/null"])
-        .current_dir(project.path())
-        .env_remove("TRURLIC_FAILPOINT")
-        .env("GIT_CONFIG_NOSYSTEM", "1")
-        .env("GIT_CONFIG_GLOBAL", "/dev/null")
         .stdin(Stdio::piped())
         .stdout(Stdio::piped())
         .stderr(Stdio::piped())

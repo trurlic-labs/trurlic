@@ -181,7 +181,13 @@ pub fn graph_files(graph: &Path) -> GraphFiles {
 /// with the git it runs isolated from the user's and the system's
 /// configuration.
 pub fn trurlic(dir: &Path) -> Command {
-    let mut command = Command::new(env!("CARGO_BIN_EXE_trurlic"));
+    trurlic_runner(env!("CARGO_BIN_EXE_trurlic"), dir)
+}
+
+/// `program` run in `dir` with the environment of [`trurlic`], for a
+/// program that runs `trurlic` in its turn, as `script` does.
+pub fn trurlic_runner(program: &str, dir: &Path) -> Command {
+    let mut command = Command::new(program);
     command
         .current_dir(dir)
         .env_remove("TRURLIC_FAILPOINT")
