@@ -16,6 +16,6 @@ mod result;
 mod tool;
 
 pub(crate) use collisions::{AcceptedChange, Change, Collisions, SharedAnchor};
-pub(crate) use duplicates::{Duplicates, Nearest, nearest};
+pub(crate) use duplicates::Duplicates;
 pub(crate) use result::Answer;
 pub(crate) use tool::APPLY;

@@ -1,14 +1,16 @@
 component = "lint"
 choice = "Two decisions are likely duplicates when the TF-IDF cosine of their choice and reason is at least 1/2, computed in exact integer arithmetic"
-reason = "A reader can compute each listed pair again with a short script from the terms and weights that src/lint/duplicates states. The score uses no float, because the ln of the platform can round differently on two machines. fixed::ln computes ln in fixed point, and the threshold test is exact integer arithmetic. A pair at the threshold is a pair to read, so it warns and never refuses."
+reason = "A reader can compute each listed pair again with a short script from the terms and weights that src/lint/duplicates states. The score uses no float, because the ln of the platform can round differently on two machines. fixed::ln computes ln in fixed point, and the threshold test is exact integer arithmetic. A pair at the threshold is a pair to read, so it warns and never refuses. A lexical cosine rewards shared phrasing, so sibling decisions written from one template score as restatements do, and no threshold separates them. So a pair is shown only where it is asked for, status with section lint, or where a write can still act on it, the collisions of apply; never beside a decision the owner reads."
 alternatives = [
     "f64 with the ln of the platform: two machines can differ in the last bits, so a pair at the threshold or a printed digit can change",
     "Jaccard similarity of word sets: it weighs a word that every decision contains like a rare word, so shared filler makes pairs",
     "A threshold in [quality]: no project sets another value, and an unused setting is more surface to keep",
+    "Raise the threshold: it loses the restatements the seeded corpus holds, and sibling decisions written from one template still pass it",
+    "Show a decision's likely duplicates beside it, in the decision section and on the page: there the owner reads pairs of siblings written alike as duplicates",
 ]
 status = "accepted"
-accepted_via = "elicitation"
-origin = "decision cleanup"
+accepted_via = "ui"
+origin = "likely duplicates show only where asked for or where a write can act"
 created = "2026-11-24T09:53:20.687376285Z"
 anchors = [
     { file = "src/lint/duplicates/fixed.rs", symbol = "ln" },

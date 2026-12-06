@@ -27,6 +27,7 @@ import { arrowData, labels, pathData, route as routed } from './logic/edges.js';
 import { carries, columns, edgesOf, place, rows } from './logic/layout.js';
 import { chainOf, nameOf } from './logic/address.js';
 import { enterable, marks, visible, written } from './logic/names.js';
+import { unread } from './logic/unread.js';
 import { childHref, href, upFrom } from './logic/route.js';
 import { signalOf, stateOf, waiting } from './logic/state.js';
 import { afterPosition, readAll, readLevel, readLevels } from './pages.js';
@@ -71,7 +72,7 @@ export async function system(route) {
     node: frame(chain, levels, change, head(node, name, own.results, edges.length > 0, drawn), body, readout),
     keys,
     ...up,
-    ...(drawing ? { mounted: drawing.mounted } : {}),
+    ...(drawing ? { mounted: drawing.mounted, unmounted: drawing.unmounted } : {}),
     onKey: (key) => {
       if (edges.length === 0 || (key !== 'm' && key !== 'd')) return false;
       location.hash = href({ place: key === 'm' ? 'system' : 'decisions', node });
@@ -162,11 +163,13 @@ function tile(child, pill, light, dim) {
 /**
  * The map of `children`: the tiles, the pills under them and the drawing
  * of a focused tile's edges, which `readout` reads out; the tiles placed
- * in rows as wide as the board, once it is mounted and its width known.
+ * in rows as wide as the board, once it is mounted and its width known,
+ * and again on each resize of the window that changes that width, until
+ * it is unmounted.
  * @param {Child[]} children
  * @param {Edge[]} edges
  * @param {HTMLElement} readout
- * @returns {{ node: HTMLElement, mounted: () => void }}
+ * @returns {{ node: HTMLElement, mounted: () => void, unmounted: () => void }}
  */
 function map(children, edges, readout) {
   const loud = children.length <= MAX_TILES
@@ -187,9 +190,13 @@ function map(children, edges, readout) {
   for (const child of children) tiles.set(child.address, tile(child, !tiled.has(child.address), light(child), dim));
   const pills = children.filter((child) => !tiled.has(child.address)).map((child) => tiles.get(child.address));
   const box = h('div', { class: 'mbox' }, surface, pills.length > 0 ? h('div', { class: 'pills' }, pills) : null);
-  const mounted = () => {
+  /** The board's width the tiles were last placed in. */
+  let placedIn = -1;
+  const lay = () => {
     const style = getComputedStyle(box);
     const width = box.clientWidth - parseFloat(style.paddingLeft) - parseFloat(style.paddingRight);
+    if (width === placedIn) return;
+    placedIn = width;
     board = place(rows([...tiled], edges, columns(width, GEOMETRY)), GEOMETRY);
     drawing.setAttribute('width', String(board.width));
     drawing.setAttribute('height', String(board.height));
@@ -207,7 +214,11 @@ function map(children, edges, readout) {
     surface.style.height = `${board.height}px`;
     dim();
   };
-  return { node: box, mounted };
+  const mounted = () => {
+    lay();
+    addEventListener('resize', lay);
+  };
+  return { node: box, mounted, unmounted: () => removeEventListener('resize', lay) };
 }
 
 /**
@@ -244,9 +255,10 @@ function draw(drawing, routes, focused) {
  * Draw the edges of the tile of `child`, beside every forbidden one, and
  * read it out: its forbidden names and the decisions they break, in place
  * of its doc. Then what it uses and what uses it, by every edge of the
- * level, those to a pill among them, to which no edge is drawn; and the
- * nodes outside the level its links run to and from, to which no edge is
- * drawn either.
+ * level, those to a pill among them, to which no edge is drawn; what the
+ * index did not read of its files, where there is any, in place of a use
+ * of nothing; and the nodes outside the level its links run to and from,
+ * to which no edge is drawn either.
  * @param {Board} drawn
  * @param {{ boxes: Map<string, Box>, width: number, height: number }} board
  * @param {Edge[]} edges
@@ -275,11 +287,14 @@ function focus(drawn, board, edges, byAddress, child) {
   const usesOutside = outside.filter((edge) => edge.uses !== undefined && carries(edge.uses)).map((edge) => visible(edge.node));
   const usedOutside = outside.filter((edge) => edge.used_by !== undefined && carries(edge.used_by)).map((edge) => visible(edge.node));
   const { doc, forbidden } = child;
+  const notes = unread(child);
+  const used = uses.length > 0 ? ['uses ', h('b', {}, uses.join(', '))] : notes.length > 0 ? null : 'uses nothing here';
+  const said = [used, ...notes].filter((part) => part !== null);
   drawn.readout.replaceChildren(
     h('p', {}, h('span', { class: 'nm' }, written(child)),
       forbidden ? breaking(forbidden) : doc ? h('span', { class: 'dc' }, doc.text) : null),
     h('p', { class: 'us' },
-      uses.length > 0 ? ['uses ', h('b', {}, uses.join(', '))] : 'uses nothing here',
+      ...said.flatMap((part, at) => (at === 0 ? [part] : [h('i', {}, '\u00b7'), part])),
       h('i', {}, '\u00b7'),
       users.length > 0 ? ['used by ', h('b', {}, users.join(', '))] : 'used by nothing here',
       usesOutside.length > 0 ? [h('i', {}, '\u00b7'), 'outside, uses ', h('b', {}, usesOutside.join(', '))] : null,

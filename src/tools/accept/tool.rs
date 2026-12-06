@@ -29,8 +29,9 @@ pub(crate) struct AcceptTool;
 const DESCRIPTION: &str = "Puts what waits for the owner to the owner, in a form, and writes \
 the answers: the one way the tools accept a decision. Give `names`, the decisions to ask \
 about, or `origin`, every one the change of that origin put in the queue (`status` section \
-`queue`). Each decision is shown with its choice as the recommendation, its alternatives, the \
-start of its reason, what holds it (a rule, a test, or nothing: on trust) and, for a revision, \
+`queue`); a selection under which nothing waits, names each unknown or with nothing \
+waiting or an origin with nothing in the queue, is refused. Each decision is shown with its \
+choice as the recommendation, its alternatives, the start of its reason, what holds it (a rule, a test, or nothing: on trust) and, for a revision, \
 the accepted choice; a removal or merge waiting is confirmed or kept. A decision that asks the \
 owner first, a revision and a removal are each asked alone, first; under `origin` the other \
 proposals are asked together, one answer for all or each alone. The forms are shown with no \
@@ -93,6 +94,9 @@ pub(crate) fn accept(
     let state = store.load_state()?;
     let asked = questions(store, &state, &arguments.selection)?;
     drop(state);
+    if let Selection::Names(_) = arguments.selection {
+        asked.check_waiting()?;
+    }
     let together = matches!(arguments.selection, Selection::Origin(_));
     let gathered = gather(&asked.asked, forms(&asked.asked, together), owner)?;
     written(store, &asked.asked, asked.not_asked, gathered, owner.via())

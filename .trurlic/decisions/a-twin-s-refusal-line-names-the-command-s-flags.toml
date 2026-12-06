@@ -1,0 +1,24 @@
+component = "commands"
+choice = "A refusal's message is text and the arguments it names, a tools::Message, which the call's JSON spells as the tool takes them and a twin's line on stderr as its command does"
+reason = "A user reads a refusal next to --help, where files[0], from_position and section: \"decision\" name nothing; an agent reads the call's JSON, where only the tool's names do. A handler spells no argument: Message::argument names one, Message::given one with its value, and no surface reads text back, so a quoted value stays a value whatever flag shares its name. cli::spoken spells each argument from the subcommand's clap definitions, the N-th item of a list as the line typed it, and leads with the argument at fault where the message does not name it. A clap argument's id is the tool argument's name, so no table maps the two. An argument the command does not take keeps the tool's spelling, as does every refusal of apply, whose batch file holds the tool's arguments. A refusal of the store or git names no argument."
+alternatives = [
+    "Rewrite the tool's message on the command line, reading each span in backticks as an argument the command takes: a quoted revision named origin, staged or base reads as that flag, and a value typed equal to the faulted argument's name drops the line's lead",
+    "A CLI text beside the tool's text in each refusal: two texts a refusal, which drift apart",
+    "Keep the tool's names on the command line: a user cannot find files[0] or from_position in --help",
+]
+status = "accepted"
+accepted_via = "ui"
+origin = "a refusal's message is built of text and the arguments it names"
+created = "2026-12-06T09:01:43.029827928Z"
+anchors = [
+    { file = "src/cli/entry.rs", symbol = "worded" },
+    { file = "src/cli/spoken.rs", symbol = "spoken" },
+    { file = "src/tools/message.rs", symbol = "Message" },
+]
+depends_on = [
+    "a-refused-tool-call-is-an-iserror-result",
+]
+
+[proof.test]
+file = "tests/integration/flags.rs"
+symbol = "a_twin_s_refusal_names_its_flag"

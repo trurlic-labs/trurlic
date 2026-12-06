@@ -13,7 +13,7 @@
 //! lists the rest.
 
 use std::borrow::Cow;
-use std::path::Path;
+use std::path::{Path, PathBuf};
 
 use serde_json::Value;
 
@@ -25,8 +25,8 @@ use crate::tools::{
     to_value,
 };
 
-use super::status::ruled;
-use super::{Format, answer, arguments};
+use super::status::{by_group, ruled};
+use super::{Format, answer, arguments, from_cwd, list_from_cwd};
 
 mod items;
 
@@ -44,9 +44,10 @@ pub(crate) struct ReviewFlags<'a> {
     pub(crate) since: Option<&'a str>,
     pub(crate) section: Option<&'a str>,
     pub(crate) from_position: Option<usize>,
-    pub(crate) path: Option<&'a str>,
+    /// Read from the working directory, as each of `paths` is.
+    pub(crate) path: Option<&'a Path>,
     /// None given is no `paths`.
-    pub(crate) paths: &'a [String],
+    pub(crate) paths: &'a [PathBuf],
 }
 
 /// How `trurlic review` prints.
@@ -66,22 +67,24 @@ pub(crate) fn review(
     flags: ReviewFlags<'_>,
     format: ReviewFormat,
 ) -> std::result::Result<(), ToolError> {
-    let paths = (!flags.paths.is_empty()).then(|| Value::from(flags.paths));
-    let arguments = arguments([
-        ("staged", flags.staged.then_some(Value::Bool(true))),
-        ("base", flags.base.map(Value::from)),
-        ("range", flags.range.map(Value::from)),
-        ("paths", paths),
-        ("origin", flags.origin.map(Value::from)),
-        ("since", flags.since.map(Value::from)),
-        ("section", flags.section.map(Value::from)),
-        ("from_position", flags.from_position.map(Value::from)),
-        ("path", flags.path.map(Value::from)),
-    ]);
+    let arguments = |code_root: &Path| {
+        let paths = list_from_cwd(code_root, cwd, "paths", flags.paths)?;
+        Ok(arguments([
+            ("staged", flags.staged.then_some(Value::Bool(true))),
+            ("base", flags.base.map(Value::from)),
+            ("range", flags.range.map(Value::from)),
+            ("paths", paths),
+            ("origin", flags.origin.map(Value::from)),
+            ("since", flags.since.map(Value::from)),
+            ("section", flags.section.map(Value::from)),
+            ("from_position", flags.from_position.map(Value::from)),
+            ("path", from_cwd(code_root, cwd, "path", flags.path)?),
+        ]))
+    };
     match format {
-        ReviewFormat::Fitted(format) => answer(REVIEW.run(cwd, &arguments), format, print),
+        ReviewFormat::Fitted(format) => answer(REVIEW.run_under(cwd, arguments), format, print),
         ReviewFormat::Full => {
-            let report = full_review(cwd, &arguments)?;
+            let report = full_review(cwd, arguments)?;
             Ok(out!("{}", to_value(&report))?)
         }
     }
@@ -159,12 +162,9 @@ fn queue(report: &ReviewReport) -> Result<()> {
         return Ok(());
     };
     out!(
-        "\nqueue: {} waiting for the owner ({} asking first, {}, {}); trurlic status --section \
-         queue lists it",
+        "\nqueue: {} waiting for the owner ({}); trurlic status --section queue lists it",
         queue.waiting,
-        queue.asks_first,
-        count(queue.revised, "revision"),
-        count(queue.removals, "removal"),
+        by_group(&queue.groups),
     )
 }
 

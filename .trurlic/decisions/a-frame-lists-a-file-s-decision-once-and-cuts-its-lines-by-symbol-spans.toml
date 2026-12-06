@@ -5,7 +5,8 @@ alternatives = [
     "A file or directory anchor as a range over the whole file: every range would repeat its decision",
     "Leave out a missing symbol of a decision never accepted: the frame would hide an anchor of the file",
 ]
-status = "proposed"
+status = "accepted"
+accepted_via = "ui"
 origin = "a missing anchor of a decision never accepted is unresolved, accept's refusal included"
 created = "2026-11-28T04:23:14.932032285Z"
 anchors = [
@@ -14,12 +15,3 @@ anchors = [
     { file = "src/lint/anchors/judge.rs", symbol = "in_tree" },
     { file = "src/sources/map/frame.rs", symbol = "frame_in" },
 ]
-
-[accepted_text]
-choice = "A frame lists a decision on its file or a directory above once, on the file, and cuts the lines into ranges by the other decisions' symbol spans"
-reason = "A decision on the whole file covers every line, so a range that repeated it would cost a page for each range. The ranges cover every line with no gap or overlap. Only a resolved symbol covers lines, because a line must not show a decision that is possibly not on it. A symbol with no span is listed with its finding from in_tree, so a planned anchor and a stale anchor stay apart."
-alternatives = [
-    "A file or directory anchor as a range over the whole file: every range would repeat its decision",
-    "Leave out a missing symbol of a decision never accepted, as status does: the frame would hide an anchor of the file",
-]
-accepted_via = "elicitation"

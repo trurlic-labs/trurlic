@@ -14,7 +14,7 @@ use serde_json::{Value, json};
 use crate::golden::{assert_golden, redacted};
 use crate::harness::{
     McpClient, Project, accept_in_history, accept_through_form, answer_through_form, decision, git,
-    graph_git, record, trurlic, trurlic_ok, trurlic_refused,
+    graph_git, isolated, record, trurlic, trurlic_ok, trurlic_refused,
 };
 
 const CODE: &str = "pub fn load() -> u32 {\n    1\n}\n\npub fn save() -> u32 {\n    2\n}\n";
@@ -265,10 +265,10 @@ fn a_tracked_graph_lists_each_accepted_change_with_its_restore() {
         "{report}"
     );
     // The queue counts the two removals that wait, as `status` does.
-    assert_eq!(report["queue"]["removals"], 2, "{report}");
+    assert_eq!(report["queue"]["groups"]["removal"], 2, "{report}");
     assert_eq!(report["queue"]["waiting"], 2, "{report}");
     let refused = trurlic_refused(project.path(), &["review", "--since", "HEAD"]);
-    assert!(refused.contains("`since`"), "{refused}");
+    assert!(refused.contains("`--since`"), "{refused}");
 }
 
 /// A revision of an accepted decision's reason alone names the field it
@@ -684,11 +684,8 @@ fn gate(project: &Project) -> Output {
 
 /// Run `command`, a restore a report gave, with `sh` in `project`.
 fn run_restore(project: &Project, command: &str) {
-    let output = std::process::Command::new("sh")
+    let output = isolated("sh", project.path())
         .args(["-c", command])
-        .current_dir(project.path())
-        .env("GIT_CONFIG_NOSYSTEM", "1")
-        .env("GIT_CONFIG_GLOBAL", "/dev/null")
         .output()
         .unwrap();
     assert!(output.status.success(), "{command}: {output:?}");
@@ -974,6 +971,37 @@ fn under_shared_a_repair_of_an_accepted_proof_is_no_acceptance_by_hand() {
     git(project.path(), &["add", "--all"]);
     let output = gate(&project);
     assert!(output.status.success(), "{output:?}");
+}
+
+/// Under `tracked` a repair of an accepted proof is no acceptance: the
+/// proofs of an accepted decision and of a revision moved to their test's
+/// new file list neither in `review` as accepted in the change, and the
+/// gate prints no acceptance; the revision waits as it did.
+#[test]
+fn under_tracked_a_repair_of_an_accepted_proof_is_no_acceptance() {
+    let project = tracked("block");
+    project.source("tests/t.rs", "#[test]\nfn proves() {}\n");
+    apply(&project, "work", &[proved("proved"), proved("revised")]);
+    accept_through_form(&project, &["proved", "revised"]);
+    let revise = json!({ "op": "revise", "name": "revised", "choice": "The revised choice" });
+    apply(&project, "work", &[revise]);
+    commit(&project);
+    let base = git(project.path(), &["rev-parse", "HEAD"]).stdout;
+    let base = String::from_utf8(base).unwrap();
+
+    repair_moved_test(&project);
+    git(project.path(), &["add", "--all"]);
+
+    let report = reviewed(&project, &["--staged", "--base", base.trim()]);
+    let output = gate(&project);
+    assert_eq!(
+        items(&report, "accepted_changes", "change"),
+        ["revised \"revised\""],
+        "{report}"
+    );
+    let text = String::from_utf8_lossy(&output.stderr);
+    assert!(output.status.success(), "{text}");
+    assert!(!text.contains("is accepted in this change"), "{text}");
 }
 
 /// Under `shared` a tool's write over an accepted text a hand edit wrote

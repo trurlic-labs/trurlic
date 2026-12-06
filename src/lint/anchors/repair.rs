@@ -154,7 +154,12 @@ pub(crate) fn missing<'s, 'f>(
     let missing = asked.stale().iter().copied().filter(|&anchor| {
         let missing = matches!(
             here.resolutions.get(anchor),
-            Some(Resolution::SymbolMissing | Resolution::FileMissing | Resolution::Unreached)
+            Some(
+                Resolution::SymbolMissing
+                    | Resolution::TraitAsName(_)
+                    | Resolution::FileMissing
+                    | Resolution::Unreached
+            )
         );
         anchor.symbol().is_some() && missing
     });

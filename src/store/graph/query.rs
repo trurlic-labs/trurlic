@@ -7,8 +7,7 @@ use std::collections::BTreeMap;
 
 use super::state::ProjectState;
 use super::waiting::{Waits, waits};
-use crate::store::model::{Anchor, Decision, PathFault, Proof, ProofKind, Reach, Removal, Status};
-use crate::store::model::{StatusName, path_fault};
+use crate::store::model::{Anchor, Decision, Proof, ProofKind, Reach, Removal, Status, StatusName};
 
 /// A decision as a query answers it: its name and its file.
 pub(crate) type Named<'a> = (&'a str, &'a Decision);
@@ -121,7 +120,7 @@ impl ProjectState {
     }
 
     /// The decisions with an anchor that reaches one of `paths`, each in
-    /// an anchor's spelling ([`normalize_path`]) and none read from disk,
+    /// an anchor's spelling and none read from disk,
     /// in the order a brief lists them. Those that ask the owner
     /// first come first, then by their nearest [`Reach`] (a symbol in a
     /// path, the path, a directory above, the nearer first), then by name.
@@ -154,24 +153,6 @@ impl ProjectState {
         reached.sort_by_key(Reached::rank);
         reached
     }
-}
-
-/// `path` in the one spelling an anchor holds: a leading `./`, runs of `/`
-/// and a trailing `/` dropped. Refused like an anchor's file when it could
-/// name a place outside the code root.
-pub(crate) fn normalize_path(path: &str) -> Result<String, PathFault> {
-    let trimmed = path.strip_prefix("./").unwrap_or(path);
-    let normalized = trimmed
-        .split('/')
-        .filter(|segment| !segment.is_empty())
-        .collect::<Vec<_>>()
-        .join("/");
-    let normalized = if trimmed.starts_with('/') {
-        format!("/{normalized}")
-    } else {
-        normalized
-    };
-    path_fault(&normalized).map_or(Ok(normalized), Err)
 }
 
 #[cfg(test)]
@@ -281,31 +262,6 @@ mod tests {
 
             let listed: Vec<(&str, &str)> = reached.iter().map(|r| (r.name, r.path)).collect();
             assert_eq!(listed, [("dir", "src/a.rs")]);
-        }
-    }
-
-    #[test]
-    fn a_path_is_normalized_to_its_one_spelling() {
-        for (path, normalized) in [
-            ("./src/store/", "src/store"),
-            ("src//store///load.rs", "src/store/load.rs"),
-            ("src", "src"),
-        ] {
-            assert_eq!(normalize_path(path).unwrap(), normalized, "{path}");
-        }
-    }
-
-    #[test]
-    fn a_path_outside_the_code_root_is_refused() {
-        for (path, fault) in [
-            ("/etc/passwd", PathFault::Absolute),
-            ("../escape", PathFault::Traversal),
-            ("src\\x.rs", PathFault::Backslash),
-            ("C:/x.rs", PathFault::Absolute),
-            ("", PathFault::Empty),
-            ("./", PathFault::Empty),
-        ] {
-            assert_eq!(normalize_path(path), Err(fault), "{path:?}");
         }
     }
 }

@@ -7,8 +7,8 @@
 //! proof that governs is a rule; a revision of an accepted decision that
 //! proposes another rule has that one judged apart. A test as a proof is
 //! no rule: it is judged as an anchor is (`anchors`). What the governing rule of a decision ever accepted finds binds:
-//! a name that breaks it and an entry that names no node are errors, its
-//! undecided names a warning. Everything a rule of a decision never
+//! a name that breaks it and an entry that holds no file the walk takes
+//! are errors, its undecided names a warning. Everything a rule of a decision never
 //! accepted finds, and everything a revision's rule finds, is a note.
 
 use crate::code::{Judge, RuleEntries};
@@ -35,7 +35,7 @@ pub(crate) struct RuleJudgment {
     /// accepted.
     binds: bool,
     /// Each name that breaks it, sorted by judged node, file, line and
-    /// node named; each entry that names no node of the tree, sorted;
+    /// node named; each entry that holds no file the walk took, sorted;
     /// then each name it cannot judge, sorted by judged node, file, line
     /// and name.
     pub(crate) findings: Vec<RuleFinding>,
@@ -45,8 +45,8 @@ pub(crate) struct RuleJudgment {
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub(crate) enum RuleFinding {
     Broken(Breach),
-    /// An entry of the rule that names no node of the tree.
-    UnknownNode(String),
+    /// An entry of the rule that holds no file the walk took.
+    UnresolvedEntry(String),
     /// A name under its judged nodes it cannot judge.
     Undecided(Undecided),
 }
@@ -92,20 +92,24 @@ pub(crate) struct Written {
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub(crate) enum RuleResult {
     Broken,
-    UnknownNode,
+    UnresolvedEntry,
     Undecided,
     Held,
 }
 
 impl RuleResult {
     /// Each result, in the order a judgment's findings come.
-    pub(crate) const ALL: [Self; 4] =
-        [Self::Broken, Self::UnknownNode, Self::Undecided, Self::Held];
+    pub(crate) const ALL: [Self; 4] = [
+        Self::Broken,
+        Self::UnresolvedEntry,
+        Self::Undecided,
+        Self::Held,
+    ];
 
     pub(crate) const fn as_str(self) -> &'static str {
         match self {
             Self::Broken => "broken",
-            Self::UnknownNode => "unknown_node",
+            Self::UnresolvedEntry => "unresolved_entry",
             Self::Undecided => "undecided",
             Self::Held => "held",
         }
@@ -118,7 +122,7 @@ impl RuleFinding {
     pub(crate) const fn result(&self) -> &'static RuleResult {
         match self {
             Self::Broken(_) => &RuleResult::Broken,
-            Self::UnknownNode(_) => &RuleResult::UnknownNode,
+            Self::UnresolvedEntry(_) => &RuleResult::UnresolvedEntry,
             Self::Undecided(_) => &RuleResult::Undecided,
         }
     }
@@ -145,13 +149,13 @@ impl RuleJudgment {
         self.result() == RuleResult::Broken && self.result_severity() == Some(Severity::Error)
     }
 
-    /// How many of its entries name no node.
-    pub(crate) fn unknown_entries(&self) -> usize {
-        let unknown = self.findings.iter().filter(|finding| match finding {
-            RuleFinding::UnknownNode(_) => true,
+    /// How many of its entries hold no file the walk took.
+    pub(crate) fn unresolved_entries(&self) -> usize {
+        let unresolved = self.findings.iter().filter(|finding| match finding {
+            RuleFinding::UnresolvedEntry(_) => true,
             RuleFinding::Broken(_) | RuleFinding::Undecided(_) => false,
         });
-        unknown.count()
+        unresolved.count()
     }
 
     /// Each finding, in order, with the severity `check` gives it.
@@ -169,7 +173,7 @@ impl RuleJudgment {
 /// accepted when `binds`, else of any other rule.
 const fn severity(binds: bool, finding: &RuleFinding) -> Severity {
     match (binds, finding) {
-        (true, RuleFinding::Broken(_) | RuleFinding::UnknownNode(_)) => Severity::Error,
+        (true, RuleFinding::Broken(_) | RuleFinding::UnresolvedEntry(_)) => Severity::Error,
         (true, RuleFinding::Undecided(_)) => Severity::Warning,
         (false, _) => Severity::Note,
     }
@@ -246,8 +250,8 @@ fn judgment(judge: &mut Judge<'_, '_>, rule: &EdgeRule, binds: bool) -> RuleJudg
             named: offence.named.to_owned(),
         })
     });
-    let unknown = judged.unknown_nodes.iter();
-    let unknown = unknown.map(|&entry| RuleFinding::UnknownNode(entry.to_owned()));
+    let unresolved = judged.unresolved_entries.iter();
+    let unresolved = unresolved.map(|&entry| RuleFinding::UnresolvedEntry(entry.to_owned()));
     let undecided = judged.undecided.into_iter().map(|undecided| {
         RuleFinding::Undecided(Undecided {
             node: undecided.node.to_owned(),
@@ -261,7 +265,7 @@ fn judgment(judge: &mut Judge<'_, '_>, rule: &EdgeRule, binds: bool) -> RuleJudg
     });
     RuleJudgment {
         binds,
-        findings: broken.chain(unknown).chain(undecided).collect(),
+        findings: broken.chain(unresolved).chain(undecided).collect(),
     }
 }
 
@@ -330,12 +334,15 @@ mod tests {
         );
         assert_eq!(
             reported(revised.governing),
-            [error(RuleResult::Broken), error(RuleResult::UnknownNode)]
+            [
+                error(RuleResult::Broken),
+                error(RuleResult::UnresolvedEntry)
+            ]
         );
         assert_eq!(fresh.revision, None);
         assert_eq!(
             reported(fresh.governing),
-            [note(RuleResult::Broken), note(RuleResult::UnknownNode)]
+            [note(RuleResult::Broken), note(RuleResult::UnresolvedEntry)]
         );
     }
 }

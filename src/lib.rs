@@ -482,7 +482,7 @@ mod tests {
         (
             "discovery-names-only-the-store-and-git-under-every-call-it-starts",
             "src/discovery.rs",
-            "crate::sources::tree_sources",
+            "crate::sources::tree_files",
             "src/sources/mod.rs",
         ),
         (
@@ -549,7 +549,7 @@ mod tests {
             RuleFinding::Broken(breach) => {
                 format!("{}:{} -> {}", breach.file, breach.line, breach.named)
             }
-            RuleFinding::UnknownNode(entry) => format!("unknown {entry}"),
+            RuleFinding::UnresolvedEntry(entry) => format!("unresolved {entry}"),
             RuleFinding::Undecided(causes) => format!("undecided {causes:?}"),
         });
         findings.collect()

@@ -347,15 +347,56 @@ fn paths_given_narrow_the_review() {
     );
 }
 
-/// A path no anchor could name is refused, naming the rule.
+/// From a subdirectory a path is read from it: `view.py` there narrows
+/// the review, and `--path` names the file of the hunks, as
+/// `app/view.py` from the root does.
+#[test]
+fn a_path_from_a_subdirectory_is_read_from_it() {
+    let project = on_both_functions();
+    project.source("src/store.rs", &RUST.replace("    1", "    10"));
+    project.source("app/view.py", &PYTHON.replace("return 1", "return 0"));
+    let subdirectory = project.path().join("app");
+
+    for flags in [&["--"][..], &["--section", "hunks", "--path"]] {
+        let args = |path| [&["review"][..], flags, &[path]].concat();
+        let (from_root, from_app) = (args("app/view.py"), args("view.py"));
+        let expected = trurlic_ok(project.path(), &from_root);
+
+        assert_eq!(trurlic_ok(&subdirectory, &from_app), expected);
+    }
+}
+
+/// A path outside the code root is refused, naming the path as given
+/// and the root.
 #[test]
 fn a_path_outside_the_code_root_is_refused() {
     let project = on_both_functions();
 
     let refused = trurlic_refused(project.path(), &["review", "../elsewhere"]);
 
-    assert!(refused.contains("`paths[0]`"), "{refused}");
-    assert!(refused.contains("`..` segment"), "{refused}");
+    assert!(refused.contains("`../elsewhere`"), "{refused}");
+    assert!(refused.contains("outside the code root"), "{refused}");
+}
+
+/// The hunks of a changed file are given by its path whatever characters
+/// it holds, a bidirectional control among them, which no anchor's path
+/// may hold: `path` names a file of the change, not an anchor.
+#[test]
+fn the_hunks_of_a_file_no_anchor_can_name_are_given() {
+    let project = project(&[]);
+    let file = "app/rtl\u{202e}yp.py";
+    project.source(file, PYTHON);
+    commit(&project);
+    project.source(file, &PYTHON.replace("return 2", "return 3"));
+
+    let hunks = json(&project, &["--section", "hunks", "--path", file]);
+
+    let hunk = &hunks["hunks"]["items"][0];
+    assert_eq!(
+        (&hunk["start"], &hunk["count"]),
+        (&6.into(), &1.into()),
+        "{hunks}"
+    );
 }
 
 /// A project no git work tree holds cannot be reviewed, and says so.
@@ -1097,6 +1138,7 @@ fn an_argument_that_names_nothing_is_refused_as_that_argument() {
         (json!({ "base": "nope" }), "base"),
         (json!({ "range": "nope..HEAD" }), "range"),
         (json!({ "range": "HEAD..nope" }), "range"),
+        (json!({ "range": "HEAD..HEAD..HEAD" }), "range"),
         (json!({ "from_position": 1 }), "from_position"),
         (json!({ "path": "src/store.rs" }), "path"),
     ];

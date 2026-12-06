@@ -6,7 +6,8 @@ alternatives = [
     "Put held.rs, macros.rs and modules.rs in modules/ beside the walk: they name the facts of anchors/ and the steps of imports/, which name them back, so no order holds",
     "Put every impl of CodeTree and Resolver in its type's part: the reading of names and the unresolved imports would leave the only part that calls them",
 ]
-status = "proposed"
+status = "accepted"
+accepted_via = "ui"
 origin = "the code facts split into parts that depend one way"
 created = "2026-12-05T22:28:43.563637124Z"
 anchors = [

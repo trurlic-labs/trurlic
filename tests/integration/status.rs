@@ -46,7 +46,8 @@ const REVISED: &str = "[accepted_text]\nchoice = \"The accepted choice\"\n\
 /// the order, every rule before it tied and the rule after it pointing the
 /// other way, and two accepted ones: `a` asks first, `b` is a revision;
 /// `c` has a dependent, and a test not yet written holds it; `e` is older
-/// than `d`; `d` and `f` differ by name alone.
+/// than `d`; `f`, of `e`'s origin, comes before `d`, of another, by which
+/// origin ranks first.
 fn ranked_once() -> Project {
     review(&[
         ("a", "project", "proposed", NEW, "change one", ""),
@@ -83,6 +84,37 @@ fn the_queue_ranks_each_decision_by_one_rule_of_its_order() {
 
     assert_golden("status_queue.txt", &text);
     assert_golden("status_queue.json", &json);
+}
+
+/// The text lists by component as many components as it counts: the
+/// project-wide decisions are on a line of their own, no component.
+#[test]
+fn the_text_lists_by_component_as_many_components_as_it_counts() {
+    let project = ranked_once();
+
+    let text = trurlic_ok(project.path(), &["status"]);
+
+    let lines = || text.lines();
+    let counted = lines().find_map(|line| line.strip_prefix("components: "));
+    let rows = lines().skip_while(|&line| line != "by component:").skip(1);
+    let rows = rows.take_while(|line| line.starts_with("  ")).count();
+    assert_eq!(counted, Some(rows.to_string().as_str()), "{text}");
+    assert!(
+        lines().any(|line| line == "project-wide: 2 (1 proposed)"),
+        "{text}"
+    );
+}
+
+/// The head `by component:` stands over the components it lists, and a
+/// graph with none prints no head.
+#[test]
+fn a_graph_with_no_component_prints_no_by_component_head() {
+    let project = Project::init();
+
+    let text = trurlic_ok(project.path(), &["status"]);
+
+    assert!(text.contains("components: 0\n"), "{text}");
+    assert!(!text.contains("by component:"), "{text}");
 }
 
 /// A revision of an accepted decision's reason alone is listed in the
@@ -151,7 +183,7 @@ fn a_removal_of_an_accepted_decision_waits_in_the_queue_with_its_key() {
     let counts = &report["counts"];
     assert_eq!(
         (
-            counts["queue"]["removals"].clone(),
+            counts["queue"]["groups"]["removal"].clone(),
             counts["queue"]["accepted"].clone()
         ),
         (2.into(), 0.into())
@@ -168,6 +200,54 @@ fn a_removal_of_an_accepted_decision_waits_in_the_queue_with_its_key() {
         .find(|item| item["decision"] == "user")
         .unwrap();
     assert_eq!(keyed["key"], user["key"]);
+}
+
+/// Over an item of each group, `g` a revision that asks first and `rule`
+/// a removal that asks first: the text heads each row with the group its
+/// item ranks in and counts the queue by group, the counts adding up to
+/// what waits.
+#[test]
+fn the_queue_s_text_heads_each_row_with_its_group_and_counts_each_group() {
+    fn word(group: &str) -> &str {
+        match group {
+            "asks_first" => "ask first",
+            other => other,
+        }
+    }
+    let project = review(&[
+        ("a", "project", "proposed", NEW, "", ""),
+        ("b", "store", "proposed", NEW, "", REVISED),
+        ("g", "project", "proposed", NEW, "", REVISED),
+        ("p", "store", "proposed", NEW, "", ""),
+        ("rule", "project", "accepted", OLD, "", ""),
+        ("user", "store", "accepted", OLD, "", ""),
+    ]);
+    let batch = serde_json::json!({ "origin": "retire two", "ops": [
+        { "op": "remove", "name": "rule" },
+        { "op": "remove", "name": "user" },
+    ]});
+    assert!(project.apply(&batch, &["--json"]).status.success());
+
+    let text = trurlic_ok(project.path(), &["status", "--section", "queue"]);
+    let json = trurlic_ok(project.path(), &["status", "--section", "queue", "--json"]);
+
+    let report: Value = serde_json::from_str(&json).unwrap();
+    for item in report["queue"]["items"].as_array().unwrap() {
+        let name = format!("`{}` (", item["decision"].as_str().unwrap());
+        let row = text.lines().find(|line| line.contains(&name)).unwrap();
+        let head = format!("  {}", word(item["group"].as_str().unwrap()));
+        assert!(row.starts_with(&head), "{row}");
+    }
+    let groups = &report["counts"]["queue"]["groups"];
+    let all = ["asks_first", "revision", "removal", "proposal"];
+    let counts = all.map(|group| groups[group].as_u64().unwrap());
+    let waiting = report["counts"]["waiting"].as_u64().unwrap();
+    assert_eq!(counts.iter().sum::<u64>(), waiting, "{groups}");
+    let counted: Vec<String> = (all.iter().zip(counts))
+        .map(|(group, count)| format!("{} {count}", word(group)))
+        .collect();
+    let line = format!("queue: {waiting} waiting ({})", counted.join(", "));
+    assert!(text.contains(&line), "{text}");
 }
 
 /// The JSON of `trurlic status --section queue` in `dir`, from `from`.
@@ -317,7 +397,7 @@ fn a_queued_decision_larger_than_a_page_is_listed_cut_and_the_walk_passes_it() {
 
     let listed = walk(project.path());
 
-    assert_eq!(listed, ["a", "b", "c", "d", "e", "f"]);
+    assert_eq!(listed, ["a", "b", "c", "f", "d", "e"]);
     let (_, from_b) = page(project.path(), Some("b"));
     let choice = from_b["queue"]["items"][0]["choice"].as_str().unwrap();
     assert!(
@@ -367,8 +447,7 @@ fn on_this_repository_the_queue_lists_every_waiting_decision_once() {
 /// A revision of an accepted decision that added one alternative and
 /// dropped one and ordered its rule's nodes, depending on `base` and
 /// depended on by `user`, with a resolved, an unresolved and an ambiguous
-/// anchor, and `twin`, of the same text, its likely duplicate; and `base`,
-/// accepted, which a test of `src/lib.rs` holds.
+/// anchor; and `base`, accepted, which a test of `src/lib.rs` holds.
 fn revised_whole() -> Project {
     const REVISION: &str = "alternatives = [\"Kept: rejected\", \"Added: rejected\"]\n\
         depends_on = [\"base\"]\n\
@@ -397,7 +476,6 @@ fn revised_whole() -> Project {
             "",
             "depends_on = [\"rule\"]\n",
         ),
-        ("twin", "store", "accepted", OLD, "", ""),
     ]);
     project.source(
         "src/lib.rs",
@@ -405,7 +483,7 @@ fn revised_whole() -> Project {
          #[cfg(test)]\nmod tests {\n    #[test]\n    fn holds() {}\n}\n",
     );
     let rule = format!(
-        "component = \"store\"\nchoice = \"Choice of twin\"\nreason = \"Reason of twin\"\n\
+        "component = \"store\"\nchoice = \"Choice of rule\"\nreason = \"Reason of rule\"\n\
          status = \"proposed\"\norigin = \"change one\"\ncreated = \"{NEW}\"\n{REVISION}"
     );
     project.write("decisions/rule.toml", &rule);
@@ -414,7 +492,7 @@ fn revised_whole() -> Project {
 }
 
 #[test]
-fn a_decision_whole_shows_its_revision_edges_anchors_and_duplicates() {
+fn a_decision_whole_shows_its_revision_edges_and_anchors() {
     let project = revised_whole();
     let args = ["status", "--section", "decision", "--name", "rule"];
 

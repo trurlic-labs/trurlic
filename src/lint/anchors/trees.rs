@@ -270,8 +270,9 @@ fn holds(facts: &CodeFacts, anchor: &Anchor) -> bool {
         Resolution::FileMissing
         | Resolution::Unreached
         | Resolution::SymbolMissing
+        | Resolution::TraitAsName(_)
         | Resolution::SymbolOnDirectory
-        | Resolution::NoResolver
+        | Resolution::NoResolver(_)
         | Resolution::Unindexable(_)
         | Resolution::Malformed(_) => false,
     }

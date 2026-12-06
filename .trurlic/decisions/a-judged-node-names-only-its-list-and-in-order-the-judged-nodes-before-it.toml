@@ -1,14 +1,14 @@
 component = "code"
 choice = "A judged node names outside itself only nodes under a names_only entry or, if ordered, a judged node before it; a directory contains its module file"
-reason = "A directory contains every path under it and the module file that claims it, such as src/x.rs for src/x/, and a names_only entry is read the same way. Each judged node is judged only by its own list, whatever judged node it lies under. Unordered judged nodes allow each other nothing. An entry that names no node with a walked file at or under it allows nothing, so a typo never widens a rule. The judge returns every offence, sorted, with its file and line."
+reason = "A directory contains every path under it and the module file that claims it, such as src/x.rs for src/x/, and a names_only entry is read the same way. Each judged node is judged only by its own list, whatever judged node it lies under. Unordered judged nodes allow each other nothing. An unresolved entry, one that holds no file the walk takes, allows nothing, so a typo never widens a rule. The judge returns every offence, sorted, with its file and line."
 alternatives = [
     "A directory without its module file: src/x.rs is the code of module x and would escape a rule over src/x",
     "Judge a node under another judged node by both lists: the inner node would get what the outer node's list allows",
     "Stop at the first offence: a fix becomes a loop of runs that each name one offence",
 ]
 status = "accepted"
-accepted_via = "elicitation"
-origin = "decision cleanup"
+accepted_via = "ui"
+origin = "a rule's entry that holds no file the walk takes has one name, unresolved_entry"
 created = "2026-12-02T16:14:01.293502299Z"
 anchors = [
     { file = "src/code/facts/rules/rule.rs", symbol = "Allowed" },

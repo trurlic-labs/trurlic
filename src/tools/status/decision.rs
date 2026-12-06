@@ -8,9 +8,8 @@
 //! ways; each anchor with what the calling tree says of it, no other
 //! worktree or history read;
 //! what its rules find there, as the `rules` section lists it, with
-//! whether it is broken; the tests its proofs name, each read as an anchor
-//! and held to being a test; and its likely duplicates, the ones `apply`
-//! lists, through the same lookup.
+//! whether it is broken; and the tests its proofs name, each read as an
+//! anchor and held to being a test.
 //!
 //! Its dependents, which no file bounds, are fitted to the room the rest
 //! of the result leaves, and a twelfth of the result at the least, and
@@ -28,7 +27,6 @@ use crate::sources::{self, AnchorReading, TestReadings};
 use crate::store::{
     Decision, Label, ProjectState, Proof, ProofKind, Removal, Status, StatusName, Store,
 };
-use crate::tools::apply::{Nearest, nearest};
 use crate::tools::result::ToolError;
 use crate::tools::spec::to_value;
 use crate::tools::spec::tool::Outcome;
@@ -82,14 +80,13 @@ pub(crate) struct WholeDecision {
     pub(crate) anchors: Vec<AnchorReading>,
     /// Of `anchors`, those that do not resolve in this tree.
     pub(crate) anchors_not_resolving: usize,
-    /// The entries of the rule that binds it that name no node of this
-    /// tree.
+    /// The entries of the rule that binds it that hold no file the walk
+    /// of this tree takes.
     pub(crate) entries_not_resolving: usize,
     /// What its rules find, where it holds one.
     pub(crate) rules: Option<RulesItem>,
     /// The tests its proofs name, read here, where one does.
     pub(crate) tests: Option<TestReadings>,
-    pub(crate) duplicates: Vec<Nearest>,
 }
 
 /// An alternative of the decision, and whether the accepted text lacks it.
@@ -152,10 +149,6 @@ pub(crate) struct AcceptedAlternative {
 /// decision has the name.
 pub(super) fn whole(store: &Store, state: &ProjectState, name: &str) -> Outcome<WholeDecision> {
     let (name, decision) = named(state, "name", name)?;
-    let duplicates = nearest(state, &[name])
-        .into_iter()
-        .next()
-        .unwrap_or_default();
     let (alternatives, accepted_text) = texts(decision);
     let readings = sources::anchor_readings(store, name, decision);
     let (broken, entries_not_resolving, rules) = ruled(store, (name, decision));
@@ -190,13 +183,13 @@ pub(super) fn whole(store: &Store, state: &ProjectState, name: &str) -> Outcome<
         entries_not_resolving,
         rules,
         tests: readings.tests,
-        duplicates,
     })
 }
 
 /// What the rules of `decision`, named `name`, find in the tree at
 /// `store`'s code root: whether it is broken, how many entries of the
-/// rule that binds it name no node, and its item, where it holds a rule.
+/// rule that binds it hold no file the walk takes, and its item, where it
+/// holds a rule.
 fn ruled(
     store: &Store,
     (name, decision): (&String, &Decision),
@@ -208,7 +201,7 @@ fn ruled(
     let broken = governing.is_some_and(RuleJudgment::breaks);
     let entries_not_resolving = governing
         .filter(|_| rules::binds(decision))
-        .map_or(0, RuleJudgment::unknown_entries);
+        .map_or(0, RuleJudgment::unresolved_entries);
     let item = judged.map(|rules| RulesItem::of(rules, decision));
     (broken, entries_not_resolving, item)
 }

@@ -7,7 +7,8 @@ alternatives = [
     "Read an unknown edition as 2018: a rule over a member whose workspace root is unread would hold or break on a guess",
     "Read a 2015 use led by a name as an item of its file, as an edge reads a use out of the crate: a glob or re-export into the crate would go unfollowed, and a rule over it hold in silence",
 ]
-status = "proposed"
+status = "accepted"
+accepted_via = "ui"
 origin = "a use's first name leads as its crate's edition reads it, and a cfg_attr path is read in every string form and as test code where only a test builds it"
 created = "2026-12-05T20:26:01.109454910Z"
 anchors = [

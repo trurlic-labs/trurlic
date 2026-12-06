@@ -34,8 +34,8 @@ pub(crate) fn this_repository() -> &'static (CodeFacts, BTreeSet<String>) {
 }
 
 /// This repository's own graph, and the facts of its tree as `map` reads
-/// them, with an empty cache: every source the walk takes and every path
-/// an anchor of the graph names.
+/// them, with an empty cache: every source the walk takes, every path an
+/// anchor of the graph names and every file the walk reaches.
 pub(crate) fn this_graph() -> &'static (ProjectState, CodeFacts) {
     static READ: OnceLock<(ProjectState, CodeFacts)> = OnceLock::new();
     READ.get_or_init(|| {
@@ -47,11 +47,12 @@ pub(crate) fn this_graph() -> &'static (ProjectState, CodeFacts) {
         let tmp = TempDir::new().unwrap();
         let cache = setup_store(tmp.path());
         let store = Store::reached_from(cache.root().to_path_buf(), repository);
-        let mut reads = Reads::of_tree(&store);
+        let mut reads = Reads::of_map(&store);
         let anchored = super::anchors::anchor_paths(&state);
         let (entries, walked) =
             read_tree(&store, store.code_root(), Scope::Tree, anchored, &mut reads);
-        (state, CodeFacts::new(entries, walked))
+        let facts = CodeFacts::new(entries, walked).reaching(reads.take_untaken());
+        (state, facts)
     })
 }
 

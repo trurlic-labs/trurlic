@@ -4,6 +4,7 @@
 
 use crate::store::limits::{MAX_LISTED_NAME_BYTES, MAX_ORIGIN_BYTES};
 use crate::store::{ProjectState, Store};
+use crate::tools::message::Message;
 use crate::tools::result::ToolError;
 use crate::tools::spec::kinds::{Choice, Text};
 use crate::tools::spec::tool::{Access, Destructive, Outcome, ToolSpec};
@@ -46,14 +47,14 @@ unread file or test) or weak (a bare name ten or more files define), each with i
 `anchor` or `proof`. `section: \"queue\"` alone: the proposed decisions in the owner's \
 order, totals by flag and origin, paged by `from`. `section: \"rules\"` alone reads the \
 code tree: each decision a rule holds, the result of its governing rule and apart a \
-revised one (`broken`, by offending name; `unknown_node`; `undecided`, by name; `held`) \
+revised one (`broken`, by offending name; `unresolved_entry`; `undecided`, by name; `held`) \
 and its `check` severity, paged by `from`. A rule reads each `cfg` branch and target \
 apart, no file no resolver reads. It misses macro output, `self`/`super` in \
 `macro_rules!`, 2015 paths, methods, fields, the target-to-library link and registry \
 crates; reads a value a `use` binds outside the crate or file as a type, falsely held \
 where a glob or outer scope binds it as one; and reads past an outside glob or a block \
 macro's `use`: either may break, never hold. `section: \"decision\"` with `name`: that \
-decision whole with its edges, anchors and likely duplicates; `truncated` names each cut \
+decision whole with its edges and anchors; `truncated` names each cut \
 past the budget, the file holding all.";
 
 /// The arguments of `status`, and the flags of `trurlic status`.
@@ -183,7 +184,11 @@ fn asked(arguments: &StatusArgs) -> Outcome<Asked<'_>> {
             Asked::Report
         }
         (Some(Section::Decision), None) => {
-            let message = "`section: \"decision\"` shows the decision `name` names: give it";
+            let message = Message::default()
+                .given("section", "decision")
+                .text(" shows the decision ")
+                .argument("name")
+                .text(" names: give it");
             return Err(ToolError::invalid("name", message));
         }
         (
@@ -199,8 +204,11 @@ fn asked(arguments: &StatusArgs) -> Outcome<Asked<'_>> {
             | None,
             Some(_),
         ) => {
-            let message = "`name` names the decision `section: \"decision\"` shows: give it with \
-                           that section";
+            let message = Message::default()
+                .argument("name")
+                .text(" names the decision ")
+                .given("section", "decision")
+                .text(" shows: give it with that section");
             return Err(ToolError::invalid("name", message));
         }
     };
@@ -215,11 +223,16 @@ fn check_from<'a>(asked: Asked<'a>, from: Option<&str>) -> Outcome<Asked<'a>> {
             Ok(asked)
         }
         (Asked::Report | Asked::Anchors | Asked::Decision { .. }, Some(_)) => {
-            Err(ToolError::invalid(
-                "from",
-                "`from` reads on from a decision, which only `section: \"lint\"`, `section: \
-                 \"queue\"` and `section: \"rules\"` page: give it with one of them",
-            ))
+            let message = Message::default()
+                .argument("from")
+                .text(" reads on from a decision, which only ")
+                .given("section", "lint")
+                .text(", ")
+                .given("section", "queue")
+                .text(" and ")
+                .given("section", "rules")
+                .text(" page: give it with one of them");
+            Err(ToolError::invalid("from", message))
         }
     }
 }

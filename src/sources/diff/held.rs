@@ -63,30 +63,25 @@ pub(super) fn side_facts<'a>(
 mod tests {
     use std::fs;
     use std::path::Path;
-    use std::process::Command;
 
     use tempfile::TempDir;
 
     use std::collections::BTreeSet;
 
     use super::*;
+    use crate::git::testing::isolated;
     use crate::lint::rules::{DecisionRules, RuleResult};
     use crate::sources::anchors::named;
     use crate::sources::{Compare, change, tree_findings, tree_rules};
     use crate::store::testing::{empty_state, rule, sample_decision, setup_store};
     use crate::store::{Anchor, ProjectState, Status};
 
-    /// `git <args>` in `dir`, no configuration but the repository's.
+    /// `git <args>` in `dir`, isolated, with a fixed identity; it must
+    /// succeed.
     fn git(dir: &Path, args: &[&str]) {
-        let status = Command::new("git")
-            .arg("-C")
-            .arg(dir)
+        let status = isolated(dir)
             .args(["-c", "user.name=t", "-c", "user.email=t@t.invalid"])
             .args(args)
-            .env("GIT_CONFIG_NOSYSTEM", "1")
-            .env("GIT_CONFIG_GLOBAL", "/dev/null")
-            .env_remove("GIT_INDEX_FILE")
-            .env_remove("GIT_DIR")
             .status()
             .unwrap();
         assert!(status.success(), "git {args:?}");
@@ -193,7 +188,7 @@ mod tests {
 
         assert_eq!(
             (on_disk, staged),
-            (RuleResult::UnknownNode, RuleResult::UnknownNode)
+            (RuleResult::UnresolvedEntry, RuleResult::UnresolvedEntry)
         );
     }
 

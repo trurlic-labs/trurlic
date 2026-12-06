@@ -1,14 +1,14 @@
 component = "tools"
-choice = "A CLI twin runs its tool through ToolSpec::run and prints through commands::answer, which gives the call's JSON under --json, refusals included"
-reason = "Every surface runs the same tool code, so a twin and a call cannot differ. ToolSpec::run finds the store, parses the arguments and opens the store as the tool's Access states. trurlic apply reads one JSON object of at most budget::MAX_REQUEST_BYTES and refuses any other document as invalid_argument before it finds the store. Under --json a refusal's JSON goes to stdout too."
+choice = "A CLI twin runs its tool through ToolSpec::run, or ToolSpec::run_under where it reads paths, and prints through commands::answer, which gives the call's JSON under --json, refusals included"
+reason = "Every surface runs the same tool code, so a twin and a call cannot differ. ToolSpec::run finds the store, parses the arguments and opens the store as the tool's Access states; ToolSpec::run_under, for a twin that reads paths from its working directory, builds the arguments under the code root of the store it found. trurlic apply reads one JSON object of at most budget::MAX_REQUEST_BYTES and refuses any other document as invalid_argument before it finds the store. Under --json a refusal's JSON goes to stdout too."
 alternatives = [
     "A clap flag per argument of apply: a batch is a list of tagged ops that a command line cannot express",
     "Parse the batch in commands with serde: its refusals and limits would become different from those of the tool",
     "Find the store in each command before the twin: a failed discovery would then print no JSON under --json",
 ]
 status = "accepted"
-accepted_via = "elicitation"
-origin = "decision cleanup"
+accepted_via = "ui"
+origin = "a command reads a path under a code root not in UTF-8, and the code root as a directory"
 created = "2026-11-24T03:12:39.892717421Z"
 anchors = [
     { file = "src/commands/apply.rs", symbol = "apply" },
@@ -17,6 +17,7 @@ anchors = [
     { file = "src/tools/registry.rs", symbol = "listed" },
     { file = "src/tools/spec/tool.rs", symbol = "Tool::call" },
     { file = "src/tools/spec/tool.rs", symbol = "ToolSpec::run" },
+    { file = "src/tools/spec/tool.rs", symbol = "ToolSpec::run_under" },
 ]
 depends_on = [
     "each-tool-declares-its-arguments-and-result-once-in-tools-spec",

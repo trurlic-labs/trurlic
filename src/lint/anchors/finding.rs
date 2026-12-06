@@ -10,7 +10,7 @@
 
 use std::fmt;
 
-use crate::code::{Code, DefinitionKind, Resolution, Role, Target, TestMark};
+use crate::code::{Ambiguity, Code, DefinitionKind, Resolution, Role, Target, TestMark};
 use crate::lint::Severity;
 use crate::store::Anchor;
 
@@ -130,7 +130,7 @@ pub(super) enum Class<'r> {
 pub(super) enum Settled {
     Broken(Broken),
     Unread(Unread),
-    Ambiguous(usize),
+    Ambiguous(Ambiguity),
 }
 
 impl<'r> Class<'r> {
@@ -140,16 +140,18 @@ impl<'r> Class<'r> {
         let cause = || resolution.clone();
         match resolution {
             Resolution::Resolved(target) => Self::Resolved(target),
-            Resolution::FileMissing | Resolution::Unreached | Resolution::SymbolMissing => {
-                Self::Missing(Missing(cause()))
-            }
+            Resolution::FileMissing
+            | Resolution::Unreached
+            | Resolution::SymbolMissing
+            | Resolution::TraitAsName(_) => Self::Missing(Missing(cause())),
             Resolution::Malformed(_) | Resolution::SymbolOnDirectory => {
                 Self::Settled(Settled::Broken(Broken(cause())))
             }
-            Resolution::NoResolver | Resolution::Unindexable(_) => {
+            Resolution::NoResolver(_) | Resolution::Unindexable(_) => {
                 Self::Settled(Settled::Unread(Unread::File(cause())))
             }
-            Resolution::Ambiguous(paths) => Self::Settled(Settled::Ambiguous(*paths)),
+            // clone: the finding names the paths the resolution holds.
+            Resolution::Ambiguous(paths) => Self::Settled(Settled::Ambiguous(paths.clone())),
         }
     }
 }
@@ -180,6 +182,11 @@ impl fmt::Display for Broken {
 impl fmt::Display for Unread {
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
         match self {
+            Self::File(Resolution::NoResolver(declarations)) => write!(
+                f,
+                "{}, so what it names is not verified{declarations}",
+                Resolution::NO_RESOLVER
+            ),
             Self::File(resolution) => write!(f, "{resolution}, so what it names is not verified"),
             Self::Test(TestMark::UnreadAttribute) => f.write_str(
                 "it is under an attribute the index does not expand, so whether it is a test is \
@@ -217,9 +224,9 @@ pub(crate) enum Kind<V> {
     /// Named by a proof, it names a definition outside test code, or only
     /// ones in it that are no test.
     NotTest(NotTest),
-    /// Its symbol names definitions of this many paths, which a fuller
+    /// Its symbol names definitions of these paths, which a fuller
     /// spelling tells apart.
-    Ambiguous(usize),
+    Ambiguous(Ambiguity),
     /// It resolves, through a path its symbol only ends, where git's
     /// history shows its file lost its whole path.
     Replaced(Replaced),
@@ -428,7 +435,7 @@ impl<V: Verdict> fmt::Display for Kind<V> {
             Self::Malformed(cause) => cause.fmt(f),
             Self::Unverified(cause) => cause.fmt(f),
             Self::NotTest(named) => named.fmt(f),
-            Self::Ambiguous(paths) => write!(f, "its symbol names definitions of {paths} paths"),
+            Self::Ambiguous(paths) => paths.fmt(f),
             Self::Replaced(replaced) => write!(
                 f,
                 "a change of its file removed the definitions of its whole path, so its symbol \

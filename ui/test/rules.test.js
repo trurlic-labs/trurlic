@@ -11,8 +11,8 @@ test('an offence is about its file and line, the node it names and the judged no
   deepEqual(about({ kind: 'broken', severity: 'error', offence }), ['src/c.rs:2', 'names src/b.rs', 'judged src']);
 });
 
-test('an unknown entry is about the entry', () => {
-  deepEqual(about({ kind: 'unknown_node', severity: 'note', entry: 'src/gone' }), ['src/gone']);
+test('an unresolved entry is about the entry', () => {
+  deepEqual(about({ kind: 'unresolved_entry', severity: 'note', entry: 'src/gone' }), ['src/gone']);
 });
 
 test('an undecided name is about its file and line, the name it writes, the judged node and the cause', () => {
@@ -31,7 +31,7 @@ test('a judgment counts the names that break its rule and the names it cannot ju
   const judgment = {
     result: 'broken',
     offences: [{ file: 'src/user.rs', line: 2, named: 'src/other_mod.rs', node: 'src/user.rs' }],
-    unknown_nodes: [],
+    unresolved_entries: [],
     undecided: [undecided],
     undecided_omitted: 40,
   };

@@ -1,13 +1,13 @@
 component = "tools"
 choice = "check --json --decision gives one decision's anchor findings as the whole verdict lists them, with its repair prompt and unread worktrees, and no count or exit code"
-reason = "The page shows the anchors of one decision at each step through the queue. decision_check reads the other worktrees and git's history only for that decision's anchors, so a step runs no git for the other decisions. Counts and an exit code would read as the project's, so DecisionCheck has none, but the command still fails on an error. An unknown name is refused as invalid_argument. --decision requires --json and conflicts with --from-position."
+reason = "The page shows the anchors of one decision at each step through the queue. decision_check reads the other worktrees and git's history only for that decision's anchors, so a step runs no git for the other decisions. Counts and an exit code would read as the project's, so DecisionCheck has none, but the command still fails on an error. An unknown name is refused as invalid_argument. --decision prints JSON with --json or without it, the one form it has, and conflicts with --from-position."
 alternatives = [
     "The page reads the whole verdict and keeps the anchors of the decision: each step through the queue would run git for every decision",
     "The whole verdict narrowed to the decision, with its counts and exit_code: a clean decision would read as a clean project",
 ]
 status = "accepted"
-accepted_via = "elicitation"
-origin = "decision cleanup"
+accepted_via = "ui"
+origin = "the command line speaks in flags"
 created = "2026-12-01T08:39:30.752733166Z"
 anchors = [
     { file = "src/cli/tool.rs", symbol = "ToolCommand::Check" },

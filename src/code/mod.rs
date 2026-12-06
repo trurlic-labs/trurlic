@@ -25,13 +25,14 @@ mod parse;
 pub(crate) mod testing;
 
 pub(crate) use dispatch::{BOUNDS, INDEX_FORMAT, index};
-#[cfg(test)]
-pub(crate) use facts::Weight;
 pub(crate) use facts::{
-    Code, CodeFacts, CodeTree, Coverage, Crate, Edge, Endpoint, Entry, FileDefinition, FileFault,
-    Found, Hit, Impls, Judge, Level, MANIFEST, Match, Member, Module, Node, ReadFault, Resolution,
-    RuleEntries, Shape, Sides, Standing, SymbolAnchor, Target, Unresolved, Weights, address_of,
+    Ambiguity, Code, CodeFacts, CodeTree, Coverage, Crate, Edge, Endpoint, Entry, FileDefinition,
+    FileFault, Found, Hit, Impls, Judge, Level, MANIFEST, Match, Member, Module, Node, ReadFault,
+    Resolution, RuleEntries, Shape, Sides, Standing, Sums, SymbolAnchor, Target, Unresolved,
+    Weights, address_of,
 };
+#[cfg(test)]
+pub(crate) use facts::{Declarations, Weight};
 #[cfg(test)]
 pub(crate) use index::SpanHash;
 pub(crate) use index::{
@@ -69,12 +70,12 @@ pub(crate) mod tests {
 
     pub(crate) use super::facts::tests as facts;
 
-    /// What the code index may name: the store's value type an anchor is,
-    /// a few items of `std` that hold no path, its parser, its grammars, its
-    /// hash and the TOML reader.
+    /// What the code index may name: the store's value type an anchor is
+    /// and how a path spells the code root, a few items of `std` that hold
+    /// no path, its parser, its grammars, its hash and the TOML reader.
     pub(crate) const CODE: AllowList = AllowList {
         modules: &["code"],
-        store_items: &["Anchor"],
+        store_items: &["Anchor", "CODE_ROOT"],
         std_items: &[
             ("io", "ErrorKind"),
             ("sync", "LazyLock"),

@@ -6,6 +6,10 @@ use std::fmt;
 use super::limits::MAX_ANCHOR_PATH_BYTES;
 use super::text::{character_class, hidden_character};
 
+/// The code root as a path a query names and as an address spells it,
+/// which no anchor holds: every anchor lies below it.
+pub(crate) const CODE_ROOT: &str = ".";
+
 /// Why a path is no place under the code root in its one spelling: the
 /// grammar of an anchor's `file` and of a rule's entry. Its text names no
 /// key; the caller says whose path it is.
@@ -59,7 +63,7 @@ impl fmt::Display for Character {
 
 /// Why `path` is refused by the one path grammar, if it is: relative to
 /// the code root, `/`-separated, with no `..`, empty or `.` segment.
-pub(in crate::store) fn path_fault(path: &str) -> Option<PathFault> {
+pub(crate) fn path_fault(path: &str) -> Option<PathFault> {
     let first = path.split('/').next().unwrap_or_default();
     if path.is_empty() {
         Some(PathFault::Empty)

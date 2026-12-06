@@ -84,7 +84,7 @@ pub(super) struct UnreadItem {
 }
 
 /// The items of a verdict by severity, and the errors by whether they are
-/// anchors', a rule's broken names or unknown entries, or the graph's.
+/// anchors', a rule's broken names or unresolved entries, or the graph's.
 #[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]
 pub(crate) struct Counts {
     pub(crate) errors: usize,
@@ -92,7 +92,7 @@ pub(crate) struct Counts {
     notes: usize,
     anchor_errors: usize,
     broken_errors: usize,
-    unknown_node_errors: usize,
+    unresolved_entry_errors: usize,
     graph_errors: usize,
 }
 
@@ -185,7 +185,9 @@ impl Verdict {
                     Item::Anchor(_) => Some(&mut counts.anchor_errors),
                     Item::Rule(rule) => match rule.finding.found {
                         RuleFinding::Broken(_) => Some(&mut counts.broken_errors),
-                        RuleFinding::UnknownNode(_) => Some(&mut counts.unknown_node_errors),
+                        RuleFinding::UnresolvedEntry(_) => {
+                            Some(&mut counts.unresolved_entry_errors)
+                        }
                         // Never an error: `lint`'s severity table makes an
                         // undecided rule a warning at most.
                         RuleFinding::Undecided(_) => None,
@@ -451,10 +453,10 @@ impl Output for Counts {
         fields.required("broken_errors", broken, &Count, |counts| {
             &counts.broken_errors
         });
-        let unknown = "Of `errors`, the entries of the rule governing a decision ever accepted \
-                       that name no node of the code tree.";
-        fields.required("unknown_node_errors", unknown, &Count, |counts| {
-            &counts.unknown_node_errors
+        let unresolved = "Of `errors`, the entries of the rule governing a decision ever \
+                          accepted that hold no file the walk takes.";
+        fields.required("unresolved_entry_errors", unresolved, &Count, |counts| {
+            &counts.unresolved_entry_errors
         });
         let graph = "Of `errors`, the rest, the graph's own: a validation or placement issue, \
                      a `[quality]` pattern that does not compile, a lock on its history.";
@@ -467,6 +469,7 @@ mod tests {
     use std::path::PathBuf;
 
     use super::*;
+    use crate::code::Ambiguity;
     use crate::lint::anchors::{AnchorFinding, Kind, KindName, Part};
     use crate::store::{Anchor, HistoryFinding};
 
@@ -474,7 +477,7 @@ mod tests {
     /// anchor and a weak test a proof names, of decision `d`.
     fn findings(anchor: &Anchor) -> [Finding<'_, Checked>; 2] {
         let kinds = [
-            (Part::Anchor, Kind::Ambiguous(2)),
+            (Part::Anchor, Kind::Ambiguous(Ambiguity::of(&["f", "m::f"]))),
             (Part::Proof, Kind::Weak(10)),
         ];
         kinds.map(|(part, kind)| Finding {

@@ -1,7 +1,8 @@
 //! The code tree: the directory tree of the code root, read from the code
 //! index and the anchored paths alone. Its nodes are the files the walk
-//! took, the paths an anchor names and every directory above one of them,
-//! each by its path from the code root; the code root holds them all. A
+//! reached, taken or not, the paths an anchor names and every directory
+//! above one of them, each by its path from the code root; the code root
+//! holds them all. A
 //! node is a directory, a file or missing ([`Shape`]); what it is beside
 //! that, the root of a crate, a Rust module or the root of a cargo target,
 //! is a role of it (`node.rs`). A file's crate and module come from the
@@ -27,13 +28,11 @@ use crate::code::facts::imports::{
 use crate::code::facts::modules::{ModulePath, ModulePaths, Place, places};
 use crate::code::facts::path::ancestors;
 use crate::code::index::FileIndex;
+use crate::store::CODE_ROOT;
 
 /// What stands for the index of a walked file that has none: it holds no
 /// declaration to follow and no manifest to read.
 static NO_INDEX: FileIndex = FileIndex::EMPTY;
-
-/// How an address spells the code root.
-const CODE_ROOT: &str = ".";
 
 /// The nodes of a tree, the places of its walked files, the module paths
 /// they hold, the crates of their manifests, the links between them and
@@ -154,7 +153,7 @@ impl<'i> CodeTree<'i> {
         let (places, path_only) = places(&files, &layout, &roots, &mut paths);
         let first_reads = first_reads(&files, &places, &graph.editions);
         let resolved = Modules::of(&files, &places, &mut paths);
-        let nodes = nodes(facts, &places, anchored);
+        let nodes = nodes(facts, anchored);
         let modules = directory_modules(&nodes, &places, &path_only);
         Self {
             facts,
@@ -192,6 +191,11 @@ impl<'i> CodeTree<'i> {
         }
         let (&path, _) = self.nodes.get_key_value(address)?;
         Some(Node { path })
+    }
+
+    /// Whether the walk reached the file at `path`, taken or not.
+    pub(crate) fn is_reached(&self, path: &str) -> bool {
+        self.facts.walked.contains(path) || self.facts.untaken.contains(path)
     }
 
     /// What is at `node`'s path.
@@ -274,17 +278,20 @@ pub(super) fn deepest_common_directory<'p>(a: &'p str, b: &str) -> &'p str {
     end.and_then(|end| a.get(..end)).unwrap_or("")
 }
 
-/// The nodes of `places`' walked files and of `anchored`, with every
-/// directory above one: a directory above a node that exists exists too,
-/// and one the facts hold nothing at and that only missing nodes lie
-/// below is missing.
+/// The nodes of the files `facts`' walk reached and of `anchored`, with
+/// every directory above one: a directory above a node that exists exists
+/// too, and one the facts hold nothing at and that only missing nodes lie
+/// below is missing. A walked file gone before its read is no node.
 fn nodes<'i>(
     facts: &'i CodeFacts,
-    places: &BTreeMap<&'i str, Place<'i>>,
     anchored: impl IntoIterator<Item = &'i str>,
 ) -> BTreeMap<&'i str, Shape> {
     let mut nodes = BTreeMap::new();
-    for &path in places.keys() {
+    let walked = facts
+        .entries
+        .keys()
+        .filter(|path| facts.walked.contains(*path));
+    for path in walked.chain(&facts.untaken) {
         insert(&mut nodes, facts, path, Shape::File);
     }
     for path in anchored {
@@ -935,11 +942,11 @@ mod tests {
         );
     }
 
-    /// Walked files under `src/`, and anchored paths the walk passed over,
-    /// absent, under an existing directory it did not walk, and below a
-    /// file.
+    /// Files the walk reaches under `src/`, the one it takes as the one it
+    /// does not, and anchored paths the walk passed over, absent, under an
+    /// existing directory it did not walk, and below a file.
     #[test]
-    fn a_node_is_a_walked_file_an_anchored_path_or_a_directory_above_one() {
+    fn a_node_is_a_reached_file_an_anchored_path_or_a_directory_above_one() {
         let files = [
             ("Cargo.toml", "[package]\n"),
             ("src/lib.rs", "mod a;\n"),
@@ -951,7 +958,8 @@ mod tests {
             ("docs", crate::code::Entry::Directory),
             ("README.md", crate::code::Entry::Unindexed),
         ];
-        let facts = facts(&files, &entries);
+        let untaken = BTreeSet::from(["src/kernel.cu".to_owned()]);
+        let facts = facts(&files, &entries).reaching(untaken);
         let anchored = [
             ".github/ci.yml",
             "README.md",
@@ -971,6 +979,7 @@ mod tests {
                 "  docs/gone.md missing",
                 "src directory",
                 "  src/a.rs file",
+                "  src/kernel.cu file",
                 "  src/lib.rs file",
                 "    src/lib.rs/inside missing",
                 "Cargo.toml file",

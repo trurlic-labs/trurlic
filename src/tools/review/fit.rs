@@ -20,11 +20,11 @@ use crate::tools::spec::{Output, to_value};
 use crate::tools::status::{AnchorItem, RulesItem};
 use crate::tools::truncate::json_len;
 
+use super::args::Section;
 use super::code::{CoverageReport, HunkItem, UncoveredItem};
 use super::report::{
     AcceptedItem, DependentItem, FileItem, QueueCounts, Report, RevisionItem, Summary, TouchedItem,
 };
-use super::tool::Section;
 
 /// The bytes of a report with no `section` that the decisions touched and
 /// the accepted decisions changed are served from before any other
@@ -453,6 +453,7 @@ mod tests {
     use crate::tools::result::ToolResult;
     use crate::tools::review::code::{DefinitionItem, RunItem};
     use crate::tools::review::report::TouchItem;
+    use crate::tools::status::GroupCounts;
 
     fn summary() -> Summary {
         Summary {
@@ -584,9 +585,7 @@ mod tests {
             hunks: None,
             queue: QueueCounts {
                 waiting: 0,
-                asks_first: 0,
-                revised: 0,
-                removals: 0,
+                groups: GroupCounts::default(),
                 more: "",
             },
         }

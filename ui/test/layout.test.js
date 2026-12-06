@@ -200,7 +200,7 @@ function child(address, siblings) {
   const none = { total: 0, broken: 0, proposed: 0, asks_first: 0, revised: 0, decisions_not_resolving: 0 };
   return {
     address, kind: 'directory', lines: { counted: 0, unread_files: 0 }, definitions: { all: 0, non_test: 0, unindexed_files: 0 },
-    decisions: none, unresolved_imports: 0, edges: { siblings, outside: [] },
+    decisions: none, imports: { unresolved: 0, unread_files: 0 }, edges: { siblings, outside: [] },
   };
 }
 

@@ -3,8 +3,8 @@
 //! directory above it with no symbol; on the lines of the spans a symbol
 //! on the file resolves to; or on no line, a symbol that resolves to no
 //! span, missing, ambiguous, malformed or on a file with no index, and an
-//! anchor on a path below the file, where nothing can be. A file the walk
-//! does not take has no lines here.
+//! anchor on a path below the file, where nothing can be. A file nothing
+//! reads has no lines here.
 //! An ambiguous symbol's candidates cover nothing. A key on the whole file
 //! covers every line, so no range holds it, whatever its symbols cover.
 //! The file's lines are cut into maximal ranges, each covered by one set
@@ -19,7 +19,7 @@ use super::code_tree::CodeTree;
 use crate::code::facts::anchors::{Entry, Resolution, Target};
 use crate::code::facts::path::is_below;
 
-/// Where the anchors of a walked file lie.
+/// Where the anchors of a file node lie.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub(crate) struct Coverage<'a, K> {
     /// The keys of an anchor on the file whole or on a directory above it.
@@ -55,7 +55,7 @@ pub(crate) struct SymbolAnchor<'a, K> {
 
 impl CodeTree<'_> {
     /// Where `anchors`, each under its key, lie in the file at `path`, its
-    /// lines those of a walked file alone. An anchor on a path below the
+    /// lines those of a file node alone. An anchor on a path below the
     /// file, where nothing can be, lies on no line of it, as a symbol that
     /// resolves to no span does; an anchor on another file, or with a
     /// symbol on a directory, lies in none of it.
@@ -101,14 +101,14 @@ impl CodeTree<'_> {
         coverage
     }
 
-    /// The lines of the walked file at `path` cut by `spans`; none when its
+    /// The lines of the file node at `path` cut by `spans`; none when its
     /// bytes were not read.
     fn ranges<K: Ord + Copy>(&self, path: &str, spans: &[(usize, usize, K)]) -> Vec<LineRange<K>> {
-        match self.entry(path) {
+        match self.file_entry(path) {
             Some(Entry::File {
                 lines: Some(lines), ..
             }) => ranges(*lines, spans),
-            // A file never read, or a path no walked file is at.
+            // A file never read, or a path no file node is at.
             Some(
                 Entry::File { lines: None, .. }
                 | Entry::Directory

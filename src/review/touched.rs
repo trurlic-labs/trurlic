@@ -419,9 +419,10 @@ enum Judgement {
 fn judgement(resolution: &Resolution) -> Judgement {
     match resolution {
         Resolution::Resolved(Target::Symbol(_)) => Judgement::Code,
-        Resolution::FileMissing | Resolution::Unreached | Resolution::SymbolMissing => {
-            Judgement::Absent
-        }
+        Resolution::FileMissing
+        | Resolution::Unreached
+        | Resolution::SymbolMissing
+        | Resolution::TraitAsName(_) => Judgement::Absent,
         // A symbol always resolves to definitions or not at all, so a file
         // or a directory is no answer for it; the rest leave its code
         // unread: a directory, a file no resolver or index reads, a
@@ -429,7 +430,7 @@ fn judgement(resolution: &Resolution) -> Judgement {
         Resolution::Resolved(Target::File | Target::Directory)
         | Resolution::SymbolOnDirectory
         | Resolution::Ambiguous(_)
-        | Resolution::NoResolver
+        | Resolution::NoResolver(_)
         | Resolution::Unindexable(_)
         | Resolution::Malformed(_) => Judgement::Unread,
     }
@@ -440,7 +441,7 @@ mod tests {
     use std::collections::BTreeMap;
 
     use crate::code::testing::facts;
-    use crate::code::{Entry, Sides};
+    use crate::code::{Ambiguity, Declarations, Entry, Sides};
     use crate::store::testing::{empty_state, sample_decision};
     use crate::store::{Anchor, PROJECT_COMPONENT, ProjectState, Reach};
 
@@ -639,7 +640,9 @@ mod tests {
 
         let found = judged(&state, &modified("data.bin"), &sides);
 
-        let how = How::Unjudged(Unjudged::Resolution(Resolution::NoResolver));
+        let how = How::Unjudged(Unjudged::Resolution(Resolution::NoResolver(
+            Declarations::none(),
+        )));
         assert_eq!(found, [("blob".to_owned(), vec![how])]);
     }
 
@@ -659,7 +662,9 @@ mod tests {
 
         let found = judged(&state, &modified("src/a.rs"), &sides);
 
-        let how = How::Unjudged(Unjudged::Resolution(Resolution::Ambiguous(2)));
+        let how = How::Unjudged(Unjudged::Resolution(Resolution::Ambiguous(Ambiguity::of(
+            &["A::new", "B::new"],
+        ))));
         assert_eq!(found, [("on-new".to_owned(), vec![how])]);
     }
 

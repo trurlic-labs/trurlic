@@ -8,9 +8,10 @@
 //! cannot tell them, so there it is each accepted text of the side after
 //! that the side before held as no decision's accepted text, under its
 //! name or under one whose file the change took away, as a rename carries
-//! it. What waits from before the change is the queue's, not the change's.
+//! it, the place of a proof's test aside, which a repair moves. What waits
+//! from before the change is the queue's, not the change's.
 
-use crate::store::{ByHand, Decision, ProjectState, RemovalKind, Status, Text, Waits};
+use crate::store::{ByHand, Decision, ProjectState, Proof, RemovalKind, Status, Text, Waits};
 
 use super::interdiff::{Fields, Gone, GraphSides, Revision, RevisionKind};
 
@@ -157,8 +158,9 @@ fn deleted<'s>(sides: &'s GraphSides, revisions: &[Revision<'s>]) -> Vec<Accepte
 /// The acceptance of the decision `name` the change `sides` made, `state`
 /// the graph of the side after, where the sides cannot tell who wrote it:
 /// an accepted text there that its side before held as no accepted text,
-/// nor a name of `gone` did. `None` where there is none, or where its side
-/// before is no decision, so no text to judge against.
+/// nor a name of `gone` did, read alike ([`reads_alike`]). `None` where
+/// there is none, or where its side before is no decision, so no text to
+/// judge against.
 fn acceptance<'s>(
     state: &'s ProjectState,
     sides: &'s GraphSides,
@@ -172,7 +174,8 @@ fn acceptance<'s>(
         Some(None) => return None,
         None => None,
     };
-    if before == Some(text) || gone.contains(&text) {
+    let alike = |held: Text<'_>| reads_alike(held, text);
+    if before.is_some_and(alike) || gone.iter().copied().any(alike) {
         return None;
     }
     Some(AcceptedChange {
@@ -183,6 +186,22 @@ fn acceptance<'s>(
             holder: sides.holders.get(name).map(String::as_str),
         },
     })
+}
+
+/// Whether the accepted texts `held` and `text` read alike: equal but for
+/// the place of the test a proof names, which a repair moves in an
+/// accepted text as the code moves, as it moves an anchor.
+fn reads_alike(held: Text<'_>, text: Text<'_>) -> bool {
+    let Text {
+        choice,
+        reason,
+        alternatives,
+        proof,
+    } = held;
+    choice == text.choice
+        && reason == text.reason
+        && alternatives == text.alternatives
+        && proof.map(Proof::rule) == text.proof.map(Proof::rule)
 }
 
 /// `decision`, named `name`, where a change of it the owner accepted

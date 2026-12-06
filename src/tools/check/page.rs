@@ -153,9 +153,9 @@ fn texts(item: &mut Item) -> Vec<&mut String> {
                 written: Some(written),
                 ..
             }) => vec![&mut written.name],
-            RuleFinding::Broken(_) | RuleFinding::UnknownNode(_) | RuleFinding::Undecided(_) => {
-                Vec::new()
-            }
+            RuleFinding::Broken(_)
+            | RuleFinding::UnresolvedEntry(_)
+            | RuleFinding::Undecided(_) => Vec::new(),
         },
         Item::Anchor(anchor) => vec![&mut anchor.finding.cause],
         Item::Unread(unread) => {
@@ -245,7 +245,7 @@ fn declare_tree_lists(fields: &mut Shown<'_, CheckPage>) {
     fields.required("anchors", anchors, &kind, |page| &page.anchors);
     let rules = "The findings of the rules the decisions hold, each decision's governing \
                  rule judged and a revision's rule apart: one item an offending name, an \
-                 entry that names no node or a rule's undecided names; by severity, then \
+                 entry that holds no file the walk takes or a rule's undecided names; by severity, then \
                  decision, the governing rule first.";
     let kind = list::<RuleItem>();
     fields.required("rules", rules, &kind, |page| &page.rules);
@@ -391,7 +391,7 @@ mod tests {
             );
             let counts = json!({
                 "errors": 500, "warnings": 100, "notes": 0, "anchor_errors": 500,
-                "broken_errors": 0, "unknown_node_errors": 0, "graph_errors": 0
+                "broken_errors": 0, "unresolved_entry_errors": 0, "graph_errors": 0
             });
             assert_eq!(page["counts"], counts);
             let prompt = page["repair_prompt"].as_str().unwrap();

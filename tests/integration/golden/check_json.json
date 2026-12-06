@@ -39,7 +39,7 @@
           "anchor": "src/lib.rs::pages",
           "decision": "ambiguous-rule",
           "finding": {
-            "cause": "its symbol names definitions of 2 paths",
+            "cause": "its symbol names definitions of 2 paths, `Book::pages` and `Shelf::pages`",
             "kind": "ambiguous",
             "not_resolving": true,
             "severity": "error"
@@ -97,7 +97,7 @@
         "errors": 7,
         "graph_errors": 4,
         "notes": 2,
-        "unknown_node_errors": 0,
+        "unresolved_entry_errors": 0,
         "warnings": 5
       },
       "exit_code": 1,
@@ -159,7 +159,7 @@
         "errors": 0,
         "graph_errors": 0,
         "notes": 0,
-        "unknown_node_errors": 0,
+        "unresolved_entry_errors": 0,
         "warnings": 0
       },
       "exit_code": 0,
@@ -194,7 +194,7 @@
         "errors": 1,
         "graph_errors": 1,
         "notes": 0,
-        "unknown_node_errors": 0,
+        "unresolved_entry_errors": 0,
         "warnings": 0
       },
       "exit_code": 1,
@@ -248,7 +248,7 @@
         "errors": 1,
         "graph_errors": 0,
         "notes": 0,
-        "unknown_node_errors": 0,
+        "unresolved_entry_errors": 0,
         "warnings": 0
       },
       "exit_code": 1,
@@ -287,7 +287,7 @@
         "errors": 0,
         "graph_errors": 0,
         "notes": 1,
-        "unknown_node_errors": 0,
+        "unresolved_entry_errors": 0,
         "warnings": 1
       },
       "exit_code": 0,

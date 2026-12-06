@@ -5,7 +5,8 @@ alternatives = [
     "A dependency between the crates' directories: the root crate's directory is the code root, a child of no level",
     "No link from a target to its library: tests and benches would sit beside src with nothing that shows they use it",
 ]
-status = "proposed"
+status = "accepted"
+accepted_via = "ui"
 origin = "a crate's targets are the ones its manifest states"
 created = "2026-12-01T12:24:03.038450987Z"
 anchors = [
@@ -15,18 +16,5 @@ anchors = [
 ]
 
 [proof.test]
-file = "src/code/facts/tree/links.rs"
-symbol = "tests::a_link_runs_from_a_file_to_a_file_for_imports_dependencies_and_a_target_s_library"
-
-[accepted_text]
-choice = "A crate's dependency links its Cargo.toml to the Cargo.toml of the crate it names, and a bin, test, bench or example root links to its package's src/lib.rs"
-reason = "A link's ends are files, so each link lies at exactly one level. Cargo gives each bin, test, bench and example target its package's library, and a build script none. The link states that cargo links the library, not that the target imports it. Target tables are not read, so cargo's default layout gives the roots."
-alternatives = [
-    "A dependency between the crates' directories: the root crate's directory is the code root, a child of no level",
-    "No link from a target to its library: tests and benches would sit beside src with nothing that shows they use it",
-]
-accepted_via = "elicitation"
-
-[accepted_text.proof.test]
 file = "src/code/facts/tree/links.rs"
 symbol = "tests::a_link_runs_from_a_file_to_a_file_for_imports_dependencies_and_a_target_s_library"

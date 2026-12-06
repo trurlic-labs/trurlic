@@ -9,7 +9,6 @@ use crate::sources::{
     TestReadings,
 };
 use crate::store::{ASKS_FIRST, HELD_BY, ProofKind, Removal, RemovalKind, StatusName};
-use crate::tools::apply::Nearest;
 use crate::tools::part::Part;
 use crate::tools::spec::output::{Bool, Count, Items, Nested, Str, Tag, Texts};
 use crate::tools::spec::{Output, Shown};
@@ -98,8 +97,8 @@ fn declare_proofs(fields: &mut Shown<'_, WholeDecision>) {
     fields.required("governs", governs, &Bool, |d| &d.governs);
 }
 
-/// The fields of a [`WholeDecision`] that reach past its text: its edges,
-/// its anchors and its likely duplicates.
+/// The fields of a [`WholeDecision`] that reach past its text: its edges
+/// and its anchors.
 fn declare_edges(fields: &mut Shown<'_, WholeDecision>) {
     let depends_on = "The decisions it depends on, by name.";
     fields.required("depends_on", depends_on, &Texts, |d| &d.depends_on);
@@ -120,7 +119,8 @@ fn declare_edges(fields: &mut Shown<'_, WholeDecision>) {
         &d.anchors_not_resolving
     });
     let entries = "The entries of the rule that governs it, where it was ever accepted, that \
-                   name no node of this tree, counted as a `map` list counts them.";
+                   hold no file the walk of this tree takes, counted as a `map` list counts \
+                   them.";
     fields.required("entries_not_resolving", entries, &Count, |d| {
         &d.entries_not_resolving
     });
@@ -134,12 +134,6 @@ fn declare_edges(fields: &mut Shown<'_, WholeDecision>) {
                  apart from the one the owner accepted.";
     let kind = Nested::<TestReadings>::new();
     fields.optional("tests", tests, &kind, |d| d.tests.as_ref());
-    let duplicates = "Its likely duplicates, the ones `apply` lists, best first, at most three: \
-                      its own nearest, whichever decisions name it among theirs.";
-    let kind = Items {
-        item: Nested::<Nearest>::new(),
-    };
-    fields.required("duplicates", duplicates, &kind, |d| &d.duplicates);
 }
 
 impl Output for Alternative {

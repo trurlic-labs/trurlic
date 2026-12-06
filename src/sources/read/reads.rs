@@ -235,6 +235,10 @@ impl Probed {
 /// never prune the entries of the calling tree.
 pub(in crate::sources) struct Reads {
     walked: BTreeMap<String, FileKind>,
+    /// The files the walk of the calling tree reaches and does not take,
+    /// by path, until the facts take them: none but for `map`
+    /// ([`Reads::of_map`]).
+    untaken: BTreeSet<String>,
     /// The places git ignores in the calling tree, by their paths from its
     /// root: none where the reads walk no tree.
     ignored: BTreeSet<String>,
@@ -250,15 +254,53 @@ impl Reads {
     pub(in crate::sources) fn of_tree(store: &Store) -> Self {
         let root = store.code_root();
         let ignored = walk::ignored(root);
+        let walked = walk::walked_sources(root, &ignored).into_iter().collect();
+        Self::of_walk(store, ignored, walked, BTreeSet::new())
+    }
+
+    /// The reads of a `map` call: as [`Reads::of_tree`], with the path of
+    /// each file the walk reaches and does not take, which no other call
+    /// holds.
+    pub(in crate::sources) fn of_map(store: &Store) -> Self {
+        let root = store.code_root();
+        let ignored = walk::ignored(root);
+        let (mut walked, mut untaken) = (BTreeMap::new(), BTreeSet::new());
+        walk::reached_files(root, &ignored, |path, kind| match kind {
+            Some(kind) => {
+                walked.insert(path, kind);
+            }
+            None => {
+                untaken.insert(path);
+            }
+        });
+        Self::of_walk(store, ignored, walked, untaken)
+    }
+
+    /// The reads of a walk of the tree at `store`'s code root, `ignored`
+    /// the places git ignores there, that took `walked` and reached
+    /// `untaken` besides, with its headers read.
+    fn of_walk(
+        store: &Store,
+        ignored: BTreeSet<String>,
+        walked: BTreeMap<String, FileKind>,
+        untaken: BTreeSet<String>,
+    ) -> Self {
         let mut reads = Self {
-            walked: walk::walked_sources(root, &ignored).into_iter().collect(),
+            walked,
+            untaken,
             ignored,
             indexer: Indexer::new(),
             misses: BTreeMap::new(),
             live: BTreeSet::new(),
         };
-        read_headers(store, &mut reads, root);
+        read_headers(store, &mut reads, store.code_root());
         reads
+    }
+
+    /// The files the walk reaches and does not take, taken out of the
+    /// reads: none but for [`Reads::of_map`].
+    pub(in crate::sources) fn take_untaken(&mut self) -> BTreeSet<String> {
+        std::mem::take(&mut self.untaken)
     }
 
     /// The reads of a call that reads a few files of the tree at `store`'s
@@ -274,6 +316,7 @@ impl Reads {
         }
         Self {
             walked: BTreeMap::new(),
+            untaken: BTreeSet::new(),
             ignored: BTreeSet::new(),
             indexer: Indexer::new(),
             misses: BTreeMap::new(),

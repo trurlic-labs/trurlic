@@ -16,6 +16,7 @@ use std::fmt;
 use serde::Serialize;
 use serde_json::{Value, json};
 
+use super::message::{Argument, Message};
 use super::truncate;
 use crate::Error;
 use crate::budget::MAX_TOOL_RESULT_BYTES;
@@ -63,12 +64,12 @@ enum ErrorKind {
 pub(crate) struct ToolError {
     kind: ErrorKind,
     #[serde(skip_serializing_if = "Option::is_none")]
-    field: Option<String>,
+    field: Option<Argument>,
     #[serde(skip_serializing_if = "Option::is_none")]
     op: Option<OpRef>,
     #[serde(skip_serializing_if = "Option::is_none")]
     rule: Option<&'static str>,
-    message: String,
+    message: Message,
 }
 
 /// The op of a refused batch.
@@ -82,7 +83,7 @@ struct OpRef {
 impl ToolError {
     #[cfg(any(test, feature = "failpoints"))]
     pub(crate) fn refused(message: impl Into<String>) -> Self {
-        Self::new(ErrorKind::Refused, None, message.into())
+        Self::new(ErrorKind::Refused, None, message.into().into())
     }
 
     /// A call that asks the owner, refused before any form because the
@@ -92,7 +93,7 @@ impl ToolError {
             "the owner cannot be asked here: {why}. The owner answers with `trurlic accept` \
              in a terminal, or on the page `trurlic ui` serves"
         );
-        Self::new(ErrorKind::CannotAsk, None, message)
+        Self::new(ErrorKind::CannotAsk, None, message.into())
     }
 
     /// An `accept` refused before it asks or writes, while the graph holds
@@ -105,10 +106,10 @@ impl ToolError {
             lines.len(),
             lines.join(". ")
         );
-        Self::new(ErrorKind::AcceptedByHand, None, message)
+        Self::new(ErrorKind::AcceptedByHand, None, message.into())
     }
 
-    const fn new(kind: ErrorKind, field: Option<String>, message: String) -> Self {
+    const fn new(kind: ErrorKind, field: Option<Argument>, message: Message) -> Self {
         Self {
             kind,
             field,
@@ -118,26 +119,40 @@ impl ToolError {
         }
     }
 
-    /// An argument refused: by its spec, or by the handler for what the
-    /// spec alone cannot hold, a value that holds only beside another.
-    pub(super) fn invalid(field: &str, message: impl Into<String>) -> Self {
+    /// The argument `field` refused, for `message`: by its spec, or by
+    /// the handler for what the spec alone cannot hold, a value that holds
+    /// only beside another.
+    pub(super) fn invalid(field: impl Into<Argument>, message: impl Into<Message>) -> Self {
         Self::new(
             ErrorKind::InvalidArgument,
-            Some(field.to_owned()),
+            Some(field.into()),
             message.into(),
         )
     }
 
-    /// A document a CLI twin read that holds no arguments.
-    pub(crate) const fn bad_document(message: String) -> Self {
-        Self::new(ErrorKind::InvalidArgument, None, message)
+    /// The argument at fault.
+    pub(crate) const fn field(&self) -> Option<&Argument> {
+        self.field.as_ref()
+    }
+
+    /// The message, with the arguments it names as parts a surface spells.
+    pub(crate) const fn message(&self) -> &Message {
+        &self.message
+    }
+
+    /// Arguments refused whole, no one of them at fault: a document a CLI
+    /// twin read that holds none, or an object that holds too few or too
+    /// many of its keys.
+    pub(crate) fn invalid_arguments(message: String) -> Self {
+        Self::new(ErrorKind::InvalidArgument, None, message.into())
     }
 }
 
-/// The message: what a command prints after `error: `.
+/// The message in the tool's spelling: what a command prints after
+/// `error: ` where no flag stands for an argument it names.
 impl fmt::Display for ToolError {
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
-        f.write_str(&self.message)
+        self.message.fmt(f)
     }
 }
 
@@ -160,16 +175,16 @@ impl From<Error> for ToolError {
             // Every other failure to find, read or write the store.
             _ => ErrorKind::StoreError,
         };
-        Self::new(kind, None, error.to_string())
+        Self::new(kind, None, error.to_string().into())
     }
 }
 
 impl From<Refusal> for ToolError {
     fn from(refusal: Refusal) -> Self {
-        let message = refusal.to_string();
+        let message = refusal.to_string().into();
         Self {
             kind: ErrorKind::BatchRefused,
-            field: Some(refusal.path()),
+            field: Some(refusal.path().into()),
             rule: Some(refusal.rule.as_str()),
             op: refusal.op.map(|op| OpRef {
                 index: op.index,
@@ -243,7 +258,9 @@ mod tests {
 
     #[test]
     fn a_refusal_names_its_kind_field_and_message() {
-        let invalid = ToolError::invalid("ops[2].name", "`ops[2].name` is required");
+        let field = || Argument::from("ops").item(2).key("name");
+        let message = Message::default().argument(field()).text(" is required");
+        let invalid = ToolError::invalid(field(), message);
         let payload = refusal_payload(ToolResult::refusal(&invalid));
         assert_eq!(
             payload,

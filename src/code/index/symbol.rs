@@ -229,6 +229,36 @@ impl Symbol {
         &self.segments
     }
 
+    /// This symbol with each name segment but the last that `is_trait`
+    /// holds made that trait's segment, of every argument: a trait written
+    /// as a plain segment, read as its impl. `None` when no segment is one.
+    pub(in crate::code) fn with_traits(&self, is_trait: impl Fn(&str) -> bool) -> Option<Self> {
+        let (last, outer) = self.segments.split_last()?;
+        let mut read = false;
+        let mut segments: Vec<Segment> = outer
+            .iter()
+            .map(|segment| match segment {
+                Segment::Name(name) if is_trait(name) => {
+                    read = true;
+                    Segment::Impl {
+                        // clone: the new symbol owns its segments.
+                        name: name.clone(),
+                        arguments: None,
+                    }
+                }
+                // clone: the new symbol owns its segments.
+                Segment::Name(_) | Segment::Impl { .. } => segment.clone(),
+            })
+            .collect();
+        // clone: the new symbol owns its segments.
+        segments.push(last.clone());
+        read.then(|| Self {
+            segments,
+            // clone: the new symbol reads as this one does after its path.
+            call: self.call.clone(),
+        })
+    }
+
     /// Whether this symbol names a definition of `kind` whose path's
     /// segments, from its last, are `from_end`: the path ends with the
     /// symbol's segments, a trait segment of the path the symbol leaves

@@ -100,7 +100,7 @@ fn json_str_len(text: &str) -> usize {
 /// Bytes a UTF-8 byte takes in a serialized JSON string. serde_json escapes
 /// only `"`, `\` and control characters; the bytes of a non-ASCII character
 /// are written as they are.
-const fn escaped_len(byte: u8) -> usize {
+pub(super) const fn escaped_len(byte: u8) -> usize {
     match byte {
         b'"' | b'\\' | b'\x08' | b'\x0c' | b'\n' | b'\r' | b'\t' => 2,
         0x00..=0x1f => 6,

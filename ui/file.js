@@ -9,8 +9,7 @@
 // the change under review wrote, amber and hatched where no decision covers
 // them, and with its changes only every other stretch folded into one row.
 // An accepted decision whose code the change touched is drawn `~`. A file
-// the index refused is shown unread, with why; a file the walk does not
-// take, which an anchor names, is its text alone.
+// the index refused or nothing reads is shown unread, with why.
 
 /** @import { MapFrameResult } from './types/routes.js' */
 /** @import { Run } from './logic/fold.js' */
@@ -43,7 +42,7 @@ const NOTE_GAP = 6;
 /** Why the index holds none of a file, in words. @type {Record<MapFrameResult['index_state'], string>} */
 const UNREAD = {
   indexed: '',
-  not_walked: 'not walked: the index does not read it',
+  not_read: 'not read',
   too_large: 'unread: too large',
   not_a_file: 'unread: not a file',
   unreadable: 'unread: cannot be read',
@@ -61,7 +60,7 @@ const CLASSES = { k: 'tk', t: 'tt', f: 'tf', d: 'tdn', s: 'ts', n: 'tnum', c: 't
 
 /**
  * The frame's pages as one: the first page's own fields, each list of
- * every page.
+ * every page; the unresolved imports on every page or on none.
  * @param {[MapFrameResult, ...MapFrameResult[]]} pages
  * @returns {MapFrameResult}
  */
@@ -74,7 +73,7 @@ function joined(pages) {
     unspanned_anchors: pages.flatMap((page) => page.unspanned_anchors),
     ranges: pages.flatMap((page) => page.ranges),
     definitions: pages.flatMap((page) => page.definitions),
-    unresolved_imports: pages.flatMap((page) => page.unresolved_imports),
+    ...(first.unresolved_imports && { unresolved_imports: pages.flatMap((page) => page.unresolved_imports ?? []) }),
   };
 }
 

@@ -37,8 +37,8 @@ mod map;
 mod read;
 
 pub(crate) use anchors::{
-    CheckedTree, Seen, UnreadLine, UnreadWorktree, checked_findings, checked_tree, still_holding,
-    tree_findings, tree_rules, unresolved,
+    CheckedTree, Seen, UnreadLine, UnreadWorktree, anchor_paths, checked_findings, checked_tree,
+    still_holding, tree_findings, tree_rules, unresolved,
 };
 pub(crate) use diff::{
     ChangeFacts, ChangeSources, Compare, PlacementChange, StrictnessChange, Written, change,
@@ -48,17 +48,17 @@ pub(crate) use map::{
     AnchorDefinition, AnchorReading, AnchoredDecision, CargoTarget, Child, CrateRole,
     CrateStanding, DEFINITION_KINDS, DecisionCounts, Definitions, Dependencies, Dependency,
     DependencyCounts, Doc, Edges, EndpointKind, FileDefinition, FilePlace, ForbiddenNames, Frame,
-    Hit, HitDefinition, HitKind, ImplBlock, Impls, ImportCounts, IndexState, Level, LineRange,
-    Lines, ListedDecision, MAX_FORBIDDEN_DECISIONS, MAX_LISTED_DEFINITIONS, MAX_QUERY_BYTES,
-    MIN_QUERY_BYTES, Match, ModuleRole, NodeDecision, NodeKind, OutsideEdge, Query, QueryFault,
-    Reading, Resolved, Roles, Search, SiblingEdge, TargetKind, TestReadings, Unlisted,
-    UnresolvedImport, UnspannedAnchor, VISIBILITIES, Weights, Window, anchor_readings, frame,
-    level, node_decisions, search,
+    Hit, HitDefinition, HitKind, ImplBlock, Impls, ImportCounts, Imports, IndexState, Level,
+    LineRange, Lines, ListedDecision, MAX_FORBIDDEN_DECISIONS, MAX_LISTED_DEFINITIONS,
+    MAX_QUERY_BYTES, MIN_QUERY_BYTES, Match, ModuleRole, NodeDecision, NodeKind, OutsideEdge,
+    Query, QueryFault, Reading, Resolved, Roles, Search, SiblingEdge, TargetKind, TestReadings,
+    Unlisted, UnresolvedImport, UnspannedAnchor, VISIBILITIES, Weights, Window, anchor_readings,
+    frame, level, node_decisions, search,
 };
-pub(crate) use read::{IgnoredPath, ignored_paths, served_bytes, tree_sources};
+pub(crate) use read::{IgnoredPath, ignored_paths, is_missing, served_bytes, tree_files};
 
 #[cfg(test)]
-pub(crate) use anchors::{anchor_paths, calling_facts, with_code_tree};
+pub(crate) use anchors::{calling_facts, with_code_tree};
 #[cfg(test)]
 pub(crate) use map::{Marks, decisions_in, frame_in, level_in, search_in};
 #[cfg(test)]

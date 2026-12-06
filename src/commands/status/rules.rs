@@ -18,14 +18,14 @@ pub(super) fn rules(report: &Report, origin: Option<&str>) -> Result<()> {
     };
     let RuleCounts {
         broken,
-        unknown_node,
+        unresolved_entry,
         undecided,
         held,
         next,
     } = counts;
     out!(
-        "rules: {} decision(s) hold one; governing: {broken} broken, {unknown_node} with an \
-         unknown node, {undecided} undecided, {held} held",
+        "rules: {} decision(s) hold one; governing: {broken} broken, {unresolved_entry} with an \
+         unresolved entry, {undecided} undecided, {held} held",
         section.total
     )?;
     for item in &section.items {
@@ -49,7 +49,7 @@ pub(in crate::commands) fn ruled(item: &RulesItem) -> Result<()> {
 }
 
 /// What a rule finds, of `label`: its result and the severity `check`
-/// gives it, then a line each offence, unknown entry and undecided name,
+/// gives it, then a line each offence, unresolved entry and undecided name,
 /// each list followed by the count of what it leaves out.
 fn judged(label: &str, judged: &JudgmentItem) -> Result<()> {
     let result = judged.result.as_str();
@@ -67,10 +67,13 @@ fn judged(label: &str, judged: &JudgmentItem) -> Result<()> {
         )?;
     }
     more(judged.offences_omitted, "offending names")?;
-    for entry in &judged.unknown_nodes {
-        out!("    `{}` is no node of the code tree", visible(entry))?;
+    for entry in &judged.unresolved_entries {
+        out!("    `{}` holds no file the walk takes", visible(entry))?;
     }
-    more(judged.unknown_nodes_omitted, "entries that name no node")?;
+    more(
+        judged.unresolved_entries_omitted,
+        "entries that hold no file the walk takes",
+    )?;
     for undecided in &judged.undecided {
         let (file, cause) = (visible(&undecided.file), undecided.cause);
         match &undecided.written {

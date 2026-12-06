@@ -1,14 +1,15 @@
 //! What the rules that bind find, as `map` shows it on a level and on a
 //! decision of a list. It holds the decisions they break, each name that
-//! breaks one, the entries that name no node, and the judged nodes they
-//! leave undecided. A rule binds when it governs a decision ever accepted
-//! ([`rules::binding`]), and what it finds is then what `check` fails or
-//! warns on; every other rule is left to `status`.
+//! breaks one, the entries that hold no file the walk takes, and the
+//! judged nodes they leave undecided. A rule binds when it governs a
+//! decision ever accepted ([`rules::binding`]), and what it finds is then
+//! what `check` fails or warns on; every other rule is left to `status`.
 //!
 //! The rules are judged once a call, in the code tree the call reads, as
 //! `check` and `status` judge them. The judge knows only the nodes the
-//! walk took a file at or under, so a tree with anchored paths judges as
-//! the walk's alone does. None is judged when no rule binds.
+//! walk took a file at or under, so a tree with anchored paths, or with
+//! the files the walk reaches and does not take, judges as the walk's
+//! alone does. None is judged when no rule binds.
 
 use std::collections::{BTreeMap, BTreeSet};
 
@@ -21,9 +22,9 @@ use crate::store::{Decision, ProjectState};
 pub(crate) struct Ruled<'s> {
     /// The decisions broken, by name.
     broken: BTreeSet<&'s str>,
-    /// How many entries of each decision's rule name no node, by name,
-    /// those of a rule whose entries all name one left out.
-    unknown_entries: BTreeMap<&'s str, usize>,
+    /// How many entries of each decision's rule hold no file the walk
+    /// takes, by name, those of a rule whose entries all hold one left out.
+    unresolved_entries: BTreeMap<&'s str, usize>,
     /// Each name that breaks a rule that binds, with the decisions whose
     /// rules it breaks.
     forbidden: BTreeMap<Forbidden, BTreeSet<&'s str>>,
@@ -70,8 +71,8 @@ impl<'s> Ruled<'s> {
                     let name = Forbidden { file, line, named };
                     self.forbidden.entry(name).or_default().insert(decision);
                 }
-                RuleFinding::UnknownNode(_) => {
-                    *self.unknown_entries.entry(decision).or_default() += 1;
+                RuleFinding::UnresolvedEntry(_) => {
+                    *self.unresolved_entries.entry(decision).or_default() += 1;
                 }
                 RuleFinding::Undecided(undecided) => {
                     self.undecided.insert(undecided.node);
@@ -86,9 +87,12 @@ impl<'s> Ruled<'s> {
     }
 
     /// How many entries of the rule that binds the decision named `name`
-    /// name no node of the tree.
-    pub(crate) fn unknown_entries(&self, name: &str) -> usize {
-        self.unknown_entries.get(name).copied().unwrap_or_default()
+    /// hold no file the walk takes.
+    pub(crate) fn unresolved_entries(&self, name: &str) -> usize {
+        self.unresolved_entries
+            .get(name)
+            .copied()
+            .unwrap_or_default()
     }
 
     /// Each name that breaks a rule that binds, sorted, with the decisions
@@ -198,6 +202,6 @@ mod tests {
 
         let ruled = Ruled::of(&CodeTree::of(&facts, ["src/gone"]), &state);
 
-        assert_eq!(ruled.unknown_entries("d"), 1);
+        assert_eq!(ruled.unresolved_entries("d"), 1);
     }
 }

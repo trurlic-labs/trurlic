@@ -36,10 +36,12 @@ fn run(cwd: &Path, file: &Path) -> std::result::Result<Answer, ToolError> {
 fn arguments(document: &[u8]) -> std::result::Result<Map<String, Value>, ToolError> {
     match serde_json::from_slice(document) {
         Ok(Value::Object(arguments)) => Ok(arguments),
-        Ok(_) => Err(ToolError::bad_document(
+        Ok(_) => Err(ToolError::invalid_arguments(
             "a batch is a JSON object of `ops` and `origin`".into(),
         )),
-        Err(e) => Err(ToolError::bad_document(format!("a batch is JSON: {e}"))),
+        Err(e) => Err(ToolError::invalid_arguments(format!(
+            "a batch is JSON: {e}"
+        ))),
     }
 }
 
@@ -65,12 +67,12 @@ fn read(file: &Path) -> std::result::Result<Vec<u8>, ToolError> {
     }
     .display();
     if let Err(e) = read {
-        return Err(ToolError::bad_document(format!(
+        return Err(ToolError::invalid_arguments(format!(
             "{shown}: cannot read the batch: {e}"
         )));
     }
     if document.len() > MAX_REQUEST_BYTES {
-        return Err(ToolError::bad_document(format!(
+        return Err(ToolError::invalid_arguments(format!(
             "{shown}: a batch is at most {MAX_REQUEST_BYTES} bytes"
         )));
     }

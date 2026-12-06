@@ -1,9 +1,9 @@
 //! What the rules the decisions hold find, as `check` lists it: one item a
-//! finding, an offending name, an entry that names no node or a name the
-//! rule cannot judge, by decision and by which of its rules found it, the
-//! finding one object under `finding` with its severity, as an anchor's
-//! is. `status` lists the same findings grouped by decision, the offence
-//! and the undecided name of one shape in both.
+//! finding, an offending name, an entry that holds no file the walk takes
+//! or a name the rule cannot judge, by decision and by which of its rules
+//! found it, the finding one object under `finding` with its severity, as
+//! an anchor's is. `status` lists the same findings grouped by decision,
+//! the offence and the undecided name of one shape in both.
 
 use std::fmt;
 
@@ -79,9 +79,9 @@ impl fmt::Display for RuleItem {
                 "{rule} of `{decision}` is broken: `{}:{}` names `{}`, outside what `{}` may name",
                 breach.file, breach.line, breach.named, breach.node
             ),
-            RuleFinding::UnknownNode(entry) => write!(
+            RuleFinding::UnresolvedEntry(entry) => write!(
                 f,
-                "{rule} of `{decision}` names `{entry}`, which is no node of the code tree"
+                "{rule} of `{decision}` names `{entry}`, which holds no file the walk takes"
             ),
             RuleFinding::Undecided(undecided) => {
                 let (file, cause) = (&undecided.file, undecided.cause);
@@ -112,7 +112,7 @@ const RULE_OF: Tag<RuleOf> = Tag {
 const FOUND: Tag<RuleResult> = Tag {
     all: &[
         RuleResult::Broken,
-        RuleResult::UnknownNode,
+        RuleResult::UnresolvedEntry,
         RuleResult::Undecided,
     ],
     name: RuleResult::as_str,
@@ -134,29 +134,29 @@ impl Output for RuleItem {
 impl Output for FoundItem {
     fn declare(fields: &mut Shown<'_, Self>) {
         let kind = "`broken`: a name the code of a judged node writes outside what the rule \
-                    allows, in `offence`; `unknown_node`: an entry that names no node of the \
-                    code tree, in `entry`; `undecided`: a name the rule cannot judge, or a \
+                    allows, in `offence`; `unresolved_entry`: an entry that holds no file the \
+                    walk takes, in `entry`; `undecided`: a name the rule cannot judge, or a \
                     file whose names are all so, in `undecided`.";
         fields.required("kind", kind, &FOUND, |item| item.found.result());
-        let severity = "`error` for `broken` and `unknown_node`, `warning` for `undecided`, \
+        let severity = "`error` for `broken` and `unresolved_entry`, `warning` for `undecided`, \
                         of the rule that governs a decision ever accepted; else `note`.";
         fields.required("severity", severity, &SEVERITY, |item| &item.severity);
         let offence = "The offending name, on `broken`.";
         let kind = Nested::<Breach>::new();
         fields.optional("offence", offence, &kind, |item| match &item.found {
             RuleFinding::Broken(breach) => Some(breach),
-            RuleFinding::UnknownNode(_) | RuleFinding::Undecided(_) => None,
+            RuleFinding::UnresolvedEntry(_) | RuleFinding::Undecided(_) => None,
         });
-        let entry = "The entry, on `unknown_node`.";
+        let entry = "The entry, on `unresolved_entry`.";
         fields.optional("entry", entry, &Str, |item| match &item.found {
-            RuleFinding::UnknownNode(entry) => Some(entry),
+            RuleFinding::UnresolvedEntry(entry) => Some(entry),
             RuleFinding::Broken(_) | RuleFinding::Undecided(_) => None,
         });
         let undecided = "The name the rule cannot judge, on `undecided`.";
         let kind = Nested::<Undecided>::new();
         fields.optional("undecided", undecided, &kind, |item| match &item.found {
             RuleFinding::Undecided(undecided) => Some(undecided),
-            RuleFinding::Broken(_) | RuleFinding::UnknownNode(_) => None,
+            RuleFinding::Broken(_) | RuleFinding::UnresolvedEntry(_) => None,
         });
         fields.one_of(&["offence", "entry", "undecided"]);
     }

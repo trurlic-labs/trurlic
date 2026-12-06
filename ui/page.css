@@ -152,6 +152,7 @@ a.ql:hover { background: var(--panel); }
 .hn { font-family: var(--mono); font-size: 48px; font-weight: 600; line-height: 44px; letter-spacing: -.05em; color: var(--text); }
 .hchips { display: flex; flex-wrap: wrap; gap: 8px; }
 .bc { display: inline-flex; align-items: center; gap: 8px; height: 34px; padding: 0 12px; border: 1px solid var(--st-line, var(--line2)); border-radius: 8px; background: var(--bg); font-size: 13px; color: var(--muted); white-space: nowrap; }
+button.bc:hover { background: var(--raised); }
 .bc .g { margin-left: -6px; }
 .bc b { font-family: var(--mono); font-weight: 600; color: var(--st-text, var(--text)); }
 .hread { display: flex; flex-direction: column; justify-content: center; padding: 22px 26px 18px 28px; border-left: 1px solid var(--line); }

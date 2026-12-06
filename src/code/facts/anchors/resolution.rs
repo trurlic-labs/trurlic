@@ -7,13 +7,14 @@ use std::fmt;
 use crate::store::Anchor;
 
 use super::code_facts::{CodeFacts, indexed};
-use super::definitions::Definitions;
+use super::definitions::{Definitions, spelled};
 use super::entry::{Entry, FileFault};
+use super::spellings::{Ambiguity, Declarations, Spellings};
 use crate::code::index::{
     Definition, DefinitionKind, FileIndex, FileKind, Role, Scopes, Segment, SpanHash, Symbol,
     SymbolFault,
 };
-use crate::code::parse::syntax_of;
+use crate::code::parse::{is_header, syntax_of};
 
 /// Where a resolved anchor points.
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -47,13 +48,18 @@ pub(crate) enum Resolution {
     Unreached,
     /// The file defines nothing the symbol names.
     SymbolMissing,
-    /// The symbol names definitions of this many paths, two or more,
-    /// which a fuller spelling tells apart.
-    Ambiguous(usize),
+    /// The file defines nothing the symbol names as written; it names
+    /// these paths once each of its names but the last that is a trait the
+    /// file implements is read as that trait's `<Trait>` segment.
+    TraitAsName(Spellings),
+    /// The symbol names definitions of two or more paths, which a fuller
+    /// spelling tells apart.
+    Ambiguous(Ambiguity),
     /// A symbol on a directory, which defines nothing.
     SymbolOnDirectory,
-    /// A symbol on a file of a kind no resolver reads.
-    NoResolver,
+    /// A symbol on a file of a kind no resolver reads, and the anchors on
+    /// headers that declare it.
+    NoResolver(Declarations),
     /// A symbol on a file whose index cannot be built.
     Unindexable(FileFault),
     /// A symbol that is not in the grammar of its file's kind.
@@ -67,9 +73,14 @@ impl fmt::Display for Resolution {
             Self::FileMissing => f.write_str("nothing is at its path"),
             Self::Unreached => f.write_str("its directory holds no file the walk reaches"),
             Self::SymbolMissing => f.write_str("its file defines nothing its symbol names"),
-            Self::Ambiguous(paths) => write!(f, "its symbol names definitions of {paths} paths"),
+            Self::TraitAsName(paths) => write!(
+                f,
+                "its file defines nothing its symbol names; with its trait as a `<Trait>` \
+                 segment after the type, it names {paths}"
+            ),
+            Self::Ambiguous(paths) => paths.fmt(f),
             Self::SymbolOnDirectory => f.write_str("its symbol is on a directory"),
-            Self::NoResolver => f.write_str("its symbol is on a kind of file no resolver reads"),
+            Self::NoResolver(declarations) => write!(f, "{}{declarations}", Self::NO_RESOLVER),
             Self::Unindexable(fault) => write!(f, "its file {fault}"),
             Self::Malformed(fault) => write!(f, "its symbol {fault}"),
         }
@@ -86,6 +97,9 @@ pub(crate) struct Code {
 }
 
 impl Resolution {
+    /// What [`Resolution::NoResolver`] says before the anchors it lists.
+    pub(crate) const NO_RESOLVER: &str = "its symbol is on a kind of file no resolver reads";
+
     /// Whether this and `other` each resolve to the definitions of one
     /// path whose set hash is the same: the same code, wherever it is.
     pub(crate) fn same_code(&self, other: &Self) -> bool {
@@ -284,9 +298,10 @@ impl CodeFacts {
             | Resolution::FileMissing
             | Resolution::Unreached
             | Resolution::SymbolMissing
+            | Resolution::TraitAsName(_)
             | Resolution::Ambiguous(_)
             | Resolution::SymbolOnDirectory
-            | Resolution::NoResolver
+            | Resolution::NoResolver(_)
             | Resolution::Unindexable(_)
             | Resolution::Malformed(_) => None,
         }
@@ -307,7 +322,7 @@ impl CodeFacts {
         match entry {
             Entry::Directory => Resolution::SymbolOnDirectory,
             Entry::Unreached => Resolution::Unreached,
-            Entry::Unindexed => Resolution::NoResolver,
+            Entry::Unindexed => Resolution::NoResolver(self.declarations(symbol)),
             Entry::File {
                 index: Err(fault), ..
             } => Resolution::Unindexable(*fault),
@@ -322,10 +337,35 @@ impl CodeFacts {
         }
     }
 
+    /// The anchors on the walked headers of these facts that the index
+    /// reads and that define `symbol`'s whole path, each spelled
+    /// `file::symbol`.
+    fn declarations(&self, symbol: &str) -> Declarations {
+        let headers = self
+            .entries
+            .iter()
+            .filter(|(path, _)| is_header(path) && self.walked.contains(*path));
+        let declaring = headers.filter(|(_, entry)| {
+            let Some((kind, index)) = indexed(entry) else {
+                return false;
+            };
+            let Ok(symbol) = Symbol::parse(symbol, syntax_of(kind)) else {
+                return false;
+            };
+            let scopes = Scopes(&index.scopes);
+            index.definitions.iter().any(|definition| {
+                symbol.is_path_of(definition.kind, scopes.path_from_end(definition.scope))
+            })
+        });
+        let anchors = declaring.map(|(path, _)| format!("{path}::{symbol}"));
+        Declarations(Spellings::of(anchors.collect()))
+    }
+
     /// The definitions of `index` that `symbol` names: those of the one
     /// path among them, its whole path winning over paths it ends; with
-    /// definitions of several paths, `Ambiguous`. Each definition is test
-    /// code by its own mark or by `file_role`.
+    /// definitions of several paths, `Ambiguous`; with none, what
+    /// [`CodeFacts::trait_as_name`] reads. Each definition is test code by
+    /// its own mark or by `file_role`.
     fn find(index: &FileIndex, symbol: &Symbol, file_role: Role) -> Resolution {
         let scopes = Scopes(&index.scopes);
         let named: Vec<&Definition> = index
@@ -344,14 +384,47 @@ impl CodeFacts {
             true => named,
             false => whole,
         };
-        let mut sets = sets_by_path(chosen, scopes).into_iter();
-        match (sets.next(), sets.len()) {
-            (None, _) => Resolution::SymbolMissing,
-            (Some((path, (first, rest))), 0) => {
+        let sets = sets_by_path(chosen, scopes);
+        if sets.len() > 1 {
+            let paths = sets.keys().map(|path| spelled(path.iter().copied()));
+            return Resolution::Ambiguous(Ambiguity(Spellings::of(paths.collect())));
+        }
+        match sets.into_iter().next() {
+            None => Self::trait_as_name(index, symbol),
+            Some((path, (first, rest))) => {
                 let set = Definitions::of(&path, first, &rest, file_role);
                 Resolution::Resolved(Target::Symbol(set))
             }
-            (Some(_), others) => Resolution::Ambiguous(others + 1),
+        }
+    }
+
+    /// What `symbol`, which names nothing in `index`, is once each of its
+    /// names but the last that is a trait `index` implements is read as
+    /// that trait's segment, of every argument: `TraitAsName` with the
+    /// paths it names then, else `SymbolMissing`.
+    fn trait_as_name(index: &FileIndex, symbol: &Symbol) -> Resolution {
+        let traits: BTreeSet<&str> = index
+            .scopes
+            .iter()
+            .flat_map(|scope| &scope.name)
+            .filter_map(|segment| match segment {
+                Segment::Impl { name, .. } => Some(name.as_str()),
+                Segment::Name(_) => None,
+            })
+            .collect();
+        let Some(bracketed) = symbol.with_traits(|name| traits.contains(name)) else {
+            return Resolution::SymbolMissing;
+        };
+        let scopes = Scopes(&index.scopes);
+        let paths: BTreeSet<String> = index
+            .definitions
+            .iter()
+            .filter(|d| bracketed.names(d.kind, scopes.path_from_end(d.scope)))
+            .map(|d| spelled(scopes.path_from_end(d.scope)))
+            .collect();
+        match paths.is_empty() {
+            true => Resolution::SymbolMissing,
+            false => Resolution::TraitAsName(Spellings::of(paths)),
         }
     }
 }
@@ -373,4 +446,99 @@ fn sets_by_path<'d, 's>(
         }
     }
     paths
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::code::testing::facts;
+
+    /// What `file::symbol` resolves to in `facts`, as a cause reads it.
+    fn resolved(facts: &CodeFacts, file: &str, symbol: &str) -> String {
+        let anchor = Anchor::new(file.to_owned(), Some(symbol.to_owned())).unwrap();
+        facts.resolve(&anchor).to_string()
+    }
+
+    const DISPLAYED: &str = "use std::fmt;\npub struct Config;\npub struct Other;\n\
+        impl fmt::Display for Config {\n    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result { Ok(()) }\n}\n\
+        impl fmt::Display for Other {\n    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result { Ok(()) }\n}\n";
+
+    /// A trait written as a plain segment names nothing, and the cause
+    /// names the paths it names as the trait's `<Trait>` segment; a name
+    /// no impl of the file is a trait of, or a trait as the last segment,
+    /// is read as written.
+    #[test]
+    fn a_trait_written_as_a_name_offers_the_paths_its_impl_segment_names() {
+        let facts = facts(&[("src/lib.rs", DISPLAYED)], &[]);
+        let offered = |paths: &str| {
+            format!(
+                "its file defines nothing its symbol names; with its trait as a `<Trait>` \
+                 segment after the type, it names {paths}"
+            )
+        };
+
+        let cases = [
+            "Display::fmt",
+            "Config::Display::fmt",
+            "Debug::fmt",
+            "Config::Display",
+        ]
+        .map(|symbol| resolved(&facts, "src/lib.rs", symbol));
+
+        assert_eq!(
+            cases,
+            [
+                offered("`Config::<Display>::fmt` and `Other::<Display>::fmt`"),
+                offered("`Config::<Display>::fmt`"),
+                Resolution::SymbolMissing.to_string(),
+                Resolution::SymbolMissing.to_string(),
+            ]
+        );
+    }
+
+    /// A symbol on a file no resolver reads names the anchors on walked
+    /// headers that define its whole path: not a source file that defines
+    /// it, not a header that defines it under a namespace, not a header
+    /// only an anchor brought in.
+    #[test]
+    fn a_symbol_no_resolver_reads_offers_the_headers_that_declare_its_whole_path() {
+        let declared = "void add(float *a, int n);\n";
+        let facts = facts(
+            &[
+                ("k/add.h", declared),
+                ("k/add.c", "void add(float *a, int n) {}\n"),
+                (
+                    "k/space.hpp",
+                    "namespace k { void add(float *a, int n); }\n",
+                ),
+                ("include/add.hpp", declared),
+            ],
+            &[
+                ("k/add.cu", Entry::Unindexed),
+                (
+                    "k/anchored.h",
+                    Entry::File {
+                        kind: FileKind::Cpp,
+                        lines: Some(1),
+                        index: crate::code::testing::index(FileKind::Cpp, declared.as_bytes())
+                            .map_err(FileFault::Index),
+                    },
+                ),
+            ],
+        );
+        let unread = "its symbol is on a kind of file no resolver reads";
+
+        let cases = ["add", "sub"].map(|symbol| resolved(&facts, "k/add.cu", symbol));
+
+        assert_eq!(
+            cases,
+            [
+                format!(
+                    "{unread}; the anchors `include/add.hpp::add` and `k/add.h::add` name its \
+                     declarations in headers the index reads"
+                ),
+                unread.to_owned(),
+            ]
+        );
+    }
 }

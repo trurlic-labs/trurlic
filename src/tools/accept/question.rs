@@ -178,6 +178,29 @@ impl Questions {
         self.asked.is_empty() && self.not_asked.is_empty()
     }
 
+    /// Refused, naming `names` and each name with why, when it asks
+    /// nothing and every name it refuses is unknown or waits for nothing,
+    /// as a selection by origin under which nothing waits is refused.
+    pub(super) fn check_waiting(&self) -> Outcome<()> {
+        if !self.asked.is_empty() {
+            return Ok(());
+        }
+        let mut each = Vec::new();
+        for (name, why) in &self.not_asked {
+            let why = match why {
+                NotAsked::Unknown => "no decision has this name",
+                NotAsked::NotWaiting => "nothing of it waits for an answer",
+                NotAsked::TextFault | NotAsked::Changed => return Ok(()),
+            };
+            each.push(format!("`{name}`: {why}"));
+        }
+        let message = format!(
+            "nothing named waits for the owner's answer: {}",
+            each.join("; ")
+        );
+        Err(ToolError::invalid("names", message))
+    }
+
     /// Each of `names` neither asked nor refused, refused as waiting for
     /// nothing, or as unknown when no file of `state` has it.
     fn not_waiting(&mut self, state: &ProjectState, names: &[String]) {

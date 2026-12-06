@@ -10,7 +10,8 @@
 //! The tool's spec and handler are in [`tool`], the sections a call can
 //! ask for in [`section`]. Each section's items, and how they are drawn
 //! from the graph, are a file of their own: [`issues`], [`history`],
-//! [`components`], [`lint`], [`anchors`], [`queue`], [`rules`], [`decision`]. The report that holds them is
+//! [`components`], [`lint`], [`anchors`], [`queue`] with its [`group`]s, [`rules`],
+//! [`decision`]. The report that holds them is
 //! [`report`], its counts [`counts`]; a section's items before and after
 //! the budget cuts them are [`part`], and the cut itself is [`fit`].
 
@@ -20,6 +21,7 @@ mod counts;
 mod decision;
 mod fit;
 mod fix;
+mod group;
 mod history;
 mod issues;
 mod lint;
@@ -34,13 +36,15 @@ pub(crate) use crate::tools::part::Part;
 pub(crate) use anchors::AnchorCounts;
 pub(crate) use anchors::AnchorItem;
 pub(in crate::tools) use anchors::SEVERITY;
+pub(crate) use components::ComponentItem;
 pub(crate) use counts::QualityCounts;
 pub(in crate::tools) use decision::named;
 pub(crate) use decision::{AcceptedText, StatedProof, WholeDecision};
+pub(crate) use group::{Group, GroupCounts};
 pub(in crate::tools) use history::{HistoryItem, history_item};
 pub(in crate::tools) use issues::{IssueItem, issue_item};
 pub(crate) use lint::{Cut, LintItem, PAIRS_MORE, PairCounts, PatternCounts};
-pub(in crate::tools) use queue::{CHANGED, counted, ranked};
+pub(in crate::tools) use queue::{CHANGED, ranked};
 pub(crate) use queue::{OriginCount, QueueCounts, QueueItem};
 pub(in crate::tools) use report::PLACEMENT;
 pub(crate) use report::Report;

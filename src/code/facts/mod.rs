@@ -24,8 +24,10 @@ mod path;
 mod rules;
 mod tree;
 
+#[cfg(test)]
+pub(crate) use anchors::Declarations;
 pub(crate) use anchors::{
-    Code, CodeFacts, Entry, FileFault, Member, ReadFault, Resolution, Sides, Target,
+    Ambiguity, Code, CodeFacts, Entry, FileFault, Member, ReadFault, Resolution, Sides, Target,
 };
 pub(crate) use crates::{Crate, Edge, Endpoint, MANIFEST, Standing};
 pub(crate) use modules::{Module, Unresolved};
@@ -33,8 +35,8 @@ pub(crate) use rules::{Judge, RuleEntries};
 #[cfg(test)]
 pub(crate) use tree::Weight;
 pub(crate) use tree::{
-    CodeTree, Coverage, FileDefinition, Found, Hit, Impls, Level, Match, Node, Shape, SymbolAnchor,
-    Weights, address_of,
+    CodeTree, Coverage, FileDefinition, Found, Hit, Impls, Level, Match, Node, Shape, Sums,
+    SymbolAnchor, Weights, address_of,
 };
 
 #[cfg(test)]
@@ -50,8 +52,14 @@ pub(crate) mod tests {
     ];
 
     /// What every part may name outside the code facts: its layer of the
-    /// code index, with the store's value an anchor is.
-    pub(crate) const OUTSIDE: [&str; 3] = ["code::index", "code::parse", "store::Anchor"];
+    /// code index, with the store's value an anchor is and its spelling of
+    /// the code root.
+    pub(crate) const OUTSIDE: [&str; 4] = [
+        "code::index",
+        "code::parse",
+        "store::Anchor",
+        "store::CODE_ROOT",
+    ];
 
     /// A part names another's items through that part, never through the
     /// re-exports of the root, which hide the part an item belongs to, and

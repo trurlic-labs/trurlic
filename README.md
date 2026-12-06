@@ -144,7 +144,7 @@ $ trurlic check
 error: 1 consistency error(s) found
 ```
 
-A rule reads the paths Rust code writes and the dependencies a `Cargo.toml` states. It does not see macro output, method calls or fields, and a file of another language leaves it undecided. `trurlic status --section rules` lists what every rule finds.
+A rule reads the paths Rust code writes and the dependencies a `Cargo.toml` states. It does not see macro output, method calls or fields. A file of Python, TypeScript, JavaScript, C or C++ leaves it undecided, and a file of a kind no resolver reads, such as a `.cu` kernel, is not read and not judged. `trurlic status --section rules` lists what every rule finds.
 
 The other proof names a test, `proof = { test = { file = "tests/store.rs", symbol = "a_write_is_one_commit" } }`. `check` verifies that it names a test; Trurlic never runs it.
 
@@ -154,7 +154,7 @@ The [rules guide](https://trurlic-docs.pages.dev/guides/rules/) has the rule's k
 
 The index runs no preprocessor and expands no macro. An item a Rust macro invocation produces is no definition: anchor the macro, an item written outside the invocation such as a method in the type's `impl`, or the file. Before a C or C++ file is parsed, the macros the tree's own headers define as attributes, specifiers or a namespace's opening and closing are blanked; what a function-like macro writes, a macro defined outside the tree, and the segments of a namespace a macro opens stay unseen.
 
-The [anchors guide](https://trurlic-docs.pages.dev/guides/anchors/) has the symbol grammar of each language, the findings and their repairs.
+An anchor's symbol names each definition of its file whose path ends with it, so `open` names `Store::open` too, and where it is the whole path of one, that one alone. The [anchors guide](https://trurlic-docs.pages.dev/guides/anchors/) has the symbol grammar of each language, the findings and their repairs.
 
 ## License
 

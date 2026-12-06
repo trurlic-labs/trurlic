@@ -21,3 +21,4 @@ pub(crate) use decisions::DECISIONS;
 pub(crate) use frame::FRAME;
 pub(crate) use search::SEARCH;
 pub(crate) use tool::MAP;
+pub(in crate::tools) use tool::MAX_ADDRESS_BYTES;

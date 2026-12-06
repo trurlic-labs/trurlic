@@ -1,20 +1,22 @@
 component = "code"
 choice = "A symbol is a ::-separated path of names from the outermost container, in one grammar for every kind of file, and a Rust trait impl is a <Trait> segment"
-reason = "An agent spells an anchor one way in every language: Store::open, Config::<Display>::fmt, profile::release::panic. In Rust, :: splits only outside angle brackets. A symbol may leave out a <Trait> segment but never its last segment, so Table names the type and not its Table::<Display> impl. A trait is named by its last path segment, so <fmt::Display> is <Display>, and a trait without arguments names its impl for every argument. A trait name written as a plain segment names nothing."
+reason = "An agent spells an anchor one way in every language: Store::open, Config::<Display>::fmt, profile::release::panic. In Rust, :: splits only outside angle brackets. A symbol may leave out a <Trait> segment but never its last segment, so Table names the type and not its Table::<Display> impl. A trait is named by its last path segment, so <fmt::Display> is <Display>, and a trait without arguments names its impl for every argument. A trait name written as a plain segment names nothing, and the anchor's cause names the paths it names as a <Trait> segment, a spelling to read, never a repair."
 alternatives = [
     "A dotted path for TOML and JSON keys: a key can contain a dot, and two grammars are harder to teach",
     "Require every trait segment: Type::method is how a reader names a method, and an ambiguity is reported anyway",
     "Keep the full path of the trait: one impl would have two spellings, by how the file imports the trait",
 ]
 status = "accepted"
-accepted_via = "elicitation"
-origin = "decision cleanup"
+accepted_via = "ui"
+origin = "an anchor finding names the spellings that fix it"
 created = "2026-11-24T09:45:08.417022803Z"
 anchors = [
+    { file = "src/code/facts/anchors/resolution.rs", symbol = "CodeFacts::trait_as_name" },
     { file = "src/code/index/symbol.rs", symbol = "Segment" },
     { file = "src/code/index/symbol.rs", symbol = "Segment::of_trait" },
     { file = "src/code/index/symbol.rs", symbol = "Symbol" },
     { file = "src/code/index/symbol.rs", symbol = "Symbol::names" },
+    { file = "src/code/index/symbol.rs", symbol = "Symbol::with_traits" },
     { file = "src/code/index/symbol.rs", symbol = "name_segments" },
 ]
 depends_on = [

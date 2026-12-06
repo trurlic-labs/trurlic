@@ -16,23 +16,13 @@ import { stopped } from './shell.js';
 const PLACE = { directory: 'system', missing: 'system', file: 'file', definition: 'file' };
 
 /**
- * The address of `hit`, a node's.
- * @param {Hit} hit
- * @returns {string}
- */
-function addressOf(hit) {
-  if (hit.address === undefined) throw new Error(`search gave a ${hit.kind} hit with no address`);
-  return hit.address;
-}
-
-/**
  * Where `hit` goes: a node's place, or its file at the definition.
  * @param {Hit} hit
  * @returns {string}
  */
 function hitHref(hit) {
   if (hit.definition) return href({ place: 'file', file: hit.definition.file, line: hit.definition.first_line, changes: false });
-  const address = addressOf(hit);
+  const { address } = hit;
   return href(PLACE[hit.kind] === 'file' ? { place: 'file', file: address, line: null, changes: false } : { place: 'system', node: address });
 }
 
@@ -63,7 +53,7 @@ async function search(query) {
   results.replaceChildren(h('div', {},
     hits.map((hit) => h('a', { class: 'opt', href: hitHref(hit), on: { click: close } },
       h('span', { class: `kd k-${hit.definition?.kind ?? hit.kind}`, 'aria-hidden': 'true' }),
-      h('span', { class: 't mono' }, visible(hit.definition ? hit.definition.path.join('::') : addressOf(hit))),
+      h('span', { class: 't mono' }, visible(hit.definition ? hit.definition.path.join('::') : hit.address)),
       h('span', { class: 'r' }, hit.definition ? `line ${hit.definition.first_line}` : hit.kind))),
     hits.length === 0 ? h('p', { class: 'empty-r' }, 'Nothing has that name or path') : null,
     omitted ? h('p', { class: 'empty-r' }, `${omitted} more: a longer query narrows them`) : null));

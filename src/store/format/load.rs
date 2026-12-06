@@ -372,6 +372,7 @@ mod tests {
         }
     }
 
+    #[cfg(unix)]
     #[test]
     fn a_node_file_that_cannot_be_read_is_named() {
         let tmp = TempDir::new().unwrap();
@@ -399,6 +400,7 @@ mod tests {
     /// the entry: a load that waits on the FIFO for a writer fails the test
     /// at the bound, and one that reads through a link quotes the bytes of
     /// its target in a parse error.
+    #[cfg(unix)]
     #[test]
     fn an_entry_that_is_no_regular_file_fails_the_load_at_once() {
         let tmp = TempDir::new().unwrap();
@@ -458,6 +460,7 @@ mod tests {
 
     /// A node directory that is a symlink is refused before it is listed,
     /// so no file it leads to is read as a node.
+    #[cfg(unix)]
     #[test]
     fn a_node_directory_that_is_a_symlink_fails_the_load_unlisted() {
         let tmp = TempDir::new().unwrap();
@@ -482,6 +485,7 @@ mod tests {
     /// Every entry the history commits is a node file to the load: one
     /// named `.toml` is the empty stem, an issue; one whose name is not
     /// UTF-8 is refused, naming it.
+    #[cfg(unix)]
     #[test]
     fn every_entry_named_toml_is_a_node_file_none_skipped() {
         use std::os::unix::ffi::OsStrExt;

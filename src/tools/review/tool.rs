@@ -1,6 +1,6 @@
-//! The `review` tool: its spec, its arguments, and the handler that reads
-//! a change through `sources`, judges it through `review` and lists each
-//! section's items.
+//! The `review` tool: its spec, and the handler that reads a change
+//! through `sources`, judges it through `review` and lists each section's
+//! items.
 
 use std::collections::{BTreeMap, BTreeSet};
 use std::path::Path;
@@ -12,14 +12,14 @@ use crate::discovery::discover;
 use crate::lint::rules::{DecisionRules, RuleResult};
 use crate::review::{self, AcceptedChange, AcceptedKind, Change, GraphSides};
 use crate::sources::{self, ChangeFacts, ChangeSources, Compare, Written};
-use crate::store::limits::MAX_ORIGIN_BYTES;
 use crate::store::{Decision, GraphRange, Placement, ProjectState, Reached, Store};
+use crate::tools::message::Message;
 use crate::tools::result::ToolError;
-use crate::tools::spec::kinds::{AnchorPath, Bool, Choice, List, Position, Text};
+use crate::tools::spec::parsed_under;
 use crate::tools::spec::tool::{Access, Destructive, Outcome, ToolSpec};
-use crate::tools::spec::{Args, Fields, parsed};
 use crate::tools::status::RulesItem;
 
+use super::args::{ReviewArgs, checked, compare, refused};
 use super::fit::{Fit, Items, Judged, fitted_report};
 use super::items::{
     Restorer, accepted_item, anchor_items, coverage_counts, coverage_items, decision_items,
@@ -58,178 +58,22 @@ out counted in `omitted`; the other sections share the rest. A section past the 
 file's changed lines, each with its runs no decision covers. `origin` narrows `interdiff`, \
 `accepted_changes` and `queue`. Writes nothing but the index cache.";
 
-/// The arguments of `review`, and the flags of `trurlic review`.
-#[derive(Debug)]
-pub(crate) struct ReviewArgs {
-    staged: Option<bool>,
-    base: Option<String>,
-    range: Option<String>,
-    paths: Option<Vec<String>>,
-    origin: Option<String>,
-    since: Option<String>,
-    section: Option<Section>,
-    from_position: Option<usize>,
-    path: Option<String>,
-}
-
-impl ReviewArgs {
-    /// The file whose hunks the call asks for, where it asks.
-    fn hunks(&self) -> Option<&str> {
-        let asked = self.section == Some(Section::Hunks);
-        self.path.as_deref().filter(|_| asked)
-    }
-}
-
-/// A section a call can ask for alone.
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub(super) enum Section {
-    Accepted,
-    Files,
-    Rules,
-    Anchors,
-    Touched,
-    Interdiff,
-    Nearby,
-    Dependents,
-    Coverage,
-    Hunks,
-}
-
-const SECTIONS: [(&str, Section); 10] = [
-    ("accepted_changes", Section::Accepted),
-    ("files", Section::Files),
-    ("rules", Section::Rules),
-    ("anchors", Section::Anchors),
-    ("touched", Section::Touched),
-    ("interdiff", Section::Interdiff),
-    ("nearby", Section::Nearby),
-    ("dependents", Section::Dependents),
-    ("coverage", Section::Coverage),
-    ("hunks", Section::Hunks),
-];
-
-/// The names of the sections a call can ask for alone.
-pub(crate) fn review_sections() -> impl Iterator<Item = &'static str> {
-    SECTIONS.iter().map(|(name, _)| *name)
-}
-
-/// The bytes of a revision a call names.
-const MAX_REVISION_BYTES: usize = 256;
-
-/// The paths a call narrows the change to, at most.
-const MAX_PATHS: usize = 100;
-
-impl Args for ReviewArgs {
-    fn declare(fields: &mut Fields<'_, '_>) -> Self {
-        let revision = Text {
-            max_bytes: MAX_REVISION_BYTES,
-        };
-        let paths = List {
-            item: AnchorPath,
-            min_items: 1,
-            max_items: MAX_PATHS,
-        };
-        Self {
-            staged: fields.optional(
-                "staged",
-                "Review what the index stages, against HEAD or `base`.",
-                &Bool,
-            ),
-            base: fields.optional(
-                "base",
-                "The commit the work tree or the index is compared with, a revision git \
-                 resolves.",
-                &revision,
-            ),
-            range: fields.optional(
-                "range",
-                "Two commits, `from..to`: the change is `to` against `from`.",
-                &Text {
-                    max_bytes: 2 * MAX_REVISION_BYTES + 2,
-                },
-            ),
-            paths: fields.optional(
-                "paths",
-                "Review only the changes at or under these paths, relative to the code root.",
-                &paths,
-            ),
-            origin: fields.optional(
-                "origin",
-                "Narrow to the change of this origin. `interdiff`: under `shared` with no \
-                 `since`, every revision of the graph's commits of this origin; else the \
-                 revisions the side after records it for, a decision added or whose text \
-                 changed with this `origin` and a removal proposed under it (a deleted file \
-                 and a change of name, anchors, edges, component or status alone record \
-                 none). `accepted_changes`: what waits under it, and every deleted file and \
-                 acceptance, as none records an origin; under `shared` with no `since`, the \
-                 origin's commits hold no hand edit. `queue`: what waits under it, as `accept` \
-                 and `status` read the queue with this `origin`.",
-                &Text {
-                    max_bytes: MAX_ORIGIN_BYTES,
-                },
-            ),
-            since: fields.optional(
-                "since",
-                "Under `shared`: the commit of the graph's history `interdiff` starts after, \
-                 a revision of the graph's repository; by default the last `accept`'s, or the \
-                 first commit's before any.",
-                &revision,
-            ),
-            section: fields.optional(
-                "section",
-                "The one section to return, with the whole budget.",
-                &Choice { values: &SECTIONS },
-            ),
-            from_position: fields.optional(
-                "from_position",
-                "With `section`: the position of the first item to list, a previous call's \
-                 `next`.",
-                &Position,
-            ),
-            path: fields.optional(
-                "path",
-                "With `section: \"hunks\"`, which needs it: the changed file whose hunks to give.",
-                &AnchorPath,
-            ),
-        }
-    }
-}
-
 fn review(store: &Store, arguments: ReviewArgs) -> Outcome<Report> {
     reviewed(store, arguments, Fit::Budget)
 }
 
-/// The whole report of `review` called from `cwd` with `arguments`, every
-/// item of every section, unfitted: what `trurlic review --json --full`
-/// prints for a renderer.
-pub(crate) fn full_review(cwd: &Path, arguments: &Map<String, Value>) -> Outcome<Report> {
+/// The whole report of `review` called from `cwd` with the arguments
+/// `arguments` gives under the code root, as [`ToolSpec::run_under`] takes
+/// them, every item of every section, unfitted: what `trurlic review
+/// --json --full` prints for a renderer.
+pub(crate) fn full_review(
+    cwd: &Path,
+    arguments: impl FnOnce(&Path) -> Outcome<Map<String, Value>>,
+) -> Outcome<Report> {
     let store = discover(cwd)?;
-    reviewed(&store, parsed::<ReviewArgs>(arguments)?, Fit::Full)
-}
-
-/// The change `arguments` name, the `Compare` of its form. Refused: a
-/// range beside `staged` or `base`, and a range that is not two commits.
-fn compare(arguments: &ReviewArgs) -> Outcome<Compare<'_>> {
-    let staged = arguments.staged.unwrap_or(false);
-    let base = arguments.base.as_deref();
-    match (&arguments.range, staged) {
-        (None, false) => Ok(Compare::WorkTree { base }),
-        (None, true) => Ok(Compare::Staged { base }),
-        (Some(_), true) => Err(ToolError::invalid(
-            "range",
-            "give `range` or `staged`, not both",
-        )),
-        (Some(_), false) if base.is_some() => Err(ToolError::invalid(
-            "range",
-            "give `range` or `base`, not both",
-        )),
-        (Some(range), false) => match range.split_once("..") {
-            Some((from, to)) if !from.is_empty() && !to.is_empty() && !to.starts_with('.') => {
-                Ok(Compare::Range { from, to })
-            }
-            Some(_) | None => Err(ToolError::invalid("range", "a range is `from..to`")),
-        },
-    }
+    let arguments = arguments(store.code_root())?;
+    let arguments = parsed_under::<ReviewArgs>(store.code_root(), &arguments)?;
+    reviewed(&store, arguments, Fit::Full)
 }
 
 /// The report of the change `arguments` name, fitted by `fit`.
@@ -245,48 +89,15 @@ fn reviewed(store: &Store, arguments: ReviewArgs, fit: Fit) -> Outcome<Report> {
     let (facts, sources) = sources::change(store, compare, paths, Some(range))
         .map_err(|error| refused(error, &arguments))?;
     if arguments.since.is_some() && !facts.shared {
-        return Err(ToolError::invalid(
-            "since",
-            "`since` names a commit of a shared graph's history; under `tracked` the change \
-             starts the interdiff at its own base",
-        ));
+        let message = Message::default().argument("since").text(
+            " names a commit of a shared graph's history; under `tracked` the change starts the \
+             interdiff at its own base",
+        );
+        return Err(ToolError::invalid("since", message));
     }
     let judged = judged(store, compare, facts, sources, &arguments)?;
     let (section, from) = (arguments.section, arguments.from_position);
     fitted_report(judged, fit, section, from)
-}
-
-/// Refused: `section: "hunks"` without `path`, `path` beside another
-/// section or none, and `from_position` without the section it pages.
-fn checked(arguments: &ReviewArgs) -> Outcome<()> {
-    let hunks = "`path` names the file of `section: \"hunks\"`, which needs it";
-    match (arguments.section, &arguments.path, arguments.from_position) {
-        (Some(Section::Hunks), None, _) => Err(ToolError::invalid("path", hunks)),
-        (Some(Section::Hunks), Some(_), _) | (Some(_), None, _) => Ok(()),
-        (Some(_) | None, Some(_), _) => Err(ToolError::invalid("path", hunks)),
-        (None, None, Some(_)) => Err(ToolError::invalid(
-            "from_position",
-            "`from_position` pages one `section`, a previous page's `next`: give the section",
-        )),
-        (None, None, None) => Ok(()),
-    }
-}
-
-/// `error` as the call's refusal: a revision that names no commit is the
-/// argument that names it.
-fn refused(error: Error, arguments: &ReviewArgs) -> ToolError {
-    let field = match &error {
-        Error::UnknownGraphRevision { .. } => "since",
-        Error::UnknownRevision { revision } => {
-            let range = arguments.range.as_deref().unwrap_or_default();
-            match range.split("..").any(|named| named == revision) {
-                true => "range",
-                false => "base",
-            }
-        }
-        _ => return ToolError::from(error),
-    };
-    ToolError::invalid(field, error.to_string())
 }
 
 /// The summary and the items of the change `facts` and `sources` read,

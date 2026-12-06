@@ -44,14 +44,14 @@ fn ruled(project: &Project, name: &str, status: &str, rule: &str, extra: &str) {
 /// The crate with one decision of each kind of finding: a rule that
 /// holds, a broken one on an accepted and on a proposed decision, an
 /// undecided one on an accepted and on a proposed decision, one both
-/// broken and undecided, an unknown entry on an accepted and on a
+/// broken and undecided, an unresolved entry on an accepted and on a
 /// proposed decision, and a revision whose accepted rule is broken and
-/// whose own names an unknown node.
+/// whose own rule has an unresolved entry.
 fn every_finding() -> Project {
     let project = Project::init();
     project.name("rules");
     sources(&project);
-    let unknown = r#"nodes = ["src/a.rs"], names_only = ["src/b.rs", "src/gone"]"#;
+    let unresolved = r#"nodes = ["src/a.rs"], names_only = ["src/b.rs", "src/gone"]"#;
     for (name, status, rule) in [
         ("held", "accepted", HELD),
         ("broken", "accepted", r#"nodes = ["src/c.rs"]"#),
@@ -63,8 +63,8 @@ fn every_finding() -> Project {
         ),
         ("undecided-planned", "proposed", SCRIPTS),
         ("mixed", "accepted", r#"nodes = ["scripts", "src/a.rs"]"#),
-        ("unknown", "accepted", r#"nodes = ["src/gone.rs"]"#),
-        ("unknown-proposed", "proposed", unknown),
+        ("unresolved", "accepted", r#"nodes = ["src/gone.rs"]"#),
+        ("unresolved-proposed", "proposed", unresolved),
     ] {
         ruled(&project, name, status, rule, "");
     }
@@ -119,7 +119,7 @@ fn json(project: &Project, args: &[&str]) -> Value {
     serde_json::from_slice(&output.stdout).unwrap()
 }
 
-/// The broken and unknown findings of the rule governing a decision ever
+/// The broken names and unresolved entries of the rule governing a decision ever
 /// accepted fail `check`, each an error naming its file, line and node or
 /// its entry; an undecided one warns; a revision's own rule and a
 /// decision never accepted give notes. The JSON counts them apart.
@@ -134,7 +134,7 @@ fn check_reports_every_finding_of_the_rules_by_severity() {
         &json["exit_code"],
         &counts["errors"],
         &counts["broken_errors"],
-        &counts["unknown_node_errors"],
+        &counts["unresolved_entry_errors"],
     ];
     assert_eq!(failing, [1, 5, 4, 1]);
     let rendered = serde_json::to_string_pretty(&json).unwrap() + "\n";
@@ -152,9 +152,9 @@ fn status_lists_each_decision_that_holds_a_rule_with_what_its_rules_find() {
     assert_golden("status_rules.json", &rendered);
 }
 
-/// An entry naming a directory that holds no file of the walk is no node
-/// of the code tree, whatever a decision anchors there: another
-/// decision's anchor on it does not silence the accepted rule's error.
+/// An entry naming a directory that holds no file the walk takes allows
+/// nothing, whatever a decision anchors there: another decision's anchor
+/// on it does not silence the accepted rule's error.
 #[test]
 fn an_anchor_on_an_empty_directory_does_not_make_it_a_node_a_rule_can_name() {
     let project = Project::init();
@@ -173,7 +173,7 @@ fn an_anchor_on_an_empty_directory_does_not_make_it_a_node_a_rule_can_name() {
 
     assert_eq!(output.status.code(), Some(1));
     let stderr = String::from_utf8(output.stderr).unwrap();
-    let error = "  error: rule of `only` names `emptydir`, which is no node of the code tree\n";
+    let error = "  error: rule of `only` names `emptydir`, which holds no file the walk takes\n";
     assert!(stderr.starts_with(error), "{stderr}");
 }
 

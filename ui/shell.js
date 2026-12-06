@@ -1,5 +1,5 @@
-// The frame every place sits in: the tabs, the proposed decisions on
-// Review's, where you are, the walk's stepper, the project's name and the
+// The frame every place sits in: the tabs, what waits for the owner's
+// answer on Review's, where you are, the walk's stepper, the project's name and the
 // keys acting on the place; the one rendering of an answer that is no
 // result, a command's refusal or the server's failure, and the line that
 // says what a command cut to fit.
@@ -23,15 +23,16 @@ import { href } from './logic/route.js';
 
 /**
  * What a place gives: where it stands, its element, the keys acting on
- * it, what a key does there, where `esc` goes, and what to do once it is
- * in the page. The frame shows it only once the view is the one shown, so
- * a slow place never writes over a newer one.
- * @typedef {{ where: Where, node: HTMLElement, keys: Key[], onKey?: (key: string) => boolean, up?: string, mounted?: () => void }} View
+ * it, what a key does there, where `esc` goes, what to do once it is in
+ * the page, and what to undo once another view took its place there. The
+ * frame shows it only once the view is the one shown, so a slow place
+ * never writes over a newer one.
+ * @typedef {{ where: Where, node: HTMLElement, keys: Key[], onKey?: (key: string) => boolean, up?: string, mounted?: () => void, unmounted?: () => void }} View
  */
 
 /**
  * Show in the frame where `view` stands, the keys acting on it, and what
- * `status` gives: the proposed decisions on the Review tab and the
+ * `status` gives: what waits for the owner's answer on the Review tab and the
  * project's name, neither when it is no result.
  * @param {View} view
  * @param {Answer<'/api/status'>} status
@@ -42,7 +43,7 @@ export function showFrame(view, status) {
   setStep(view.where.step ?? null);
   setKeys(view.keys);
   const count = byId('review-count', HTMLElement);
-  count.textContent = status.kind === 'result' ? String(status.result.counts.proposed) : '';
+  count.textContent = status.kind === 'result' ? String(status.result.counts.waiting) : '';
   count.hidden = status.kind !== 'result';
   byId('project', HTMLElement).textContent = status.kind === 'result' ? visible(status.result.project) : '';
 }

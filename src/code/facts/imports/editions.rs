@@ -705,7 +705,7 @@ mod tests {
                 .collect();
             let facts = facts(&files, &[]);
             let tree = CodeTree::of(&facts, []);
-            let lines = tree.unresolved_imports("src/a.rs").into_iter();
+            let lines = tree.unresolved_imports("src/a.rs").unwrap().into_iter();
             (
                 lines.map(|import| import.line).collect::<Vec<_>>(),
                 tree.spelled_imports(),

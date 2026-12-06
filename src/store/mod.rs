@@ -46,14 +46,14 @@ pub(crate) use format::{ReadFailure, read_regular, read_regular_nofollow};
 pub use graph::ProjectState;
 pub(crate) use graph::{
     ASKS_FIRST, HELD_BY, Issue, IssueKind, Label, LinkedGraph, MainWorktree, PlacementFacts,
-    Reached, Strictness, Waiting, Waits, WorkTreeFacts, normalize_path, text_faulty,
+    Reached, Strictness, Waiting, Waits, WorkTreeFacts, text_faulty,
 };
 pub(crate) use model::limits;
 pub(crate) use model::{
-    AcceptedText, AcceptedVia, Anchor, CommitGate, DECISIONS_DIR, Decision, EdgeRule,
+    AcceptedText, AcceptedVia, Anchor, CODE_ROOT, CommitGate, DECISIONS_DIR, Decision, EdgeRule,
     FormatVersion, Level, PROJECT_COMPONENT, PROJECT_FILE, PathFault, Proof, ProofInput, ProofKind,
     Quality, Reach, Removal, RemovalKind, RuleInput, STORE_DIR, Status, StatusName, TestInput,
-    Text, Timestamp, TimestampError, visible, visible_lines,
+    Text, Timestamp, TimestampError, path_fault, visible, visible_lines,
 };
 pub use model::{FORMAT_VERSION, Placement};
 pub(crate) use quality::Bar;

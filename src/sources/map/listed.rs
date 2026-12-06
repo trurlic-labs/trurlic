@@ -2,7 +2,7 @@
 //! decision as a list of `map` shows it. Whether it asks the owner first,
 //! whether it is a revision and what holds it are its label's
 //! ([`Label::of`]); whether it is broken and how many entries of its rule
-//! name no node, what the rules that bind find ([`Ruled`]); how many of
+//! hold no file the walk takes, what the rules that bind find ([`Ruled`]); how many of
 //! its anchors do not resolve is judged against
 //! the calling tree, no other worktree or history read, as a frame judges an anchor it
 //! cannot span ([`anchors::in_tree`]), by [`anchors_not_resolving`],
@@ -32,8 +32,8 @@ pub(crate) struct Marks {
     pub(crate) broken: bool,
     /// Its anchors that do not resolve in the calling tree.
     pub(crate) anchors_not_resolving: usize,
-    /// The entries of the rule that binds it that name no node of the
-    /// calling tree.
+    /// The entries of the rule that binds it that hold no file the walk
+    /// of the calling tree takes.
     pub(crate) entries_not_resolving: usize,
 }
 
@@ -54,7 +54,7 @@ impl Marks {
             held_by: label.held_by,
             broken: ruled.is_broken(name),
             anchors_not_resolving: anchors_not_resolving(facts, decision),
-            entries_not_resolving: ruled.unknown_entries(name),
+            entries_not_resolving: ruled.unresolved_entries(name),
         }
     }
 

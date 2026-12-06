@@ -16,7 +16,7 @@ use crate::store::{ASKS_FIRST, HELD_BY, ProjectState, ProofKind, StatusName, Sto
 use crate::tools::paging::{DecisionsPage, PagedDecision, cut, decisions_page};
 use crate::tools::result::ToolError;
 use crate::tools::shell;
-use crate::tools::spec::kinds::{Position, Text};
+use crate::tools::spec::kinds::{Address, Position};
 use crate::tools::spec::output::{Bool, Count, Str, Tag, Texts};
 use crate::tools::spec::tool::{Access, Destructive, Outcome, ToolSpec};
 use crate::tools::spec::{Args, Fields, Output, Shown, to_value};
@@ -45,10 +45,11 @@ impl Args for DecisionsArgs {
         Self {
             node: fields.optional(
                 "node",
-                "The address of the node, its path from the code root, as a level gives it; \
-                 every decision of the graph without it.",
-                &Text {
+                "The address of the node, its path from the code root, as a level gives it, \
+                 or the absolute path under it; every decision of the graph without it.",
+                &Address {
                     max_bytes: MAX_ADDRESS_BYTES,
+                    code_root: fields.code_root(),
                 },
             ),
             from_position: fields.optional(
@@ -85,7 +86,7 @@ fn decisions(
                 }
             },
         )?;
-    decisions_page(listed, from_position)
+    decisions_page(listed, from_position, 0)
 }
 
 impl PagedDecision for NodeDecision {
@@ -166,7 +167,7 @@ fn declare_held<T>(fields: &mut Shown<'_, T>, of: fn(&T) -> &ListedDecision) {
         &of(t).marks.anchors_not_resolving
     });
     let entries = "The entries of the rule that governs it, where it was ever accepted, that \
-                   name no node of this tree.";
+                   hold no file the walk of this tree takes.";
     fields.required("entries_not_resolving", entries, &Count, move |t| {
         &of(t).marks.entries_not_resolving
     });
@@ -206,7 +207,7 @@ mod tests {
     fn pages(list: &[NodeDecision]) -> Vec<Value> {
         let (mut pages, mut from) = (Vec::new(), None);
         loop {
-            let page = decisions_page(list.to_vec(), from).unwrap();
+            let page = decisions_page(list.to_vec(), from, 0).unwrap();
             let text = ToolResult::structured(to_value(&page)).text().to_owned();
             assert!(text.len() <= MAX_TOOL_RESULT_BYTES, "{}", text.len());
             from = page.next;

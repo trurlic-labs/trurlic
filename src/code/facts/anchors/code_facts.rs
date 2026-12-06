@@ -1,7 +1,7 @@
 //! The code facts of one tree, which the shell gathers and hands in as
 //! data (`entry.rs`): each path with what was found there, the paths the
-//! walk took and the files test code whole. What an anchor names in them
-//! is `resolution.rs`'s.
+//! walk took and those it reached and did not take, and the files test
+//! code whole. What an anchor names in them is `resolution.rs`'s.
 
 use std::collections::{BTreeMap, BTreeSet};
 
@@ -34,6 +34,9 @@ pub(crate) struct CodeFacts {
     /// The paths the walk took, which a count over the tree and the code
     /// tree read.
     pub(in crate::code::facts) walked: BTreeSet<String>,
+    /// The paths of the files the walk reached and did not take, which
+    /// the code tree lists and nothing reads.
+    pub(in crate::code::facts) untaken: BTreeSet<String>,
 }
 
 /// The kind and index of `entry`, when it is a file with an index.
@@ -81,7 +84,14 @@ impl CodeFacts {
             entries,
             test_files,
             walked,
+            untaken: BTreeSet::new(),
         }
+    }
+
+    /// These facts, with `untaken` the files the walk reached and did not
+    /// take.
+    pub(crate) fn reaching(self, untaken: BTreeSet<String>) -> Self {
+        Self { untaken, ..self }
     }
 
     /// The facts of `read`, paths of another tree read there with what was
@@ -117,6 +127,7 @@ impl CodeFacts {
             entries,
             test_files,
             walked: BTreeSet::new(),
+            untaken: BTreeSet::new(),
         }
     }
 

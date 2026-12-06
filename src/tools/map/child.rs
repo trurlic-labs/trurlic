@@ -6,7 +6,7 @@
 use crate::sources::{
     self, CargoTarget, Child, CrateRole, CrateStanding, DecisionCounts, Definitions, Dependencies,
     Dependency, DependencyCounts, Doc, Edges, EndpointKind, FilePlace, ForbiddenNames,
-    ImportCounts, Lines, ModuleRole, NodeKind, OutsideEdge, Roles, SiblingEdge, Weights,
+    ImportCounts, Imports, Lines, ModuleRole, NodeKind, OutsideEdge, Roles, SiblingEdge, Weights,
 };
 use crate::tools::spec::output::{Bool, Count, Items, Nested, Str, Tag, Texts};
 use crate::tools::spec::{Output, Shown};
@@ -61,13 +61,11 @@ pub(super) fn declare_roles<T>(fields: &mut Shown<'_, T>, roles: impl Fn(&T) -> 
         all: &FilePlace::ALL,
         name: FilePlace::as_str,
     };
-    let about = "Present on a walked file at no module path alone, saying why; a Rust \
-                 file at its module has `module`. `no_module`: a file of a language with no \
-                 modules, or a manifest; `unreached`: a Rust file no target's mod declarations \
-                 reach; `unresolved_several`: one \
-                 reached at two or more module paths; `unresolved_in_item`: one a mod inside a \
-                 function or another item declares; `unresolved_two_files`: one declared where \
-                 both name.rs and name/mod.rs are.";
+    let about = "Present on a walked Rust file at no module path alone, saying why; one at \
+                 its module has `module`. `unreached`: one no target's mod declarations \
+                 reach; `unresolved_several`: one reached at two or more module paths; \
+                 `unresolved_in_item`: one a mod inside a function or another item declares; \
+                 `unresolved_two_files`: one declared where both name.rs and name/mod.rs are.";
     fields.optional("place", about, &place, move |value| {
         roles(value).place.as_ref()
     });
@@ -106,11 +104,13 @@ fn declare_role_keys<T>(fields: &mut Shown<'_, T>, roles: impl Fn(&T) -> &Roles 
 
 /// The fields of a [`Child`] that sum what lies in and under it.
 fn declare_sums(fields: &mut Shown<'_, Child>) {
-    let lines = "The lines of the walked files at or below it; absent, as `definitions` and \
-                 `unresolved_imports` are, where no walked file is, whose lines are unknown.";
+    let lines = "The lines of the files the walk reaches at or below it; absent, as \
+                 `definitions` and `imports` are, where no such file is, whose lines are \
+                 unknown.";
     let kind = Nested::<Lines>::new();
     fields.optional("lines", lines, &kind, |child| child.lines.as_ref());
-    let definitions = "The definitions the index holds of the walked files at or below it.";
+    let definitions = "The definitions the index holds of the files the walk reaches at or \
+                       below it.";
     let kind = Nested::<Definitions>::new();
     fields.optional("definitions", definitions, &kind, |child| {
         child.definitions.as_ref()
@@ -119,11 +119,9 @@ fn declare_sums(fields: &mut Shown<'_, Child>) {
                      path or a path below it.";
     let kind = Nested::<DecisionCounts>::new();
     fields.required("decisions", decisions, &kind, |child| &child.decisions);
-    let unresolved = "The Rust imports of the files at or below it that resolve to no file, \
-                      re-exports included; a file's frame lists each.";
-    fields.optional("unresolved_imports", unresolved, &Count, |child| {
-        child.unresolved_imports.as_ref()
-    });
+    let imports = "The imports of the files the walk reaches at or below it.";
+    let kind = Nested::<Imports>::new();
+    fields.optional("imports", imports, &kind, |child| child.imports.as_ref());
 }
 
 impl Output for CrateRole {
@@ -347,9 +345,30 @@ impl Output for Lines {
     fn declare(fields: &mut Shown<'_, Self>) {
         let counted = "The lines of the files whose bytes were read.";
         fields.required("counted", counted, &Count, |lines| &lines.counted);
-        let unread = "The files none of whose bytes were read (past the size a source file \
-                      may have, unreadable), whose lines `counted` leaves out.";
+        let unread = "The files none of whose bytes were read (of a kind no resolver reads, \
+                      data or prose no anchor names, past the size a source file may have, \
+                      unreadable), whose lines `counted` leaves out. A file of a kind no \
+                      resolver reads counts here and never in `imports.unread_files`.";
         fields.required("unread_files", unread, &Count, |lines| &lines.unread_files);
+    }
+}
+
+impl Output for Imports {
+    fn declare(fields: &mut Shown<'_, Self>) {
+        let unresolved = "The Rust imports that resolve to no file, re-exports included; a \
+                          file's frame lists each.";
+        fields.required("unresolved", unresolved, &Count, |imports| {
+            &imports.unresolved
+        });
+        let unread = "The files whose imports the index does not read: of Python, \
+                      TypeScript, JavaScript, C or C++, and a Rust file or a `Cargo.toml` \
+                      with no index. `unresolved` leaves their imports out and `edges` do \
+                      not show them. A file of data, of prose or of a kind no resolver reads \
+                      is not counted: the index counts no import of it and no rule judges it, \
+                      and one none of whose bytes were read counts in `lines.unread_files`.";
+        fields.required("unread_files", unread, &Count, |imports| {
+            &imports.unread_files
+        });
     }
 }
 
@@ -386,7 +405,7 @@ impl Output for DecisionCounts {
         let not_resolving = "Of them, the decisions with an anchor that does not resolve in this \
                              tree, whatever their status: missing on a decision ever accepted, \
                              malformed or ambiguous; or with an entry of the rule that governs \
-                             one ever accepted that names no node. A count of decisions, each \
+                             one ever accepted that holds no file the walk takes. A count of decisions, each \
                              once, as the counts beside it are.";
         fields.required("decisions_not_resolving", not_resolving, &Count, |counts| {
             &counts.decisions_not_resolving

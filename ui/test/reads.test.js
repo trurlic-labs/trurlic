@@ -32,10 +32,10 @@ test('an array is one pair an item in its order, and a boolean its word, as the 
  * @returns {StatusResult}
  */
 function queuePage(next) {
-  const queue = { accepted: 0, asks_first: 0, revised: 0, removals: 0, origins: [] };
+  const queue = { accepted: 0, groups: { asks_first: 0, revision: 0, removal: 0, proposal: 0 }, origins: [] };
   return {
     project: 'p', placement: 'tracked', quality: { limits: 0, refusing: 0, warning: 0 },
-    counts: { components: 0, decisions: 0, project_wide: 0, proposed: 0, by_rule: 0, by_test: 0, on_trust: 0, edges: 0, accepted_changes: { revised: 0, removed: 0, merged: 0 }, issues: 0, non_canonical: 0, queue: next === undefined ? queue : { ...queue, next } },
+    counts: { components: 0, decisions: 0, project_wide: 0, proposed: 0, waiting: 0, by_rule: 0, by_test: 0, on_trust: 0, edges: 0, accepted_changes: { revised: 0, removed: 0, merged: 0 }, issues: 0, non_canonical: 0, queue: next === undefined ? queue : { ...queue, next } },
   };
 }
 
@@ -53,7 +53,7 @@ function levelPage(next) {
 test('each paged route is asked after a page from where that page says the next starts, and not after the last', () => {
   deepEqual(afterQueue({ section: 'queue' }, queuePage('d')), { section: 'queue', from: 'd' });
   equal(afterQueue({ section: 'queue' }, queuePage(undefined)), null);
-  const rules = { broken: 0, held: 0, undecided: 0, unknown_node: 0 };
+  const rules = { broken: 0, held: 0, undecided: 0, unresolved_entry: 0 };
   const rulesPage = { ...queuePage(undefined), counts: { ...queuePage(undefined).counts, rules: { ...rules, next: 'e' } } };
   deepEqual(afterRules({ section: 'rules' }, rulesPage), { section: 'rules', from: 'e' });
   equal(afterRules({ section: 'rules' }, { ...rulesPage, counts: { ...rulesPage.counts, rules } }), null);
@@ -219,7 +219,7 @@ test('a decision is drawn by the first of its marks in the design\'s order, an a
   ], ['broken', 'unres', 'ask', 'rev', 'prop', 'acc', 'unres', 'broken']);
 });
 
-test('an accepted decision whose rule has an entry that names no node does not resolve, its anchors all resolving', () => {
+test('an accepted decision whose rule has an unresolved entry does not resolve, its anchors all resolving', () => {
   const marks = { status: /** @type {const} */ ('accepted'), asks_first: false, revised: false, anchors_not_resolving: 0, entries_not_resolving: 1, broken: false };
   equal(stateOf(marks), 'unres');
 });

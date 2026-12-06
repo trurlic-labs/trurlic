@@ -15,8 +15,8 @@ use crate::code::{
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub(crate) struct Roles {
     pub(crate) kind: NodeKind,
-    /// A walked file's at no module path alone, why it is at none; one at
-    /// a module path has `module`.
+    /// A walked Rust file's at no module path alone, why it is at none;
+    /// one at a module path has `module`.
     pub(crate) place: Option<FilePlace>,
     /// A file's own, or a directory module's own file's
     /// ([`CodeTree::doc`]).
@@ -208,10 +208,9 @@ pub(crate) struct ModuleRole {
     pub(crate) path: Option<Vec<String>>,
 }
 
-/// Why a walked file is at no module path ([`Module`]).
+/// Why a walked Rust file is at no module path ([`Module`]).
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub(crate) enum FilePlace {
-    NoModule,
     Unreached,
     UnresolvedSeveral,
     UnresolvedInItem,
@@ -219,8 +218,7 @@ pub(crate) enum FilePlace {
 }
 
 impl FilePlace {
-    pub(crate) const ALL: [Self; 5] = [
-        Self::NoModule,
+    pub(crate) const ALL: [Self; 4] = [
         Self::Unreached,
         Self::UnresolvedSeveral,
         Self::UnresolvedInItem,
@@ -229,7 +227,6 @@ impl FilePlace {
 
     pub(crate) const fn as_str(self) -> &'static str {
         match self {
-            Self::NoModule => "no_module",
             Self::Unreached => "unreached",
             Self::UnresolvedSeveral => "unresolved_several",
             Self::UnresolvedInItem => "unresolved_in_item",
@@ -238,11 +235,10 @@ impl FilePlace {
     }
 
     /// Why a file at `module` is at no module path; `None` for one at a
-    /// module path.
+    /// module path, and for a file of another language, which has none.
     const fn of(module: Module<'_>) -> Option<Self> {
         match module {
-            Module::Rust { .. } => None,
-            Module::Directory => Some(Self::NoModule),
+            Module::Rust { .. } | Module::Directory => None,
             Module::Unreached => Some(Self::Unreached),
             Module::Unresolved(Unresolved::Several) => Some(Self::UnresolvedSeveral),
             Module::Unresolved(Unresolved::InItem) => Some(Self::UnresolvedInItem),

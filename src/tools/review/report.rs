@@ -6,7 +6,7 @@ use crate::store::{ProofKind, StatusName};
 use crate::tools::part::Part;
 use crate::tools::spec::output::{Bool, Count, Items, Nested, Str, Tag, Texts};
 use crate::tools::spec::{Output, Shown};
-use crate::tools::status::{AnchorItem, CHANGED, RulesItem};
+use crate::tools::status::{AnchorItem, CHANGED, GroupCounts, RulesItem};
 
 use super::code::{CoverageReport, HunkItem};
 
@@ -181,9 +181,7 @@ pub(crate) struct RevisionItem {
 /// The owner's queue, counted.
 pub(crate) struct QueueCounts {
     pub(crate) waiting: usize,
-    pub(crate) asks_first: usize,
-    pub(crate) revised: usize,
-    pub(crate) removals: usize,
+    pub(crate) groups: GroupCounts,
     pub(crate) more: &'static str,
 }
 
@@ -507,12 +505,10 @@ impl Output for QueueCounts {
                     revisions of accepted ones and the removals and merges of accepted ones, \
                     as `status` section `queue` counts them.";
         fields.required("waiting", text, &Count, |q| &q.waiting);
-        let text = "Of them, those that ask the owner first.";
-        fields.required("asks_first", text, &Count, |q| &q.asks_first);
-        let text = "Of them, the proposed revisions of accepted text.";
-        fields.required("revised", text, &Count, |q| &q.revised);
-        let text = "Of them, the removals and merges of accepted decisions.";
-        fields.required("removals", text, &Count, |q| &q.removals);
+        let text = "Of them, the items of each group of the queue, as `status` section \
+                    `queue` counts them: together they are `waiting`.";
+        let groups = Nested::<GroupCounts>::new();
+        fields.required("groups", text, &groups, |q| &q.groups);
         fields.required("more", "Where the queue is listed.", &Str, |q| q.more);
     }
 }

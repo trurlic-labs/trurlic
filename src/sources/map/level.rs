@@ -1,11 +1,11 @@
 //! One level of the code tree as `map` shows it. Each node one node holds
 //! is listed by its address, with what it is beside its path, the sums of
-//! the walked files below it, the decisions anchored in it, and its edges.
-//! The level also gives what its holder is and counts the decisions
-//! anchored at or below it. Its nodes are those of the one code tree every
-//! unit reads ([`with_code_tree`]), its anchors judged against the walk and
-//! every file one names, and git is asked nothing but what the walk
-//! passes over.
+//! the files the walk reaches below it, the decisions anchored in it, and
+//! its edges. The level also gives what its holder is and counts the
+//! decisions anchored at or below it. Its nodes are those of the one code
+//! tree every unit reads ([`with_code_tree`]), its anchors judged against
+//! the walk and every file one names, and git is asked nothing but what
+//! the walk passes over.
 //!
 //! What a level sums, tallies and lays on its children is read over the
 //! whole level, by the place of each child; a child's record, its roles,
@@ -68,14 +68,12 @@ pub(crate) struct Child {
     /// Its address ([`Node::address`]).
     pub(crate) address: String,
     pub(crate) roles: Roles,
-    /// `None`, as `definitions` and `unresolved_imports` are, where no
-    /// walked file is at or below it.
+    /// `None`, as `definitions` and `imports` are, where no file the walk
+    /// reaches is at or below it.
     pub(crate) lines: Option<Lines>,
     pub(crate) definitions: Option<Definitions>,
     pub(crate) decisions: DecisionCounts,
-    /// The imports of the files below it that resolve to no file,
-    /// re-exports included.
-    pub(crate) unresolved_imports: Option<usize>,
+    pub(crate) imports: Option<Imports>,
     /// Whether a rule that binds leaves a judged node at or below it
     /// undecided.
     pub(crate) undecided: bool,
@@ -201,7 +199,7 @@ impl Weights {
     }
 }
 
-/// The lines of the walked files below a node.
+/// The lines of the files the walk reaches below a node.
 #[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]
 pub(crate) struct Lines {
     /// Of the files whose bytes were read.
@@ -210,7 +208,7 @@ pub(crate) struct Lines {
     pub(crate) unread_files: usize,
 }
 
-/// The definitions of the walked files below a node.
+/// The definitions of the files the walk reaches below a node.
 #[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]
 pub(crate) struct Definitions {
     /// Test code included.
@@ -218,6 +216,16 @@ pub(crate) struct Definitions {
     pub(crate) non_test: usize,
     /// The files with no index, whose definitions are unknown.
     pub(crate) unindexed_files: usize,
+}
+
+/// The imports of the files the walk reaches below a node.
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]
+pub(crate) struct Imports {
+    /// Those that resolve to no file, re-exports included.
+    pub(crate) unresolved: usize,
+    /// The files whose imports the index does not read, whose unresolved
+    /// imports are unknown.
+    pub(crate) unread_files: usize,
 }
 
 /// The decisions anchored in a node: all of them, and of them those that
@@ -231,7 +239,8 @@ pub(crate) struct DecisionCounts {
     /// Of the proposed, the revisions of accepted decisions.
     pub(crate) revised: usize,
     /// Those with an anchor that does not resolve in the calling tree, or
-    /// whose rule that binds has an entry that names no node, each once.
+    /// whose rule that binds has an entry that holds no file the walk
+    /// takes, each once.
     pub(crate) decisions_not_resolving: usize,
     /// Those broken: ever accepted, a name breaks the rule that governs.
     pub(crate) broken: usize,
@@ -296,24 +305,12 @@ pub(crate) fn level_in<'t, 'i, 's, 'a>(
         let ways = (named.uses.map(Weights::of), named.used_by.map(Weights::of));
         (key, ways)
     });
-    let summed = level.children.iter().zip(level.sums());
-    let rows = summed
+    let rows = level.children.iter().zip(level.sums());
+    let rows = rows
         .zip(found.unresolved_imports)
-        .map(|((&node, sums), unresolved)| {
-            let lines = sums.map(|sums| Lines {
-                counted: sums.lines,
-                unread_files: sums.unread_files,
-            });
-            let definitions = sums.map(|sums| Definitions {
-                all: sums.definitions,
-                non_test: sums.non_test,
-                unindexed_files: sums.unindexed_files,
-            });
-            Row {
-                node,
-                sums: lines.zip(definitions),
-                unresolved_imports: unresolved,
-            }
+        .map(|((&node, sums), unresolved)| Row {
+            node,
+            sums: sums.map(|sums| child_sums(sums, unresolved)),
         });
     Ok(LevelFacts {
         tree,
@@ -366,14 +363,33 @@ pub(crate) struct LevelFacts<'t, 'i, 's> {
     outside: BTreeMap<(usize, Node<'i>), (Option<Weights>, Option<Weights>)>,
 }
 
-/// A child of a level, with what the walked files at or below it hold.
+/// A child of a level, with what the files the walk reaches at or below
+/// it hold.
 #[derive(Clone, Copy)]
 struct Row<'i> {
     node: Node<'i>,
-    /// Their lines and definitions; `None` where no walked file is.
-    sums: Option<(Lines, Definitions)>,
-    /// Their imports that resolve to no file, re-exports included.
-    unresolved_imports: usize,
+    /// Their lines, definitions and imports; `None` where no such file
+    /// is.
+    sums: Option<(Lines, Definitions, Imports)>,
+}
+
+/// What `sums`, of the files the walk reaches below a child, and `unresolved`, their
+/// imports that resolve to no file, are as the child shows them.
+const fn child_sums(sums: code::Sums, unresolved: usize) -> (Lines, Definitions, Imports) {
+    let lines = Lines {
+        counted: sums.lines,
+        unread_files: sums.unread_files,
+    };
+    let definitions = Definitions {
+        all: sums.definitions,
+        non_test: sums.non_test,
+        unindexed_files: sums.unindexed_files,
+    };
+    let imports = Imports {
+        unresolved,
+        unread_files: sums.unread_imports,
+    };
+    (lines, definitions, imports)
 }
 
 impl LevelFacts<'_, '_, '_> {
@@ -391,18 +407,14 @@ impl LevelFacts<'_, '_, '_> {
 
     /// The record of the child at `at`; `None` past the last.
     fn child(&self, at: usize) -> Option<Child> {
-        let Row {
-            node,
-            sums,
-            unresolved_imports,
-        } = *self.rows.get(at)?;
+        let Row { node, sums } = *self.rows.get(at)?;
         Some(Child {
             address: node.address().to_owned(),
             roles: roles(self.tree, node),
-            lines: sums.map(|(lines, _)| lines),
-            definitions: sums.map(|(_, definitions)| definitions),
+            lines: sums.map(|(lines, ..)| lines),
+            definitions: sums.map(|(_, definitions, _)| definitions),
             decisions: self.by_child.get(&at).copied().unwrap_or_default(),
-            unresolved_imports: sums.map(|_| unresolved_imports),
+            imports: sums.map(|(.., imports)| imports),
             undecided: self.laid.undecided.contains(&at),
             forbidden: self.laid.children.get(&at).map(ForbiddenNames::of),
             edges: self.edges(at),
@@ -828,7 +840,7 @@ mod tests {
                 "app: directory, crate Some(\"app\") member Some([\"crate x, unwalked ../gone\", \
                  \"not_in_workspace nope\", \"\"])",
                 "x: directory, crate None unread None",
-                "Cargo.toml: file, no_module",
+                "Cargo.toml: file",
             ]
         );
         assert_eq!(
@@ -1040,8 +1052,9 @@ mod tests {
         [expected, found]
     }
 
-    /// Each node's sums are those of the walked files at or below it, as
-    /// the levels list each file's, and none where no walked file is.
+    /// Each node's sums are those of the files the walk reaches at or
+    /// below it, as the levels list each file's, and none where no such
+    /// file is.
     fn assert_sums_of_files_below(tree: &CodeTree<'_>) {
         let mut files = BTreeMap::new();
         let mut nodes = Vec::new();
@@ -1049,7 +1062,7 @@ mod tests {
         for holder in holders(tree) {
             let level = level_in(tree, &state, Some(holder.address())).unwrap();
             for child in level.children() {
-                let sums = (child.lines, child.definitions, child.unresolved_imports);
+                let sums = (child.lines, child.definitions, child.imports);
                 match child.roles.kind {
                     NodeKind::File => files.insert(child.address, sums),
                     NodeKind::Directory | NodeKind::Missing => {
@@ -1061,23 +1074,23 @@ mod tests {
         }
         for (address, sums) in nodes {
             let below = files.iter().filter(|(file, _)| at_or_below(file, &address));
-            let mut expected = None;
+            let mut expected: Option<(Lines, Definitions, Imports)> = None;
             for (_, sums) in below {
-                let (Some(lines), Some(definitions), Some(unresolved)) = sums else {
+                let (Some(lines), Some(definitions), Some(imports)) = sums else {
                     continue;
                 };
-                let (all_lines, all_definitions, all_unresolved) =
-                    expected.get_or_insert((Lines::default(), Definitions::default(), 0));
+                let (all_lines, all_definitions, all_imports) = expected.get_or_insert_default();
                 all_lines.counted += lines.counted;
                 all_lines.unread_files += lines.unread_files;
                 all_definitions.all += definitions.all;
                 all_definitions.non_test += definitions.non_test;
                 all_definitions.unindexed_files += definitions.unindexed_files;
-                *all_unresolved += unresolved;
+                all_imports.unresolved += imports.unresolved;
+                all_imports.unread_files += imports.unread_files;
             }
             let expected = match expected {
-                Some((lines, definitions, unresolved)) => {
-                    (Some(lines), Some(definitions), Some(unresolved))
+                Some((lines, definitions, imports)) => {
+                    (Some(lines), Some(definitions), Some(imports))
                 }
                 None => (None, None, None),
             };

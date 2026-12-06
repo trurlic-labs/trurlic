@@ -1,0 +1,44 @@
+$ trurlic brief src\lib.rs
+error: `src\lib.rs` is a path in an anchor's grammar, and separates segments with `/`
+$ trurlic brief
+error: give `<FILES>` or `--component`, exactly one of them
+$ trurlic brief --component nope
+error: `--component`: no component is named `nope`: a name is a file stem of .trurlic/components/, or `project`
+$ trurlic brief src --from-position 9
+error: `--from-position`: 9 is past the 0 items of this result: a page's `next` names where the next starts
+$ trurlic status --section decision
+error: `--section decision` shows the decision `--name` names: give it
+$ trurlic status --section decision --name section
+error: `--name`: no decision is named `section`: a name is a file stem of .trurlic/decisions/, as the queue and the map list it
+$ trurlic review --range HEAD..HEAD..HEAD
+error: `--range`: a range is `from..to`
+$ trurlic review --section hunks
+error: `--path` names the file of `--section hunks`, which needs it
+$ trurlic review --since HEAD
+error: `--since` names a commit of a shared graph's history; under `tracked` the change starts the interdiff at its own base
+$ trurlic map --frame src
+error: `--frame`: `src` is no file node of the code tree: a frame takes a file node's address, its path from the code root, as a level gives it
+$ trurlic map nowhere
+error: `<NODE>`: `nowhere` is no node of the code tree: a level gives each node's address
+$ trurlic map --search 
+error: `--search` is empty: a search needs a text to match
+$ trurlic check --decision nope
+error: `--decision`: no decision is named `nope`: a name is a file stem of .trurlic/decisions/, as the queue and the map list it
+$ trurlic accept nope
+error: `<NAMES>`: nothing named waits for the owner's answer: `nope`: no decision has this name
+$ trurlic accept on-lib on-lib
+error: `<NAMES>`: a decision is named twice: name each once
+$ trurlic accept --origin nothing
+error: `--origin`: nothing proposed by `nothing` waits for the owner's answer
+$ trurlic review --range origin..HEAD
+error: `--range`: `origin` names no commit of the project's repository
+$ trurlic review --range HEAD..staged
+error: `--range`: `staged` names no commit of the project's repository
+$ trurlic review --range base..HEAD
+error: `--range`: `base` names no commit of the project's repository
+$ trurlic map --decisions node
+error: `<NODE>`: `node` is no node of the code tree: a level gives each node's address
+$ trurlic review --section hunks path
+error: `--path` names the file of `--section hunks`, which needs it
+$ trurlic status --from x
+error: `--from` reads on from a decision, which only `--section lint`, `--section queue` and `--section rules` page: give it with one of them

@@ -5,7 +5,7 @@
 use serde_json::{Value, json};
 
 use crate::golden::assert_golden;
-use crate::harness::{McpClient, Project, trurlic_ok};
+use crate::harness::{McpClient, Project, git, trurlic_ok};
 
 /// The file of the decision `name` of `component`, `status`, with the
 /// lines after its keys.
@@ -131,6 +131,50 @@ fn the_cli_twin_prints_what_the_tool_returns() {
     assert_eq!(printed.trim_end(), text);
 }
 
+/// The twin reads a path from the working directory, and an absolute one
+/// under the code root from the root, as git reads a path: from
+/// `src/store`, `load.rs`, `../store/load.rs` and the absolute path are
+/// each a brief of `src/store/load.rs`.
+#[test]
+fn the_twin_reads_a_path_from_the_working_directory() {
+    let project = project();
+    project.source("src/store/load.rs", "pub fn load() {}\n");
+    let expected = brief(&project, &["src/store/load.rs"]);
+    let absolute = project.path().join("src/store/load.rs");
+    let subdirectory = project.path().join("src/store");
+
+    for path in ["load.rs", "../store/load.rs", absolute.to_str().unwrap()] {
+        let printed = trurlic_ok(&subdirectory, &["brief", "--json", path]);
+
+        let page: Value = serde_json::from_str(&printed).unwrap();
+        assert_eq!(page, expected, "{path}");
+    }
+}
+
+/// The tool, which has no working directory, reads an absolute path under
+/// the code root as the path below the root.
+#[test]
+fn the_tool_reads_an_absolute_path_under_the_code_root_from_the_root() {
+    let project = project();
+    let (mut client, _) = McpClient::connect(&project);
+    let absolute = project.path().join("src/store/load.rs");
+
+    let text = client.call_tool_text("brief", json!({ "files": [absolute] }));
+
+    let page: Value = serde_json::from_str(&text).unwrap();
+    assert_eq!(page, brief(&project, &["src/store/load.rs"]));
+}
+
+/// A path outside the code root is refused, naming the root.
+#[test]
+fn a_path_outside_the_code_root_is_refused_naming_the_root() {
+    let project = project();
+
+    let refused = project.run_refused(&["brief", "--json", "../elsewhere.rs"]);
+
+    assert!(refused.contains("outside the code root"), "{refused}");
+}
+
 /// A file not yet written, in a directory not yet made, gets the
 /// decisions anchored at the directories above it.
 #[test]
@@ -149,4 +193,52 @@ fn a_path_on_no_disk_gets_the_decisions_of_its_directories() {
         .map(|decision| &decision["matched"]["path"])
         .collect();
     assert_eq!(reached, [path, path, path]);
+}
+
+/// Under a code root whose path is not UTF-8 the twin reads a path from
+/// the working directory as under any other root.
+#[cfg(unix)]
+#[test]
+fn the_twin_reads_a_path_under_a_code_root_not_in_utf_8() {
+    use std::os::unix::ffi::OsStrExt;
+
+    let tmp = tempfile::TempDir::new().unwrap();
+    let root = tmp.path().join(std::ffi::OsStr::from_bytes(b"nu\xff8"));
+    std::fs::create_dir_all(root.join("src")).unwrap();
+    std::fs::write(root.join("src/a.rs"), "").unwrap();
+    git(&root, &["init", "--quiet", "--initial-branch=main"]);
+    trurlic_ok(&root, &["init", "--placement", "tracked"]);
+    let text = decision(
+        "on-a",
+        "project",
+        "accepted",
+        "anchors = [{ file = \"src/a.rs\" }]\n",
+    );
+    std::fs::write(root.join(".trurlic/decisions/on-a.toml"), text).unwrap();
+
+    for (dir, path) in [(root.clone(), "src/a.rs"), (root.join("src"), "a.rs")] {
+        let printed = trurlic_ok(&dir, &["brief", path]);
+
+        let page: Value = serde_json::from_str(&printed).unwrap();
+        assert_eq!(names(&page), ["on-a"], "{path}");
+    }
+}
+
+/// A path not in UTF-8, which no anchor holds, is refused naming it.
+#[cfg(unix)]
+#[test]
+fn a_path_not_in_utf_8_is_refused_naming_it() {
+    use std::os::unix::ffi::OsStrExt;
+
+    let project = project();
+    let path = std::ffi::OsStr::from_bytes(b"src/\xff.rs");
+
+    let output = project.command().arg("brief").arg(path).output().unwrap();
+
+    assert_eq!(output.status.code(), Some(1));
+    let stderr = String::from_utf8(output.stderr).unwrap();
+    assert!(
+        stderr.contains("`src/\u{fffd}.rs` names a path not in UTF-8"),
+        "{stderr}"
+    );
 }

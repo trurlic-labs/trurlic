@@ -4,8 +4,12 @@
 //! language the index reads ([`FileKind::is_code`]) and every
 //! `Cargo.toml`: a count of the tree's definitions needs every source
 //! file, and a Rust file's role needs its crate's manifest and the module
-//! declarations that reach it, so the tree's facts hold all of them. A data or prose file is read when an
-//! anchor names it. The walk never leaves the tree the call comes from,
+//! declarations that reach it, so the tree's facts hold all of them. A
+//! data or prose file is read when an anchor names it. A file the walk
+//! reaches and does not take, data, prose or of no kind the index reads,
+//! only `map` and the change stamp list, by its path alone
+//! ([`reached_files`], [`tree_files`]). The walk never
+//! leaves the tree the call comes from,
 //! and passes over what no one writes source in, each by a stated rule:
 //! every place the repository that holds the code root ignores, asked of
 //! git once a walk ([`ignored`]); every entry whose name starts with `.`
@@ -67,22 +71,37 @@ const KEY_EXTENSIONS: [&str; 2] = ["pem", "key"];
 /// `conda-meta` at the top of a conda environment.
 const SKIPPED_MARKERS: [&str; 4] = [".git", "CACHEDIR.TAG", "pyvenv.cfg", "conda-meta"];
 
-/// The source files and manifests under `root`, by the rule above, git
-/// asked what it ignores there ([`ignored`]).
-pub(crate) fn tree_sources(root: &Path) -> Vec<Source> {
-    walked_sources(root, &ignored(root))
+/// Hand `on_file` the path of each file under `root` the walk reaches, by
+/// the rule above, git asked what it ignores there ([`ignored`]), with the
+/// kind it takes the file as, `None` for one it does not take.
+pub(crate) fn tree_files(root: &Path, on_file: impl FnMut(String, Option<FileKind>)) {
+    reached_files(root, &ignored(root), on_file);
+}
+
+/// Hand `on_file` the path of each file under `root` the walk reaches, by
+/// the rule above, `ignored` the places git ignores there, with the kind
+/// it takes the file as, `None` for one it does not take.
+pub(super) fn reached_files(
+    root: &Path,
+    ignored: &BTreeSet<String>,
+    mut on_file: impl FnMut(String, Option<FileKind>),
+) {
+    // The visitor never breaks.
+    let _ = walk(root, "", ignored, |path| {
+        let kind = tree_wide_kind(name_of(&path));
+        on_file(path, kind);
+        ControlFlow::Continue(())
+    });
 }
 
 /// The source files and manifests under `root`, by the rule above,
 /// `ignored` the places git ignores there.
 pub(super) fn walked_sources(root: &Path, ignored: &BTreeSet<String>) -> Vec<Source> {
     let mut found = Vec::new();
-    // The visitor never breaks.
-    let _ = walk(root, "", ignored, |path| {
-        if let Some(kind) = tree_wide_kind(name_of(&path)) {
+    reached_files(root, ignored, |path, kind| {
+        if let Some(kind) = kind {
             found.push((path, kind));
         }
-        ControlFlow::Continue(())
     });
     found
 }
@@ -376,6 +395,21 @@ pub(super) enum Probe {
     Other,
 }
 
+/// Whether nothing the walk could reach is at `path` under `root`: nothing
+/// is there, symlinks followed, nor anything [`probe`] cannot look at; or
+/// the path runs through a symlink, at its last segment or one before it,
+/// which the walk follows none of, so no anchor lies there.
+pub(crate) fn is_missing(root: &Path, path: &str) -> bool {
+    if probe(root, path) == Probe::Absent {
+        return true;
+    }
+    let mut at = root.to_path_buf();
+    path.split('/').any(|segment| {
+        at.push(segment);
+        fs::symlink_metadata(&at).is_ok_and(|metadata| metadata.file_type().is_symlink())
+    })
+}
+
 pub(super) fn probe(root: &Path, path: &str) -> Probe {
     match fs::metadata(root.join(path)) {
         Ok(metadata) if metadata.is_dir() => Probe::Directory,
@@ -400,7 +434,7 @@ mod tests {
     }
 
     #[test]
-    fn the_walk_takes_the_trees_sources_and_manifests_by_its_rule() {
+    fn the_walk_reaches_every_file_by_its_rule_and_takes_its_sources_and_manifests() {
         let tmp = TempDir::new().unwrap();
         let root = tmp.path();
         for path in [
@@ -448,35 +482,39 @@ mod tests {
                 .unwrap();
         }
 
-        let mut found = tree_sources(root);
+        let mut found = Vec::new();
+        reached_files(root, &ignored(root), |path, kind| found.push((path, kind)));
         found.sort();
 
+        let found: Vec<(&str, Option<FileKind>)> = found
+            .iter()
+            .map(|(path, kind)| (path.as_str(), *kind))
+            .collect();
         assert_eq!(
             found,
             [
-                ("Cargo.toml".to_owned(), FileKind::Toml),
-                ("build/lib/copied.py".to_owned(), FileKind::Python),
-                ("crates/x/Cargo.toml".to_owned(), FileKind::Toml),
-                ("src/a/b.rs".to_owned(), FileKind::Rust),
-                ("src/lib.rs".to_owned(), FileKind::Rust),
-                ("src/target/mod.rs".to_owned(), FileKind::Rust),
-                ("tools/gui.pyw".to_owned(), FileKind::Python),
-                ("tools/run.py".to_owned(), FileKind::Python),
-                ("tools/tests/test_run.py".to_owned(), FileKind::Python),
-                ("tools/types.pyi".to_owned(), FileKind::Python),
-                ("web/legacy.cjs".to_owned(), FileKind::Tsx),
-                ("web/src/app.tsx".to_owned(), FileKind::Tsx),
-                (
-                    "web/src/types.d.ts".to_owned(),
-                    FileKind::TypeScriptDeclarations
-                ),
+                ("Cargo.toml", Some(FileKind::Toml)),
+                ("README.md", None),
+                ("build/lib/copied.py", Some(FileKind::Python)),
+                ("crates/x/Cargo.toml", Some(FileKind::Toml)),
+                ("crates/x/pyproject.toml", None),
+                ("src/a/b.rs", Some(FileKind::Rust)),
+                ("src/lib.rs", Some(FileKind::Rust)),
+                ("src/target/mod.rs", Some(FileKind::Rust)),
+                ("tools/gui.pyw", Some(FileKind::Python)),
+                ("tools/run.py", Some(FileKind::Python)),
+                ("tools/tests/test_run.py", Some(FileKind::Python)),
+                ("tools/types.pyi", Some(FileKind::Python)),
+                ("web/legacy.cjs", Some(FileKind::Tsx)),
+                ("web/src/app.tsx", Some(FileKind::Tsx)),
+                ("web/src/types.d.ts", Some(FileKind::TypeScriptDeclarations)),
             ]
         );
     }
 
     /// The paths of the sources the walk takes under `root`, sorted.
     fn walked(root: &Path) -> Vec<String> {
-        let mut walked: Vec<String> = tree_sources(root)
+        let mut walked: Vec<String> = walked_sources(root, &ignored(root))
             .into_iter()
             .map(|(path, _)| path)
             .collect();
@@ -645,7 +683,7 @@ mod tests {
             write(tmp.path(), path);
         }
 
-        let walked: Vec<String> = tree_sources(tmp.path())
+        let walked: Vec<String> = walked_sources(tmp.path(), &ignored(tmp.path()))
             .into_iter()
             .map(|(path, _)| path)
             .collect();
@@ -665,5 +703,28 @@ mod tests {
         assert_eq!(probe(tmp.path(), "src/lib.rs"), Probe::Other);
         assert_eq!(probe(tmp.path(), "src/gone.rs"), Probe::Absent);
         assert_eq!(probe(tmp.path(), "src/lib.rs/x"), Probe::Absent);
+    }
+
+    /// The walk follows no symlink, so no anchor lies through one: a path
+    /// through a symlinked directory, or at a symlink, is missing, as is
+    /// one where nothing is.
+    #[cfg(unix)]
+    #[test]
+    fn a_path_through_a_symlink_or_to_nothing_is_missing() {
+        let tmp = TempDir::new().unwrap();
+        write(tmp.path(), "src/a.rs");
+        std::os::unix::fs::symlink("src", tmp.path().join("srclink")).unwrap();
+        std::os::unix::fs::symlink("a.rs", tmp.path().join("src/linked.rs")).unwrap();
+        let paths = [
+            "src",
+            "src/a.rs",
+            "srclink/a.rs",
+            "src/linked.rs",
+            "src/b.rs",
+        ];
+
+        let missing = paths.map(|path| is_missing(tmp.path(), path));
+
+        assert_eq!(missing, [false, false, true, true, true]);
     }
 }

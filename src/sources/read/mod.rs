@@ -17,7 +17,7 @@ pub(in crate::sources) use reads::{Reads, Scope, read_paths, read_tree};
 pub(in crate::sources) use source::{Sourced, Unread, unread};
 pub(crate) use text::{is_text_given, served_bytes};
 pub(in crate::sources) use walk::is_walked_place;
-pub(crate) use walk::{IgnoredPath, ignored_paths, tree_sources};
+pub(crate) use walk::{IgnoredPath, ignored_paths, is_missing, tree_files};
 
 #[cfg(test)]
 mod tests;

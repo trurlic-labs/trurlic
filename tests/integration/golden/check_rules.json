@@ -7,7 +7,7 @@
     "errors": 5,
     "graph_errors": 0,
     "notes": 4,
-    "unknown_node_errors": 1,
+    "unresolved_entry_errors": 1,
     "warnings": 3
   },
   "exit_code": 1,
@@ -75,10 +75,10 @@
       "rule": "governing"
     },
     {
-      "decision": "unknown",
+      "decision": "unresolved",
       "finding": {
         "entry": "src/gone.rs",
-        "kind": "unknown_node",
+        "kind": "unresolved_entry",
         "severity": "error"
       },
       "rule": "governing"
@@ -142,7 +142,7 @@
       "decision": "revised",
       "finding": {
         "entry": "src/nowhere",
-        "kind": "unknown_node",
+        "kind": "unresolved_entry",
         "severity": "note"
       },
       "rule": "revised"
@@ -161,10 +161,10 @@
       "rule": "governing"
     },
     {
-      "decision": "unknown-proposed",
+      "decision": "unresolved-proposed",
       "finding": {
         "entry": "src/gone",
-        "kind": "unknown_node",
+        "kind": "unresolved_entry",
         "severity": "note"
       },
       "rule": "governing"

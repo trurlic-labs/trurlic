@@ -5,7 +5,7 @@ use crate::budget::MAX_TOOL_RESULT_BYTES;
 use crate::sources;
 use crate::store::{ProjectState, Store};
 use crate::tools::result::ToolError;
-use crate::tools::spec::kinds::Text;
+use crate::tools::spec::kinds::{Address, Text};
 use crate::tools::spec::tool::{Access, Destructive, Outcome, ToolSpec};
 use crate::tools::spec::{Args, Fields};
 
@@ -29,24 +29,28 @@ pub(crate) struct MapArgs {
 /// The most bytes an address argument holds: an address a page lists
 /// takes no more raw bytes than its JSON escape, which the page holds
 /// within the result budget.
-pub(super) const MAX_ADDRESS_BYTES: usize = MAX_TOOL_RESULT_BYTES;
+pub(in crate::tools) const MAX_ADDRESS_BYTES: usize = MAX_TOOL_RESULT_BYTES;
 
 impl Args for MapArgs {
     fn declare(fields: &mut Fields<'_, '_>) -> Self {
-        let address = Text {
+        let node = Address {
             max_bytes: MAX_ADDRESS_BYTES,
+            code_root: fields.code_root(),
         };
         Self {
             node: fields.optional(
                 "node",
                 "The address of the node whose children to list: its path from the code root, \
-                 as a level gives it, `.` for the code root, which it lists without it.",
-                &address,
+                 as a level gives it, or the absolute path under it, `.` for the code root, \
+                 which it lists without it.",
+                &node,
             ),
             from: fields.optional(
                 "from",
                 "The address of the first child to list: a previous page's `next`.",
-                &address,
+                &Text {
+                    max_bytes: MAX_ADDRESS_BYTES,
+                },
             ),
         }
     }

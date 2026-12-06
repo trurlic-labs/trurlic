@@ -22,7 +22,7 @@ pub(in crate::store) use issue::{carry_members, introduced};
 pub(crate) use ownership::ASKS_FIRST;
 pub(crate) use placement::{LinkedGraph, MainWorktree, PlacementFacts, WorkTreeFacts};
 pub(in crate::store) use placement::{listed, partition};
-pub(crate) use query::{HELD_BY, Label, Reached, normalize_path};
+pub(crate) use query::{HELD_BY, Label, Reached};
 pub(crate) use state::NodeFile;
 pub use state::ProjectState;
 pub(crate) use strictness::Strictness;

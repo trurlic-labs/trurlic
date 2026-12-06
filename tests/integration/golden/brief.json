@@ -84,6 +84,9 @@
         "status": "proposed"
       }
     ],
+    "missing": [
+      0
+    ],
     "total": 5
   },
   {
@@ -190,6 +193,9 @@
         "revised": true,
         "status": "proposed"
       }
+    ],
+    "missing": [
+      0
     ],
     "total": 5
   },

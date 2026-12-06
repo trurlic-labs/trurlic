@@ -15,6 +15,7 @@ mod brief;
 pub(crate) mod check;
 mod gate;
 mod map;
+mod message;
 mod paging;
 mod part;
 mod registry;
@@ -40,6 +41,7 @@ pub(crate) use apply::{
 pub(crate) use brief::{BRIEF, depth_names};
 pub(crate) use gate::{Unjudged, gate};
 pub(crate) use map::{DECISIONS, FRAME, MAP, SEARCH};
+pub(crate) use message::Argument;
 pub(crate) use registry::{TOOLS, listed};
 pub(crate) use result::{ResultKind, ToolError, ToolResult};
 pub(crate) use review::{
@@ -49,11 +51,11 @@ pub(crate) use review::{
 };
 #[cfg(test)]
 pub(crate) use spec::result_schema;
-pub(crate) use spec::{Destructive, Output, Tool, input_schema, parsed, to_value};
+pub(crate) use spec::{Destructive, Output, Tool, input_schema, parsed, path_argument, to_value};
 pub(crate) use stamp::{GitFacts, Stamp, StampArgs, stamp};
 pub(crate) use status::{
-    AcceptedText, AnchorCounts, AnchorItem, Cut, JudgmentItem, LintItem, OriginCount, PAIRS_MORE,
-    PairCounts, Part, PatternCounts, QualityCounts, QueueCounts, QueueItem, Report, RuleCounts,
-    RulesItem, STATUS, StatedProof, WholeDecision, section_names,
+    AcceptedText, AnchorCounts, AnchorItem, ComponentItem, Cut, Group, GroupCounts, JudgmentItem,
+    LintItem, OriginCount, PAIRS_MORE, PairCounts, Part, PatternCounts, QualityCounts, QueueCounts,
+    QueueItem, Report, RuleCounts, RulesItem, STATUS, StatedProof, WholeDecision, section_names,
 };
 pub(crate) use text::TEXT;

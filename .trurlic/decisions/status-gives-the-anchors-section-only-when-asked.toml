@@ -5,7 +5,8 @@ alternatives = [
     "Every report has the section: each status call would read the whole tree for findings that most calls do not use",
     "A separate tool for the findings: status already has sections fitted to the budget, and each new tool is one more entry that every client lists",
 ]
-status = "proposed"
+status = "accepted"
+accepted_via = "ui"
 origin = "an unresolved anchor names only the change that removed the file at its path"
 created = "2026-11-24T10:39:08.594384541Z"
 anchors = [
@@ -15,18 +16,5 @@ anchors = [
 ]
 
 [proof.test]
-file = "tests/integration/anchors.rs"
-symbol = "status_asks_the_project_s_git_nothing"
-
-[accepted_text]
-choice = "status gives its anchors section only when section names it, judged only in the calling tree, and origin narrows only which decisions are judged"
-reason = "The anchor findings read every source file of the tree, and the rest of status reads only the graph's files. status is called often, so the default report leaves the section out. status runs no git in the project, so it reports a pending anchor and a stale one both as unresolved. On a terminal the count line prints even with no finding, so a clean tree differs from one not asked."
-alternatives = [
-    "Every report has the section: each status call would read the whole tree for findings that most calls do not use",
-    "A separate tool for the findings: status already has sections fitted to the budget, and each new tool is one more entry that every client lists",
-]
-accepted_via = "elicitation"
-
-[accepted_text.proof.test]
 file = "tests/integration/anchors.rs"
 symbol = "status_asks_the_project_s_git_nothing"

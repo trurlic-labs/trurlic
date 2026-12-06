@@ -13,6 +13,7 @@ use serde_json::{Map, Value};
 use crate::discovery::discover;
 use crate::store::limits::MAX_LISTED_NAME_BYTES;
 use crate::store::{TextKey, Verdict};
+use crate::tools::message::Argument;
 use crate::tools::result::ToolError;
 use crate::tools::spec::kinds::{Choice, List, Object, Position, Text};
 use crate::tools::spec::tool::{Outcome, parsed};
@@ -198,10 +199,10 @@ fn taken(answer: Read, asked: &mut Questions, gathered: &mut Gathered) -> Outcom
 fn read(arguments: GivenArgs) -> Outcome<Vec<Read>> {
     let each = arguments.answers.into_iter().enumerate();
     each.map(|(at, given)| {
-        let field = |key: &str| format!("answers[{at}].{key}");
+        let field = |key: &str| Argument::from("answers").item(at).key(key);
         let key = TextKey::parse(&given.key).ok_or_else(|| {
             let message = format!("`{}` is no key: 32 lowercase hexadecimal digits", given.key);
-            ToolError::invalid(&field("key"), message)
+            ToolError::invalid(field("key"), message)
         })?;
         let answer = match (given.answer, given.option) {
             (Mark::Accept, None) => Answered::Verdict(Verdict::Accept),
@@ -209,11 +210,11 @@ fn read(arguments: GivenArgs) -> Outcome<Vec<Read>> {
             (Mark::Prefer, Some(option)) if option > 0 => Answered::Prefer(option - 1),
             (Mark::Prefer, _) => {
                 let message = "`prefer` takes the `option` preferred, from 1";
-                return Err(ToolError::invalid(&field("option"), message));
+                return Err(ToolError::invalid(field("option"), message));
             }
             (Mark::Accept | Mark::Reject, Some(_)) => {
                 let message = "`option` goes with `prefer` alone";
-                return Err(ToolError::invalid(&field("option"), message));
+                return Err(ToolError::invalid(field("option"), message));
             }
         };
         Ok(Read {

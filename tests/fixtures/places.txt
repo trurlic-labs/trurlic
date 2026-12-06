@@ -5,6 +5,7 @@ src/cli/entry.rs: . src > cli::entry
 src/cli/install.rs: . src > cli::install
 src/cli/mod.rs: . src > cli
 src/cli/project.rs: . src > cli::project
+src/cli/spoken.rs: . src > cli::spoken
 src/cli/tool.rs: . src > cli::tool
 src/code/dispatch.rs: . src > code::dispatch
 src/code/facts/anchors/code_facts.rs: . src > code::facts::anchors::code_facts
@@ -12,6 +13,7 @@ src/code/facts/anchors/definitions.rs: . src > code::facts::anchors::definitions
 src/code/facts/anchors/entry.rs: . src > code::facts::anchors::entry
 src/code/facts/anchors/mod.rs: . src > code::facts::anchors
 src/code/facts/anchors/resolution.rs: . src > code::facts::anchors::resolution
+src/code/facts/anchors/spellings.rs: . src > code::facts::anchors::spellings
 src/code/facts/crates/crate_graph.rs: . src > code::facts::crates::crate_graph
 src/code/facts/crates/layout.rs: . src > code::facts::crates::layout
 src/code/facts/crates/mod.rs: . src > code::facts::crates
@@ -359,11 +361,13 @@ src/tools/map/mod.rs: . src > tools::map
 src/tools/map/page.rs: . src > tools::map::page
 src/tools/map/search.rs: . src > tools::map::search
 src/tools/map/tool.rs: . src > tools::map::tool
+src/tools/message.rs: . src > tools::message
 src/tools/mod.rs: . src > tools
 src/tools/paging.rs: . src > tools::paging
 src/tools/part.rs: . src > tools::part
 src/tools/registry.rs: . src > tools::registry
 src/tools/result.rs: . src > tools::result
+src/tools/review/args.rs: . src > tools::review::args
 src/tools/review/code.rs: . src > tools::review::code
 src/tools/review/fit.rs: . src > tools::review::fit
 src/tools/review/items.rs: . src > tools::review::items
@@ -384,6 +388,7 @@ src/tools/status/counts.rs: . src > tools::status::counts
 src/tools/status/decision.rs: . src > tools::status::decision
 src/tools/status/fit.rs: . src > tools::status::fit
 src/tools/status/fix.rs: . src > tools::status::fix
+src/tools/status/group.rs: . src > tools::status::group
 src/tools/status/history.rs: . src > tools::status::history
 src/tools/status/issues.rs: . src > tools::status::issues
 src/tools/status/lint/finding.rs: . src > tools::status::lint::finding
@@ -402,6 +407,7 @@ src/tools/testing.rs: . src > tools::testing
 src/tools/text.rs: . src > tools::text
 src/tools/truncate.rs: . src > tools::truncate
 tests/ci.rs: . tests > 
+tests/install.rs: . tests > 
 tests/integration/accept.rs: . tests/integration > accept
 tests/integration/anchors.rs: . tests/integration > anchors
 tests/integration/apply.rs: . tests/integration > apply
@@ -412,6 +418,7 @@ tests/integration/check.rs: . tests/integration > check
 tests/integration/decision_text.rs: . tests/integration > decision_text
 tests/integration/determinism.rs: . tests/integration > determinism
 tests/integration/failpoints.rs: . tests/integration > failpoints
+tests/integration/flags.rs: . tests/integration > flags
 tests/integration/git_merge.rs: . tests/integration > git_merge
 tests/integration/golden.rs: . tests/integration > golden
 tests/integration/harness.rs: . tests/integration > harness

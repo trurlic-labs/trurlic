@@ -8,7 +8,7 @@
         "readOnlyHint": true,
         "title": "Brief"
       },
-      "description": "The decisions that bind the files you will read or edit, or those of one component, each with its choice, status and anchors. Give `files` or `component`, not both. A path is relative to the code root and need not exist: it gets the decisions anchored at a symbol in it, at it, and at each directory above it, so a file not yet written gets those of its directories. Project-wide rules anchored nowhere in the files are not listed: `component: \"project\"` lists them. The order: the decisions that ask the owner first (architecture, `asks_first`), then by the anchor that reaches a path, a symbol in it first, then the path, then the directories above it, the nearer first, then by name; a component's, those that ask first first, then by name. A decision is `proposed` until the owner accepts it: one that asks first and is proposed may not be built on. A proposed revision of an accepted decision is `revised`, with the `origin` that proposed it and the `accepted_choice`: its `choice` binds at once, but where it asks first `accepted_choice` binds until the owner answers. A decision that asks first and carries a `removal` binds until the owner confirms the removal. `depth: \"full\"` adds each reason and its alternatives. A page lists the decisions from `from_position` while they fit the result budget, with `total`; `next` names where the next page starts. A decision past a page alone is cut, then leaves out its alternatives and its anchors but the matched one, counted. The whole text of a decision is its file, .trurlic/decisions/<decision>.toml.",
+      "description": "The decisions that bind the files you will read or edit, or those of one component, each with its choice, status and anchors. Give `files` or `component`, not both. A path is relative to the code root, or absolute under it, and need not exist: it gets the decisions anchored at a symbol in it, at it, and at each directory above it, so a file not yet written gets those of its directories; `file::symbol` gets its file's, and `.` or the code root's own path is the code root, a directory. The page names the paths that name nothing under the code root (`missing`) and counts the decisions anchored below each path, which it does not list (`below`). Project-wide rules anchored nowhere in the files are not listed: `component: \"project\"` lists them, and a brief of files that lists none counts them (`project_wide`). The order: the decisions that ask the owner first (architecture, `asks_first`), then by the anchor that reaches a path, a symbol in it first, then the path, then the directories above it, the nearer first, then by name; a component's, those that ask first first, then by name. A decision is `proposed` until the owner accepts it: one that asks first and is proposed may not be built on. A proposed revision of an accepted decision is `revised`, with the `origin` that proposed it and the `accepted_choice`: its `choice` binds at once, but where it asks first `accepted_choice` binds until the owner answers. A decision that asks first and carries a `removal` binds until the owner confirms the removal. `depth: \"full\"` adds each reason and its alternatives. A page lists the decisions from `from_position` while they fit the result budget, with `total`; `next` names where the next page starts. A decision past a page alone is cut, then leaves out its alternatives and its anchors but the matched one, counted. The whole text of a decision is its file, .trurlic/decisions/<decision>.toml.",
       "inputSchema": {
         "additionalProperties": false,
         "properties": {
@@ -26,7 +26,7 @@
             "type": "string"
           },
           "files": {
-            "description": "The files, or directories, whose decisions to give: paths relative to the code root, `/`-separated, which need not exist. A leading `./` is dropped; `..`, a backslash and an absolute path are refused.",
+            "description": "The files, or directories, whose decisions to give: paths relative to the code root, `/`-separated, or absolute under it, which need not exist; `file::symbol` names its file, and `.` or the code root's own path the code root. Each is read as a command reads a path from the code root: a `.` or empty segment and a trailing `/` dropped, a `..` taking the segment before it. Refused: an empty path, a path outside the code root, and one no anchor's file can hold (a backslash, a drive, a hidden character, past the bound of its bytes).",
             "items": {
               "minLength": 1,
               "type": "string"
@@ -47,6 +47,30 @@
       "outputSchema": {
         "additionalProperties": false,
         "properties": {
+          "below": {
+            "description": "With `files`, where any: each path with decisions anchored below it, a directory, which no brief lists: `trurlic map --json --decisions <path>` lists them, with those at it.",
+            "items": {
+              "additionalProperties": false,
+              "properties": {
+                "decisions": {
+                  "description": "The decisions with an anchor below the path.",
+                  "minimum": 0,
+                  "type": "integer"
+                },
+                "position": {
+                  "description": "The path's position in `files`, from 0.",
+                  "minimum": 0,
+                  "type": "integer"
+                }
+              },
+              "required": [
+                "position",
+                "decisions"
+              ],
+              "type": "object"
+            },
+            "type": "array"
+          },
           "decisions": {
             "description": "The page's, in their order: those that ask the owner first, then by the anchor that reaches a file (a symbol in it, the file, a directory above it, the nearer first), then by name.",
             "items": {
@@ -183,6 +207,14 @@
             },
             "type": "array"
           },
+          "missing": {
+            "description": "With `files`, where any: the positions in `files`, from 0, of the paths that name nothing under the code root, a file not yet written or a misspelt one; a path that differs from a file's in case is one, and so is one through a symlink, which the walk does not follow, so no anchor lies there.",
+            "items": {
+              "minimum": 0,
+              "type": "integer"
+            },
+            "type": "array"
+          },
           "next": {
             "description": "The position of the first decision after the page: `from_position` lists from it.",
             "minimum": 0,
@@ -190,6 +222,11 @@
           },
           "omitted": {
             "description": "The decisions after the page, when it leaves any out.",
+            "minimum": 0,
+            "type": "integer"
+          },
+          "project_wide": {
+            "description": "With `files`, on a brief that lists no decision: the project-wide decisions, of the component `project`, which no file's brief lists unless one is anchored on it; `component: \"project\"` lists them. Absent where there is none.",
             "minimum": 0,
             "type": "integer"
           },
@@ -1346,7 +1383,7 @@
         "readOnlyHint": false,
         "title": "Accept"
       },
-      "description": "Puts what waits for the owner to the owner, in a form, and writes the answers: the one way the tools accept a decision. Give `names`, the decisions to ask about, or `origin`, every one the change of that origin put in the queue (`status` section `queue`). Each decision is shown with its choice as the recommendation, its alternatives, the start of its reason, what holds it (a rule, a test, or nothing: on trust) and, for a revision, the accepted choice; a removal or merge waiting is confirmed or kept. A decision that asks the owner first, a revision and a removal are each asked alone, first; under `origin` the other proposals are asked together, one answer for all or each alone. The forms are shown with no lock held; the answers are then written in one commit, and one whose decision's text changed since its form showed it is refused by name (`changed`), the rest written. A decision whose anchor or proof's test does not resolve in this tree is not accepted (`unresolved`), and one whose text breaks its rule is not shown (`text_fault`). An alternative the owner prefers is written nowhere: it comes back in `preferred` with a prompt to revise the decision to it. A declined form leaves its decisions waiting; a cancelled one ends the asking, the earlier answers written. Refused as `cannot_ask` when the client takes no form (elicitation): the owner answers with `trurlic accept` in a terminal or on the page `trurlic ui` serves. Under `shared`, refused as `accepted_by_hand`, before any form and again before the write, while the graph holds an accepted text its history tells a hand edit wrote, each named with its restore.",
+      "description": "Puts what waits for the owner to the owner, in a form, and writes the answers: the one way the tools accept a decision. Give `names`, the decisions to ask about, or `origin`, every one the change of that origin put in the queue (`status` section `queue`); a selection under which nothing waits, names each unknown or with nothing waiting or an origin with nothing in the queue, is refused. Each decision is shown with its choice as the recommendation, its alternatives, the start of its reason, what holds it (a rule, a test, or nothing: on trust) and, for a revision, the accepted choice; a removal or merge waiting is confirmed or kept. A decision that asks the owner first, a revision and a removal are each asked alone, first; under `origin` the other proposals are asked together, one answer for all or each alone. The forms are shown with no lock held; the answers are then written in one commit, and one whose decision's text changed since its form showed it is refused by name (`changed`), the rest written. A decision whose anchor or proof's test does not resolve in this tree is not accepted (`unresolved`), and one whose text breaks its rule is not shown (`text_fault`). An alternative the owner prefers is written nowhere: it comes back in `preferred` with a prompt to revise the decision to it. A declined form leaves its decisions waiting; a cancelled one ends the asking, the earlier answers written. Refused as `cannot_ask` when the client takes no form (elicitation): the owner answers with `trurlic accept` in a terminal or on the page `trurlic ui` serves. Under `shared`, refused as `accepted_by_hand`, before any form and again before the write, while the graph holds an accepted text its history tells a hand edit wrote, each named with its restore.",
       "inputSchema": {
         "additionalProperties": false,
         "oneOf": [
@@ -1541,7 +1578,7 @@
         "readOnlyHint": true,
         "title": "Status"
       },
-      "description": "The decision graph at a glance: its counts, the `[quality]` rules (counted), its validation issues, what a shared graph's history lacks, the decisions of each component, and `lint`: each rule of the quality bar a stored decision breaks, the decisions with only file anchors, and the best pairs of likely duplicate decisions, counted by kind. The call judges the bar's limits and compares no pair. `section: \"lint\"` also compares the pairs within a work bound (`counts.lint.pairs`) and judges the bar's patterns, `warn` ones too, by decision name within a byte bound (`counts.lint.patterns.next`: where `from` reads on). A list past the budget gives `omitted` and `more`, where the rest is; `section` gives one section the whole budget. `origin` narrows counts and findings to its decisions. `section: \"anchors\"` alone reads the code tree: the anchors unresolved here (stale or pending; see `trurlic check`), malformed, not_test (a proof's test is none), ambiguous, unverified (an unread file or test) or weak (a bare name ten or more files define), each with its `part`, `anchor` or `proof`. `section: \"queue\"` alone: the proposed decisions in the owner's order, totals by flag and origin, paged by `from`. `section: \"rules\"` alone reads the code tree: each decision a rule holds, the result of its governing rule and apart a revised one (`broken`, by offending name; `unknown_node`; `undecided`, by name; `held`) and its `check` severity, paged by `from`. A rule reads each `cfg` branch and target apart, no file no resolver reads. It misses macro output, `self`/`super` in `macro_rules!`, 2015 paths, methods, fields, the target-to-library link and registry crates; reads a value a `use` binds outside the crate or file as a type, falsely held where a glob or outer scope binds it as one; and reads past an outside glob or a block macro's `use`: either may break, never hold. `section: \"decision\"` with `name`: that decision whole with its edges, anchors and likely duplicates; `truncated` names each cut past the budget, the file holding all.",
+      "description": "The decision graph at a glance: its counts, the `[quality]` rules (counted), its validation issues, what a shared graph's history lacks, the decisions of each component, and `lint`: each rule of the quality bar a stored decision breaks, the decisions with only file anchors, and the best pairs of likely duplicate decisions, counted by kind. The call judges the bar's limits and compares no pair. `section: \"lint\"` also compares the pairs within a work bound (`counts.lint.pairs`) and judges the bar's patterns, `warn` ones too, by decision name within a byte bound (`counts.lint.patterns.next`: where `from` reads on). A list past the budget gives `omitted` and `more`, where the rest is; `section` gives one section the whole budget. `origin` narrows counts and findings to its decisions. `section: \"anchors\"` alone reads the code tree: the anchors unresolved here (stale or pending; see `trurlic check`), malformed, not_test (a proof's test is none), ambiguous, unverified (an unread file or test) or weak (a bare name ten or more files define), each with its `part`, `anchor` or `proof`. `section: \"queue\"` alone: the proposed decisions in the owner's order, totals by flag and origin, paged by `from`. `section: \"rules\"` alone reads the code tree: each decision a rule holds, the result of its governing rule and apart a revised one (`broken`, by offending name; `unresolved_entry`; `undecided`, by name; `held`) and its `check` severity, paged by `from`. A rule reads each `cfg` branch and target apart, no file no resolver reads. It misses macro output, `self`/`super` in `macro_rules!`, 2015 paths, methods, fields, the target-to-library link and registry crates; reads a value a `use` binds outside the crate or file as a type, falsely held where a glob or outer scope binds it as one; and reads past an outside glob or a block macro's `use`: either may break, never hold. `section: \"decision\"` with `name`: that decision whole with its edges and anchors; `truncated` names each cut past the budget, the file holding all.",
       "inputSchema": {
         "additionalProperties": false,
         "properties": {
@@ -2048,10 +2085,38 @@
                     "minimum": 0,
                     "type": "integer"
                   },
-                  "asks_first": {
-                    "description": "Of the queue, those that ask the owner first.",
-                    "minimum": 0,
-                    "type": "integer"
+                  "groups": {
+                    "additionalProperties": false,
+                    "description": "The queue's items by the `group` each ranks in, every item counted whatever the page lists: together they are `waiting` and the section's `total`.",
+                    "properties": {
+                      "asks_first": {
+                        "description": "The items that ask the owner first but a removal.",
+                        "minimum": 0,
+                        "type": "integer"
+                      },
+                      "proposal": {
+                        "description": "The rest: proposed decisions, no revision, that do not ask first.",
+                        "minimum": 0,
+                        "type": "integer"
+                      },
+                      "removal": {
+                        "description": "The removals and merges of accepted decisions.",
+                        "minimum": 0,
+                        "type": "integer"
+                      },
+                      "revision": {
+                        "description": "The revisions of accepted decisions that do not ask first.",
+                        "minimum": 0,
+                        "type": "integer"
+                      }
+                    },
+                    "required": [
+                      "asks_first",
+                      "revision",
+                      "removal",
+                      "proposal"
+                    ],
+                    "type": "object"
                   },
                   "next": {
                     "description": "The first decision after the page: `from` lists from it.",
@@ -2078,23 +2143,11 @@
                       "type": "object"
                     },
                     "type": "array"
-                  },
-                  "removals": {
-                    "description": "Of the queue, the removals and merges of accepted decisions.",
-                    "minimum": 0,
-                    "type": "integer"
-                  },
-                  "revised": {
-                    "description": "Of the queue, the revisions of accepted decisions; one that also asks first is counted under each.",
-                    "minimum": 0,
-                    "type": "integer"
                   }
                 },
                 "required": [
                   "accepted",
-                  "asks_first",
-                  "revised",
-                  "removals",
+                  "groups",
                   "origins"
                 ],
                 "type": "object"
@@ -2122,19 +2175,24 @@
                     "minimum": 0,
                     "type": "integer"
                   },
-                  "unknown_node": {
-                    "description": "The decisions whose governing rule's `result` is `unknown_node`.",
+                  "unresolved_entry": {
+                    "description": "The decisions whose governing rule's `result` is `unresolved_entry`.",
                     "minimum": 0,
                     "type": "integer"
                   }
                 },
                 "required": [
                   "broken",
-                  "unknown_node",
+                  "unresolved_entry",
                   "undecided",
                   "held"
                 ],
                 "type": "object"
+              },
+              "waiting": {
+                "description": "What waits for the owner's answer, every item of the queue: each proposed decision and each accepted one whose removal or merge waits, under `origin`, the change that put it there, when given.",
+                "minimum": 0,
+                "type": "integer"
               }
             },
             "required": [
@@ -2142,6 +2200,7 @@
               "decisions",
               "project_wide",
               "proposed",
+              "waiting",
               "by_rule",
               "by_test",
               "on_trust",
@@ -2525,30 +2584,8 @@
                 },
                 "type": "array"
               },
-              "duplicates": {
-                "description": "Its likely duplicates, the ones `apply` lists, best first, at most three: its own nearest, whichever decisions name it among theirs.",
-                "items": {
-                  "additionalProperties": false,
-                  "properties": {
-                    "decision": {
-                      "description": "The other decision.",
-                      "type": "string"
-                    },
-                    "score": {
-                      "description": "The TF-IDF cosine of the two choices and reasons, to six decimals.",
-                      "type": "string"
-                    }
-                  },
-                  "required": [
-                    "decision",
-                    "score"
-                  ],
-                  "type": "object"
-                },
-                "type": "array"
-              },
               "entries_not_resolving": {
-                "description": "The entries of the rule that governs it, where it was ever accepted, that name no node of this tree, counted as a `map` list counts them.",
+                "description": "The entries of the rule that governs it, where it was ever accepted, that hold no file the walk of this tree takes, counted as a `map` list counts them.",
                 "minimum": 0,
                 "type": "integer"
               },
@@ -2805,10 +2842,10 @@
                         "type": "integer"
                       },
                       "result": {
-                        "description": "The first of `broken`, a name its code writes outside what the rule allows; `unknown_node`, an entry that names no node of the code tree; `undecided`, a name whose node the index cannot tell; else `held`.",
+                        "description": "The first of `broken`, a name its code writes outside what the rule allows; `unresolved_entry`, an entry that holds no file the walk takes; `undecided`, a name whose node the index cannot tell; else `held`.",
                         "enum": [
                           "broken",
-                          "unknown_node",
+                          "unresolved_entry",
                           "undecided",
                           "held"
                         ],
@@ -2864,15 +2901,15 @@
                         "minimum": 0,
                         "type": "integer"
                       },
-                      "unknown_nodes": {
-                        "description": "The first entries of the rule that name no node of the code tree, sorted.",
+                      "unresolved_entries": {
+                        "description": "The first entries of the rule that hold no file the walk takes, sorted.",
                         "items": {
                           "type": "string"
                         },
                         "type": "array"
                       },
-                      "unknown_nodes_omitted": {
-                        "description": "The entries left out of `unknown_nodes`: `trurlic check` lists every one.",
+                      "unresolved_entries_omitted": {
+                        "description": "The entries left out of `unresolved_entries`: `trurlic check` lists every one.",
                         "minimum": 0,
                         "type": "integer"
                       }
@@ -2880,7 +2917,7 @@
                     "required": [
                       "result",
                       "offences",
-                      "unknown_nodes",
+                      "unresolved_entries",
                       "undecided"
                     ],
                     "type": "object"
@@ -2928,10 +2965,10 @@
                         "type": "integer"
                       },
                       "result": {
-                        "description": "The first of `broken`, a name its code writes outside what the rule allows; `unknown_node`, an entry that names no node of the code tree; `undecided`, a name whose node the index cannot tell; else `held`.",
+                        "description": "The first of `broken`, a name its code writes outside what the rule allows; `unresolved_entry`, an entry that holds no file the walk takes; `undecided`, a name whose node the index cannot tell; else `held`.",
                         "enum": [
                           "broken",
-                          "unknown_node",
+                          "unresolved_entry",
                           "undecided",
                           "held"
                         ],
@@ -2987,15 +3024,15 @@
                         "minimum": 0,
                         "type": "integer"
                       },
-                      "unknown_nodes": {
-                        "description": "The first entries of the rule that name no node of the code tree, sorted.",
+                      "unresolved_entries": {
+                        "description": "The first entries of the rule that hold no file the walk takes, sorted.",
                         "items": {
                           "type": "string"
                         },
                         "type": "array"
                       },
-                      "unknown_nodes_omitted": {
-                        "description": "The entries left out of `unknown_nodes`: `trurlic check` lists every one.",
+                      "unresolved_entries_omitted": {
+                        "description": "The entries left out of `unresolved_entries`: `trurlic check` lists every one.",
                         "minimum": 0,
                         "type": "integer"
                       }
@@ -3003,7 +3040,7 @@
                     "required": [
                       "result",
                       "offences",
-                      "unknown_nodes",
+                      "unresolved_entries",
                       "undecided"
                     ],
                     "type": "object"
@@ -3381,8 +3418,7 @@
               "dependents",
               "anchors",
               "anchors_not_resolving",
-              "entries_not_resolving",
-              "duplicates"
+              "entries_not_resolving"
             ],
             "type": "object"
           },
@@ -3715,6 +3751,16 @@
                       "minimum": 0,
                       "type": "integer"
                     },
+                    "group": {
+                      "description": "The group of the queue it ranks in, the first rule of its order: `asks_first` but a removal, then `revision`, then `removal`, then `proposal`, the rest, gathered by origin. `counts.queue.groups` counts each.",
+                      "enum": [
+                        "asks_first",
+                        "revision",
+                        "removal",
+                        "proposal"
+                      ],
+                      "type": "string"
+                    },
                     "held_by": {
                       "description": "What holds it beyond its text: the form of the proof that governs it, on a revision the one the owner accepted; absent when nothing does.",
                       "enum": [
@@ -3769,6 +3815,7 @@
                     "choice",
                     "asks_first",
                     "revised",
+                    "group",
                     "dependent_count",
                     "created"
                   ],
@@ -3861,10 +3908,10 @@
                           "type": "integer"
                         },
                         "result": {
-                          "description": "The first of `broken`, a name its code writes outside what the rule allows; `unknown_node`, an entry that names no node of the code tree; `undecided`, a name whose node the index cannot tell; else `held`.",
+                          "description": "The first of `broken`, a name its code writes outside what the rule allows; `unresolved_entry`, an entry that holds no file the walk takes; `undecided`, a name whose node the index cannot tell; else `held`.",
                           "enum": [
                             "broken",
-                            "unknown_node",
+                            "unresolved_entry",
                             "undecided",
                             "held"
                           ],
@@ -3920,15 +3967,15 @@
                           "minimum": 0,
                           "type": "integer"
                         },
-                        "unknown_nodes": {
-                          "description": "The first entries of the rule that name no node of the code tree, sorted.",
+                        "unresolved_entries": {
+                          "description": "The first entries of the rule that hold no file the walk takes, sorted.",
                           "items": {
                             "type": "string"
                           },
                           "type": "array"
                         },
-                        "unknown_nodes_omitted": {
-                          "description": "The entries left out of `unknown_nodes`: `trurlic check` lists every one.",
+                        "unresolved_entries_omitted": {
+                          "description": "The entries left out of `unresolved_entries`: `trurlic check` lists every one.",
                           "minimum": 0,
                           "type": "integer"
                         }
@@ -3936,7 +3983,7 @@
                       "required": [
                         "result",
                         "offences",
-                        "unknown_nodes",
+                        "unresolved_entries",
                         "undecided"
                       ],
                       "type": "object"
@@ -3984,10 +4031,10 @@
                           "type": "integer"
                         },
                         "result": {
-                          "description": "The first of `broken`, a name its code writes outside what the rule allows; `unknown_node`, an entry that names no node of the code tree; `undecided`, a name whose node the index cannot tell; else `held`.",
+                          "description": "The first of `broken`, a name its code writes outside what the rule allows; `unresolved_entry`, an entry that holds no file the walk takes; `undecided`, a name whose node the index cannot tell; else `held`.",
                           "enum": [
                             "broken",
-                            "unknown_node",
+                            "unresolved_entry",
                             "undecided",
                             "held"
                           ],
@@ -4043,15 +4090,15 @@
                           "minimum": 0,
                           "type": "integer"
                         },
-                        "unknown_nodes": {
-                          "description": "The first entries of the rule that name no node of the code tree, sorted.",
+                        "unresolved_entries": {
+                          "description": "The first entries of the rule that hold no file the walk takes, sorted.",
                           "items": {
                             "type": "string"
                           },
                           "type": "array"
                         },
-                        "unknown_nodes_omitted": {
-                          "description": "The entries left out of `unknown_nodes`: `trurlic check` lists every one.",
+                        "unresolved_entries_omitted": {
+                          "description": "The entries left out of `unresolved_entries`: `trurlic check` lists every one.",
                           "minimum": 0,
                           "type": "integer"
                         }
@@ -4059,7 +4106,7 @@
                       "required": [
                         "result",
                         "offences",
-                        "unknown_nodes",
+                        "unresolved_entries",
                         "undecided"
                       ],
                       "type": "object"
@@ -4140,12 +4187,13 @@
             "type": "string"
           },
           "path": {
-            "description": "With `section: \"hunks\"`, which needs it: the changed file whose hunks to give.",
+            "description": "With `section: \"hunks\"`, which needs it: the changed file whose hunks to give, its address as `map` gives it, read as `paths` reads a path and refused only empty or outside the code root; a directory, `.` among them, has none.",
+            "maxLength": 24576,
             "minLength": 1,
             "type": "string"
           },
           "paths": {
-            "description": "Review only the changes at or under these paths, relative to the code root.",
+            "description": "Review only the changes at or under these paths, relative to the code root or absolute under it, `.` the code root, each read as `brief` reads `files`.",
             "items": {
               "minLength": 1,
               "type": "string"
@@ -5042,24 +5090,42 @@
             "additionalProperties": false,
             "description": "The owner's queue under the call's `origin`, counted.",
             "properties": {
-              "asks_first": {
-                "description": "Of them, those that ask the owner first.",
-                "minimum": 0,
-                "type": "integer"
+              "groups": {
+                "additionalProperties": false,
+                "description": "Of them, the items of each group of the queue, as `status` section `queue` counts them: together they are `waiting`.",
+                "properties": {
+                  "asks_first": {
+                    "description": "The items that ask the owner first but a removal.",
+                    "minimum": 0,
+                    "type": "integer"
+                  },
+                  "proposal": {
+                    "description": "The rest: proposed decisions, no revision, that do not ask first.",
+                    "minimum": 0,
+                    "type": "integer"
+                  },
+                  "removal": {
+                    "description": "The removals and merges of accepted decisions.",
+                    "minimum": 0,
+                    "type": "integer"
+                  },
+                  "revision": {
+                    "description": "The revisions of accepted decisions that do not ask first.",
+                    "minimum": 0,
+                    "type": "integer"
+                  }
+                },
+                "required": [
+                  "asks_first",
+                  "revision",
+                  "removal",
+                  "proposal"
+                ],
+                "type": "object"
               },
               "more": {
                 "description": "Where the queue is listed.",
                 "type": "string"
-              },
-              "removals": {
-                "description": "Of them, the removals and merges of accepted decisions.",
-                "minimum": 0,
-                "type": "integer"
-              },
-              "revised": {
-                "description": "Of them, the proposed revisions of accepted text.",
-                "minimum": 0,
-                "type": "integer"
               },
               "waiting": {
                 "description": "What waits for the owner's answer: the proposed decisions, the revisions of accepted ones and the removals and merges of accepted ones, as `status` section `queue` counts them.",
@@ -5069,9 +5135,7 @@
             },
             "required": [
               "waiting",
-              "asks_first",
-              "revised",
-              "removals",
+              "groups",
               "more"
             ],
             "type": "object"
@@ -5140,10 +5204,10 @@
                           "type": "integer"
                         },
                         "result": {
-                          "description": "The first of `broken`, a name its code writes outside what the rule allows; `unknown_node`, an entry that names no node of the code tree; `undecided`, a name whose node the index cannot tell; else `held`.",
+                          "description": "The first of `broken`, a name its code writes outside what the rule allows; `unresolved_entry`, an entry that holds no file the walk takes; `undecided`, a name whose node the index cannot tell; else `held`.",
                           "enum": [
                             "broken",
-                            "unknown_node",
+                            "unresolved_entry",
                             "undecided",
                             "held"
                           ],
@@ -5199,15 +5263,15 @@
                           "minimum": 0,
                           "type": "integer"
                         },
-                        "unknown_nodes": {
-                          "description": "The first entries of the rule that name no node of the code tree, sorted.",
+                        "unresolved_entries": {
+                          "description": "The first entries of the rule that hold no file the walk takes, sorted.",
                           "items": {
                             "type": "string"
                           },
                           "type": "array"
                         },
-                        "unknown_nodes_omitted": {
-                          "description": "The entries left out of `unknown_nodes`: `trurlic check` lists every one.",
+                        "unresolved_entries_omitted": {
+                          "description": "The entries left out of `unresolved_entries`: `trurlic check` lists every one.",
                           "minimum": 0,
                           "type": "integer"
                         }
@@ -5215,7 +5279,7 @@
                       "required": [
                         "result",
                         "offences",
-                        "unknown_nodes",
+                        "unresolved_entries",
                         "undecided"
                       ],
                       "type": "object"
@@ -5263,10 +5327,10 @@
                           "type": "integer"
                         },
                         "result": {
-                          "description": "The first of `broken`, a name its code writes outside what the rule allows; `unknown_node`, an entry that names no node of the code tree; `undecided`, a name whose node the index cannot tell; else `held`.",
+                          "description": "The first of `broken`, a name its code writes outside what the rule allows; `unresolved_entry`, an entry that holds no file the walk takes; `undecided`, a name whose node the index cannot tell; else `held`.",
                           "enum": [
                             "broken",
-                            "unknown_node",
+                            "unresolved_entry",
                             "undecided",
                             "held"
                           ],
@@ -5322,15 +5386,15 @@
                           "minimum": 0,
                           "type": "integer"
                         },
-                        "unknown_nodes": {
-                          "description": "The first entries of the rule that name no node of the code tree, sorted.",
+                        "unresolved_entries": {
+                          "description": "The first entries of the rule that hold no file the walk takes, sorted.",
                           "items": {
                             "type": "string"
                           },
                           "type": "array"
                         },
-                        "unknown_nodes_omitted": {
-                          "description": "The entries left out of `unknown_nodes`: `trurlic check` lists every one.",
+                        "unresolved_entries_omitted": {
+                          "description": "The entries left out of `unresolved_entries`: `trurlic check` lists every one.",
                           "minimum": 0,
                           "type": "integer"
                         }
@@ -5338,7 +5402,7 @@
                       "required": [
                         "result",
                         "offences",
-                        "unknown_nodes",
+                        "unresolved_entries",
                         "undecided"
                       ],
                       "type": "object"

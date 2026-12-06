@@ -101,8 +101,8 @@ fn map(project: &Project, args: &[&str]) -> Value {
 /// ask first, those revised and those that do not resolve, with what the
 /// holder is; then each child, one a line: its address and kind, its
 /// lines and unread files, its definitions, non-test ones and unindexed
-/// files, its decisions, its unresolved imports, what else it is, and its
-/// edges.
+/// files, its decisions, its unresolved imports and the files whose
+/// imports are unread, what else it is, and its edges.
 fn spelled(level: &Value) -> Vec<String> {
     let counts = |counts: &Value| {
         format!(
@@ -117,13 +117,14 @@ fn spelled(level: &Value) -> Vec<String> {
     let holder = format!("holder {} {}", counts(&level["decisions"]), level["holder"]);
     let children = level["children"].as_array().unwrap().iter().map(|child| {
         let (lines, definitions) = (&child["lines"], &child["definitions"]);
+        let imports = &child["imports"];
         let mut roles = child.as_object().unwrap().clone();
         for key in [
             "address",
             "lines",
             "definitions",
             "decisions",
-            "unresolved_imports",
+            "imports",
             "edges",
         ] {
             roles.remove(key);
@@ -131,13 +132,14 @@ fn spelled(level: &Value) -> Vec<String> {
         let sums = match child.get("lines") {
             None => "no walked file".to_owned(),
             Some(_) => format!(
-                "lines {}+{} definitions {}/{}+{} unresolved {}",
+                "lines {}+{} definitions {}/{}+{} imports {}+{}",
                 lines["counted"],
                 lines["unread_files"],
                 definitions["all"],
                 definitions["non_test"],
                 definitions["unindexed_files"],
-                child["unresolved_imports"],
+                imports["unresolved"],
+                imports["unread_files"],
             ),
         };
         format!(
@@ -153,9 +155,11 @@ fn spelled(level: &Value) -> Vec<String> {
 
 /// The code root's level, which the golden holds too, as a reader checks
 /// it by hand: the crates' directories with no crate hop, a `src` that
-/// holds a target's root and is no module, the missing README an anchor
-/// names with no sums, and the dependency of `app` on `core` drawn from
-/// its manifest to the directory that holds `core`.
+/// holds a target's root and is no module, the imports unread of the
+/// file not UTF-8, of the manifest that does not parse and of the two
+/// Python files, the missing README an
+/// anchor names with no sums, and the dependency of `app` on `core` drawn
+/// from its manifest to the directory that holds `core`.
 #[test]
 fn a_level_holds_the_hand_checked_sums_decisions_roles_and_edges() {
     let project = project();
@@ -168,14 +172,14 @@ fn a_level_holds_the_hand_checked_sums_decisions_roles_and_edges() {
             "holder 7/3 !3 M0 ?2 {\"crate\":{\"dependencies\":{\"build\":[],\"dev\":[{\"endpoint\":\
              \"unwalked\",\"value\":\"../far\"}],\"normal\":[{\"endpoint\":\"crate\",\"value\":\
              \"crates/core\"}]},\"name\":\"app\",\"standing\":\"member\"},\"kind\":\"directory\"}",
-            "crates: lines 5+0 definitions 3/3+1 unresolved 0 decisions 1/0 !0 M0 ?0 \
+            "crates: lines 5+0 definitions 3/3+1 imports 0+1 decisions 1/0 !0 M0 ?0 \
              {\"kind\":\"directory\"} {\"outside\":[],\"siblings\":[]}",
-            "src: lines 31+0 definitions 13/11+1 unresolved 1 decisions 5/2 !2 M0 ?1 \
+            "src: lines 31+0 definitions 13/11+1 imports 1+1 decisions 5/2 !2 M0 ?1 \
              {\"kind\":\"directory\"} {\"outside\":[],\"siblings\":[]}",
-            "tools: lines 2+1 definitions 1/1+1 unresolved 0 decisions 1/1 !1 M0 ?0 \
+            "tools: lines 2+1 definitions 1/1+1 imports 0+2 decisions 1/1 !1 M0 ?0 \
              {\"kind\":\"directory\"} {\"outside\":[],\"siblings\":[]}",
-            "Cargo.toml: lines 7+0 definitions 9/9+0 unresolved 0 decisions 0/0 !0 M0 ?0 \
-             {\"kind\":\"file\",\"place\":\"no_module\"} {\"outside\":[],\"siblings\":[{\
+            "Cargo.toml: lines 7+0 definitions 9/9+0 imports 0+0 decisions 0/0 !0 M0 ?0 \
+             {\"kind\":\"file\"} {\"outside\":[],\"siblings\":[{\
              \"dependencies\":{\"build\":0,\"dev\":0,\"normal\":1},\"to\":\"crates\"}]}",
             "README.md: no walked file decisions 1/0 !0 M0 ?1 \
              {\"kind\":\"missing\"} {\"outside\":[],\"siblings\":[]}",
@@ -271,11 +275,11 @@ fn an_anchor_on_a_file_the_walk_does_not_take_resolves_in_a_level_and_is_a_node(
     assert_eq!(level["children"][0]["kind"], "file");
 }
 
-/// The walk passes over a directory git ignores, so no definition of its
-/// files is a hit of a search, and none of its files is a child of its
-/// level but the file an anchor names. That file is read, as an anchored
-/// file the walk does not take, so the anchors on it and on a symbol it
-/// defines resolve, and `check` passes.
+/// The walk passes over a directory git ignores, so no file of it but the
+/// one an anchor names is a child of its level or holds a definition a
+/// search finds. That file is read, as an anchored file the walk does not
+/// take, so the anchors on it and on a symbol it defines resolve, `check`
+/// passes, and a search finds its definition.
 #[test]
 fn a_directory_git_ignores_is_unread_but_for_the_file_an_anchor_names() {
     let project = Project::init();
@@ -291,9 +295,177 @@ fn a_directory_git_ignores_is_unread_but_for_the_file_an_anchor_names() {
 
     let children = level["children"].as_array().unwrap().iter();
     let children: Vec<&Value> = children.map(|child| &child["address"]).collect();
-    assert_eq!(found["total"], 0, "{found}");
+    let hits = found["hits"].as_array().unwrap().iter();
+    let hits: Vec<&Value> = hits.map(|hit| &hit["definition"]["file"]).collect();
+    assert_eq!(hits, ["dist/bundle.js"], "{found}");
     assert_eq!(children, ["dist/bundle.js"], "{level}");
     assert_eq!(level["decisions"]["decisions_not_resolving"], 0, "{level}");
+}
+
+/// A directory of CUDA kernels: a `.cu` file, of a kind no resolver
+/// reads, beside the header that declares its function, which the C++
+/// resolver reads; and a Python script, a language whose imports the
+/// index does not read.
+fn kernels() -> Project {
+    let project = Project::init();
+    project.source("kernels/add.h", "int add(int a, int b);\n");
+    project.source(
+        "kernels/add.cu",
+        "__global__ void add_kernel(int* x) {\n    x[0] = 1;\n}\nint add(int a, int b) {\n    \
+         return a + b;\n}\n",
+    );
+    project.source("tools/run.py", "import os\nfrom kernels import add\n");
+    project
+}
+
+/// The kernel's lines are not read, so its directory counts the header's
+/// line alone and the kernel as a file whose lines are unknown.
+#[test]
+fn a_file_no_resolver_reads_is_an_unread_file_of_its_directory() {
+    let project = kernels();
+
+    let level = map(&project, &[]);
+
+    let kernels = &level["children"][0];
+    assert_eq!(kernels["address"], "kernels", "{level}");
+    let lines = serde_json::json!({ "counted": 1, "unread_files": 1 });
+    assert_eq!(kernels["lines"], lines, "{level}");
+}
+
+#[test]
+fn a_file_no_resolver_reads_is_a_node_a_search_finds_and_its_frame_says_not_read() {
+    let project = kernels();
+
+    let found = map(&project, &["--search", "add.cu"]);
+    let frame = map(&project, &["--frame", "kernels/add.cu"]);
+
+    let hit =
+        serde_json::json!({ "address": "kernels/add.cu", "kind": "file", "match": "exact_name" });
+    assert_eq!(found["hits"], serde_json::json!([hit]), "{found}");
+    assert_eq!(frame["index_state"], "not_read", "{frame}");
+}
+
+/// The script's imports are not read: its level counts the file whose
+/// imports are unread beside no unresolved import, and its frame lists
+/// none, as no number of them is known.
+#[test]
+fn a_file_whose_imports_are_unread_says_so_on_its_level_and_its_frame() {
+    let project = kernels();
+
+    let level = map(&project, &["tools"]);
+    let frame = map(&project, &["--frame", "tools/run.py"]);
+
+    let script = &level["children"][0];
+    let imports = serde_json::json!({ "unresolved": 0, "unread_files": 1 });
+    assert_eq!(script["imports"], imports, "{level}");
+    assert_eq!(frame.get("unresolved_imports"), None, "{frame}");
+}
+
+/// A Python file has no module path, as no file of a language without
+/// modules has: `place` is a Rust file's.
+#[test]
+fn a_file_of_another_language_than_rust_has_no_place() {
+    let project = kernels();
+
+    let level = map(&project, &["tools"]);
+
+    assert_eq!(level["children"][0].get("place"), None, "{level}");
+}
+
+/// A TOML file under a hidden directory, which the walk passes over, that
+/// the anchor on its key brings to the TOML resolver, and a
+/// `pyproject.toml` the walk takes and no anchor names.
+fn configured() -> Project {
+    let project = Project::init();
+    project.source(".config/tool.toml", "[tool.ruff]\nline-length = 100\n");
+    project.source("pyproject.toml", "[project]\nname = \"app\"\n");
+    let anchor = ".config/tool.toml::tool::ruff::line-length";
+    anchored(&project, "ruff-width", &[anchor], "proposed");
+    project
+}
+
+/// The anchor's key lies on line 2, which its range covers.
+#[test]
+fn a_data_file_an_anchor_reads_has_its_frame_with_lines_keys_and_ranges() {
+    let project = configured();
+
+    let frame = map(&project, &["--frame", ".config/tool.toml"]);
+
+    assert_eq!(frame["index_state"], "indexed", "{frame}");
+    let paths = frame["definitions"].as_array().unwrap().iter();
+    let paths: Vec<&Value> = paths.map(|definition| &definition["path"]).collect();
+    let key = serde_json::json!(["tool", "ruff", "line-length"]);
+    assert!(paths.contains(&&key), "{frame}");
+    let ranges = frame["ranges"].as_array().unwrap().iter().map(|range| {
+        let lines = format!("{}-{}", range["first_line"], range["last_line"]);
+        format!("{lines} {:?}", decided(&range["decisions"]))
+    });
+    let ranges: Vec<String> = ranges.collect();
+    assert_eq!(
+        ranges,
+        ["1-1 []", "2-2 [\"ruff-width proposed\"]"],
+        "{frame}"
+    );
+}
+
+#[test]
+fn a_search_finds_the_keys_of_a_data_file_an_anchor_reads() {
+    let project = configured();
+
+    let found = map(&project, &["--search", "line-length"]);
+
+    let hit = serde_json::json!({
+        "definition": {
+            "file": ".config/tool.toml",
+            "first_line": 2,
+            "kind": "key",
+            "last_line": 2,
+            "path": ["tool", "ruff", "line-length"],
+        },
+        "kind": "definition",
+        "match": "exact_name",
+    });
+    assert_eq!(found["hits"], serde_json::json!([hit]), "{found}");
+}
+
+/// No anchor names `pyproject.toml`, so it is not read: its frame says
+/// why, and a search finds it by its path alone.
+#[test]
+fn a_data_file_no_anchor_names_is_framed_as_not_read_saying_an_anchor_reads_it() {
+    let project = configured();
+
+    let frame = map(&project, &["--frame", "pyproject.toml"]);
+
+    assert_eq!(frame["index_state"], "not_read", "{frame}");
+    let cause = "is data or prose, which is read only where an anchor names it";
+    assert_eq!(frame["cause"], cause, "{frame}");
+}
+
+/// From a subdirectory a node and a frame are read from it, `.` naming
+/// the subdirectory, as their paths from the code root are read from the
+/// root.
+#[test]
+fn a_node_and_a_frame_from_a_subdirectory_are_read_from_it() {
+    let project = project();
+    let subdirectory = project.path().join("src/store");
+
+    for (from_root, from_store) in [
+        (&["src/store"][..], &["."][..]),
+        (&["src/store", "--decisions"], &[".", "--decisions"]),
+        (&["--frame", "src/store/disk.rs"], &["--frame", "disk.rs"]),
+    ] {
+        let expected = map(&project, from_root);
+
+        let output = trurlic(&subdirectory)
+            .args(["map", "--json"])
+            .args(from_store)
+            .output()
+            .unwrap();
+
+        assert!(output.status.success(), "{output:?}");
+        let printed: Value = serde_json::from_slice(&output.stdout).unwrap();
+        assert_eq!(printed, expected, "{from_store:?}");
+    }
 }
 
 /// Decisions are anchored on this file: its frame lists them, and the
@@ -327,18 +499,21 @@ fn the_decisions_of_two_nodes_match_golden() {
     assert_golden("map_decisions.json", &rendered);
 }
 
-/// Every spelling of a node but its path, the old kinds of address among
-/// them, names no node; nor does a `from` that is no child.
+/// A node is a path from the working directory: `./src`, `src/` and
+/// `src/../src` are `src`. The old kinds of address and a path to no node
+/// name no node, a path outside the code root is refused naming the root,
+/// and a `from` that is no child names no child.
 #[test]
 fn an_address_of_no_node_or_no_child_is_refused_as_json_naming_it() {
     let project = project();
-    let other_spellings = [
-        "./src",
-        "src/",
-        "/src",
-        "src//store",
-        "src/../src",
-        "src/./store",
+    for spelling in ["./src", "src/", "src//store/..", "src/../src"] {
+        assert_eq!(
+            map(&project, &[spelling]),
+            map(&project, &["src"]),
+            "{spelling}"
+        );
+    }
+    let no_nodes = [
         "crate:.",
         "file:src/lib.rs",
         "directory:tools",
@@ -346,9 +521,14 @@ fn an_address_of_no_node_or_no_child_is_refused_as_json_naming_it() {
         "outside_crates",
         "src/gone",
     ];
-    let nodes = other_spellings.map(|address| (vec![address], "node", address));
-    let from = (vec!["src", "--from", "src/gone.rs"], "from", "src/gone.rs");
-    for (args, field, address) in nodes.into_iter().chain([from]) {
+    let nodes = no_nodes.map(|address| (vec![address], "node", format!("`{address}`")));
+    let outside = (vec!["/src"], "node", "outside the code root".to_owned());
+    let from = (
+        vec!["src", "--from", "src/gone.rs"],
+        "from",
+        "`src/gone.rs`".to_owned(),
+    );
+    for (args, field, named) in nodes.into_iter().chain([outside, from]) {
         let output = trurlic(project.path())
             .args(["map", "--json"])
             .args(&args)
@@ -360,21 +540,9 @@ fn an_address_of_no_node_or_no_child_is_refused_as_json_naming_it() {
         assert_eq!(refusal["error"]["kind"], "invalid_argument");
         assert_eq!(refusal["error"]["field"], field);
         let message = refusal["error"]["message"].as_str().unwrap();
-        assert!(message.contains(&format!("`{address}`")), "{message}");
+        assert!(message.contains(&named), "{message}");
     }
     assert_eq!(map(&project, &["."]), map(&project, &[]));
-}
-
-#[test]
-fn map_without_json_is_a_usage_error_naming_json() {
-    let project = project();
-
-    let output = trurlic(project.path()).arg("map").output().unwrap();
-
-    assert_eq!(output.status.code(), Some(2));
-    assert!(output.stdout.is_empty());
-    let stderr = String::from_utf8(output.stderr).unwrap();
-    assert!(stderr.contains("--json"), "{stderr}");
 }
 
 /// A shared graph over one crate whose `src/shapes.rs` holds a struct with

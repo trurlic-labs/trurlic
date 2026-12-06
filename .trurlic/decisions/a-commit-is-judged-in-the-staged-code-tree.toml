@@ -6,7 +6,8 @@ alternatives = [
     "Check the index out into a temporary tree and walk it: every commit then writes every file of the tree",
     "Read every file from the index's blobs: every commit then reads every blob through git, though the disk has the same bytes for most files",
 ]
-status = "proposed"
+status = "accepted"
+accepted_via = "ui"
 origin = "an anchor's verdict agrees across checkouts"
 created = "2026-12-03T10:39:49.881593166Z"
 anchors = [
@@ -21,19 +22,5 @@ depends_on = [
 ]
 
 [proof.test]
-file = "tests/integration/hook.rs"
-symbol = "an_unstaged_break_passes_and_a_staged_one_fixed_only_on_disk_is_refused"
-
-[accepted_text]
-choice = "A commit's anchors and rules are judged in the staged tree, which reads the index's blob for each path where the disk may differ from the index"
-reason = "A rule judged on the disk fails a commit on an edit left unstaged, or passes a commit whose staged code breaks the rule. One ls-files lists the index entries that may differ from the disk, and one bounded cat-file batch reads their blobs. A file that a commit of the index leaves out is dropped, an ignored file and an intent-to-add entry included. A link, a submodule and an unmerged path are read from the disk. The blank sets of C and C++ files come from the headers on the disk."
-alternatives = [
-    "Judge the tree on the disk: an unstaged edit then fails or passes a commit that does not contain it",
-    "Check the index out into a temporary tree and walk it: every commit then writes every file of the tree",
-    "Read every file from the index's blobs: every commit then reads every blob through git, though the disk has the same bytes for most files",
-]
-accepted_via = "elicitation"
-
-[accepted_text.proof.test]
 file = "tests/integration/hook.rs"
 symbol = "an_unstaged_break_passes_and_a_staged_one_fixed_only_on_disk_is_refused"

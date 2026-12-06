@@ -13,7 +13,7 @@ use crate::review::{
 };
 use crate::store::{Anchor, ByHand, DECISIONS_DIR, Label, ProjectState};
 use crate::tools::shell;
-use crate::tools::status::{AnchorItem, counted, ranked};
+use crate::tools::status::{AnchorItem, GroupCounts, ranked};
 
 use super::code::{CoverageReport, DefinitionItem, HunkItem, LeftOutCause, RunItem, UncoveredItem};
 use super::fit::Items;
@@ -435,13 +435,10 @@ const fn left_out_cause(left_out: LeftOut) -> LeftOutCause {
 /// The owner's queue of what waits in `state` under `origin`, or of all of
 /// it, counted as `status` counts it.
 pub(super) fn queue(state: &ProjectState, origin: Option<&str>) -> QueueCounts {
-    let (items, accepted) = ranked(state, origin);
-    let counts = counted(&items, accepted);
+    let (items, _) = ranked(state, origin);
     QueueCounts {
         waiting: items.len(),
-        asks_first: counts.asks_first,
-        revised: counts.revised,
-        removals: counts.removals,
+        groups: GroupCounts::of(items.iter().map(|item| item.group)),
         more: QUEUE_MORE,
     }
 }

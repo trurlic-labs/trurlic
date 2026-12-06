@@ -12,7 +12,7 @@ use std::path::Path;
 
 use serde_json::{Map, Value};
 
-use super::args::{Args, input_schema, parse};
+use super::args::{Args, input_schema, parse, parse_under};
 use super::invalid::At;
 use super::output::{Output, result_schema, to_value};
 use crate::discovery::discover;
@@ -69,10 +69,24 @@ impl<A: Args, O: Output> ToolSpec<A, O> {
         self.run_on(&discover(cwd)?, arguments)
     }
 
-    /// Parse `arguments`, then run the tool on its access to `store`. An
-    /// argument the spec refuses touches no file.
+    /// Run the tool on the store found from `cwd` with the arguments
+    /// `arguments` gives under its code root: a twin's call, whose paths
+    /// are read from its working directory. Refused as [`ToolSpec::run`]
+    /// refuses, a store not found included, and where `arguments` refuses.
+    pub(crate) fn run_under(
+        &self,
+        cwd: &Path,
+        arguments: impl FnOnce(&Path) -> Outcome<Map<String, Value>>,
+    ) -> Outcome<O> {
+        let store = discover(cwd)?;
+        self.run_on(&store, &arguments(store.code_root())?)
+    }
+
+    /// Parse `arguments`, an absolute path under the code root of `store`,
+    /// then run the tool on its access to `store`. An argument the spec
+    /// refuses touches no file.
     fn run_on(&self, store: &Store, arguments: &Map<String, Value>) -> Outcome<O> {
-        let arguments = parsed::<A>(arguments)?;
+        let arguments = parsed_under::<A>(store.code_root(), arguments)?;
         match self.access {
             Access::Read(run) => run(store, &store.load_state()?, arguments),
             Access::ReadSide(run) => run(store, arguments),
@@ -89,6 +103,16 @@ impl<A: Args, O: Output> ToolSpec<A, O> {
 /// one a command builds without a spec.
 pub(crate) fn parsed<A: Args>(arguments: &Map<String, Value>) -> Outcome<A> {
     Ok(parse::<A>(arguments, At::Root)?)
+}
+
+/// `arguments` read as `A`, as [`parsed`] reads them, an absolute path
+/// among them read as the path below `code_root` it names: the parse of a
+/// call on a store.
+pub(crate) fn parsed_under<A: Args>(
+    code_root: &Path,
+    arguments: &Map<String, Value>,
+) -> Outcome<A> {
+    Ok(parse_under::<A>(arguments, code_root)?)
 }
 
 /// A tool a surface lists and calls: a [`ToolSpec`] with its types

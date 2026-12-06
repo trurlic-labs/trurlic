@@ -1,13 +1,13 @@
 component = "code"
 choice = "A node's address is its path from the code root, . for the root, and CodeTree::node reads back only that spelling"
-reason = "An address names one node in every unit of map, on the page and in a decision's text. A change of its form needs a migration of the graph. Any other spelling, such as ./x, x/ or x//y, names no node, and map refuses it. The address spells no kind: the shape and the roles of a node are fields beside it."
+reason = "An address names one node in every unit of map, on the page and in a decision's text. A change of its form needs a migration of the graph. CodeTree::node reads no other spelling; map, as a tool and as a command, reads the address it is given as a command reads a path from the code root, so ./x, x/ and x//y are x, and an address that names no node is refused. The address spells no kind: the shape and the roles of a node are fields beside it."
 alternatives = [
     "A prefix by kind, such as crate: or file:: the spelling of a node changed with its kind",
     "The node's position in its level: a file added elsewhere changes the position",
 ]
 status = "accepted"
-accepted_via = "elicitation"
-origin = "decision cleanup"
+accepted_via = "ui"
+origin = "a tool reads a path below the code root as its command line twin does, ./, ./. and a trailing slash included"
 created = "2026-11-28T00:39:42.663158794Z"
 anchors = [
     { file = "src/code/facts/tree/code_tree.rs", symbol = "CodeTree::node" },

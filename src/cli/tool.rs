@@ -38,10 +38,11 @@ pub(super) enum ToolCommand {
     ///
     /// It needs a terminal on stdin and stdout, and is refused without
     /// one, so an ordinary call from a script or an agent's shell does not
-    /// accept by mistake; `trurlic ui` answers on a page.
+    /// accept by mistake; `trurlic ui` answers on a page. Names or an origin
+    /// under which nothing waits are refused.
+    #[command(group(clap::ArgGroup::new("asked").args(["names", "origin"]).required(true)))]
     Accept {
         /// The decisions to ask about, by name.
-        #[arg(required_unless_present = "origin", conflicts_with = "origin")]
         names: Vec<String>,
 
         /// Ask about every decision waiting under this origin, the change
@@ -141,9 +142,9 @@ pub(super) enum ToolCommand {
         from_position: Option<usize>,
 
         /// With `--section hunks`, which needs it: the changed file whose
-        /// hunks to show.
+        /// hunks to show, relative to the working directory.
         #[arg(long)]
-        path: Option<String>,
+        path: Option<PathBuf>,
 
         /// Print the tool's JSON result.
         #[arg(long)]
@@ -155,8 +156,8 @@ pub(super) enum ToolCommand {
         full: bool,
 
         /// Review only the changes at or under these paths, relative to
-        /// the code root.
-        paths: Vec<String>,
+        /// the working directory.
+        paths: Vec<PathBuf>,
     },
 
     /// Validate `.trurlic/`, its placement in git, its anchors in the code
@@ -173,16 +174,11 @@ pub(super) enum ToolCommand {
         #[arg(long, value_name = "N", requires = "json")]
         from_position: Option<usize>,
 
-        /// With `--json`, which it needs: the anchor findings of this one
-        /// decision alone, with their severity and repair and the prompt
-        /// that applies those repairs, and nothing else of the verdict.
-        /// It fails when one of them is an error.
-        #[arg(
-            long,
-            value_name = "NAME",
-            requires = "json",
-            conflicts_with = "from_position"
-        )]
+        /// The anchor findings of this one decision alone, as JSON, with
+        /// their severity and repair and the prompt that applies those
+        /// repairs, and nothing else of the verdict. It fails when one of
+        /// them is an error.
+        #[arg(long, value_name = "NAME", conflicts_with = "from_position")]
         decision: Option<String>,
     },
 
@@ -198,10 +194,11 @@ pub(super) enum ToolCommand {
 /// page starts.
 #[derive(clap::Args, Debug)]
 pub(super) struct BriefCommand {
-    /// Paths relative to the code root, which need not exist: the
-    /// decisions anchored at a symbol in each, at it, and at each
-    /// directory above it.
-    files: Vec<String>,
+    /// Paths relative to the working directory, or absolute under the
+    /// code root, which need not exist: the decisions anchored at a symbol
+    /// in each, at it, and at each directory above it; `file::symbol`
+    /// names its file.
+    files: Vec<PathBuf>,
 
     /// The component whose decisions to print, `project` for the
     /// project-wide rules, in place of files.
@@ -217,8 +214,9 @@ pub(super) struct BriefCommand {
     #[arg(long, value_name = "N")]
     from_position: Option<usize>,
 
-    /// Print the tool's JSON result, the one form `brief` prints.
-    #[arg(long, required = true)]
+    /// Print the tool's JSON result: the one form `brief` prints, with
+    /// the flag or without it.
+    #[arg(long)]
     json: bool,
 }
 
@@ -236,28 +234,32 @@ impl BriefCommand {
 /// The argument and flags of `trurlic map`: one unit, a level, a node's
 /// decisions, a frame or a search, and where its page starts.
 #[derive(clap::Args, Debug)]
-#[command(group(clap::ArgGroup::new("item_unit").args(["decisions", "frame", "search"])))]
+#[command(group(clap::ArgGroup::new("item_unit").args(["decisions", "file", "query"])))]
 pub(super) struct MapCommand {
-    /// The address of the node whose children, or with `--decisions`
-    /// decisions, to list: its path from the code root, as a level gives
-    /// it, `.` for the code root, which is listed without it.
-    #[arg(conflicts_with_all = ["frame", "search"])]
-    node: Option<String>,
+    /// The node whose children, or with `--decisions` decisions, to list:
+    /// its path relative to the working directory, `.` for it. Without it,
+    /// the code root's children, or every decision.
+    #[arg(conflicts_with_all = ["file", "query"])]
+    node: Option<PathBuf>,
 
     /// The decisions anchored at or under the node, each with its choice
     /// and the children it lies in; every decision without a node.
-    #[arg(long, conflicts_with_all = ["frame", "search"])]
+    #[arg(long, conflicts_with_all = ["file", "query"])]
     decisions: bool,
 
-    /// The address of a file node, its path from the code root, as a level
-    /// gives it: its frame, its lines, definitions and the decisions on each
-    /// line range.
-    #[arg(long, value_name = "ADDRESS", conflicts_with = "search")]
-    frame: Option<String>,
+    /// A file node, its path relative to the working directory: its
+    /// frame, its lines, definitions and the decisions on each line range.
+    #[arg(
+        id = "file",
+        long = "frame",
+        value_name = "ADDRESS",
+        conflicts_with = "query"
+    )]
+    frame: Option<PathBuf>,
 
     /// A text to find in the names and paths of the tree's nodes and
     /// definitions.
-    #[arg(long, value_name = "QUERY")]
+    #[arg(id = "query", long = "search", value_name = "QUERY")]
     search: Option<String>,
 
     /// The address of the first child of a level to list: a level page's
@@ -270,8 +272,9 @@ pub(super) struct MapCommand {
     #[arg(long, value_name = "N", requires = "item_unit")]
     from_position: Option<usize>,
 
-    /// Print the tool's JSON result, the one form `map` prints.
-    #[arg(long, required = true)]
+    /// Print the tool's JSON result: the one form `map` prints, with the
+    /// flag or without it.
+    #[arg(long)]
     json: bool,
 }
 
@@ -305,7 +308,7 @@ pub(super) fn run_tool(command: ToolCommand) -> std::result::Result<(), ToolErro
         }
     };
     match command {
-        // `--json` is required: the JSON is the one form `brief` prints.
+        // JSON is the one form `brief` prints, with `--json` or without.
         ToolCommand::Brief(brief) => commands::brief(&cwd, brief.flags()),
         ToolCommand::Review {
             staged,
@@ -368,7 +371,7 @@ pub(super) fn run_tool(command: ToolCommand) -> std::result::Result<(), ToolErro
             from_position,
             decision: None,
         } => commands::check(&cwd, format(json), from_position),
-        // `--json` is required: the JSON is the one form `map` prints.
+        // JSON is the one form `map` prints, with `--json` or without.
         ToolCommand::Map(map) => commands::map(&cwd, map.unit()),
     }
 }

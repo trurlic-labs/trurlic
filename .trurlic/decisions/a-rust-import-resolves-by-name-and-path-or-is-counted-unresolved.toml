@@ -6,7 +6,8 @@ alternatives = [
     "Count a pub use as a dependency of its file: a module's re-exports are its surface, not a dependency of its code",
     "Count a path through a use of another crate's name unresolved: a facade over a workspace crate shows its users no edge, as if the name were made by a macro",
 ]
-status = "proposed"
+status = "accepted"
+accepted_via = "ui"
 origin = "a path through a use of another workspace crate's name is an edge to that use's file, and a frame lists its file's unresolved imports"
 created = "2026-11-27T23:27:09.715654771Z"
 anchors = [
@@ -16,12 +17,3 @@ anchors = [
     { file = "src/code/facts/imports/resolver.rs", symbol = "Resolver::step_into" },
     { file = "src/code/facts/imports/resolver.rs", symbol = "file_edges" },
 ]
-
-[accepted_text]
-choice = "A Rust import into its crate resolves by name and path to one module's file through every use binding, or is counted unresolved, never guessed"
-reason = "The owner's view shows the edges between the nodes of a level, and a false edge misleads more than an unresolved count. A use binding is followed whatever its visibility, because rustc reaches a private use through super. A module that two files contain, such as cfg twins, has no one file, so an import that ends there is unresolved. A pub use is a re-export and no dependency of its file, so an edge counts re-exports apart."
-alternatives = [
-    "Pick the likeliest file for an import that does not resolve: a false edge misleads the owner",
-    "Count a pub use as a dependency of its file: a module's re-exports are its surface, not a dependency of its code",
-]
-accepted_via = "elicitation"
