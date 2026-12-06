@@ -50,7 +50,7 @@ pub(crate) use graph::{
 };
 pub(crate) use model::limits;
 pub(crate) use model::{
-    AcceptedText, AcceptedVia, Anchor, CommitGate, DECISIONS_DIR, Decision, EdgeRule,
+    AcceptedText, AcceptedVia, Anchor, CODE_ROOT, CommitGate, DECISIONS_DIR, Decision, EdgeRule,
     FormatVersion, Level, PROJECT_COMPONENT, PROJECT_FILE, PathFault, Proof, ProofInput, ProofKind,
     Quality, Reach, Removal, RemovalKind, RuleInput, STORE_DIR, Status, StatusName, TestInput,
     Text, Timestamp, TimestampError, visible, visible_lines,

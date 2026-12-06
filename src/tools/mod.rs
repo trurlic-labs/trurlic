@@ -51,7 +51,7 @@ pub(crate) use review::{
 };
 #[cfg(test)]
 pub(crate) use spec::result_schema;
-pub(crate) use spec::{Destructive, Output, Tool, input_schema, parsed, to_value};
+pub(crate) use spec::{Destructive, Output, Tool, input_schema, parsed, path_argument, to_value};
 pub(crate) use stamp::{GitFacts, Stamp, StampArgs, stamp};
 pub(crate) use status::{
     AcceptedText, AnchorCounts, AnchorItem, ComponentItem, Cut, JudgmentItem, LintItem,

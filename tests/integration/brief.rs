@@ -5,7 +5,7 @@
 use serde_json::{Value, json};
 
 use crate::golden::assert_golden;
-use crate::harness::{McpClient, Project, trurlic_ok};
+use crate::harness::{McpClient, Project, git, trurlic_ok};
 
 /// The file of the decision `name` of `component`, `status`, with the
 /// lines after its keys.
@@ -193,4 +193,52 @@ fn a_path_on_no_disk_gets_the_decisions_of_its_directories() {
         .map(|decision| &decision["matched"]["path"])
         .collect();
     assert_eq!(reached, [path, path, path]);
+}
+
+/// Under a code root whose path is not UTF-8 the twin reads a path from
+/// the working directory as under any other root.
+#[cfg(unix)]
+#[test]
+fn the_twin_reads_a_path_under_a_code_root_not_in_utf_8() {
+    use std::os::unix::ffi::OsStrExt;
+
+    let tmp = tempfile::TempDir::new().unwrap();
+    let root = tmp.path().join(std::ffi::OsStr::from_bytes(b"nu\xff8"));
+    std::fs::create_dir_all(root.join("src")).unwrap();
+    std::fs::write(root.join("src/a.rs"), "").unwrap();
+    git(&root, &["init", "--quiet", "--initial-branch=main"]);
+    trurlic_ok(&root, &["init", "--placement", "tracked"]);
+    let text = decision(
+        "on-a",
+        "project",
+        "accepted",
+        "anchors = [{ file = \"src/a.rs\" }]\n",
+    );
+    std::fs::write(root.join(".trurlic/decisions/on-a.toml"), text).unwrap();
+
+    for (dir, path) in [(root.clone(), "src/a.rs"), (root.join("src"), "a.rs")] {
+        let printed = trurlic_ok(&dir, &["brief", path]);
+
+        let page: Value = serde_json::from_str(&printed).unwrap();
+        assert_eq!(names(&page), ["on-a"], "{path}");
+    }
+}
+
+/// A path not in UTF-8, which no anchor holds, is refused naming it.
+#[cfg(unix)]
+#[test]
+fn a_path_not_in_utf_8_is_refused_naming_it() {
+    use std::os::unix::ffi::OsStrExt;
+
+    let project = project();
+    let path = std::ffi::OsStr::from_bytes(b"src/\xff.rs");
+
+    let output = project.command().arg("brief").arg(path).output().unwrap();
+
+    assert_eq!(output.status.code(), Some(1));
+    let stderr = String::from_utf8(output.stderr).unwrap();
+    assert!(
+        stderr.contains("`src/\u{fffd}.rs` names a path not in UTF-8"),
+        "{stderr}"
+    );
 }

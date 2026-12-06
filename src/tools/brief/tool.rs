@@ -348,6 +348,26 @@ mod tests {
         assert_eq!(page["below"], below, "{page}");
     }
 
+    /// The code root, `.`, is briefed as a directory: no decision is at
+    /// it, and each decision with an anchor lies below it.
+    #[test]
+    fn the_code_root_is_briefed_as_a_directory() {
+        let mut state = empty_state();
+        for (name, file) in [("in-src", "src/a.rs"), ("at-docs", "docs")] {
+            state
+                .decisions
+                .insert(name.into(), anchored("store", &[file]));
+        }
+        state
+            .decisions
+            .insert("unanchored".into(), anchored("store", &[]));
+
+        let page = answer(&state, &json!({ "files": ["."] })).unwrap();
+
+        assert_eq!(names(&page), Vec::<&str>::new());
+        assert_eq!(page["below"], json!([{ "position": 0, "decisions": 2 }]));
+    }
+
     /// A path that names nothing under the code root, a file not yet
     /// written or a misspelt one, is flagged by its position; a file and a
     /// directory that exist are not.

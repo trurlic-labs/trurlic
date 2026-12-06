@@ -144,7 +144,7 @@ pub(super) enum ToolCommand {
         /// With `--section hunks`, which needs it: the changed file whose
         /// hunks to show, relative to the working directory.
         #[arg(long)]
-        path: Option<String>,
+        path: Option<PathBuf>,
 
         /// Print the tool's JSON result.
         #[arg(long)]
@@ -157,7 +157,7 @@ pub(super) enum ToolCommand {
 
         /// Review only the changes at or under these paths, relative to
         /// the working directory.
-        paths: Vec<String>,
+        paths: Vec<PathBuf>,
     },
 
     /// Validate `.trurlic/`, its placement in git, its anchors in the code
@@ -198,7 +198,7 @@ pub(super) struct BriefCommand {
     /// code root, which need not exist: the decisions anchored at a symbol
     /// in each, at it, and at each directory above it; `file::symbol`
     /// names its file.
-    files: Vec<String>,
+    files: Vec<PathBuf>,
 
     /// The component whose decisions to print, `project` for the
     /// project-wide rules, in place of files.
@@ -240,7 +240,7 @@ pub(super) struct MapCommand {
     /// its path relative to the working directory, `.` for it. Without it,
     /// the code root's children, or every decision.
     #[arg(conflicts_with_all = ["file", "query"])]
-    node: Option<String>,
+    node: Option<PathBuf>,
 
     /// The decisions anchored at or under the node, each with its choice
     /// and the children it lies in; every decision without a node.
@@ -255,7 +255,7 @@ pub(super) struct MapCommand {
         value_name = "ADDRESS",
         conflicts_with = "query"
     )]
-    frame: Option<String>,
+    frame: Option<PathBuf>,
 
     /// A text to find in the names and paths of the tree's nodes and
     /// definitions.

@@ -69,6 +69,19 @@ impl<A: Args, O: Output> ToolSpec<A, O> {
         self.run_on(&discover(cwd)?, arguments)
     }
 
+    /// Run the tool on the store found from `cwd` with the arguments
+    /// `arguments` gives under its code root: a twin's call, whose paths
+    /// are read from its working directory. Refused as [`ToolSpec::run`]
+    /// refuses, a store not found included, and where `arguments` refuses.
+    pub(crate) fn run_under(
+        &self,
+        cwd: &Path,
+        arguments: impl FnOnce(&Path) -> Outcome<Map<String, Value>>,
+    ) -> Outcome<O> {
+        let store = discover(cwd)?;
+        self.run_on(&store, &arguments(store.code_root())?)
+    }
+
     /// Parse `arguments`, an absolute path under the code root of `store`,
     /// then run the tool on its access to `store`. An argument the spec
     /// refuses touches no file.

@@ -95,6 +95,8 @@ pub(in crate::tools) enum Fault {
     /// An absolute path that names no place under the code root, as the
     /// code root is displayed.
     OutsideCodeRoot(String),
+    /// A path below the code root that is not UTF-8.
+    NotUtf8,
 }
 
 impl fmt::Display for Fault {
@@ -119,6 +121,9 @@ impl fmt::Display for Fault {
             Self::Query(fault) => fault.fmt(f),
             Self::Path(fault) => write!(f, "is a path in an anchor's grammar, and {fault}"),
             Self::OutsideCodeRoot(root) => write!(f, "names a place outside the code root {root}"),
+            Self::NotUtf8 => {
+                f.write_str("names a path not in UTF-8, which no anchor or address holds")
+            }
         }
     }
 }

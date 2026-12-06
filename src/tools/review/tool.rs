@@ -203,12 +203,17 @@ fn review(store: &Store, arguments: ReviewArgs) -> Outcome<Report> {
     reviewed(store, arguments, Fit::Budget)
 }
 
-/// The whole report of `review` called from `cwd` with `arguments`, every
-/// item of every section, unfitted: what `trurlic review --json --full`
-/// prints for a renderer.
-pub(crate) fn full_review(cwd: &Path, arguments: &Map<String, Value>) -> Outcome<Report> {
+/// The whole report of `review` called from `cwd` with the arguments
+/// `arguments` gives under the code root, as [`ToolSpec::run_under`] takes
+/// them, every item of every section, unfitted: what `trurlic review
+/// --json --full` prints for a renderer.
+pub(crate) fn full_review(
+    cwd: &Path,
+    arguments: impl FnOnce(&Path) -> Outcome<Map<String, Value>>,
+) -> Outcome<Report> {
     let store = discover(cwd)?;
-    let arguments = parsed_under::<ReviewArgs>(store.code_root(), arguments)?;
+    let arguments = arguments(store.code_root())?;
+    let arguments = parsed_under::<ReviewArgs>(store.code_root(), &arguments)?;
     reviewed(&store, arguments, Fit::Full)
 }
 

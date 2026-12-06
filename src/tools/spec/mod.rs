@@ -22,6 +22,7 @@ pub(super) use args::parse;
 pub(crate) use args::{Args, input_schema};
 #[cfg(test)]
 pub(super) use invalid::At;
+pub(crate) use kinds::path_argument;
 pub(super) use output::Shown;
 #[cfg(test)]
 pub(crate) use output::result_schema;

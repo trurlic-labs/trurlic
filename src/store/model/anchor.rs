@@ -7,7 +7,7 @@ use std::fmt;
 use serde::Deserialize;
 
 use super::limits::MAX_ANCHOR_SYMBOL_BYTES;
-use super::path::{Character, PathFault, path_fault};
+use super::path::{CODE_ROOT, Character, PathFault, path_fault};
 use super::proof::ProofFault;
 use super::text::hidden_character;
 
@@ -81,11 +81,12 @@ impl Anchor {
     }
 
     /// Whether this anchor names a place under `path`, compared by whole
-    /// segments: one that [`Anchor::reach`] does not reach.
+    /// segments: one that [`Anchor::reach`] does not reach. Every anchor
+    /// is under the code root, [`CODE_ROOT`].
     #[must_use]
     pub(crate) fn is_under(&self, path: &str) -> bool {
         let rest = self.file.strip_prefix(path);
-        rest.is_some_and(|rest| rest.starts_with('/'))
+        path == CODE_ROOT || rest.is_some_and(|rest| rest.starts_with('/'))
     }
 }
 
