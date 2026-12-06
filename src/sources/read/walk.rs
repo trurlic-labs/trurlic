@@ -395,10 +395,19 @@ pub(super) enum Probe {
     Other,
 }
 
-/// Whether nothing is at `path` under `root`, symlinks followed: no file
-/// or directory there, nor anything [`probe`] cannot look at.
-pub(crate) fn is_absent(root: &Path, path: &str) -> bool {
-    probe(root, path) == Probe::Absent
+/// Whether nothing the walk could reach is at `path` under `root`: nothing
+/// is there, symlinks followed, nor anything [`probe`] cannot look at; or
+/// the path runs through a symlink, at its last segment or one before it,
+/// which the walk follows none of, so no anchor lies there.
+pub(crate) fn is_missing(root: &Path, path: &str) -> bool {
+    if probe(root, path) == Probe::Absent {
+        return true;
+    }
+    let mut at = root.to_path_buf();
+    path.split('/').any(|segment| {
+        at.push(segment);
+        fs::symlink_metadata(&at).is_ok_and(|metadata| metadata.file_type().is_symlink())
+    })
 }
 
 pub(super) fn probe(root: &Path, path: &str) -> Probe {
@@ -694,5 +703,28 @@ mod tests {
         assert_eq!(probe(tmp.path(), "src/lib.rs"), Probe::Other);
         assert_eq!(probe(tmp.path(), "src/gone.rs"), Probe::Absent);
         assert_eq!(probe(tmp.path(), "src/lib.rs/x"), Probe::Absent);
+    }
+
+    /// The walk follows no symlink, so no anchor lies through one: a path
+    /// through a symlinked directory, or at a symlink, is missing, as is
+    /// one where nothing is.
+    #[cfg(unix)]
+    #[test]
+    fn a_path_through_a_symlink_or_to_nothing_is_missing() {
+        let tmp = TempDir::new().unwrap();
+        write(tmp.path(), "src/a.rs");
+        std::os::unix::fs::symlink("src", tmp.path().join("srclink")).unwrap();
+        std::os::unix::fs::symlink("a.rs", tmp.path().join("src/linked.rs")).unwrap();
+        let paths = [
+            "src",
+            "src/a.rs",
+            "srclink/a.rs",
+            "src/linked.rs",
+            "src/b.rs",
+        ];
+
+        let missing = paths.map(|path| is_missing(tmp.path(), path));
+
+        assert_eq!(missing, [false, false, true, true, true]);
     }
 }
