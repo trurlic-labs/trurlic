@@ -973,6 +973,37 @@ fn under_shared_a_repair_of_an_accepted_proof_is_no_acceptance_by_hand() {
     assert!(output.status.success(), "{output:?}");
 }
 
+/// Under `tracked` a repair of an accepted proof is no acceptance: the
+/// proofs of an accepted decision and of a revision moved to their test's
+/// new file list neither in `review` as accepted in the change, and the
+/// gate prints no acceptance; the revision waits as it did.
+#[test]
+fn under_tracked_a_repair_of_an_accepted_proof_is_no_acceptance() {
+    let project = tracked("block");
+    project.source("tests/t.rs", "#[test]\nfn proves() {}\n");
+    apply(&project, "work", &[proved("proved"), proved("revised")]);
+    accept_through_form(&project, &["proved", "revised"]);
+    let revise = json!({ "op": "revise", "name": "revised", "choice": "The revised choice" });
+    apply(&project, "work", &[revise]);
+    commit(&project);
+    let base = git(project.path(), &["rev-parse", "HEAD"]).stdout;
+    let base = String::from_utf8(base).unwrap();
+
+    repair_moved_test(&project);
+    git(project.path(), &["add", "--all"]);
+
+    let report = reviewed(&project, &["--staged", "--base", base.trim()]);
+    let output = gate(&project);
+    assert_eq!(
+        items(&report, "accepted_changes", "change"),
+        ["revised \"revised\""],
+        "{report}"
+    );
+    let text = String::from_utf8_lossy(&output.stderr);
+    assert!(output.status.success(), "{text}");
+    assert!(!text.contains("is accepted in this change"), "{text}");
+}
+
 /// Under `shared` a tool's write over an accepted text a hand edit wrote
 /// leaves it by hand: a repair of the proof of a proposal flipped by hand
 /// still fails `check`, and the restore, which takes the file from before
