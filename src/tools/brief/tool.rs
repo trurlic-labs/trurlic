@@ -1,6 +1,7 @@
 //! The `brief` tool: its spec, its arguments, and the handler that
 //! selects the decisions a call names, by files or by component.
 
+use std::fs;
 use std::path::Path;
 
 use crate::sources;
@@ -152,6 +153,17 @@ fn file_of(path: String) -> String {
     }
 }
 
+/// Whether `path` under `code_root` runs through a symlink, at its last
+/// segment or one before it, judged without following it: the walk
+/// follows none, so no anchor lies there.
+fn is_through_symlink(code_root: &Path, path: &str) -> bool {
+    let mut at = code_root.to_path_buf();
+    path.split('/').any(|segment| {
+        at.push(segment);
+        fs::symlink_metadata(&at).is_ok_and(|metadata| metadata.file_type().is_symlink())
+    })
+}
+
 /// What a brief of `files` says of them under `code_root`: those that name
 /// nothing there, those with decisions below them, and where `listed_none`
 /// the project-wide decisions, which no brief of files lists unless one is
@@ -160,7 +172,9 @@ fn notes(code_root: &Path, state: &ProjectState, files: &[String], listed_none: 
     let positions = files.iter().enumerate();
     let missing = positions
         .clone()
-        .filter(|(_, file)| sources::is_absent(code_root, file))
+        .filter(|(_, file)| {
+            sources::is_absent(code_root, file) || is_through_symlink(code_root, file)
+        })
         .map(|(position, _)| position);
     let below = positions.filter_map(|(position, file)| {
         let decisions = state.decisions.values();
@@ -385,6 +399,23 @@ mod tests {
         let page = answer_in(tmp.path(), &empty_state(), &json!({ "files": files }));
 
         assert_eq!(page["missing"], json!([1, 3]), "{page}");
+    }
+
+    /// The walk follows no symlink, so no anchor lies through one: a path
+    /// through a symlinked directory, or at a symlink, is flagged.
+    #[cfg(unix)]
+    #[test]
+    fn a_path_through_a_symlink_is_flagged() {
+        let tmp = TempDir::new().unwrap();
+        std::fs::create_dir(tmp.path().join("src")).unwrap();
+        std::fs::write(tmp.path().join("src/a.rs"), "").unwrap();
+        std::os::unix::fs::symlink("src", tmp.path().join("srclink")).unwrap();
+        std::os::unix::fs::symlink("a.rs", tmp.path().join("src/linked.rs")).unwrap();
+        let files = ["src/a.rs", "srclink/a.rs", "src/linked.rs"];
+
+        let page = answer_in(tmp.path(), &empty_state(), &json!({ "files": files }));
+
+        assert_eq!(page["missing"], json!([1, 2]), "{page}");
     }
 
     /// A brief of files that lists nothing counts the project-wide

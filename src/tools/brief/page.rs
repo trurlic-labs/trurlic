@@ -311,7 +311,9 @@ impl Output for PathNotes {
     fn declare(fields: &mut Shown<'_, Self>) {
         let missing = "With `files`, where any: the positions in `files`, from 0, of the paths \
                        that name nothing under the code root, a file not yet written or a \
-                       misspelt one; a path that differs from a file's in case is one.";
+                       misspelt one; a path that differs from a file's in case is one, and so \
+                       is one through a symlink, which the walk does not follow, so no anchor \
+                       lies there.";
         let kind = Items { item: Count };
         fields.optional("missing", missing, &kind, |notes| {
             (!notes.missing.is_empty()).then_some(&notes.missing)

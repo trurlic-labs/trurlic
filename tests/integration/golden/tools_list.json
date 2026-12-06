@@ -207,7 +207,7 @@
             "type": "array"
           },
           "missing": {
-            "description": "With `files`, where any: the positions in `files`, from 0, of the paths that name nothing under the code root, a file not yet written or a misspelt one; a path that differs from a file's in case is one.",
+            "description": "With `files`, where any: the positions in `files`, from 0, of the paths that name nothing under the code root, a file not yet written or a misspelt one; a path that differs from a file's in case is one, and so is one through a symlink, which the walk does not follow, so no anchor lies there.",
             "items": {
               "minimum": 0,
               "type": "integer"
