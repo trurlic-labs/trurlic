@@ -732,7 +732,8 @@ impl Drop for McpClient {
 
 /// A variable the crate's own git clears reaches no git a test runs, as a
 /// hook that runs the tests sets it: each is removed from the
-/// environment [`isolated`] gives.
+/// environment [`isolated`] gives, and each line of the list is a name,
+/// never blank or padded, so no line clears a name no variable has.
 #[test]
 fn a_test_s_git_takes_no_variable_the_crate_s_git_clears() {
     let git = isolated_git(Path::new("."));
@@ -742,6 +743,11 @@ fn a_test_s_git_takes_no_variable_the_crate_s_git_clears() {
         .filter_map(|(name, value)| value.is_none().then_some(name))
         .collect();
     for variable in CLEARED.lines() {
+        let named = !variable.is_empty()
+            && variable
+                .bytes()
+                .all(|b| b.is_ascii_uppercase() || b == b'_');
+        assert!(named, "{variable:?}");
         assert!(removed.contains(&variable.as_ref()), "{variable}");
     }
 }

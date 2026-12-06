@@ -28,9 +28,10 @@ const DESCRIPTION: &str = "The decisions that bind the files you will read or ed
 of one component, each with its choice, status and anchors. Give `files` or `component`, \
 not both. A path is relative to the code root, or absolute under it, and need not exist: \
 it gets the decisions anchored at a symbol in it, at it, and at each directory above it, so a \
-file not yet written gets those of its directories; `file::symbol` gets its file's. The page \
-names the paths that name nothing under the code root (`missing`) and counts the decisions \
-anchored below each path, which it does not list (`below`). Project-wide rules anchored \
+file not yet written gets those of its directories; `file::symbol` gets its file's, and `.` or \
+the code root's own path is the code root, a directory. The page names the paths that name \
+nothing under the code root (`missing`) and counts the decisions anchored below each path, \
+which it does not list (`below`). Project-wide rules anchored \
 nowhere in the files are not listed: `component: \"project\"` lists them, and a brief of \
 files that lists none counts them (`project_wide`). The order: the decisions that ask the owner \
 first (architecture, `asks_first`), then by the anchor that reaches a path, a symbol in it \
@@ -83,8 +84,9 @@ impl Args for BriefArgs {
                 "files",
                 "The files, or directories, whose decisions to give: paths relative to the code \
                  root, `/`-separated, or absolute under it, which need not exist; \
-                 `file::symbol` names its file. A leading `./` is dropped; a relative path's \
-                 `..`, a backslash and a path outside the code root are refused.",
+                 `file::symbol` names its file, and `.` or the code root's own path the code \
+                 root. A leading `./` is dropped; a relative path's `..`, a backslash and a \
+                 path outside the code root are refused.",
                 &files,
             ),
             component: fields.optional(

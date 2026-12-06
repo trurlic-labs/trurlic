@@ -88,18 +88,25 @@ fn print(report: &Report, origin: Option<&str>) -> Result<()> {
     if let Some(components) = &report.components {
         by_component(components)?;
     }
-    if let Some(issues) = report.issues.as_ref().filter(|issues| issues.total > 0) {
-        out!("issues: {}", issues.total)?;
-        for issue in &issues.items {
-            out!("  {}", visible(&issue.message))?;
-        }
-        omitted(issues)?;
-    }
+    issues(report)?;
     for finding in report.history.iter().flat_map(|history| &history.items) {
         out!("history: {}", visible(&finding.message))?;
     }
     lint(report)?;
     alone(report, origin)
+}
+
+/// The graph's validation issues, their count, then a line each, where it
+/// has any.
+fn issues(report: &Report) -> Result<()> {
+    let Some(issues) = report.issues.as_ref().filter(|issues| issues.total > 0) else {
+        return Ok(());
+    };
+    out!("issues: {}", issues.total)?;
+    for issue in &issues.items {
+        out!("  {}", visible(&issue.message))?;
+    }
+    omitted(issues)
 }
 
 /// The project-wide decisions on a line of their own, then each component

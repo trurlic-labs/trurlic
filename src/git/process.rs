@@ -32,27 +32,13 @@ pub(super) const MAX_OUTPUT_BYTES: u64 = 256 * 1024 * 1024;
 /// fills memory nor blocks on a full pipe.
 const MAX_STDERR_BYTES: u64 = 64 * 1024;
 
-/// The variables cleared for every invocation, each one a way for an
-/// enclosing process to redirect git. The repository, its parts and its
-/// refs: `GIT_DIR`, `GIT_WORK_TREE`, `GIT_INDEX_FILE`, `GIT_COMMON_DIR`,
-/// `GIT_OBJECT_DIRECTORY`, `GIT_ALTERNATE_OBJECT_DIRECTORIES`,
-/// `GIT_QUARANTINE_PATH` and `GIT_NAMESPACE`. The configuration a parent
-/// `git -c` or the environment passes down, which can set `core.worktree`
-/// among anything else: `GIT_CONFIG_PARAMETERS` and `GIT_CONFIG_COUNT`
-/// (without which `GIT_CONFIG_KEY_<n>` is not read). How a pathspec is
-/// matched: `GIT_LITERAL_PATHSPECS`, `GIT_GLOB_PATHSPECS`,
-/// `GIT_NOGLOB_PATHSPECS` and `GIT_ICASE_PATHSPECS`. The context of a
-/// patch, which `GIT_DIFF_OPTS` sets over `--unified`.
-///
-/// Kept: the user's and the system's configuration files and the variables
-/// that choose them, and `GIT_CEILING_DIRECTORIES`, a user's bound on
-/// discovery that git never sets for a child. `GIT_PREFIX` is kept too: git
-/// sets it for an alias's command and reads it nowhere. A read of what the
-/// index stages sets `GIT_INDEX_FILE` again ([`with_index`]), to the index
-/// of the commit a hook judges.
-///
-/// The list is `cleared.txt`, a name a line, which the integration tests'
-/// harness clears from each git it runs too.
+/// The variables cleared for every invocation, `cleared.txt`, a name a
+/// line. Each is a way for an enclosing process, as the git that runs a
+/// hook or a parent `git -c`, to redirect git or change what a call's
+/// arguments ask of it. A read of what the index stages sets
+/// `GIT_INDEX_FILE` again ([`with_index`]), to the index of the commit a
+/// hook judges. The integration tests' harness clears the list from each
+/// git it runs too.
 const CLEARED: &str = include_str!("cleared.txt");
 
 /// The stdout of `command` with `args` appended and `input` on its stdin,
