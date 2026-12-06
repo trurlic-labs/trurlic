@@ -228,7 +228,12 @@ fn compare(arguments: &ReviewArgs) -> Outcome<Compare<'_>> {
             "give `range` or `base`, not both",
         )),
         (Some(range), false) => match range.split_once("..") {
-            Some((from, to)) if !from.is_empty() && !to.is_empty() && !to.starts_with('.') => {
+            Some((from, to))
+                if !from.is_empty()
+                    && !to.is_empty()
+                    && !to.starts_with('.')
+                    && !to.contains("..") =>
+            {
                 Ok(Compare::Range { from, to })
             }
             Some(_) | None => Err(ToolError::invalid("range", "a range is `from..to`")),
@@ -277,17 +282,12 @@ fn checked(arguments: &ReviewArgs) -> Outcome<()> {
 }
 
 /// `error` as the call's refusal: a revision that names no commit is the
-/// argument that names it.
+/// argument that names it, `range` where one is given, as `base` is not.
 fn refused(error: Error, arguments: &ReviewArgs) -> ToolError {
     let field = match &error {
         Error::UnknownGraphRevision { .. } => "since",
-        Error::UnknownRevision { revision } => {
-            let range = arguments.range.as_deref().unwrap_or_default();
-            match range.split("..").any(|named| named == revision) {
-                true => "range",
-                false => "base",
-            }
-        }
+        Error::UnknownRevision { .. } if arguments.range.is_some() => "range",
+        Error::UnknownRevision { .. } => "base",
         _ => return ToolError::from(error),
     };
     ToolError::invalid(field, error.to_string())

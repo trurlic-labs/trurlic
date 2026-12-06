@@ -15,6 +15,7 @@ mod decision_text;
 mod determinism;
 #[cfg(feature = "failpoints")]
 mod failpoints;
+mod flags;
 mod git_merge;
 mod golden;
 mod harness;

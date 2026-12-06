@@ -1,0 +1,17 @@
+component = "tools"
+choice = "accept refuses names under which nothing waits, each unknown or accepted with nothing waiting, as it refuses an origin under which nothing waits"
+reason = "A miss is a miss whichever selector names it: trurlic accept exits 1 on both, as status --name, check --decision and brief --component do on a name that matches nothing, so a script tells a miss from an answer. Names of which one waits are asked, and the others come back in refused. The page's answers are not refused so: a decision the page showed may stop waiting before the owner answers, and its answer comes back refused by name."
+alternatives = [
+    "Answer a miss by names with an empty result and exit 0: the two selectors of one tool disagree on a miss, and a typo reads as done",
+    "Refuse names when any one of them waits for nothing: one stale name in a list would hold back the answers to the rest",
+]
+status = "proposed"
+origin = "the command line speaks in flags"
+created = "2026-12-06T09:01:43.029827928Z"
+anchors = [
+    { file = "src/tools/accept/question.rs", symbol = "Questions::check_waiting" },
+]
+
+[proof.test]
+file = "tests/integration/flags.rs"
+symbol = "names_under_which_nothing_waits_are_refused_as_an_origin_is"

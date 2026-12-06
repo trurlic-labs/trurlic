@@ -5,6 +5,7 @@ src/cli/entry.rs: . src > cli::entry
 src/cli/install.rs: . src > cli::install
 src/cli/mod.rs: . src > cli
 src/cli/project.rs: . src > cli::project
+src/cli/spoken.rs: . src > cli::spoken
 src/cli/tool.rs: . src > cli::tool
 src/code/dispatch.rs: . src > code::dispatch
 src/code/facts/anchors/code_facts.rs: . src > code::facts::anchors::code_facts
@@ -414,6 +415,7 @@ tests/integration/check.rs: . tests/integration > check
 tests/integration/decision_text.rs: . tests/integration > decision_text
 tests/integration/determinism.rs: . tests/integration > determinism
 tests/integration/failpoints.rs: . tests/integration > failpoints
+tests/integration/flags.rs: . tests/integration > flags
 tests/integration/git_merge.rs: . tests/integration > git_merge
 tests/integration/golden.rs: . tests/integration > golden
 tests/integration/harness.rs: . tests/integration > harness

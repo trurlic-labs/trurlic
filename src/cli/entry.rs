@@ -4,14 +4,16 @@
 use std::fmt::Display;
 use std::process::ExitCode;
 
-use clap::{Parser, Subcommand};
+use clap::{ArgMatches, CommandFactory, FromArgMatches, Parser, Subcommand};
 
 use crate::commands;
 use crate::console::diag;
 use crate::store::visible_lines;
+use crate::tools::ToolError;
 
 use super::install::{InstallCommand, run_install};
 use super::project::{ProjectCommand, run};
+use super::spoken::spoken;
 use super::tool::{ToolCommand, run_tool};
 
 #[derive(Parser, Debug)]
@@ -60,13 +62,31 @@ enum HookCommand {
     PreCommit,
 }
 
-/// Parse the arguments and run the command, reporting a failure on stderr.
+/// Parse the arguments and run the command, reporting a failure on stderr,
+/// a tool twin's in the words of its flags.
 pub fn main() -> ExitCode {
-    match Cli::parse().command {
+    let matches = Cli::command().get_matches();
+    let cli = Cli::from_arg_matches(&matches).unwrap_or_else(|e| e.exit());
+    match cli.command {
         Command::Project(command) => report(run(command)),
-        Command::Tool(command) => report(run_tool(command)),
+        Command::Tool(command) => {
+            report(run_tool(command).map_err(|refusal| worded(&refusal, &matches)))
+        }
         Command::Install(install) => report(run_install(&install)),
         Command::Hook(HookCommand::PreCommit) => commands::pre_commit(),
+    }
+}
+
+/// `refusal`, of the tool twin `matches` names, as its line words it
+/// ([`spoken`]); the refusal of a batch `apply` read as it is, as it names
+/// a place in the batch file, which holds the tool's own arguments.
+fn worded(refusal: &ToolError, matches: &ArgMatches) -> String {
+    let cli = Cli::command();
+    let twin = matches.subcommand().filter(|&(name, _)| name != "apply");
+    let command = twin.and_then(|(name, given)| Some((cli.find_subcommand(name)?, given)));
+    match command {
+        Some((command, given)) => spoken(refusal, command, given),
+        None => refusal.to_string(),
     }
 }
 

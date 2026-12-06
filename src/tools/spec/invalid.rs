@@ -43,15 +43,26 @@ impl InvalidArgument {
     }
 }
 
+/// The argument by its path, or the arguments whole where the fault is
+/// theirs, as a refusal of too few or too many of their keys is.
 impl fmt::Display for InvalidArgument {
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
-        write!(f, "`{}` {}", self.field, self.fault)
+        match self.field.as_str() {
+            "" => write!(f, "the arguments {}", self.fault),
+            field => write!(f, "`{field}` {}", self.fault),
+        }
     }
 }
 
+/// A refusal that names the argument at fault, or none where the fault
+/// is the arguments' whole.
 impl From<InvalidArgument> for ToolError {
     fn from(invalid: InvalidArgument) -> Self {
-        Self::invalid(&invalid.field, invalid.to_string())
+        let message = invalid.to_string();
+        match invalid.field.as_str() {
+            "" => Self::invalid_arguments(message),
+            field => Self::invalid(field, message),
+        }
     }
 }
 

@@ -366,14 +366,15 @@ fn a_path_from_a_subdirectory_is_read_from_it() {
     }
 }
 
-/// A path outside the code root is refused, naming the root.
+/// A path outside the code root is refused, naming the path as given
+/// and the root.
 #[test]
 fn a_path_outside_the_code_root_is_refused() {
     let project = on_both_functions();
 
     let refused = trurlic_refused(project.path(), &["review", "../elsewhere"]);
 
-    assert!(refused.contains("`paths[0]`"), "{refused}");
+    assert!(refused.contains("`../elsewhere`"), "{refused}");
     assert!(refused.contains("outside the code root"), "{refused}");
 }
 
@@ -1116,6 +1117,7 @@ fn an_argument_that_names_nothing_is_refused_as_that_argument() {
         (json!({ "base": "nope" }), "base"),
         (json!({ "range": "nope..HEAD" }), "range"),
         (json!({ "range": "HEAD..nope" }), "range"),
+        (json!({ "range": "HEAD..HEAD..HEAD" }), "range"),
         (json!({ "from_position": 1 }), "from_position"),
         (json!({ "path": "src/store.rs" }), "path"),
     ];

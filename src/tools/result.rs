@@ -128,8 +128,15 @@ impl ToolError {
         )
     }
 
-    /// A document a CLI twin read that holds no arguments.
-    pub(crate) const fn bad_document(message: String) -> Self {
+    /// The argument at fault, by its path in the call's arguments.
+    pub(crate) fn field(&self) -> Option<&str> {
+        self.field.as_deref()
+    }
+
+    /// Arguments refused whole, no one of them at fault: a document a CLI
+    /// twin read that holds none, or an object that holds too few or too
+    /// many of its keys.
+    pub(crate) const fn invalid_arguments(message: String) -> Self {
         Self::new(ErrorKind::InvalidArgument, None, message)
     }
 }

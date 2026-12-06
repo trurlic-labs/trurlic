@@ -544,18 +544,6 @@ fn an_address_of_no_node_or_no_child_is_refused_as_json_naming_it() {
     assert_eq!(map(&project, &["."]), map(&project, &[]));
 }
 
-#[test]
-fn map_without_json_is_a_usage_error_naming_json() {
-    let project = project();
-
-    let output = trurlic(project.path()).arg("map").output().unwrap();
-
-    assert_eq!(output.status.code(), Some(2));
-    assert!(output.stdout.is_empty());
-    let stderr = String::from_utf8(output.stderr).unwrap();
-    assert!(stderr.contains("--json"), "{stderr}");
-}
-
 /// A shared graph over one crate whose `src/shapes.rs` holds a struct with
 /// a field, inherent impls of it and of a second struct, cfg twins and a
 /// test, and whose `src/other.rs` holds a trait impl and an inherent impl

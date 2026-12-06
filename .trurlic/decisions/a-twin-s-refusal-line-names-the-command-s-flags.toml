@@ -1,0 +1,22 @@
+component = "commands"
+choice = "A twin's refusal line on stderr names the command's flags and arguments, never the tool's argument names, worded once in cli::spoken"
+reason = "A user reads a refusal next to --help, where files[0], from_position and section: \"decision\" name nothing. cli::spoken rewrites one refusal message at a time, from the subcommand's clap definitions and the values the line gave, so a flag renamed in clap is renamed in every message. A clap argument's id is the tool argument's name (--frame has the id file, --search query), so no table maps the two. A span in backticks is rewritten only when it names an argument of the command and is no value the line gave, so a decision named section stays section. A refusal that names no argument at fault, of the store or of git, and every refusal of apply, whose batch file holds the tool's own arguments, keep the tool's text. Under --json the refusal's JSON on stdout is the call's, the tool's names included."
+alternatives = [
+    "A CLI text beside the tool's text in each refusal: two texts a refusal, which drift apart",
+    "A message type in tools whose arguments a surface spells: tools would know each surface's spelling, and every refusal site changes",
+    "Keep the tool's names on the command line: a user cannot find files[0] or from_position in --help",
+]
+status = "proposed"
+origin = "the command line speaks in flags"
+created = "2026-12-06T09:01:43.029827928Z"
+anchors = [
+    { file = "src/cli/entry.rs", symbol = "worded" },
+    { file = "src/cli/spoken.rs", symbol = "spoken" },
+]
+depends_on = [
+    "a-refused-tool-call-is-an-iserror-result",
+]
+
+[proof.test]
+file = "tests/integration/flags.rs"
+symbol = "a_twin_s_refusal_names_its_flag"

@@ -268,7 +268,7 @@ fn a_tracked_graph_lists_each_accepted_change_with_its_restore() {
     assert_eq!(report["queue"]["removals"], 2, "{report}");
     assert_eq!(report["queue"]["waiting"], 2, "{report}");
     let refused = trurlic_refused(project.path(), &["review", "--since", "HEAD"]);
-    assert!(refused.contains("`since`"), "{refused}");
+    assert!(refused.contains("`--since`"), "{refused}");
 }
 
 /// A revision of an accepted decision's reason alone names the field it
