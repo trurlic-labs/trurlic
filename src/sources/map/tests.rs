@@ -20,7 +20,7 @@ fn assert_every_door_answers(tree: &CodeTree<'_>, store: &Store, state: &Project
     let mut pending: Vec<Option<String>> = vec![None];
     while let Some(holder) = pending.pop() {
         let level = super::level_in(tree, state, holder.as_deref()).unwrap();
-        for child in level.children {
+        for child in level.children() {
             nodes += 1;
             if child.roles.kind != super::NodeKind::File {
                 pending.push(Some(child.address));

@@ -1,8 +1,9 @@
 //! What an anchor finding says: the cause of a missing, malformed or
 //! unread anchor, the [`Kind`] of a finding with the verdict of the git it
 //! was or was not judged by, its severity, the [`Worktree`] a pending
-//! anchor names, the [`Repair`] a stale anchor carries, and what a
-//! replaced anchor names now ([`Replaced`]); the [`Part`] of
+//! anchor names, the [`Repair`] a stale anchor carries, the change git's
+//! history shows [`Removed`] an unresolved one's file, and what a replaced
+//! anchor names now ([`Replaced`]); the [`Part`] of
 //! the decision that holds the anchor, one of its anchors or the test its
 //! proof names; and what a result keeps of it ([`AnchorFinding`]) and the
 //! line it prints ([`FindingLine`]).
@@ -22,8 +23,28 @@ pub(crate) struct Repair {
     pub(crate) code: Code,
 }
 
-/// Why an anchor names nothing here when its code moved, went, or is not
-/// written yet: nothing is at its path, or its file defines nothing its
+/// The change git's history shows removed the file at a missing anchor's
+/// path: deleted, or moved elsewhere, as a log of the path alone cannot
+/// tell.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub(crate) enum Removed {
+    /// The commit, by its id.
+    Commit(String),
+    /// A change of the work tree or the index against `HEAD`.
+    NotCommitted,
+}
+
+impl fmt::Display for Removed {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        match self {
+            Self::Commit(id) => write!(f, "commit `{id}` removed the file there"),
+            Self::NotCommitted => f.write_str("a change not committed removed the file there"),
+        }
+    }
+}
+
+/// Why an anchor names nothing here when its code moved, went, or was
+/// never written: nothing is at its path, or its file defines nothing its
 /// symbol names.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub(crate) struct Missing(pub(super) Resolution);
@@ -119,7 +140,9 @@ impl<'r> Class<'r> {
         let cause = || resolution.clone();
         match resolution {
             Resolution::Resolved(target) => Self::Resolved(target),
-            Resolution::FileMissing | Resolution::SymbolMissing => Self::Missing(Missing(cause())),
+            Resolution::FileMissing | Resolution::Unreached | Resolution::SymbolMissing => {
+                Self::Missing(Missing(cause()))
+            }
             Resolution::Malformed(_) | Resolution::SymbolOnDirectory => {
                 Self::Settled(Settled::Broken(Broken(cause())))
             }
@@ -218,24 +241,18 @@ pub(crate) enum Checked {
     },
     /// It names what `0` holds, on a decision ever accepted.
     Pending(Worktree),
-    /// It is on a decision never accepted.
-    Planned,
+    /// It is on a decision never accepted, which no other worktree is
+    /// asked of; `Some` where nothing is at its path and git's history
+    /// shows the change that removed the file there, `None` otherwise.
+    Unresolved(Option<Removed>),
 }
 
-/// What `status`, which runs no git in the project, makes of a missing
-/// anchor of a decision ever accepted: it does not resolve in this tree,
-/// stale or pending alike.
+/// What a judgement that reads no other worktree and no history, as
+/// `status` and a reader of one file's anchors are, makes of a missing
+/// anchor: it does not resolve in this tree, stale, pending or never
+/// written alike.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub(crate) struct Unasked;
-
-/// What a reader of one file's anchors, which runs no git either, makes of
-/// a missing anchor: as `status` does on a decision ever accepted, and
-/// planned, as `check` says, on one never accepted.
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub(crate) enum InTree {
-    Unasked(Unasked),
-    Planned,
-}
 
 /// A [`Kind`] without its data, in the order findings sort by.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord)]
@@ -249,11 +266,10 @@ pub(crate) enum KindName {
     Unverified,
     Weak,
     Pending,
-    Planned,
 }
 
 impl KindName {
-    pub(crate) const ALL: [Self; 10] = [
+    pub(crate) const ALL: [Self; 9] = [
         Self::Stale,
         Self::Unresolved,
         Self::Malformed,
@@ -263,20 +279,19 @@ impl KindName {
         Self::Unverified,
         Self::Weak,
         Self::Pending,
-        Self::Planned,
     ];
 
     /// Whether an anchor of this kind counts as not resolving in the
-    /// calling tree: a kind `check` fails on, or unresolved, which only git
-    /// tells stale from pending. A pending anchor resolves in another
-    /// worktree, a replaced one here; an unverified, weak or planned one is
+    /// calling tree: stale or unresolved, whatever its decision's status,
+    /// or another kind `check` fails on. A pending anchor resolves in
+    /// another worktree, a replaced one here; an unverified or weak one is
     /// no fault of the anchor.
     pub(crate) const fn is_not_resolving(self) -> bool {
         match self {
             Self::Stale | Self::Unresolved | Self::Malformed | Self::NotTest | Self::Ambiguous => {
                 true
             }
-            Self::Replaced | Self::Pending | Self::Unverified | Self::Weak | Self::Planned => false,
+            Self::Replaced | Self::Pending | Self::Unverified | Self::Weak => false,
         }
     }
 
@@ -291,7 +306,6 @@ impl KindName {
             Self::Unverified => "unverified",
             Self::Weak => "weak",
             Self::Pending => "pending",
-            Self::Planned => "planned",
         }
     }
 }
@@ -315,16 +329,17 @@ impl Verdict for Checked {
         match self {
             Self::Stale { .. } => KindName::Stale,
             Self::Pending(_) => KindName::Pending,
-            Self::Planned => KindName::Planned,
+            Self::Unresolved(_) => KindName::Unresolved,
         }
     }
 
     fn describe(&self, cause: &Missing, f: &mut fmt::Formatter<'_>) -> fmt::Result {
         match self {
-            Self::Planned
+            Self::Unresolved(None)
             | Self::Stale {
                 unrepaired: None, ..
             } => fmt::Display::fmt(cause, f),
+            Self::Unresolved(Some(removed)) => write!(f, "{cause}; {removed}"),
             Self::Stale {
                 unrepaired: Some(why),
                 ..
@@ -346,7 +361,7 @@ impl Verdict for Checked {
     fn repair(&self) -> Option<&Anchor> {
         match self {
             Self::Stale { repair, .. } => repair.as_ref().map(|repair| &repair.to),
-            Self::Pending(_) | Self::Planned => None,
+            Self::Pending(_) | Self::Unresolved(_) => None,
         }
     }
 }
@@ -358,22 +373,6 @@ impl Verdict for Unasked {
 
     fn describe(&self, cause: &Missing, f: &mut fmt::Formatter<'_>) -> fmt::Result {
         write!(f, "{cause} in this tree")
-    }
-}
-
-impl Verdict for InTree {
-    fn name(&self) -> KindName {
-        match self {
-            Self::Unasked(unasked) => unasked.name(),
-            Self::Planned => KindName::Planned,
-        }
-    }
-
-    fn describe(&self, cause: &Missing, f: &mut fmt::Formatter<'_>) -> fmt::Result {
-        match self {
-            Self::Unasked(unasked) => unasked.describe(cause, f),
-            Self::Planned => Checked::Planned.describe(cause, f),
-        }
     }
 }
 
@@ -408,7 +407,7 @@ impl<V: Verdict> Kind<V> {
 impl Kind<Checked> {
     /// How `check` reports it: a stale, malformed or ambiguous anchor, and
     /// a proof that names no test, fails it, a replaced, unverified or weak
-    /// one is a warning, a pending or planned one a note.
+    /// one is a warning, a pending or unresolved one a note.
     pub(crate) const fn severity(&self) -> Severity {
         match self {
             Self::Missing(_, Checked::Stale { .. })
@@ -416,7 +415,7 @@ impl Kind<Checked> {
             | Self::NotTest(_)
             | Self::Ambiguous(_) => Severity::Error,
             Self::Replaced(_) | Self::Unverified(_) | Self::Weak(_) => Severity::Warning,
-            Self::Missing(_, Checked::Pending(_) | Checked::Planned) => Severity::Note,
+            Self::Missing(_, Checked::Pending(_) | Checked::Unresolved(_)) => Severity::Note,
         }
     }
 }
@@ -473,7 +472,8 @@ impl<V: Verdict> fmt::Display for Finding<'_, V> {
 /// An anchor finding as every result keeps it, whatever judged it: its
 /// kind, its cause, as a sentence after the anchor, and the repair a stale
 /// anchor carries. `S` is its severity as `check` reports it, or
-/// [`Unasked`] where git was not asked and no severity was judged.
+/// [`Unasked`] where no other worktree or history was read and no severity
+/// was judged.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub(crate) struct AnchorFinding<S> {
     pub(crate) kind: KindName,

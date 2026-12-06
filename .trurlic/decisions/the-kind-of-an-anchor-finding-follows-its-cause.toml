@@ -1,14 +1,15 @@
 component = "lint"
-choice = "A missing anchor is stale, pending, planned or unresolved, a malformed anchor is an error, and an unreadable anchor is a warning"
-reason = "Each cause needs a different fix. A missing anchor on a decision never accepted is planned. On a decision ever accepted it is pending when another worktree resolves it, else stale, and check fails. Only git tells pending from stale, so status, which runs no git, reports unresolved. A symbol out of the grammar or on a directory can never resolve, so it is malformed. A file that no resolver reads or that cannot be indexed is unverified. A symbol on several paths is ambiguous, an error."
+choice = "A missing anchor is stale or pending on a decision ever accepted and unresolved on any other, a malformed anchor is an error, and an unreadable anchor is a warning"
+reason = "Each cause needs a different fix. On a decision ever accepted a missing anchor is pending when another worktree resolves it, else stale, and check fails. On a decision never accepted it is unresolved, a note: a decision may be recorded before its code, and a new decision can anchor a path deleted long ago, which no history read tells from a stale anchor. Where nothing is at its path, check names the commit that removed the file there, from the repairs' log, and gives no repair. Only git tells these causes apart, so status, which reads no history and no other worktree, calls every missing anchor unresolved. A symbol out of the grammar or on a directory can never resolve, so it is malformed. A file that no resolver reads or that cannot be indexed is unverified. A symbol on several paths is ambiguous, an error."
 alternatives = [
     "One stale kind for every cause: a file that no resolver reads would fail check although its code exists",
-    "Report stale in status too: status runs no git, so it cannot tell that no other worktree has the code",
     "Warn of a symbol whose path has definitions of several kinds: no spelling removes the warning for a field, so a decision about the data warns for ever",
+    "Keep a kind of its own that says the code of a missing anchor of a decision never accepted is still to be written: it says so where git's history shows the code deleted, and check passes on it in silence",
+    "Fail check on a missing anchor of a decision never accepted whose code git's history shows deleted: a new decision on a path deleted long ago then fails check and blocks each commit until its code is written",
+    "Report stale in status too: status reads no other worktree, so it cannot tell that no other worktree has the code",
 ]
-status = "accepted"
-accepted_via = "elicitation"
-origin = "decision cleanup"
+status = "proposed"
+origin = "an unresolved anchor names only the change that removed the file at its path"
 created = "2026-11-24T10:39:08.594384541Z"
 anchors = [
     { file = "src/lint/anchors/finding.rs", symbol = "Class::of" },
@@ -24,5 +25,19 @@ depends_on = [
 ]
 
 [proof.test]
+file = "src/lint/anchors/tests.rs"
+symbol = "the_verdict_on_an_anchor_that_names_nothing_follows_its_cause"
+
+[accepted_text]
+choice = "A missing anchor is stale, pending, planned or unresolved, a malformed anchor is an error, and an unreadable anchor is a warning"
+reason = "Each cause needs a different fix. A missing anchor on a decision never accepted is planned. On a decision ever accepted it is pending when another worktree resolves it, else stale, and check fails. Only git tells pending from stale, so status, which runs no git, reports unresolved. A symbol out of the grammar or on a directory can never resolve, so it is malformed. A file that no resolver reads or that cannot be indexed is unverified. A symbol on several paths is ambiguous, an error."
+alternatives = [
+    "One stale kind for every cause: a file that no resolver reads would fail check although its code exists",
+    "Report stale in status too: status runs no git, so it cannot tell that no other worktree has the code",
+    "Warn of a symbol whose path has definitions of several kinds: no spelling removes the warning for a field, so a decision about the data warns for ever",
+]
+accepted_via = "elicitation"
+
+[accepted_text.proof.test]
 file = "src/lint/anchors/tests.rs"
 symbol = "the_verdict_on_an_anchor_that_names_nothing_follows_its_cause"

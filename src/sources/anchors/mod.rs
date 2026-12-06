@@ -9,7 +9,7 @@ mod worktrees;
 
 pub(crate) use findings::{
     CheckedFindings, CheckedTree, anchor_paths, calling_facts, checked_findings, checked_tree,
-    planned, tree_findings, tree_rules, with_code_tree,
+    tree_findings, tree_rules, unresolved, with_code_tree,
 };
 pub(in crate::sources) use findings::{checked_in, named, side_findings};
 pub(crate) use repair::{Seen, still_holding};

@@ -113,9 +113,9 @@ fn declare_edges(fields: &mut Shown<'_, WholeDecision>) {
         item: Nested::<AnchorReading>::new(),
     };
     fields.required("anchors", anchors, &kind, |d| &d.anchors);
-    let not_resolving = "Of its anchors, those that do not resolve in this tree: missing on a \
-                      decision ever accepted, malformed or ambiguous, counted as a `map` list \
-                      counts them.";
+    let not_resolving = "Of its anchors, those that do not resolve in this tree: missing, \
+                         whatever its status, malformed or ambiguous, counted as a `map` list \
+                         counts them.";
     fields.required("anchors_not_resolving", not_resolving, &Count, |d| {
         &d.anchors_not_resolving
     });
@@ -221,8 +221,7 @@ impl Output for TestReadings {
                          anchor, a finding `not_test` when it names no test.";
         let kind = Nested::<AnchorReading>::new();
         fields.optional("governing", governing, &kind, |t| t.governing.as_ref());
-        let revised = "The test a revision proposes in its stead, read as a decision never \
-                       accepted's: `planned` while it is not written.";
+        let revised = "The test a revision proposes in its stead, read as `governing` is.";
         fields.optional("revised", revised, &kind, |t| t.revised.as_ref());
     }
 }

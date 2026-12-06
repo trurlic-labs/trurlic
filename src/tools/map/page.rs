@@ -2,6 +2,8 @@
 //! children from `from` on, in the level's order, while they fit beside
 //! what it leaves out. That is the count of the children after it, the
 //! address of the first of them, and the count of those no page lists.
+//! A page builds the record of each child it reaches, from its first to
+//! the first it leaves out, and of no other ([`Level::child`]).
 //!
 //! A child whose record passes a page of its own is listed with its lists
 //! left out and counted: a crate's dependencies, its edges to siblings
@@ -91,14 +93,15 @@ impl Output for Page {
 
 /// The page of `level` that starts at the child whose address is `from`,
 /// or at the first.
-pub(super) fn page(level: Level, from: Option<&str>) -> Outcome<Page> {
+pub(super) fn page(level: Level<'_>, from: Option<&str>) -> Outcome<Page> {
     let Level {
         holder,
         decisions,
-        children,
+        addresses,
+        child,
     } = level;
-    let total = children.len();
-    let start = start(&children, from)?;
+    let total = addresses.len();
+    let start = start(&addresses, from)?;
     let (holder, holder_too_large) = fitted_holder(holder);
     let mut page = Page {
         total,
@@ -110,24 +113,25 @@ pub(super) fn page(level: Level, from: Option<&str>) -> Outcome<Page> {
         too_large: 0,
         next: None,
     };
-    let mut pending = rooms(&page, children.into_iter().skip(start).rev().collect());
-    let filled = fill(&mut pending, fitted, |child, previous| {
+    let rooms = rooms(&page, addresses.get(start..).unwrap_or_default());
+    let pending = (start..).map_while(child).zip(rooms);
+    let filled = fill(pending, fitted, |child, previous| {
         json_len(&to_value(child)) + usize::from(previous.is_some())
     });
     page.children = filled.listed;
     page.too_large = filled.too_large;
-    page.omitted = pending.len();
-    page.next = pending.pop().map(|(child, _)| child.address);
+    page.omitted = total - (start + page.children.len() + page.too_large);
+    page.next = filled.left.map(|child| child.address);
     Ok(page)
 }
 
-/// The place in `children` of the child whose address is `from`; the
-/// first's without it.
-fn start(children: &[Child], from: Option<&str>) -> Outcome<usize> {
+/// The place in `addresses`, a level's, of the child whose address is
+/// `from`; the first's without it.
+fn start(addresses: &[&str], from: Option<&str>) -> Outcome<usize> {
     let Some(from) = from else {
         return Ok(0);
     };
-    let at = children.iter().position(|child| child.address == from);
+    let at = addresses.iter().position(|address| *address == from);
     at.ok_or_else(|| {
         let message = format!(
             "`{from}` is no child of this level: a page's `next` names where the next starts"
@@ -136,12 +140,12 @@ fn start(children: &[Child], from: Option<&str>) -> Outcome<usize> {
     })
 }
 
-/// Each of `pending`, the children from a page's first on in reverse
-/// order, with the bytes the children of a page that starts at it may
-/// take. That is the result less `empty`, a page with no child, with its
-/// notes at their largest and the longest address of a child from it on
-/// that `next` can name. One pass from the last child.
-fn rooms(empty: &Page, pending: Vec<Child>) -> Vec<(Child, usize)> {
+/// The bytes the children of a page that starts at each child of
+/// `addresses` may take, the children from a page's first on in the
+/// level's order. That is the result less `empty`, a page with no child,
+/// with its notes at their largest and the longest address of a child from
+/// it on that `next` can name. One pass from the last child.
+fn rooms(empty: &Page, addresses: &[&str]) -> Vec<usize> {
     let noted = Page {
         total: empty.total,
         // clone: a page measured with the holder every page carries.
@@ -155,15 +159,19 @@ fn rooms(empty: &Page, pending: Vec<Child>) -> Vec<(Child, usize)> {
     };
     let frame = json_len(&to_value(&noted));
     let mut longest = 0;
-    let rooms = pending.into_iter().map(|child| {
-        let address = json_len(&Value::from(child.address.as_str()));
-        if address <= MAX_NEXT_BYTES {
-            longest = longest.max(address);
-        }
-        let room = MAX_TOOL_RESULT_BYTES.saturating_sub(frame + longest);
-        (child, room)
-    });
-    rooms.collect()
+    let mut rooms: Vec<usize> = addresses
+        .iter()
+        .rev()
+        .map(|address| {
+            let address = json_len(&Value::from(*address));
+            if address <= MAX_NEXT_BYTES {
+                longest = longest.max(address);
+            }
+            MAX_TOOL_RESULT_BYTES.saturating_sub(frame + longest)
+        })
+        .collect();
+    rooms.reverse();
+    rooms
 }
 
 /// `holder` within [`MAX_NEXT_BYTES`]: whole, with its dependencies left
@@ -244,7 +252,7 @@ mod tests {
 
     /// Each page of `level` as a call's text, from the first page to the
     /// last, each read back.
-    fn pages(level: &Level) -> Vec<(String, Value)> {
+    fn pages(level: &Level<'_>) -> Vec<(String, Value)> {
         let mut pages = Vec::new();
         let mut from: Option<String> = None;
         loop {
@@ -268,7 +276,8 @@ mod tests {
         let mut pending = vec![None];
         while let Some(node) = pending.pop() {
             let level = crate::sources::level_in(tree, state, node.as_deref()).unwrap();
-            let pages = pages(&level);
+            let pages = level.read(|level| pages(&level));
+            let whole = level.children();
             let mut listed = Vec::new();
             for (text, page) in &pages {
                 assert!(
@@ -279,23 +288,20 @@ mod tests {
                 assert_eq!(page.get("truncated"), None, "{node:?}");
                 assert_eq!(page.get("too_large"), None, "{node:?}");
                 let children = page["children"].as_array().unwrap();
-                assert!(
-                    !children.is_empty() || level.children.is_empty(),
-                    "{node:?}"
-                );
+                assert!(!children.is_empty() || whole.is_empty(), "{node:?}");
                 listed.extend(children.iter().cloned());
-                let after = level.children.len() - listed.len();
+                let after = whole.len() - listed.len();
                 let omitted = page.get("omitted").map_or(0, |n| n.as_u64().unwrap());
                 assert_eq!(omitted, after as u64, "{node:?}");
             }
-            assert_eq!(listed.len(), level.children.len(), "{node:?}");
-            for (shown, child) in listed.iter().zip(&level.children) {
+            assert_eq!(listed.len(), whole.len(), "{node:?}");
+            for (shown, child) in listed.iter().zip(&whole) {
                 assert_eq!(shown["address"], child.address.as_str(), "{node:?}");
                 assert_edges_whole_or_counted(shown, child);
             }
             levels += 1;
             most = most.max(pages.len());
-            let below = level.children.into_iter();
+            let below = whole.into_iter();
             let below = below.filter(|child| child.roles.kind != NodeKind::File);
             pending.extend(below.map(|child| Some(child.address)));
         }
@@ -349,13 +355,30 @@ mod tests {
         assert!(most > 1, "the largest level fits one page");
     }
 
-    /// A level of `children` with no decision, under a directory.
-    fn level(children: Vec<Child>) -> Level {
-        Level {
-            holder: roles(NodeKind::Directory),
+    /// What `read` makes of a level of `children` with no decision, under
+    /// a node that is `holder`.
+    fn level_of<T>(holder: Roles, children: &[Child], read: impl FnOnce(Level<'_>) -> T) -> T {
+        let child = |at: usize| children.get(at).cloned();
+        read(Level {
+            holder,
             decisions: DecisionCounts::default(),
-            children,
-        }
+            addresses: children
+                .iter()
+                .map(|child| child.address.as_str())
+                .collect(),
+            child: &child,
+        })
+    }
+
+    /// Each page of a level of `children` with no decision, under a node
+    /// that is `holder`.
+    fn pages_of(holder: Roles, children: &[Child]) -> Vec<(String, Value)> {
+        level_of(holder, children, |level| pages(&level))
+    }
+
+    /// The roles of a directory and no other.
+    fn directory() -> Roles {
+        roles(NodeKind::Directory)
     }
 
     /// The roles of a node of `kind` and no other.
@@ -421,7 +444,7 @@ mod tests {
         for edge in child.edges.siblings.iter_mut().step_by(100) {
             edge.forbidden_names = 1;
         }
-        let pages = pages(&level(vec![file("a", 3), child]));
+        let pages = pages_of(directory(), &[file("a", 3), child]);
 
         let edges: Vec<&Value> = pages
             .iter()
@@ -447,7 +470,7 @@ mod tests {
         for edge in &mut child.edges.siblings {
             edge.forbidden_names = 1;
         }
-        let pages = pages(&level(vec![child]));
+        let pages = pages_of(directory(), &[child]);
 
         let edges = &pages[0].1["children"][0]["edges"];
         assert_eq!(edges["siblings"], Value::Array(Vec::new()));
@@ -459,9 +482,9 @@ mod tests {
 
     #[test]
     fn a_child_that_passes_a_page_alone_is_listed_with_its_edges_left_out_and_counted() {
-        let children = vec![file("a", 3), file("b", 1000), file("c", 1)];
+        let children = [file("a", 3), file("b", 1000), file("c", 1)];
 
-        let pages = pages(&level(children));
+        let pages = pages_of(directory(), &children);
 
         let shown: Vec<Vec<(&str, usize, u64)>> = pages
             .iter()
@@ -505,9 +528,9 @@ mod tests {
     fn a_crate_that_passes_a_page_alone_is_listed_with_its_dependencies_left_out_and_counted() {
         let mut big = file("big", 0);
         big.roles = crate_of_many_dependencies();
-        let children = vec![big, file("c", 1)];
+        let children = [big, file("c", 1)];
 
-        let pages = pages(&level(children));
+        let pages = pages_of(directory(), &children);
 
         assert_eq!(pages.len(), 1);
         let (text, page) = &pages[0];
@@ -523,10 +546,7 @@ mod tests {
 
     #[test]
     fn a_holder_past_a_quarter_of_the_result_has_its_dependencies_left_out_and_counted() {
-        let mut level = level(vec![file("c", 1)]);
-        level.holder = crate_of_many_dependencies();
-
-        let pages = pages(&level);
+        let pages = pages_of(crate_of_many_dependencies(), &[file("c", 1)]);
 
         let (text, page) = &pages[0];
         assert!(text.len() <= MAX_TOOL_RESULT_BYTES, "{}", text.len());
@@ -536,13 +556,12 @@ mod tests {
 
     #[test]
     fn a_holder_past_a_quarter_of_the_result_even_so_is_given_by_its_kind_alone() {
-        let mut level = level(vec![file("c", 1)]);
-        level.holder = crate_of_many_dependencies();
-        if let Some(role) = level.holder.crate_root.as_mut() {
+        let mut holder = crate_of_many_dependencies();
+        if let Some(role) = holder.crate_root.as_mut() {
             role.name = Some("p".repeat(MAX_NEXT_BYTES));
         }
 
-        let pages = pages(&level);
+        let pages = pages_of(holder, &[file("c", 1)]);
 
         let (text, page) = &pages[0];
         assert!(text.len() <= MAX_TOOL_RESULT_BYTES, "{}", text.len());
@@ -550,22 +569,25 @@ mod tests {
         assert_eq!(page["holder_too_large"], true);
     }
 
-    /// Each page of `level`, each within the budget: the first 12 bytes of
-    /// each address it lists, its `too_large` and its `next`.
-    fn spelled(level: &Level) -> Vec<(Vec<String>, u64, Option<String>)> {
-        let pages = pages(level).into_iter().map(|(text, page)| {
-            assert!(text.len() <= MAX_TOOL_RESULT_BYTES, "{}", text.len());
-            let children = page["children"].as_array().unwrap().iter();
-            let listed = children.map(|child| {
-                let address = child["address"].as_str().unwrap();
-                address.chars().take(12).collect()
+    /// Each page of a level of `children`, each within the budget: the
+    /// first 12 bytes of each address it lists, its `too_large` and its
+    /// `next`.
+    fn spelled(children: &[Child]) -> Vec<(Vec<String>, u64, Option<String>)> {
+        let pages = pages_of(directory(), children)
+            .into_iter()
+            .map(|(text, page)| {
+                assert!(text.len() <= MAX_TOOL_RESULT_BYTES, "{}", text.len());
+                let children = page["children"].as_array().unwrap().iter();
+                let listed = children.map(|child| {
+                    let address = child["address"].as_str().unwrap();
+                    address.chars().take(12).collect()
+                });
+                let too_large = page.get("too_large").map_or(0, |n| n.as_u64().unwrap());
+                let next = page
+                    .get("next")
+                    .map(|next| next.as_str().unwrap().to_owned());
+                (listed.collect(), too_large, next)
             });
-            let too_large = page.get("too_large").map_or(0, |n| n.as_u64().unwrap());
-            let next = page
-                .get("next")
-                .map(|next| next.as_str().unwrap().to_owned());
-            (listed.collect(), too_large, next)
-        });
         pages.collect()
     }
 
@@ -579,7 +601,7 @@ mod tests {
     fn a_child_too_large_for_any_page_is_counted_and_the_page_lists_on_past_it() {
         let children = vec![file("a", 0), unnamed(), file("c", 0)];
 
-        let pages = spelled(&level(children));
+        let pages = spelled(&children);
 
         let a = |name: &str| vec![name.to_owned()];
         let listed = [a("a"), a("c")].concat();
@@ -590,7 +612,7 @@ mod tests {
     fn a_page_that_fills_past_a_child_too_large_for_any_page_names_the_child_after_it() {
         let children = vec![file("a", 60), unnamed(), file("c", 40)];
 
-        let pages = spelled(&level(children));
+        let pages = spelled(&children);
 
         let a = |name: &str| vec![name.to_owned()];
         assert_eq!(
@@ -613,7 +635,7 @@ mod tests {
         };
         let children = vec![file(&deep, 0), big];
 
-        let pages = spelled(&level(children));
+        let pages = spelled(&children);
 
         let first: String = deep.chars().take(12).collect();
         assert_eq!(
@@ -625,9 +647,45 @@ mod tests {
         );
     }
 
+    /// A crate of 3000 files under `src/`, each declaring the next: the
+    /// record of a child at depth `n` holds a module path of `n` segments.
+    #[test]
+    fn a_page_builds_the_records_of_the_children_it_reaches_and_of_no_other() {
+        let chain = crate::code::testing::module_chain(3000);
+        let files: Vec<(&str, &str)> = chain
+            .iter()
+            .map(|(p, t)| (p.as_str(), t.as_str()))
+            .collect();
+        let facts = crate::code::testing::facts(&files, &[]);
+        let tree = CodeTree::of(&facts, []);
+        let state = crate::store::testing::empty_state();
+        let level = crate::sources::level_in(&tree, &state, Some("src")).unwrap();
+
+        level.read(|level| {
+            let first = page(level.clone(), None).unwrap();
+            let next = first.next.as_deref().unwrap();
+            let left = level.addresses.iter().position(|address| *address == next);
+            let left = left.unwrap();
+            let reached = |at: usize| {
+                assert!(at <= left, "the record of {at} built past {left}");
+                (level.child)(at)
+            };
+            let bounded = page(
+                Level {
+                    child: &reached,
+                    ..level.clone()
+                },
+                None,
+            );
+            assert_eq!(to_value(&bounded.unwrap()), to_value(&first));
+        });
+    }
+
     #[test]
     fn a_page_from_an_address_that_is_no_child_of_the_level_is_refused_naming_it() {
-        let refused = page(level(vec![file("a", 0)]), Some("gone")).err().unwrap();
+        let refused = level_of(directory(), &[file("a", 0)], |level| {
+            page(level, Some("gone")).err().unwrap()
+        });
 
         let payload = serde_json::to_value(&refused).unwrap();
         assert_eq!(payload["kind"], "invalid_argument");

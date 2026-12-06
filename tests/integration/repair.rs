@@ -232,7 +232,7 @@ fn a_stale_anchor_with_no_repair_is_listed_as_left() {
     let vanished = text.replace("\"moved\"", "\"vanished\"");
     project.write("decisions/moved-rule.toml", &vanished);
     project.write(
-        "decisions/planned-rule.toml",
+        "decisions/drafted-rule.toml",
         &vanished.replace("status = \"accepted\"", "status = \"proposed\""),
     );
     let (mut client, _) = McpClient::connect(&project);

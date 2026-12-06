@@ -1,19 +1,20 @@
 component = "tools"
-choice = "After it releases the lock, apply lists the accepted decisions a batch changed, the anchors it gave that other decisions have, and the likely duplicates"
-reason = "An agent records a design before it reads every decision on its code, so the result names what the batch shares with the graph. The handler reads the graph after the lock, so a slow lookup blocks no other writer. An anchor is shared when another decision already has the same file and symbol. Likely duplicates are the three nearest decisions of each decision whose choice or reason the batch wrote. The lists fill the room the result leaves, in that order, and count what they leave out."
+choice = "After it releases the lock, apply lists the accepted decisions a batch changed, the anchors it gave that other decisions have or that git ignores, and the likely duplicates"
+reason = "An agent records a design before it reads every decision on its code, so the result names what the batch shares with the graph. The handler reads the graph after the lock, so a slow lookup blocks no other writer. An anchor is shared when another decision already has the same file and symbol. An anchor on a path git ignores only warns, as no clone holds it: a file at or below an ignored place, and a directory whose files git ignores, which resolves nowhere. The walk's own ignore listing judges both, so the warning says what check then says, one process and none when the batch gives no anchor. Likely duplicates are the three nearest decisions of each decision whose choice or reason the batch wrote. The lists fill the room the result leaves, in that order, and count what they leave out."
 alternatives = [
     "Collide by reach, a directory or a file above another anchor: every new decision of an area would list every decision of it",
     "Resolve each anchor to its symbol, so two spellings of one symbol collide: every write would read the code tree",
     "Look for duplicates in Writer::apply: store would import lint, and the lookup would keep the lock past LOCK_TIMEOUT",
+    "Refuse an anchor on a path git ignores: a local, ignored file can be a real anchor in a shared graph, which serves one machine",
 ]
-status = "accepted"
-accepted_via = "elicitation"
-origin = "decision cleanup"
+status = "proposed"
+origin = "an anchor's verdict agrees across checkouts"
 created = "2026-12-03T10:42:05.212719431Z"
 anchors = [
     { file = "src/store/apply/edit.rs", symbol = "Edit::given_anchors" },
     { file = "src/tools/apply/collisions.rs", symbol = "accepted_changed" },
     { file = "src/tools/apply/collisions.rs", symbol = "found" },
+    { file = "src/tools/apply/collisions.rs", symbol = "ignored_anchors" },
     { file = "src/tools/apply/collisions.rs", symbol = "likely_duplicates" },
     { file = "src/tools/apply/collisions.rs", symbol = "shared_anchors" },
     { file = "src/tools/apply/collisions.rs", symbol = "written" },
@@ -28,5 +29,19 @@ depends_on = [
 ]
 
 [proof.test]
+file = "tests/integration/apply.rs"
+symbol = "the_collisions_of_a_batch_match_golden_over_both_surfaces"
+
+[accepted_text]
+choice = "After it releases the lock, apply lists the accepted decisions a batch changed, the anchors it gave that other decisions have, and the likely duplicates"
+reason = "An agent records a design before it reads every decision on its code, so the result names what the batch shares with the graph. The handler reads the graph after the lock, so a slow lookup blocks no other writer. An anchor is shared when another decision already has the same file and symbol. Likely duplicates are the three nearest decisions of each decision whose choice or reason the batch wrote. The lists fill the room the result leaves, in that order, and count what they leave out."
+alternatives = [
+    "Collide by reach, a directory or a file above another anchor: every new decision of an area would list every decision of it",
+    "Resolve each anchor to its symbol, so two spellings of one symbol collide: every write would read the code tree",
+    "Look for duplicates in Writer::apply: store would import lint, and the lookup would keep the lock past LOCK_TIMEOUT",
+]
+accepted_via = "elicitation"
+
+[accepted_text.proof.test]
 file = "tests/integration/apply.rs"
 symbol = "the_collisions_of_a_batch_match_golden_over_both_surfaces"

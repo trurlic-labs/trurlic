@@ -385,7 +385,9 @@ fn a_likely_duplicate_warns_over_both_surfaces() {
 
 /// Four accepted decisions, each with a reason of its own: `sign-tokens`
 /// on `src/auth.rs::sign`, `rotate-keys` on `src/keys.rs`, `log-access` on
-/// `src/log.rs` and `expire-sessions` on `src/session.rs`.
+/// `src/log.rs` and `expire-sessions` on `src/session.rs`; git ignores
+/// `gen/`, which holds `gen/keys.rs`, and `logs/run.log`, all `logs/`
+/// holds.
 fn accepted_four() -> Project {
     let project = Project::init();
     for (name, choice, reason, anchor) in [
@@ -421,6 +423,9 @@ fn accepted_four() -> Project {
         );
         project.write(&format!("decisions/{name}.toml"), &text);
     }
+    project.source(".gitignore", "gen/\n*.log\n");
+    project.source("gen/keys.rs", "");
+    project.source("logs/run.log", "");
     project.run_ok(&["fmt"]);
     project
 }
@@ -428,7 +433,8 @@ fn accepted_four() -> Project {
 /// A batch with one collision of each kind on [`accepted_four`]: a record
 /// on the symbol `sign-tokens` holds, a revision of that accepted
 /// decision's choice, a record restating `rotate-keys` on a file of its
-/// own, and a remove and a merge of the other two accepted decisions.
+/// own, on a file git ignores and on a directory whose files it ignores,
+/// and a remove and a merge of the other two accepted decisions.
 fn colliding() -> Value {
     json!({ "origin": "token checks", "ops": [
         {
@@ -444,7 +450,10 @@ fn colliding() -> Value {
         {
             "op": "record", "name": "rotate-keys-weekly", "component": "project",
             "choice": "Rotate keys weekly", "reason": "A leaked key expires within a week",
-            "alternatives": ["Never rotate: rejected"], "anchors": [{ "file": "src/rotate.rs" }],
+            "alternatives": ["Never rotate: rejected"],
+            "anchors": [
+                { "file": "src/rotate.rs" }, { "file": "gen/keys.rs" }, { "file": "logs" },
+            ],
         },
         { "op": "remove", "name": "log-access" },
         { "op": "merge", "survivor": "sign-tokens", "absorbed": "expire-sessions" },
@@ -453,8 +462,9 @@ fn colliding() -> Value {
 
 /// `apply` lists one collision of each kind, over MCP as JSON and from a
 /// file as warnings on stderr: an anchor another decision holds spelled
-/// alike, an accepted decision revised, removed and merged, and a likely
-/// duplicate.
+/// alike, an accepted decision revised, removed and merged, a likely
+/// duplicate, and an anchor on a file git ignores and one on a directory
+/// whose files it ignores.
 #[test]
 fn the_collisions_of_a_batch_match_golden_over_both_surfaces() {
     let over_mcp = accepted_four();
@@ -465,7 +475,12 @@ fn the_collisions_of_a_batch_match_golden_over_both_surfaces() {
     let output = from_file.apply(&colliding(), &[]);
 
     let collisions = &answer["collisions"];
-    let kinds = ["accepted_changed", "shared_anchors", "likely_duplicates"];
+    let kinds = [
+        "accepted_changed",
+        "shared_anchors",
+        "likely_duplicates",
+        "ignored_anchors",
+    ];
     for kind in kinds {
         assert!(collisions[kind].is_array(), "{kind}: {answer}");
     }

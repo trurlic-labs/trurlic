@@ -4,19 +4,21 @@ use crate::code::index::file::{
     Binders, Definition, Doc, FileIndex, IndexFault, Indexed, ModuleFile, RustFacts,
 };
 use crate::code::index::import::{
-    Before, Binds, FirstStep, Import, ImportKind, Lead, LocalBinding, LocalBound, PathStep,
-    ReadFrom,
+    Before, Binds, FirstStep, Import, ImportKind, Invocation, Lead, LocalBinding, LocalBound,
+    PathStep, ReadFrom,
 };
+use crate::code::index::kinds::Role;
 use crate::code::index::manifest::{
-    Dependency, DependencySource, Manifest, Package, WorkspaceDependency,
+    Dependency, DependencySource, Manifest, Package, PackageEdition, Target, TargetKind,
+    WorkspaceDependency,
 };
 use crate::code::index::scope::{Scope, ScopeId};
 use crate::code::index::span::{Span, SpanHash};
 use crate::code::index::symbol::Segment;
 
 use super::codes::{
-    dependency_kind_code, doc_code, kind_code, role_code, self_type_code, test_mark_code,
-    visibility_code,
+    WORKSPACE_EDITION, dependency_kind_code, doc_code, edition_code, kind_code, role_code,
+    self_type_code, target_kind_code, test_mark_code, visibility_code,
 };
 use super::room::{DEPTH_BYTES, block};
 
@@ -75,22 +77,31 @@ impl Measure {
         })
     }
 
+    /// `module`, each of its `cfg_attr` paths a value of its collection.
     pub(in crate::code::index) fn module_file(module: &ModuleFile) -> usize {
-        Self::of(size_of::<ModuleFile>(), |out| out.module_file(module))
+        let slots = module
+            .cfg_paths
+            .len()
+            .saturating_mul(size_of::<(String, Role)>());
+        Self::of(size_of::<ModuleFile>().saturating_add(slots), |out| {
+            out.module_file(module);
+        })
     }
 
-    /// `manifest`, each of its dependencies and excluded paths a value of
-    /// its collection.
+    /// `manifest`, each of its targets, discovered kinds, dependencies and
+    /// excluded paths a value of its collection.
     pub(in crate::code::index) fn manifest(manifest: &Manifest) -> usize {
-        let dependencies = manifest
-            .package
-            .as_ref()
-            .map_or(0, |package| package.dependencies.len());
+        let package = manifest.package.as_ref();
+        let targets = package.map_or(0, |package| package.targets.len());
+        let discovery = package.map_or(0, |package| package.discovery.len());
+        let dependencies = package.map_or(0, |package| package.dependencies.len());
         let workspace = manifest.workspace.as_ref();
         let inherited = workspace.map_or(0, |workspace| workspace.dependencies.len());
         let excluded = workspace.map_or(0, |workspace| workspace.exclude.len());
-        let slots = dependencies
-            .saturating_mul(size_of::<Dependency>())
+        let slots = targets
+            .saturating_mul(size_of::<Target>())
+            .saturating_add(discovery.saturating_mul(size_of::<(TargetKind, bool)>()))
+            .saturating_add(dependencies.saturating_mul(size_of::<Dependency>()))
             .saturating_add(inherited.saturating_mul(size_of::<WorkspaceDependency>()))
             .saturating_add(excluded.saturating_mul(size_of::<String>()));
         Self::of(slots, |out| out.manifest(manifest))
@@ -106,6 +117,10 @@ impl Measure {
 
     pub(in crate::code::index) fn import(import: &Import) -> usize {
         Self::of(size_of::<Import>(), |out| out.import(import))
+    }
+
+    pub(in crate::code::index) fn invocation(invocation: &Invocation) -> usize {
+        Self::of(size_of::<Invocation>(), |out| out.invocation(invocation))
     }
 
     /// The box a file's [`Binders`] take, once.
@@ -221,9 +236,9 @@ impl<S: Sink> Writer<S> {
     }
 
     /// An index, in the order a read takes it: its scopes, definitions,
-    /// module files, steps, imports, macro modules, local scopes, local
-    /// bindings and first steps, its file's doc,
-    /// then its manifest.
+    /// module files, steps, imports, macro invocations, macro modules,
+    /// local scopes, local bindings and first steps, its file's doc, then
+    /// its manifest.
     fn index(&mut self, index: &FileIndex) {
         self.number(index.scopes.len());
         for scope in &index.scopes {
@@ -246,6 +261,10 @@ impl<S: Sink> Writer<S> {
         self.number(index.rust.imports.len());
         for import in &index.rust.imports {
             self.import(import);
+        }
+        self.number(index.rust.invocations.len());
+        for invocation in &index.rust.invocations {
+            self.invocation(invocation);
         }
         self.binders(&index.rust);
         self.byte(doc_code(index.doc.as_ref()));
@@ -283,6 +302,7 @@ impl<S: Sink> Writer<S> {
                 for path in &workspace.exclude {
                     self.text(path);
                 }
+                self.byte(edition_code(workspace.edition));
             }
         }
     }
@@ -290,8 +310,21 @@ impl<S: Sink> Writer<S> {
     fn package(&mut self, package: &Package) {
         self.optional_text(package.name.as_deref());
         self.optional_text(package.workspace.as_deref());
-        self.optional_text(package.library_name.as_deref());
-        self.optional_text(package.library_path.as_deref());
+        self.byte(match package.edition {
+            PackageEdition::Own(edition) => edition_code(edition),
+            PackageEdition::Workspace => WORKSPACE_EDITION,
+        });
+        self.number(package.targets.len());
+        for target in &package.targets {
+            self.byte(target_kind_code(target.kind));
+            self.optional_text(target.name.as_deref());
+            self.optional_text(target.path.as_deref());
+        }
+        self.number(package.discovery.len());
+        for (kind, on) in &package.discovery {
+            self.byte(target_kind_code(*kind));
+            self.byte(u8::from(*on));
+        }
         self.number(package.dependencies.len());
         for dependency in &package.dependencies {
             self.byte(dependency_kind_code(dependency.kind));
@@ -360,10 +393,18 @@ impl<S: Sink> Writer<S> {
         }
     }
 
+    /// A module file: its scope, a byte of its role in bit 0 and its
+    /// `#[macro_use]` in bit 1, then its paths, each a `cfg_attr` names
+    /// with a byte of its file's role.
     fn module_file(&mut self, module: &ModuleFile) {
         self.number(module.scope.at());
-        self.byte(role_code(module.role));
+        self.byte(role_code(module.role) | u8::from(module.macro_use) << 1);
         self.optional_text(module.path.as_deref());
+        self.number(module.cfg_paths.len());
+        for (path, role) in &module.cfg_paths {
+            self.text(path);
+            self.byte(role_code(*role));
+        }
     }
 
     /// A step: a byte 0 and the scope of the module its path starts in,
@@ -383,9 +424,10 @@ impl<S: Sink> Writer<S> {
     }
 
     /// An import: its last step and its line, a byte of its role in bit 0,
-    /// its kind in bits 1 and 2 and its lead in bits 3 and 4, then for a
-    /// `use` leaf or an `extern crate` what it binds: a byte 0 for its last segment, 1 and the
-    /// alias, 2 for nothing, or 3 for a glob.
+    /// its kind in bits 1 and 2, its lead in bits 3 and 4 and whether a
+    /// macro is invoked by it in bit 5, then for a `use` leaf or an
+    /// `extern crate` what it binds: a byte 0 for its last segment, 1 and
+    /// the alias, 2 for nothing, or 3 for a glob.
     fn import(&mut self, import: &Import) {
         self.number(import.last);
         self.number(import.line);
@@ -400,7 +442,8 @@ impl<S: Sink> Writer<S> {
             Lead::Unresolvable => 1,
             Lead::Name => 2,
         };
-        self.byte(role_code(import.role) | kind << 1 | lead << 3);
+        let invoked = u8::from(import.invoked);
+        self.byte(role_code(import.role) | kind << 1 | lead << 3 | invoked << 5);
         match binds {
             None => {}
             Some(Binds::Last) => self.byte(0),
@@ -411,6 +454,13 @@ impl<S: Sink> Writer<S> {
             Some(Binds::Nothing) => self.byte(2),
             Some(Binds::Glob) => self.byte(3),
         }
+    }
+
+    /// A macro invocation: its name, its line and a byte of its role.
+    fn invocation(&mut self, invocation: &Invocation) {
+        self.text(&invocation.name);
+        self.number(invocation.line);
+        self.byte(role_code(invocation.role));
     }
 
     /// What binds a path's first name past `rust`'s modules' items and

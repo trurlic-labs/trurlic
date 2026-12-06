@@ -8,7 +8,7 @@ use std::collections::BTreeSet;
 
 use crate::code::{
     self, CodeTree, Crate, DependencyKind, Edge, Endpoint, Module, Node, Shape, Standing,
-    TargetRoot, Unresolved, address_of,
+    TargetKind, Unresolved, address_of,
 };
 
 /// What a node is beside its path.
@@ -57,7 +57,7 @@ impl NodeKind {
     }
 }
 
-/// The kind of cargo target a file is the root of ([`TargetRoot`]).
+/// The kind of cargo target a file is the root of ([`TargetKind`]).
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub(crate) enum CargoTarget {
     Lib,
@@ -89,14 +89,14 @@ impl CargoTarget {
         }
     }
 
-    const fn of(target: TargetRoot) -> Self {
+    const fn of(target: TargetKind) -> Self {
         match target {
-            TargetRoot::Lib => Self::Lib,
-            TargetRoot::Bin => Self::Bin,
-            TargetRoot::Build => Self::Build,
-            TargetRoot::Test => Self::Test,
-            TargetRoot::Bench => Self::Bench,
-            TargetRoot::Example => Self::Example,
+            TargetKind::Lib => Self::Lib,
+            TargetKind::Bin => Self::Bin,
+            TargetKind::Build => Self::Build,
+            TargetKind::Test => Self::Test,
+            TargetKind::Bench => Self::Bench,
+            TargetKind::Example => Self::Example,
         }
     }
 }

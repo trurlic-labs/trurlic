@@ -10,8 +10,8 @@ use std::ops::Range;
 
 use super::units::Leaves;
 use crate::code::index::{
-    Binders, Definition, Doc, FileIndex, FirstStep, Import, IndexFault, Lines, LocalBinding,
-    ModuleFile, PathStep, ScopeId, ScopeTree, Span, SpanHash, What,
+    Binders, Definition, Doc, FileIndex, FirstStep, Import, IndexFault, Invocation, Lines,
+    LocalBinding, ModuleFile, PathStep, ScopeId, ScopeTree, Span, SpanHash, What,
 };
 
 /// The hash a definition holds until the end of the walk.
@@ -134,6 +134,12 @@ impl<'t> TreeIndex<'t> {
     pub(super) fn add_import(&mut self, import: Import) -> Result<(), IndexFault> {
         self.scopes.admit_import(&import)?;
         self.index.rust.imports.push(import);
+        Ok(())
+    }
+
+    pub(super) fn add_invocation(&mut self, invocation: Invocation) -> Result<(), IndexFault> {
+        self.scopes.admit_invocation(&invocation)?;
+        self.index.rust.invocations.push(invocation);
         Ok(())
     }
 

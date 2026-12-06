@@ -8,48 +8,72 @@
 //! Each is made from what the shell hands in ([`CodeFacts`]), after every
 //! file's own index, so a file's cached index stays a function of its
 //! kind and bytes alone.
+//!
+//! Its parts depend one way, each naming only the parts before it: the
+//! paths of a tree (`path.rs`), what the manifests state (`crates/`), the
+//! `mod` walk (`modules/`), what the shell hands in and what an anchor
+//! names in it (`anchors/`), where each path a file writes leads
+//! (`imports/`), the code tree (`tree/`) and a rule over its edges judged
+//! (`rules/`).
 
-mod code_facts;
-mod coverage;
-mod crate_graph;
+mod anchors;
 mod crates;
-mod definitions;
-mod entry;
-mod frame;
-mod globs;
-mod held;
 mod imports;
-mod judge;
-mod level;
-mod links;
 mod modules;
-mod names;
-mod node;
-mod packages;
 mod path;
-mod places;
-mod reading;
-mod roles;
-mod rule;
-mod search;
+mod rules;
 mod tree;
-mod twins;
-mod walk;
 
-pub(crate) use code_facts::Target;
-pub(crate) use code_facts::{Code, CodeFacts, Resolution, Sides};
-pub(crate) use coverage::{Coverage, SymbolAnchor};
-pub(crate) use crate_graph::{Crate, Edge, Endpoint, Standing};
-pub(crate) use crates::MANIFEST;
-pub(crate) use definitions::Member;
-pub(crate) use entry::{Entry, FileFault, ReadFault};
-pub(crate) use frame::{FileDefinition, Impls};
-pub(crate) use judge::Judge;
-pub(crate) use level::{Level, Weights};
+pub(crate) use anchors::{
+    Code, CodeFacts, Entry, FileFault, Member, ReadFault, Resolution, Sides, Target,
+};
+pub(crate) use crates::{Crate, Edge, Endpoint, MANIFEST, Standing};
+pub(crate) use modules::{Module, Unresolved};
+pub(crate) use rules::{Judge, RuleEntries};
 #[cfg(test)]
-pub(crate) use links::Weight;
-pub(crate) use places::{Module, Unresolved};
-pub(crate) use rule::RuleEntries;
-pub(crate) use search::{Found, Hit, Match};
-pub(crate) use tree::{CodeTree, Node, Shape, address_of};
-pub(crate) use walk::TargetRoot;
+pub(crate) use tree::Weight;
+pub(crate) use tree::{
+    CodeTree, Coverage, FileDefinition, Found, Hit, Impls, Level, Match, Node, Shape, SymbolAnchor,
+    Weights, address_of,
+};
+
+#[cfg(test)]
+pub(crate) mod tests {
+    use std::path::Path;
+
+    use crate::purity::Crate;
+
+    /// The parts of the code facts, each after every part its code may
+    /// name.
+    pub(crate) const PARTS: [&str; 7] = [
+        "path", "crates", "modules", "anchors", "imports", "tree", "rules",
+    ];
+
+    /// What every part may name outside the code facts: its layer of the
+    /// code index, with the store's value an anchor is.
+    pub(crate) const OUTSIDE: [&str; 3] = ["code::index", "code::parse", "store::Anchor"];
+
+    /// A part names another's items through that part, never through the
+    /// re-exports of the root, which hide the part an item belongs to, and
+    /// names outside the code facts only [`OUTSIDE`]. `crate::purity`
+    /// states what the check cannot see.
+    #[test]
+    pub(crate) fn each_part_of_the_code_facts_names_only_the_parts_before_it() {
+        let source = Crate::read(Path::new(env!("CARGO_MANIFEST_DIR")));
+        let parts: Vec<String> = PARTS
+            .iter()
+            .map(|part| format!("code::facts::{part}"))
+            .collect();
+        for (index, part) in parts.iter().enumerate() {
+            let within: Vec<&str> = parts[..=index]
+                .iter()
+                .map(String::as_str)
+                .chain(OUTSIDE)
+                .collect();
+
+            let found = source.places_beyond(part, &within);
+
+            assert_eq!(found, Vec::<String>::new(), "{part}");
+        }
+    }
+}

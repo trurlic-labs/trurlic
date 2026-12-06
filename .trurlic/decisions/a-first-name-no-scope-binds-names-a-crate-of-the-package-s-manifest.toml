@@ -1,23 +1,35 @@
 component = "code"
 choice = "A first name that no scope binds names the package's library by its lib name, a normal or build path dependency by its key, else no node"
+reason = "A module names another crate of a workspace by a path, and a rule that missed it would hold falsely. The library's name is lib.name, else the package name with each - as _. A dependency keyed std or core comes before the sysroot crate, as in rustc. An extern crate at a target's root binds its name in every module. A library whose root the walk does not read leaves its node unknown. In an edition 2015 crate a use path, or one led by ::, is read in the crate's root module before the crates."
+alternatives = [
+    "Leave a path led by the package's own name unknown: each package with a library and a binary would leave its rules undecided",
+    "Read the library's name only from the package name: a separate lib.name would make every path it leads name nothing",
+]
+status = "proposed"
+origin = "a 2015-edition crate's paths are read as edition 2015 reads them"
+created = "2026-12-02T16:14:01.293502299Z"
+anchors = [
+    { file = "src/code/facts/crates/packages.rs", symbol = "Packages::goes_by" },
+    { file = "src/code/facts/crates/packages.rs", symbol = "Packages::nodes" },
+    { file = "src/code/facts/crates/packages.rs", symbol = "libraries" },
+    { file = "src/code/facts/imports/extern_prelude.rs", symbol = "Resolver::crates" },
+    { file = "src/code/facts/imports/extern_prelude.rs", symbol = "Resolver::prelude" },
+    { file = "src/code/facts/imports/modules.rs", symbol = "Modules::of" },
+]
+
+[proof.test]
+file = "src/code/facts/rules/names.rs"
+symbol = "tests::a_name_no_scope_binds_names_the_dependency_its_package_spells_so"
+
+[accepted_text]
+choice = "A first name that no scope binds names the package's library by its lib name, a normal or build path dependency by its key, else no node"
 reason = "A module names another crate of a workspace by a path, and a rule that missed it would hold falsely. The library's name is lib.name, else the package name with each - as _. A dependency keyed std or core comes before the sysroot crate, as in rustc. An extern crate at a target's root binds its name in every module. A library whose lib.path is not src/lib.rs leaves its node unknown."
 alternatives = [
     "Leave a path led by the package's own name unknown: each package with a library and a binary would leave its rules undecided",
     "Read the library's name only from the package name: a separate lib.name would make every path it leads name nothing",
 ]
-status = "accepted"
 accepted_via = "elicitation"
-origin = "decision cleanup"
-created = "2026-12-02T16:14:01.293502299Z"
-anchors = [
-    { file = "src/code/facts/modules.rs", symbol = "Modules::of" },
-    { file = "src/code/facts/packages.rs", symbol = "Packages::goes_by" },
-    { file = "src/code/facts/packages.rs", symbol = "Packages::nodes" },
-    { file = "src/code/facts/packages.rs", symbol = "libraries" },
-    { file = "src/code/facts/reading.rs", symbol = "Resolver::crates" },
-    { file = "src/code/facts/reading.rs", symbol = "Resolver::prelude" },
-]
 
-[proof.test]
-file = "src/code/facts/reading.rs"
+[accepted_text.proof.test]
+file = "src/code/facts/rules/names.rs"
 symbol = "tests::a_name_no_scope_binds_names_the_dependency_its_package_spells_so"

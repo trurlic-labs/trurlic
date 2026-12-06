@@ -12,7 +12,7 @@ rules: 9 decision(s) hold one; governing: 4 broken, 2 with an unknown node, 2 un
   held `held`
   broken `mixed` (error)
     `src/a.rs:1` names `src/b.rs`, outside what `src/a.rs` may name
-    unknown: 1 `unread_language`
+    what `scripts/tool.py` names is unknown, `unread_language`
   broken `planned` (note)
     `src/a.rs:1` names `src/b.rs`, outside what `src/a.rs` may name
   broken `revised` (error)
@@ -21,9 +21,10 @@ rules: 9 decision(s) hold one; governing: 4 broken, 2 with an unknown node, 2 un
   unknown_node `revised`, revised rule (note)
     `src/nowhere` is no node of the code tree
   undecided `undecided` (warning)
-    unknown: 1 `unread_language`
+    what `scripts/tool.py` names is unknown, `unread_language`
+    what `src/d.rs:3` names by `crate::$m::run` is unknown, `unknown_name`
   undecided `undecided-planned` (note)
-    unknown: 1 `unread_language`
+    what `scripts/tool.py` names is unknown, `unread_language`
   unknown_node `unknown` (error)
     `src/gone.rs` is no node of the code tree
   unknown_node `unknown-proposed` (note)

@@ -78,7 +78,8 @@
           "undecided": [
             {
               "cause": "unread_language",
-              "count": 1
+              "file": "scripts/tool.py",
+              "node": "scripts"
             }
           ],
           "unknown_nodes": []
@@ -146,7 +147,15 @@
           "undecided": [
             {
               "cause": "unread_language",
-              "count": 1
+              "file": "scripts/tool.py",
+              "node": "scripts"
+            },
+            {
+              "cause": "unknown_name",
+              "file": "src/d.rs",
+              "line": 3,
+              "name": "crate::$m::run",
+              "node": "src/d.rs"
             }
           ],
           "unknown_nodes": []
@@ -162,7 +171,8 @@
           "undecided": [
             {
               "cause": "unread_language",
-              "count": 1
+              "file": "scripts/tool.py",
+              "node": "scripts"
             }
           ],
           "unknown_nodes": []

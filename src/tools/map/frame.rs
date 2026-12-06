@@ -3,7 +3,8 @@
 //!
 //! A frame's items are one order: each decision the frame names with its
 //! choice, the decisions on the file whole, the symbol anchors on it that
-//! cover no line, the line ranges, then the definitions. A page lists them
+//! cover no line, the line ranges, the definitions, then the imports that
+//! resolve to no file. A page lists them
 //! from a position while they fit beside what it leaves out, and `next`
 //! names the position of the first item
 //! after it, so a walk from `next` to `next` lists each item once. A type
@@ -15,7 +16,7 @@ use crate::budget::MAX_TOOL_RESULT_BYTES;
 use crate::lint::anchors::{AnchorFinding, Unasked};
 use crate::sources::{
     self, AnchoredDecision, DEFINITION_KINDS, Doc, FileDefinition, Frame, ImplBlock, Impls,
-    IndexState, LineRange, ListedDecision, UnspannedAnchor, VISIBILITIES,
+    IndexState, LineRange, ListedDecision, UnresolvedImport, UnspannedAnchor, VISIBILITIES,
 };
 use crate::store::{ProjectState, StatusName, Store};
 use crate::tools::paging::{cut, fill, position};
@@ -38,8 +39,8 @@ pub(crate) static FRAME: ToolSpec<FrameArgs, FramePage> = ToolSpec {
 };
 
 const DESCRIPTION: &str = "One file of the code tree: its lines, whether the index read it, the \
-decisions on it, each with its choice, and on its line ranges, and its definitions, paged from \
-`from_position`.";
+decisions on it, each with its choice, and on its line ranges, its definitions, and its imports \
+that resolve to no file, paged from `from_position`.";
 
 /// The arguments of `map_frame`, and of `trurlic map --frame`.
 #[derive(Debug)]
@@ -90,6 +91,7 @@ enum Item {
     Unspanned(UnspannedAnchor),
     Range(LineRange),
     Definition(FileDefinition),
+    Unresolved(UnresolvedImport),
 }
 
 /// The page of the frame of the file at `arguments.file` that starts at
@@ -115,23 +117,7 @@ fn no_file(file: &str) -> ToolError {
 /// The page of `frame` from the position `from`, the argument
 /// `from_position`.
 fn page(mut frame: Frame, from: Option<usize>) -> Outcome<FramePage> {
-    let decisions = std::mem::take(&mut frame.decisions)
-        .into_iter()
-        .map(Item::Decision);
-    let on_file = std::mem::take(&mut frame.on_file)
-        .into_iter()
-        .map(Item::OnFile);
-    let unspanned = std::mem::take(&mut frame.unspanned_anchors);
-    let ranges = std::mem::take(&mut frame.ranges)
-        .into_iter()
-        .map(Item::Range);
-    let definitions = std::mem::take(&mut frame.definitions);
-    let items: Vec<Item> = decisions
-        .chain(on_file)
-        .chain(unspanned.into_iter().map(Item::Unspanned))
-        .chain(ranges)
-        .chain(definitions.into_iter().map(Item::Definition))
-        .collect();
+    let items = items(&mut frame);
     let total = items.len();
     let start = position(from, total)?;
     let mut page = FramePage {
@@ -142,18 +128,35 @@ fn page(mut frame: Frame, from: Option<usize>) -> Outcome<FramePage> {
         next: Some(usize::MAX),
     };
     let room = MAX_TOOL_RESULT_BYTES.saturating_sub(json_len(&to_value(&page)));
-    let pending = items.into_iter().skip(start).rev();
-    let mut pending: Vec<(Item, usize)> = pending.map(|item| (item, room)).collect();
-    let filled = fill(&mut pending, fitted, |item, previous| {
+    let pending = items.into_iter().skip(start).map(|item| (item, room));
+    let filled = fill(pending, fitted, |item, previous| {
         let after = previous.is_some_and(|previous| same_list(previous, item));
         bytes(item) + usize::from(after)
     });
     page.too_large = filled.too_large;
-    page.omitted = pending.len();
     let after = start + filled.listed.len() + filled.too_large;
+    page.omitted = total - after;
     page.next = (page.omitted > 0).then_some(after);
     filled.listed.into_iter().for_each(|item| page.list(item));
     Ok(page)
+}
+
+/// The items of `frame`, taken out of its lists, in the frame's order.
+fn items(frame: &mut Frame) -> Vec<Item> {
+    let decisions = std::mem::take(&mut frame.decisions);
+    let on_file = std::mem::take(&mut frame.on_file);
+    let unspanned = std::mem::take(&mut frame.unspanned_anchors);
+    let ranges = std::mem::take(&mut frame.ranges);
+    let definitions = std::mem::take(&mut frame.definitions);
+    let unresolved = std::mem::take(&mut frame.unresolved_imports);
+    let items = decisions.into_iter().map(Item::Decision);
+    items
+        .chain(on_file.into_iter().map(Item::OnFile))
+        .chain(unspanned.into_iter().map(Item::Unspanned))
+        .chain(ranges.into_iter().map(Item::Range))
+        .chain(definitions.into_iter().map(Item::Definition))
+        .chain(unresolved.into_iter().map(Item::Unresolved))
+        .collect()
 }
 
 impl FramePage {
@@ -166,6 +169,7 @@ impl FramePage {
             Item::Unspanned(anchor) => frame.unspanned_anchors.push(anchor),
             Item::Range(range) => frame.ranges.push(range),
             Item::Definition(definition) => frame.definitions.push(definition),
+            Item::Unresolved(import) => frame.unresolved_imports.push(import),
         }
     }
 }
@@ -184,6 +188,7 @@ fn bytes(item: &Item) -> usize {
         Item::Unspanned(anchor) => to_value(anchor),
         Item::Range(range) => to_value(range),
         Item::Definition(definition) => to_value(definition),
+        Item::Unresolved(import) => to_value(import),
     };
     json_len(&value)
 }
@@ -223,10 +228,11 @@ impl Output for FramePage {
             page.frame.line_count.as_ref()
         });
         declare_index(fields);
-        let total = "The items of the frame, on every page: the five lists below, over all \
+        let total = "The items of the frame, on every page: the six lists below, over all \
                      pages.";
         fields.required("total", total, &Count, |page| &page.total);
         declare_lists(fields);
+        declare_code(fields);
         let omitted = "The items after the page, when it leaves any out.";
         fields.optional("omitted", omitted, &Count, |page| {
             (page.omitted > 0).then_some(&page.omitted)
@@ -261,7 +267,8 @@ fn declare_index(fields: &mut Shown<'_, FramePage>) {
     fields.optional("cause", cause, &Str, |page| page.frame.cause.as_deref());
 }
 
-/// The lists of a [`FramePage`], each holding the page's items.
+/// The lists of a [`FramePage`] that the decisions give, each holding
+/// the page's items.
 fn declare_lists(fields: &mut Shown<'_, FramePage>) {
     let decisions = "Each decision with an anchor on the file, below it or on a directory above \
                      it, once, with its choice and what the page marks it by: those `on_file`, \
@@ -295,6 +302,11 @@ fn declare_lists(fields: &mut Shown<'_, FramePage>) {
         item: Nested::<LineRange>::new(),
     };
     fields.required("ranges", ranges, &kind, |page| &page.frame.ranges);
+}
+
+/// The lists of a [`FramePage`] that its file's code gives, each holding
+/// the page's items.
+fn declare_code(fields: &mut Shown<'_, FramePage>) {
     let definitions = "Its definitions, in the order of their spans in the file.";
     let kind = Items {
         item: Nested::<FileDefinition>::new(),
@@ -302,6 +314,24 @@ fn declare_lists(fields: &mut Shown<'_, FramePage>) {
     fields.required("definitions", definitions, &kind, |page| {
         &page.frame.definitions
     });
+    let unresolved = "Its Rust imports that resolve to no file, those its level counts in \
+                      `unresolved_imports`, re-exports included. By line, then path.";
+    let kind = Items {
+        item: Nested::<UnresolvedImport>::new(),
+    };
+    fields.required("unresolved_imports", unresolved, &kind, |page| {
+        &page.frame.unresolved_imports
+    });
+}
+
+impl Output for UnresolvedImport {
+    fn declare(fields: &mut Shown<'_, Self>) {
+        let line = "The line of its path's last segment.";
+        fields.required("line", line, &Count, |import| &import.line);
+        let path = "Its path as spelled, a glob's ending `::*` and a macro invoked by name alone \
+                    ending `!`.";
+        fields.required("path", path, &Str, |import| &import.path);
+    }
 }
 
 impl Output for AnchoredDecision {
@@ -518,14 +548,16 @@ mod tests {
         named.map(|(name, _)| name.clone()).collect()
     }
 
-    /// The address of every file of `tree`, its levels walked.
-    fn files(tree: &CodeTree<'_>) -> Vec<String> {
+    /// The address of every file of `tree`, its levels walked, with the
+    /// unresolved imports its level counts.
+    fn files(tree: &CodeTree<'_>) -> Vec<(String, Option<usize>)> {
         let (mut files, mut pending) = (Vec::new(), vec![None]);
+        let state = empty_state();
         while let Some(node) = pending.pop() {
-            let level = crate::sources::level_in(tree, &empty_state(), node.as_deref()).unwrap();
-            for child in level.children {
+            let level = crate::sources::level_in(tree, &state, node.as_deref()).unwrap();
+            for child in level.children() {
                 match child.roles.kind {
-                    NodeKind::File => files.push(child.address),
+                    NodeKind::File => files.push((child.address, child.unresolved_imports)),
                     NodeKind::Directory | NodeKind::Missing => pending.push(Some(child.address)),
                 }
             }
@@ -542,12 +574,13 @@ mod tests {
     /// Every walked file's frame of `facts`, its pages walked from `next`
     /// to `next`: each definition listed once in order, every item
     /// counted, the ranges cutting the file's lines with no gap or overlap,
-    /// each line's decisions those [`covering`] finds, and each decision
-    /// named listed once with its choice. The most pages one frame took.
+    /// each line's decisions those [`covering`] finds, each decision named
+    /// listed once with its choice, and as many unresolved imports as its
+    /// level counts. The most pages one frame took.
     fn walk(facts: &CodeFacts, state: &ProjectState) -> usize {
         let tree = CodeTree::of(facts, []);
         let mut most = 0;
-        for address in files(&tree) {
+        for (address, unresolved) in files(&tree) {
             let path = address.as_str();
             let frame = crate::sources::frame_in(&tree, state, &address, true).unwrap();
             let pages = pages(&frame);
@@ -565,9 +598,12 @@ mod tests {
                 "unspanned_anchors",
                 "ranges",
                 "definitions",
+                "unresolved_imports",
             ];
             let total: usize = items.into_iter().map(|key| listed(key).len()).sum();
             assert_eq!(pages[0]["total"], total, "{path}");
+            let counted = unresolved.unwrap_or(0);
+            assert_eq!(listed("unresolved_imports").len(), counted, "{path}");
             let ranges = listed("ranges");
             let (on_file, unspanned) = (listed("on_file"), listed("unspanned_anchors"));
             let in_ranges = ranges
@@ -648,6 +684,7 @@ mod tests {
             unspanned_anchors: Vec::new(),
             ranges: Vec::new(),
             definitions,
+            unresolved_imports: Vec::new(),
         }
     }
 

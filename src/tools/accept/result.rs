@@ -117,8 +117,9 @@ pub(crate) enum RefusedKind {
     /// Its text is not the one the answer was given to: changed since it
     /// was shown, or the key another decision's.
     Changed,
-    /// Accepted while an anchor or its proof's test is planned.
-    Planned,
+    /// Accepted while an anchor or its proof's test does not resolve in
+    /// the calling tree.
+    Unresolved,
     /// A text of its file breaks its rule: it is not shown.
     TextFault,
     /// What the answer does would break a rule of the graph.
@@ -131,7 +132,7 @@ impl RefusedKind {
         Self::NotWaiting,
         Self::Gone,
         Self::Changed,
-        Self::Planned,
+        Self::Unresolved,
         Self::TextFault,
         Self::Rule,
     ];
@@ -142,7 +143,7 @@ impl RefusedKind {
             Self::NotWaiting => "not_waiting",
             Self::Gone => "gone",
             Self::Changed => "changed",
-            Self::Planned => "planned",
+            Self::Unresolved => "unresolved",
             Self::TextFault => "text_fault",
             Self::Rule => "rule",
         }
@@ -160,9 +161,9 @@ impl Refused {
                 "its text is not the one this answer was given to: answer it again as it reads \
                  now"
             }
-            RefusedKind::Planned => {
-                "an anchor or its proof's test names code not written yet: accept it once the \
-                 code is written"
+            RefusedKind::Unresolved => {
+                "an anchor or its proof's test does not resolve in this tree: accept it once it \
+                 resolves"
             }
             RefusedKind::TextFault => {
                 "a text of its file breaks its rule, so it is not shown: `trurlic check` names \
@@ -304,7 +305,7 @@ impl Output for Refused {
             "`unknown`: no decision has the name; `not_waiting`: nothing of it waits; \
              `gone`: removed since it was shown; `changed`: its text is not the one the \
              answer was given to; \
-             `planned`: an anchor or its proof's test is not written yet; `text_fault`: a text of its \
+             `unresolved`: an anchor or its proof's test does not resolve in this tree; `text_fault`: a text of its \
              file breaks its rule, which `trurlic check` names, so it is not shown; `rule`: the answer would break a rule of the graph.",
             &Tag {
                 all: &RefusedKind::ALL,

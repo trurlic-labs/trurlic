@@ -1,6 +1,7 @@
 //! The one way into an index: every resolver enters its scopes and
 //! admits its definitions, with their docs, its module files, its
-//! imports and their steps, its file's doc and its manifest through the
+//! imports and their steps, its macro invocations, its file's doc and its
+//! manifest through the
 //! scope tree, which charges each what its entry costs against the room
 //! of the file ([`encoding::room_of`]), so no rule of any resolver can
 //! make an index outgrow its file, and refuses a scope whose path runs
@@ -9,7 +10,7 @@
 
 use super::encoding::{self, Measure};
 use super::file::{Definition, Doc, FileKind, IndexFault, ModuleFile};
-use super::import::{FirstStep, Import, LocalBinding, PathStep};
+use super::import::{FirstStep, Import, Invocation, LocalBinding, PathStep};
 use super::manifest::Manifest;
 use super::scope::{MAX_NESTING, Scope, ScopeId};
 use super::span::Span;
@@ -101,6 +102,13 @@ impl ScopeTree {
         self.charge(Measure::import(import))
     }
 
+    pub(in crate::code) fn admit_invocation(
+        &mut self,
+        invocation: &Invocation,
+    ) -> Result<(), IndexFault> {
+        self.charge(Measure::invocation(invocation))
+    }
+
     pub(in crate::code) fn admit_binders(&mut self) -> Result<(), IndexFault> {
         self.charge(Measure::binders())
     }
@@ -185,6 +193,7 @@ mod tests {
             workspace: Some(crate::code::index::Workspace {
                 dependencies: Vec::new(),
                 exclude: vec![path.to_owned()],
+                edition: None,
             }),
         };
         let room = encoding::room_of(FileKind::Toml, 2);

@@ -56,8 +56,10 @@ impl Args for MapArgs {
 /// `arguments.from`.
 fn map(store: &Store, state: &ProjectState, arguments: MapArgs) -> Outcome<Page> {
     let MapArgs { node, from } = arguments;
-    let level = sources::level(store, state, node.as_deref()).map_err(|no| no_node(no.address))?;
-    page(level, from.as_deref())
+    let page = sources::level(store, state, node.as_deref(), |level| {
+        page(level, from.as_deref())
+    });
+    page.map_err(|no| no_node(no.address))?
 }
 
 /// The refusal of `address`, which names no node of the code tree.

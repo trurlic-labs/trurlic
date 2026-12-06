@@ -30,15 +30,14 @@ pub(crate) use facts::Weight;
 pub(crate) use facts::{
     Code, CodeFacts, CodeTree, Coverage, Crate, Edge, Endpoint, Entry, FileDefinition, FileFault,
     Found, Hit, Impls, Judge, Level, MANIFEST, Match, Member, Module, Node, ReadFault, Resolution,
-    RuleEntries, Shape, Sides, Standing, SymbolAnchor, Target, TargetRoot, Unresolved, Weights,
-    address_of,
+    RuleEntries, Shape, Sides, Standing, SymbolAnchor, Target, Unresolved, Weights, address_of,
 };
 #[cfg(test)]
 pub(crate) use index::SpanHash;
 pub(crate) use index::{
     DefinitionKind, DependencyKind, Doc, FileKind, HASH_SCHEME, IndexFault, Indexed,
-    MAX_SOURCE_BYTES, Role, TestMark, Visibility, decode as decode_index, encode as encode_index,
-    line_count, max_entry_bytes,
+    MAX_SOURCE_BYTES, Role, TargetKind, TestMark, Visibility, decode as decode_index,
+    encode as encode_index, line_count, max_entry_bytes,
 };
 pub(crate) use parse::{
     BlankMacros, Defines, FileMacros, Lexed, decode_lexed, encode_lexed, grammar_identity_of,
@@ -67,6 +66,8 @@ pub(crate) mod tests {
     use std::path::Path;
 
     use crate::purity::{AllowList, Crate};
+
+    pub(crate) use super::facts::tests as facts;
 
     /// What the code index may name: the store's value type an anchor is,
     /// a few items of `std` that hold no path, its parser, its grammars, its

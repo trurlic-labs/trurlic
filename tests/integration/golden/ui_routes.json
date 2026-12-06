@@ -144,13 +144,13 @@
                 "type": "string"
               },
               "kind": {
-                "description": "`unknown`: no decision has the name; `not_waiting`: nothing of it waits; `gone`: removed since it was shown; `changed`: its text is not the one the answer was given to; `planned`: an anchor or its proof's test is not written yet; `text_fault`: a text of its file breaks its rule, which `trurlic check` names, so it is not shown; `rule`: the answer would break a rule of the graph.",
+                "description": "`unknown`: no decision has the name; `not_waiting`: nothing of it waits; `gone`: removed since it was shown; `changed`: its text is not the one the answer was given to; `unresolved`: an anchor or its proof's test does not resolve in this tree; `text_fault`: a text of its file breaks its rule, which `trurlic check` names, so it is not shown; `rule`: the answer would break a rule of the graph.",
                 "enum": [
                   "unknown",
                   "not_waiting",
                   "gone",
                   "changed",
-                  "planned",
+                  "unresolved",
                   "text_fault",
                   "rule"
                 ],
@@ -317,7 +317,7 @@
                     "type": "string"
                   },
                   "kind": {
-                    "description": "`stale`: it names nothing in this tree and no other worktree holds it, on a decision ever accepted; `unresolved`: the same where git was not asked, so stale or pending, which only `trurlic check` tells apart; `malformed`: a symbol out of the grammar or on a directory; `not_test`: named by a proof, it names a definition outside test code, or only ones in it that are no test, a helper of a test module among them; `ambiguous`: its symbol names definitions of several paths; `replaced`: it resolves through a path its symbol only ends, where git's history shows a change of its file that removed the definitions of its whole path; `unverified`: its file is of a kind no resolver reads or cannot be indexed, or, named by a proof, its language has forms of a test the index does not read or an attribute the index does not expand is on it; `weak`: its symbol is one name, not the whole path of what it names, that 10 or more files of its kind define; `pending`: it names nothing here and another worktree holds what it names; `planned`: it names nothing here, on a decision never accepted. `stale`, `pending` and `replaced` only where git was asked, `unresolved` only where it was not.",
+                    "description": "`stale`: it names nothing in this tree and no other worktree holds it, on a decision ever accepted; `unresolved`: it names nothing in this tree, where no other worktree or history was read or on a decision never accepted; `trurlic check` tells a stale from a pending one of a decision ever accepted, and, of one of a decision never accepted with nothing at its path, names the commit git's history shows removed the file there; `malformed`: a symbol out of the grammar or on a directory; `not_test`: named by a proof, it names a definition outside test code, or only ones in it that are no test, a helper of a test module among them; `ambiguous`: its symbol names definitions of several paths; `replaced`: it resolves through a path its symbol only ends, where git's history shows a change of its file that removed the definitions of its whole path; `unverified`: its file is of a kind no resolver reads or cannot be indexed, or, named by a proof, its language has forms of a test the index does not read or an attribute the index does not expand is on it; `weak`: its symbol is one name, not the whole path of what it names, that 10 or more files of its kind define; `pending`: it names nothing here and another worktree holds what it names. `stale`, `pending` and `replaced` only where other worktrees and history were read.",
                     "enum": [
                       "stale",
                       "unresolved",
@@ -327,13 +327,12 @@
                       "replaced",
                       "unverified",
                       "weak",
-                      "pending",
-                      "planned"
+                      "pending"
                     ],
                     "type": "string"
                   },
                   "not_resolving": {
-                    "description": "Whether the anchor counts as not resolving in this tree, as a `map` list counts it: a kind `trurlic check` fails on, `stale`, `malformed`, `not_test` or `ambiguous`, or `unresolved`, which it finds stale or pending. A `pending` one resolves in another worktree, a `replaced` one here; an `unverified`, `weak` or `planned` one is no fault of the anchor.",
+                    "description": "Whether the anchor counts as not resolving in this tree, as a `map` list counts it: `stale` or `unresolved`, or another kind `trurlic check` fails on, `malformed`, `not_test` or `ambiguous`. A `pending` one resolves in another worktree, a `replaced` one here; an `unverified` or `weak` one is no fault of the anchor.",
                     "type": "boolean"
                   },
                   "repair": {
@@ -341,7 +340,7 @@
                     "type": "string"
                   },
                   "severity": {
-                    "description": "Where git was asked, `trurlic check`: `error` for `stale`, `malformed`, `not_test` and `ambiguous`, which fail it; `warning` for `replaced`, `unverified` and `weak`; `note` for `pending` and `planned`.",
+                    "description": "Where `trurlic check` judged it: `error` for `stale`, `malformed`, `not_test` and `ambiguous`, which fail it; `warning` for `replaced`, `unverified` and `weak`; `note` for `pending` and `unresolved`.",
                     "enum": [
                       "error",
                       "warning",
@@ -696,7 +695,7 @@
                     "type": "string"
                   },
                   "kind": {
-                    "description": "`broken`: a name the code of a judged node writes outside what the rule allows, in `offence`; `unknown_node`: an entry that names no node of the code tree, in `entry`; `undecided`: names whose node the index cannot tell, counted by cause in `undecided`.",
+                    "description": "`broken`: a name the code of a judged node writes outside what the rule allows, in `offence`; `unknown_node`: an entry that names no node of the code tree, in `entry`; `undecided`: a name the rule cannot judge, or a file whose names are all so, in `undecided`.",
                     "enum": [
                       "broken",
                       "unknown_node",
@@ -744,27 +743,37 @@
                     "type": "string"
                   },
                   "undecided": {
-                    "description": "The names of no node the index can tell, by cause, on `undecided`.",
-                    "items": {
-                      "additionalProperties": false,
-                      "properties": {
-                        "cause": {
-                          "description": "`unknown_name`, a path whose named node the resolver cannot tell; `refused_file`, a source file the index refused; `unread_language`, a source file of a language whose imports the index does not read; `unknown_crate`, a crate whose manifest is unread or a dependency's crate the walk does not hold.",
-                          "type": "string"
-                        },
-                        "count": {
-                          "description": "The names of that cause, a file whose names are all unknown counted once.",
-                          "minimum": 0,
-                          "type": "integer"
-                        }
+                    "additionalProperties": false,
+                    "description": "The name the rule cannot judge, on `undecided`.",
+                    "properties": {
+                      "cause": {
+                        "description": "`unknown_name`, a path whose named node the resolver cannot tell, or a name of one of several files (`cfg` twins, a macro several files define) of which the rule allows some alone; `refused_file`, a source file the index refused; `unread_language`, a source file of a language whose imports the index does not read; `unknown_crate`, a crate whose manifest is unread or a dependency's crate the walk does not hold.",
+                        "type": "string"
                       },
-                      "required": [
-                        "cause",
-                        "count"
-                      ],
-                      "type": "object"
+                      "file": {
+                        "description": "The file that writes it, by its path from the code root.",
+                        "type": "string"
+                      },
+                      "line": {
+                        "description": "The line that writes it: an import's last segment, a dependency's key. Absent, with `name`, for a file whose names are all unknown.",
+                        "minimum": 0,
+                        "type": "integer"
+                      },
+                      "name": {
+                        "description": "The name as the file spells it: a path's segments joined by `::`, a macro invoked by its name alone with its `!`, a dependency's key.",
+                        "type": "string"
+                      },
+                      "node": {
+                        "description": "The judged node whose code writes the name, by its address.",
+                        "type": "string"
+                      }
                     },
-                    "type": "array"
+                    "required": [
+                      "node",
+                      "file",
+                      "cause"
+                    ],
+                    "type": "object"
                   }
                 },
                 "required": [
@@ -892,7 +901,7 @@
                     "type": "string"
                   },
                   "kind": {
-                    "description": "`stale`: it names nothing in this tree and no other worktree holds it, on a decision ever accepted; `unresolved`: the same where git was not asked, so stale or pending, which only `trurlic check` tells apart; `malformed`: a symbol out of the grammar or on a directory; `not_test`: named by a proof, it names a definition outside test code, or only ones in it that are no test, a helper of a test module among them; `ambiguous`: its symbol names definitions of several paths; `replaced`: it resolves through a path its symbol only ends, where git's history shows a change of its file that removed the definitions of its whole path; `unverified`: its file is of a kind no resolver reads or cannot be indexed, or, named by a proof, its language has forms of a test the index does not read or an attribute the index does not expand is on it; `weak`: its symbol is one name, not the whole path of what it names, that 10 or more files of its kind define; `pending`: it names nothing here and another worktree holds what it names; `planned`: it names nothing here, on a decision never accepted. `stale`, `pending` and `replaced` only where git was asked, `unresolved` only where it was not.",
+                    "description": "`stale`: it names nothing in this tree and no other worktree holds it, on a decision ever accepted; `unresolved`: it names nothing in this tree, where no other worktree or history was read or on a decision never accepted; `trurlic check` tells a stale from a pending one of a decision ever accepted, and, of one of a decision never accepted with nothing at its path, names the commit git's history shows removed the file there; `malformed`: a symbol out of the grammar or on a directory; `not_test`: named by a proof, it names a definition outside test code, or only ones in it that are no test, a helper of a test module among them; `ambiguous`: its symbol names definitions of several paths; `replaced`: it resolves through a path its symbol only ends, where git's history shows a change of its file that removed the definitions of its whole path; `unverified`: its file is of a kind no resolver reads or cannot be indexed, or, named by a proof, its language has forms of a test the index does not read or an attribute the index does not expand is on it; `weak`: its symbol is one name, not the whole path of what it names, that 10 or more files of its kind define; `pending`: it names nothing here and another worktree holds what it names. `stale`, `pending` and `replaced` only where other worktrees and history were read.",
                     "enum": [
                       "stale",
                       "unresolved",
@@ -902,13 +911,12 @@
                       "replaced",
                       "unverified",
                       "weak",
-                      "pending",
-                      "planned"
+                      "pending"
                     ],
                     "type": "string"
                   },
                   "not_resolving": {
-                    "description": "Whether the anchor counts as not resolving in this tree, as a `map` list counts it: a kind `trurlic check` fails on, `stale`, `malformed`, `not_test` or `ambiguous`, or `unresolved`, which it finds stale or pending. A `pending` one resolves in another worktree, a `replaced` one here; an `unverified`, `weak` or `planned` one is no fault of the anchor.",
+                    "description": "Whether the anchor counts as not resolving in this tree, as a `map` list counts it: `stale` or `unresolved`, or another kind `trurlic check` fails on, `malformed`, `not_test` or `ambiguous`. A `pending` one resolves in another worktree, a `replaced` one here; an `unverified` or `weak` one is no fault of the anchor.",
                     "type": "boolean"
                   },
                   "repair": {
@@ -916,7 +924,7 @@
                     "type": "string"
                   },
                   "severity": {
-                    "description": "Where git was asked, `trurlic check`: `error` for `stale`, `malformed`, `not_test` and `ambiguous`, which fail it; `warning` for `replaced`, `unverified` and `weak`; `note` for `pending` and `planned`.",
+                    "description": "Where `trurlic check` judged it: `error` for `stale`, `malformed`, `not_test` and `ambiguous`, which fail it; `warning` for `replaced`, `unverified` and `weak`; `note` for `pending` and `unresolved`.",
                     "enum": [
                       "error",
                       "warning",
@@ -1596,7 +1604,7 @@
                 "type": "boolean"
               },
               "unresolved_imports": {
-                "description": "The Rust imports of the files at or below it that resolve to no file, re-exports included.",
+                "description": "The Rust imports of the files at or below it that resolve to no file, re-exports included; a file's frame lists each.",
                 "minimum": 0,
                 "type": "integer"
               }
@@ -1923,7 +1931,7 @@
             "additionalProperties": false,
             "properties": {
               "anchors_not_resolving": {
-                "description": "Its anchors that do not resolve in this tree: missing on a decision ever accepted, malformed or ambiguous. `check` tells a stale one from a pending one.",
+                "description": "Its anchors that do not resolve in this tree: missing, whatever its status, malformed or ambiguous. `check` tells a stale one from a pending one, on a decision ever accepted.",
                 "minimum": 0,
                 "type": "integer"
               },
@@ -2189,7 +2197,7 @@
             "additionalProperties": false,
             "properties": {
               "anchors_not_resolving": {
-                "description": "Its anchors that do not resolve in this tree: missing on a decision ever accepted, malformed or ambiguous. `check` tells a stale one from a pending one.",
+                "description": "Its anchors that do not resolve in this tree: missing, whatever its status, malformed or ambiguous. `check` tells a stale one from a pending one, on a decision ever accepted.",
                 "minimum": 0,
                 "type": "integer"
               },
@@ -2589,13 +2597,36 @@
           "type": "integer"
         },
         "total": {
-          "description": "The items of the frame, on every page: the five lists below, over all pages.",
+          "description": "The items of the frame, on every page: the six lists below, over all pages.",
           "minimum": 0,
           "type": "integer"
         },
         "truncated": {
           "description": "Present only when the result was cut to fit the result budget: each cut, by JSON pointer, with what it omitted.",
           "items": {
+            "type": "object"
+          },
+          "type": "array"
+        },
+        "unresolved_imports": {
+          "description": "Its Rust imports that resolve to no file, those its level counts in `unresolved_imports`, re-exports included. By line, then path.",
+          "items": {
+            "additionalProperties": false,
+            "properties": {
+              "line": {
+                "description": "The line of its path's last segment.",
+                "minimum": 0,
+                "type": "integer"
+              },
+              "path": {
+                "description": "Its path as spelled, a glob's ending `::*` and a macro invoked by name alone ending `!`.",
+                "type": "string"
+              }
+            },
+            "required": [
+              "line",
+              "path"
+            ],
             "type": "object"
           },
           "type": "array"
@@ -2622,7 +2653,7 @@
                     "type": "string"
                   },
                   "kind": {
-                    "description": "`stale`: it names nothing in this tree and no other worktree holds it, on a decision ever accepted; `unresolved`: the same where git was not asked, so stale or pending, which only `trurlic check` tells apart; `malformed`: a symbol out of the grammar or on a directory; `not_test`: named by a proof, it names a definition outside test code, or only ones in it that are no test, a helper of a test module among them; `ambiguous`: its symbol names definitions of several paths; `replaced`: it resolves through a path its symbol only ends, where git's history shows a change of its file that removed the definitions of its whole path; `unverified`: its file is of a kind no resolver reads or cannot be indexed, or, named by a proof, its language has forms of a test the index does not read or an attribute the index does not expand is on it; `weak`: its symbol is one name, not the whole path of what it names, that 10 or more files of its kind define; `pending`: it names nothing here and another worktree holds what it names; `planned`: it names nothing here, on a decision never accepted. `stale`, `pending` and `replaced` only where git was asked, `unresolved` only where it was not.",
+                    "description": "`stale`: it names nothing in this tree and no other worktree holds it, on a decision ever accepted; `unresolved`: it names nothing in this tree, where no other worktree or history was read or on a decision never accepted; `trurlic check` tells a stale from a pending one of a decision ever accepted, and, of one of a decision never accepted with nothing at its path, names the commit git's history shows removed the file there; `malformed`: a symbol out of the grammar or on a directory; `not_test`: named by a proof, it names a definition outside test code, or only ones in it that are no test, a helper of a test module among them; `ambiguous`: its symbol names definitions of several paths; `replaced`: it resolves through a path its symbol only ends, where git's history shows a change of its file that removed the definitions of its whole path; `unverified`: its file is of a kind no resolver reads or cannot be indexed, or, named by a proof, its language has forms of a test the index does not read or an attribute the index does not expand is on it; `weak`: its symbol is one name, not the whole path of what it names, that 10 or more files of its kind define; `pending`: it names nothing here and another worktree holds what it names. `stale`, `pending` and `replaced` only where other worktrees and history were read.",
                     "enum": [
                       "stale",
                       "unresolved",
@@ -2632,13 +2663,12 @@
                       "replaced",
                       "unverified",
                       "weak",
-                      "pending",
-                      "planned"
+                      "pending"
                     ],
                     "type": "string"
                   },
                   "not_resolving": {
-                    "description": "Whether the anchor counts as not resolving in this tree, as a `map` list counts it: a kind `trurlic check` fails on, `stale`, `malformed`, `not_test` or `ambiguous`, or `unresolved`, which it finds stale or pending. A `pending` one resolves in another worktree, a `replaced` one here; an `unverified`, `weak` or `planned` one is no fault of the anchor.",
+                    "description": "Whether the anchor counts as not resolving in this tree, as a `map` list counts it: `stale` or `unresolved`, or another kind `trurlic check` fails on, `malformed`, `not_test` or `ambiguous`. A `pending` one resolves in another worktree, a `replaced` one here; an `unverified` or `weak` one is no fault of the anchor.",
                     "type": "boolean"
                   },
                   "repair": {
@@ -2646,7 +2676,7 @@
                     "type": "string"
                   },
                   "severity": {
-                    "description": "Where git was asked, `trurlic check`: `error` for `stale`, `malformed`, `not_test` and `ambiguous`, which fail it; `warning` for `replaced`, `unverified` and `weak`; `note` for `pending` and `planned`.",
+                    "description": "Where `trurlic check` judged it: `error` for `stale`, `malformed`, `not_test` and `ambiguous`, which fail it; `warning` for `replaced`, `unverified` and `weak`; `note` for `pending` and `unresolved`.",
                     "enum": [
                       "error",
                       "warning",
@@ -2692,7 +2722,8 @@
         "on_file",
         "unspanned_anchors",
         "ranges",
-        "definitions"
+        "definitions",
+        "unresolved_imports"
       ],
       "type": "object"
     }
@@ -3049,7 +3080,7 @@
                         "type": "string"
                       },
                       "kind": {
-                        "description": "`stale`: it names nothing in this tree and no other worktree holds it, on a decision ever accepted; `unresolved`: the same where git was not asked, so stale or pending, which only `trurlic check` tells apart; `malformed`: a symbol out of the grammar or on a directory; `not_test`: named by a proof, it names a definition outside test code, or only ones in it that are no test, a helper of a test module among them; `ambiguous`: its symbol names definitions of several paths; `replaced`: it resolves through a path its symbol only ends, where git's history shows a change of its file that removed the definitions of its whole path; `unverified`: its file is of a kind no resolver reads or cannot be indexed, or, named by a proof, its language has forms of a test the index does not read or an attribute the index does not expand is on it; `weak`: its symbol is one name, not the whole path of what it names, that 10 or more files of its kind define; `pending`: it names nothing here and another worktree holds what it names; `planned`: it names nothing here, on a decision never accepted. `stale`, `pending` and `replaced` only where git was asked, `unresolved` only where it was not.",
+                        "description": "`stale`: it names nothing in this tree and no other worktree holds it, on a decision ever accepted; `unresolved`: it names nothing in this tree, where no other worktree or history was read or on a decision never accepted; `trurlic check` tells a stale from a pending one of a decision ever accepted, and, of one of a decision never accepted with nothing at its path, names the commit git's history shows removed the file there; `malformed`: a symbol out of the grammar or on a directory; `not_test`: named by a proof, it names a definition outside test code, or only ones in it that are no test, a helper of a test module among them; `ambiguous`: its symbol names definitions of several paths; `replaced`: it resolves through a path its symbol only ends, where git's history shows a change of its file that removed the definitions of its whole path; `unverified`: its file is of a kind no resolver reads or cannot be indexed, or, named by a proof, its language has forms of a test the index does not read or an attribute the index does not expand is on it; `weak`: its symbol is one name, not the whole path of what it names, that 10 or more files of its kind define; `pending`: it names nothing here and another worktree holds what it names. `stale`, `pending` and `replaced` only where other worktrees and history were read.",
                         "enum": [
                           "stale",
                           "unresolved",
@@ -3059,13 +3090,12 @@
                           "replaced",
                           "unverified",
                           "weak",
-                          "pending",
-                          "planned"
+                          "pending"
                         ],
                         "type": "string"
                       },
                       "not_resolving": {
-                        "description": "Whether the anchor counts as not resolving in this tree, as a `map` list counts it: a kind `trurlic check` fails on, `stale`, `malformed`, `not_test` or `ambiguous`, or `unresolved`, which it finds stale or pending. A `pending` one resolves in another worktree, a `replaced` one here; an `unverified`, `weak` or `planned` one is no fault of the anchor.",
+                        "description": "Whether the anchor counts as not resolving in this tree, as a `map` list counts it: `stale` or `unresolved`, or another kind `trurlic check` fails on, `malformed`, `not_test` or `ambiguous`. A `pending` one resolves in another worktree, a `replaced` one here; an `unverified` or `weak` one is no fault of the anchor.",
                         "type": "boolean"
                       },
                       "repair": {
@@ -3073,7 +3103,7 @@
                         "type": "string"
                       },
                       "severity": {
-                        "description": "Where git was asked, `trurlic check`: `error` for `stale`, `malformed`, `not_test` and `ambiguous`, which fail it; `warning` for `replaced`, `unverified` and `weak`; `note` for `pending` and `planned`.",
+                        "description": "Where `trurlic check` judged it: `error` for `stale`, `malformed`, `not_test` and `ambiguous`, which fail it; `warning` for `replaced`, `unverified` and `weak`; `note` for `pending` and `unresolved`.",
                         "enum": [
                           "error",
                           "warning",
@@ -3872,8 +3902,8 @@
                         },
                         "type": "array"
                       },
-                      "omitted": {
-                        "description": "The offences and unknown entries left out: `trurlic check` lists every one.",
+                      "offences_omitted": {
+                        "description": "The offending names left out of `offences`: `trurlic check` lists every one.",
                         "minimum": 0,
                         "type": "integer"
                       },
@@ -3897,27 +3927,45 @@
                         "type": "string"
                       },
                       "undecided": {
-                        "description": "How many names under the judged nodes have no node the index can tell, by cause.",
+                        "description": "The first names under the judged nodes the rule cannot judge, and files whose names are all so, by judged node, file, line and name.",
                         "items": {
                           "additionalProperties": false,
                           "properties": {
                             "cause": {
-                              "description": "`unknown_name`, a path whose named node the resolver cannot tell; `refused_file`, a source file the index refused; `unread_language`, a source file of a language whose imports the index does not read; `unknown_crate`, a crate whose manifest is unread or a dependency's crate the walk does not hold.",
+                              "description": "`unknown_name`, a path whose named node the resolver cannot tell, or a name of one of several files (`cfg` twins, a macro several files define) of which the rule allows some alone; `refused_file`, a source file the index refused; `unread_language`, a source file of a language whose imports the index does not read; `unknown_crate`, a crate whose manifest is unread or a dependency's crate the walk does not hold.",
                               "type": "string"
                             },
-                            "count": {
-                              "description": "The names of that cause, a file whose names are all unknown counted once.",
+                            "file": {
+                              "description": "The file that writes it, by its path from the code root.",
+                              "type": "string"
+                            },
+                            "line": {
+                              "description": "The line that writes it: an import's last segment, a dependency's key. Absent, with `name`, for a file whose names are all unknown.",
                               "minimum": 0,
                               "type": "integer"
+                            },
+                            "name": {
+                              "description": "The name as the file spells it: a path's segments joined by `::`, a macro invoked by its name alone with its `!`, a dependency's key.",
+                              "type": "string"
+                            },
+                            "node": {
+                              "description": "The judged node whose code writes the name, by its address.",
+                              "type": "string"
                             }
                           },
                           "required": [
-                            "cause",
-                            "count"
+                            "node",
+                            "file",
+                            "cause"
                           ],
                           "type": "object"
                         },
                         "type": "array"
+                      },
+                      "undecided_omitted": {
+                        "description": "The names left out of `undecided`: `trurlic check` lists every one.",
+                        "minimum": 0,
+                        "type": "integer"
                       },
                       "unknown_nodes": {
                         "description": "The first entries of the rule that name no node of the code tree, sorted.",
@@ -3925,6 +3973,11 @@
                           "type": "string"
                         },
                         "type": "array"
+                      },
+                      "unknown_nodes_omitted": {
+                        "description": "The entries left out of `unknown_nodes`: `trurlic check` lists every one.",
+                        "minimum": 0,
+                        "type": "integer"
                       }
                     },
                     "required": [
@@ -3972,8 +4025,8 @@
                         },
                         "type": "array"
                       },
-                      "omitted": {
-                        "description": "The offences and unknown entries left out: `trurlic check` lists every one.",
+                      "offences_omitted": {
+                        "description": "The offending names left out of `offences`: `trurlic check` lists every one.",
                         "minimum": 0,
                         "type": "integer"
                       },
@@ -3997,27 +4050,45 @@
                         "type": "string"
                       },
                       "undecided": {
-                        "description": "How many names under the judged nodes have no node the index can tell, by cause.",
+                        "description": "The first names under the judged nodes the rule cannot judge, and files whose names are all so, by judged node, file, line and name.",
                         "items": {
                           "additionalProperties": false,
                           "properties": {
                             "cause": {
-                              "description": "`unknown_name`, a path whose named node the resolver cannot tell; `refused_file`, a source file the index refused; `unread_language`, a source file of a language whose imports the index does not read; `unknown_crate`, a crate whose manifest is unread or a dependency's crate the walk does not hold.",
+                              "description": "`unknown_name`, a path whose named node the resolver cannot tell, or a name of one of several files (`cfg` twins, a macro several files define) of which the rule allows some alone; `refused_file`, a source file the index refused; `unread_language`, a source file of a language whose imports the index does not read; `unknown_crate`, a crate whose manifest is unread or a dependency's crate the walk does not hold.",
                               "type": "string"
                             },
-                            "count": {
-                              "description": "The names of that cause, a file whose names are all unknown counted once.",
+                            "file": {
+                              "description": "The file that writes it, by its path from the code root.",
+                              "type": "string"
+                            },
+                            "line": {
+                              "description": "The line that writes it: an import's last segment, a dependency's key. Absent, with `name`, for a file whose names are all unknown.",
                               "minimum": 0,
                               "type": "integer"
+                            },
+                            "name": {
+                              "description": "The name as the file spells it: a path's segments joined by `::`, a macro invoked by its name alone with its `!`, a dependency's key.",
+                              "type": "string"
+                            },
+                            "node": {
+                              "description": "The judged node whose code writes the name, by its address.",
+                              "type": "string"
                             }
                           },
                           "required": [
-                            "cause",
-                            "count"
+                            "node",
+                            "file",
+                            "cause"
                           ],
                           "type": "object"
                         },
                         "type": "array"
+                      },
+                      "undecided_omitted": {
+                        "description": "The names left out of `undecided`: `trurlic check` lists every one.",
+                        "minimum": 0,
+                        "type": "integer"
                       },
                       "unknown_nodes": {
                         "description": "The first entries of the rule that name no node of the code tree, sorted.",
@@ -4025,6 +4096,11 @@
                           "type": "string"
                         },
                         "type": "array"
+                      },
+                      "unknown_nodes_omitted": {
+                        "description": "The entries left out of `unknown_nodes`: `trurlic check` lists every one.",
+                        "minimum": 0,
+                        "type": "integer"
                       }
                     },
                     "required": [
@@ -4376,7 +4452,7 @@
                         "type": "string"
                       },
                       "kind": {
-                        "description": "`stale`: it names nothing in this tree and no other worktree holds it, on a decision ever accepted; `unresolved`: the same where git was not asked, so stale or pending, which only `trurlic check` tells apart; `malformed`: a symbol out of the grammar or on a directory; `not_test`: named by a proof, it names a definition outside test code, or only ones in it that are no test, a helper of a test module among them; `ambiguous`: its symbol names definitions of several paths; `replaced`: it resolves through a path its symbol only ends, where git's history shows a change of its file that removed the definitions of its whole path; `unverified`: its file is of a kind no resolver reads or cannot be indexed, or, named by a proof, its language has forms of a test the index does not read or an attribute the index does not expand is on it; `weak`: its symbol is one name, not the whole path of what it names, that 10 or more files of its kind define; `pending`: it names nothing here and another worktree holds what it names; `planned`: it names nothing here, on a decision never accepted. `stale`, `pending` and `replaced` only where git was asked, `unresolved` only where it was not.",
+                        "description": "`stale`: it names nothing in this tree and no other worktree holds it, on a decision ever accepted; `unresolved`: it names nothing in this tree, where no other worktree or history was read or on a decision never accepted; `trurlic check` tells a stale from a pending one of a decision ever accepted, and, of one of a decision never accepted with nothing at its path, names the commit git's history shows removed the file there; `malformed`: a symbol out of the grammar or on a directory; `not_test`: named by a proof, it names a definition outside test code, or only ones in it that are no test, a helper of a test module among them; `ambiguous`: its symbol names definitions of several paths; `replaced`: it resolves through a path its symbol only ends, where git's history shows a change of its file that removed the definitions of its whole path; `unverified`: its file is of a kind no resolver reads or cannot be indexed, or, named by a proof, its language has forms of a test the index does not read or an attribute the index does not expand is on it; `weak`: its symbol is one name, not the whole path of what it names, that 10 or more files of its kind define; `pending`: it names nothing here and another worktree holds what it names. `stale`, `pending` and `replaced` only where other worktrees and history were read.",
                         "enum": [
                           "stale",
                           "unresolved",
@@ -4386,13 +4462,12 @@
                           "replaced",
                           "unverified",
                           "weak",
-                          "pending",
-                          "planned"
+                          "pending"
                         ],
                         "type": "string"
                       },
                       "not_resolving": {
-                        "description": "Whether the anchor counts as not resolving in this tree, as a `map` list counts it: a kind `trurlic check` fails on, `stale`, `malformed`, `not_test` or `ambiguous`, or `unresolved`, which it finds stale or pending. A `pending` one resolves in another worktree, a `replaced` one here; an `unverified`, `weak` or `planned` one is no fault of the anchor.",
+                        "description": "Whether the anchor counts as not resolving in this tree, as a `map` list counts it: `stale` or `unresolved`, or another kind `trurlic check` fails on, `malformed`, `not_test` or `ambiguous`. A `pending` one resolves in another worktree, a `replaced` one here; an `unverified` or `weak` one is no fault of the anchor.",
                         "type": "boolean"
                       },
                       "repair": {
@@ -4400,7 +4475,7 @@
                         "type": "string"
                       },
                       "severity": {
-                        "description": "Where git was asked, `trurlic check`: `error` for `stale`, `malformed`, `not_test` and `ambiguous`, which fail it; `warning` for `replaced`, `unverified` and `weak`; `note` for `pending` and `planned`.",
+                        "description": "Where `trurlic check` judged it: `error` for `stale`, `malformed`, `not_test` and `ambiguous`, which fail it; `warning` for `replaced`, `unverified` and `weak`; `note` for `pending` and `unresolved`.",
                         "enum": [
                           "error",
                           "warning",
@@ -5088,7 +5163,7 @@
                         "type": "string"
                       },
                       "kind": {
-                        "description": "`stale`: it names nothing in this tree and no other worktree holds it, on a decision ever accepted; `unresolved`: the same where git was not asked, so stale or pending, which only `trurlic check` tells apart; `malformed`: a symbol out of the grammar or on a directory; `not_test`: named by a proof, it names a definition outside test code, or only ones in it that are no test, a helper of a test module among them; `ambiguous`: its symbol names definitions of several paths; `replaced`: it resolves through a path its symbol only ends, where git's history shows a change of its file that removed the definitions of its whole path; `unverified`: its file is of a kind no resolver reads or cannot be indexed, or, named by a proof, its language has forms of a test the index does not read or an attribute the index does not expand is on it; `weak`: its symbol is one name, not the whole path of what it names, that 10 or more files of its kind define; `pending`: it names nothing here and another worktree holds what it names; `planned`: it names nothing here, on a decision never accepted. `stale`, `pending` and `replaced` only where git was asked, `unresolved` only where it was not.",
+                        "description": "`stale`: it names nothing in this tree and no other worktree holds it, on a decision ever accepted; `unresolved`: it names nothing in this tree, where no other worktree or history was read or on a decision never accepted; `trurlic check` tells a stale from a pending one of a decision ever accepted, and, of one of a decision never accepted with nothing at its path, names the commit git's history shows removed the file there; `malformed`: a symbol out of the grammar or on a directory; `not_test`: named by a proof, it names a definition outside test code, or only ones in it that are no test, a helper of a test module among them; `ambiguous`: its symbol names definitions of several paths; `replaced`: it resolves through a path its symbol only ends, where git's history shows a change of its file that removed the definitions of its whole path; `unverified`: its file is of a kind no resolver reads or cannot be indexed, or, named by a proof, its language has forms of a test the index does not read or an attribute the index does not expand is on it; `weak`: its symbol is one name, not the whole path of what it names, that 10 or more files of its kind define; `pending`: it names nothing here and another worktree holds what it names. `stale`, `pending` and `replaced` only where other worktrees and history were read.",
                         "enum": [
                           "stale",
                           "unresolved",
@@ -5098,13 +5173,12 @@
                           "replaced",
                           "unverified",
                           "weak",
-                          "pending",
-                          "planned"
+                          "pending"
                         ],
                         "type": "string"
                       },
                       "not_resolving": {
-                        "description": "Whether the anchor counts as not resolving in this tree, as a `map` list counts it: a kind `trurlic check` fails on, `stale`, `malformed`, `not_test` or `ambiguous`, or `unresolved`, which it finds stale or pending. A `pending` one resolves in another worktree, a `replaced` one here; an `unverified`, `weak` or `planned` one is no fault of the anchor.",
+                        "description": "Whether the anchor counts as not resolving in this tree, as a `map` list counts it: `stale` or `unresolved`, or another kind `trurlic check` fails on, `malformed`, `not_test` or `ambiguous`. A `pending` one resolves in another worktree, a `replaced` one here; an `unverified` or `weak` one is no fault of the anchor.",
                         "type": "boolean"
                       },
                       "repair": {
@@ -5112,7 +5186,7 @@
                         "type": "string"
                       },
                       "severity": {
-                        "description": "Where git was asked, `trurlic check`: `error` for `stale`, `malformed`, `not_test` and `ambiguous`, which fail it; `warning` for `replaced`, `unverified` and `weak`; `note` for `pending` and `planned`.",
+                        "description": "Where `trurlic check` judged it: `error` for `stale`, `malformed`, `not_test` and `ambiguous`, which fail it; `warning` for `replaced`, `unverified` and `weak`; `note` for `pending` and `unresolved`.",
                         "enum": [
                           "error",
                           "warning",
@@ -5229,7 +5303,7 @@
               "type": "array"
             },
             "anchors_not_resolving": {
-              "description": "Of its anchors, those that do not resolve in this tree: missing on a decision ever accepted, malformed or ambiguous, counted as a `map` list counts them.",
+              "description": "Of its anchors, those that do not resolve in this tree: missing, whatever its status, malformed or ambiguous, counted as a `map` list counts them.",
               "minimum": 0,
               "type": "integer"
             },
@@ -5570,8 +5644,8 @@
                       },
                       "type": "array"
                     },
-                    "omitted": {
-                      "description": "The offences and unknown entries left out: `trurlic check` lists every one.",
+                    "offences_omitted": {
+                      "description": "The offending names left out of `offences`: `trurlic check` lists every one.",
                       "minimum": 0,
                       "type": "integer"
                     },
@@ -5595,27 +5669,45 @@
                       "type": "string"
                     },
                     "undecided": {
-                      "description": "How many names under the judged nodes have no node the index can tell, by cause.",
+                      "description": "The first names under the judged nodes the rule cannot judge, and files whose names are all so, by judged node, file, line and name.",
                       "items": {
                         "additionalProperties": false,
                         "properties": {
                           "cause": {
-                            "description": "`unknown_name`, a path whose named node the resolver cannot tell; `refused_file`, a source file the index refused; `unread_language`, a source file of a language whose imports the index does not read; `unknown_crate`, a crate whose manifest is unread or a dependency's crate the walk does not hold.",
+                            "description": "`unknown_name`, a path whose named node the resolver cannot tell, or a name of one of several files (`cfg` twins, a macro several files define) of which the rule allows some alone; `refused_file`, a source file the index refused; `unread_language`, a source file of a language whose imports the index does not read; `unknown_crate`, a crate whose manifest is unread or a dependency's crate the walk does not hold.",
                             "type": "string"
                           },
-                          "count": {
-                            "description": "The names of that cause, a file whose names are all unknown counted once.",
+                          "file": {
+                            "description": "The file that writes it, by its path from the code root.",
+                            "type": "string"
+                          },
+                          "line": {
+                            "description": "The line that writes it: an import's last segment, a dependency's key. Absent, with `name`, for a file whose names are all unknown.",
                             "minimum": 0,
                             "type": "integer"
+                          },
+                          "name": {
+                            "description": "The name as the file spells it: a path's segments joined by `::`, a macro invoked by its name alone with its `!`, a dependency's key.",
+                            "type": "string"
+                          },
+                          "node": {
+                            "description": "The judged node whose code writes the name, by its address.",
+                            "type": "string"
                           }
                         },
                         "required": [
-                          "cause",
-                          "count"
+                          "node",
+                          "file",
+                          "cause"
                         ],
                         "type": "object"
                       },
                       "type": "array"
+                    },
+                    "undecided_omitted": {
+                      "description": "The names left out of `undecided`: `trurlic check` lists every one.",
+                      "minimum": 0,
+                      "type": "integer"
                     },
                     "unknown_nodes": {
                       "description": "The first entries of the rule that name no node of the code tree, sorted.",
@@ -5623,6 +5715,11 @@
                         "type": "string"
                       },
                       "type": "array"
+                    },
+                    "unknown_nodes_omitted": {
+                      "description": "The entries left out of `unknown_nodes`: `trurlic check` lists every one.",
+                      "minimum": 0,
+                      "type": "integer"
                     }
                   },
                   "required": [
@@ -5670,8 +5767,8 @@
                       },
                       "type": "array"
                     },
-                    "omitted": {
-                      "description": "The offences and unknown entries left out: `trurlic check` lists every one.",
+                    "offences_omitted": {
+                      "description": "The offending names left out of `offences`: `trurlic check` lists every one.",
                       "minimum": 0,
                       "type": "integer"
                     },
@@ -5695,27 +5792,45 @@
                       "type": "string"
                     },
                     "undecided": {
-                      "description": "How many names under the judged nodes have no node the index can tell, by cause.",
+                      "description": "The first names under the judged nodes the rule cannot judge, and files whose names are all so, by judged node, file, line and name.",
                       "items": {
                         "additionalProperties": false,
                         "properties": {
                           "cause": {
-                            "description": "`unknown_name`, a path whose named node the resolver cannot tell; `refused_file`, a source file the index refused; `unread_language`, a source file of a language whose imports the index does not read; `unknown_crate`, a crate whose manifest is unread or a dependency's crate the walk does not hold.",
+                            "description": "`unknown_name`, a path whose named node the resolver cannot tell, or a name of one of several files (`cfg` twins, a macro several files define) of which the rule allows some alone; `refused_file`, a source file the index refused; `unread_language`, a source file of a language whose imports the index does not read; `unknown_crate`, a crate whose manifest is unread or a dependency's crate the walk does not hold.",
                             "type": "string"
                           },
-                          "count": {
-                            "description": "The names of that cause, a file whose names are all unknown counted once.",
+                          "file": {
+                            "description": "The file that writes it, by its path from the code root.",
+                            "type": "string"
+                          },
+                          "line": {
+                            "description": "The line that writes it: an import's last segment, a dependency's key. Absent, with `name`, for a file whose names are all unknown.",
                             "minimum": 0,
                             "type": "integer"
+                          },
+                          "name": {
+                            "description": "The name as the file spells it: a path's segments joined by `::`, a macro invoked by its name alone with its `!`, a dependency's key.",
+                            "type": "string"
+                          },
+                          "node": {
+                            "description": "The judged node whose code writes the name, by its address.",
+                            "type": "string"
                           }
                         },
                         "required": [
-                          "cause",
-                          "count"
+                          "node",
+                          "file",
+                          "cause"
                         ],
                         "type": "object"
                       },
                       "type": "array"
+                    },
+                    "undecided_omitted": {
+                      "description": "The names left out of `undecided`: `trurlic check` lists every one.",
+                      "minimum": 0,
+                      "type": "integer"
                     },
                     "unknown_nodes": {
                       "description": "The first entries of the rule that name no node of the code tree, sorted.",
@@ -5723,6 +5838,11 @@
                         "type": "string"
                       },
                       "type": "array"
+                    },
+                    "unknown_nodes_omitted": {
+                      "description": "The entries left out of `unknown_nodes`: `trurlic check` lists every one.",
+                      "minimum": 0,
+                      "type": "integer"
                     }
                   },
                   "required": [
@@ -5781,7 +5901,7 @@
                           "type": "string"
                         },
                         "kind": {
-                          "description": "`stale`: it names nothing in this tree and no other worktree holds it, on a decision ever accepted; `unresolved`: the same where git was not asked, so stale or pending, which only `trurlic check` tells apart; `malformed`: a symbol out of the grammar or on a directory; `not_test`: named by a proof, it names a definition outside test code, or only ones in it that are no test, a helper of a test module among them; `ambiguous`: its symbol names definitions of several paths; `replaced`: it resolves through a path its symbol only ends, where git's history shows a change of its file that removed the definitions of its whole path; `unverified`: its file is of a kind no resolver reads or cannot be indexed, or, named by a proof, its language has forms of a test the index does not read or an attribute the index does not expand is on it; `weak`: its symbol is one name, not the whole path of what it names, that 10 or more files of its kind define; `pending`: it names nothing here and another worktree holds what it names; `planned`: it names nothing here, on a decision never accepted. `stale`, `pending` and `replaced` only where git was asked, `unresolved` only where it was not.",
+                          "description": "`stale`: it names nothing in this tree and no other worktree holds it, on a decision ever accepted; `unresolved`: it names nothing in this tree, where no other worktree or history was read or on a decision never accepted; `trurlic check` tells a stale from a pending one of a decision ever accepted, and, of one of a decision never accepted with nothing at its path, names the commit git's history shows removed the file there; `malformed`: a symbol out of the grammar or on a directory; `not_test`: named by a proof, it names a definition outside test code, or only ones in it that are no test, a helper of a test module among them; `ambiguous`: its symbol names definitions of several paths; `replaced`: it resolves through a path its symbol only ends, where git's history shows a change of its file that removed the definitions of its whole path; `unverified`: its file is of a kind no resolver reads or cannot be indexed, or, named by a proof, its language has forms of a test the index does not read or an attribute the index does not expand is on it; `weak`: its symbol is one name, not the whole path of what it names, that 10 or more files of its kind define; `pending`: it names nothing here and another worktree holds what it names. `stale`, `pending` and `replaced` only where other worktrees and history were read.",
                           "enum": [
                             "stale",
                             "unresolved",
@@ -5791,13 +5911,12 @@
                             "replaced",
                             "unverified",
                             "weak",
-                            "pending",
-                            "planned"
+                            "pending"
                           ],
                           "type": "string"
                         },
                         "not_resolving": {
-                          "description": "Whether the anchor counts as not resolving in this tree, as a `map` list counts it: a kind `trurlic check` fails on, `stale`, `malformed`, `not_test` or `ambiguous`, or `unresolved`, which it finds stale or pending. A `pending` one resolves in another worktree, a `replaced` one here; an `unverified`, `weak` or `planned` one is no fault of the anchor.",
+                          "description": "Whether the anchor counts as not resolving in this tree, as a `map` list counts it: `stale` or `unresolved`, or another kind `trurlic check` fails on, `malformed`, `not_test` or `ambiguous`. A `pending` one resolves in another worktree, a `replaced` one here; an `unverified` or `weak` one is no fault of the anchor.",
                           "type": "boolean"
                         },
                         "repair": {
@@ -5805,7 +5924,7 @@
                           "type": "string"
                         },
                         "severity": {
-                          "description": "Where git was asked, `trurlic check`: `error` for `stale`, `malformed`, `not_test` and `ambiguous`, which fail it; `warning` for `replaced`, `unverified` and `weak`; `note` for `pending` and `planned`.",
+                          "description": "Where `trurlic check` judged it: `error` for `stale`, `malformed`, `not_test` and `ambiguous`, which fail it; `warning` for `replaced`, `unverified` and `weak`; `note` for `pending` and `unresolved`.",
                           "enum": [
                             "error",
                             "warning",
@@ -5921,7 +6040,7 @@
                 },
                 "revised": {
                   "additionalProperties": false,
-                  "description": "The test a revision proposes in its stead, read as a decision never accepted's: `planned` while it is not written.",
+                  "description": "The test a revision proposes in its stead, read as `governing` is.",
                   "oneOf": [
                     {
                       "required": [
@@ -5948,7 +6067,7 @@
                           "type": "string"
                         },
                         "kind": {
-                          "description": "`stale`: it names nothing in this tree and no other worktree holds it, on a decision ever accepted; `unresolved`: the same where git was not asked, so stale or pending, which only `trurlic check` tells apart; `malformed`: a symbol out of the grammar or on a directory; `not_test`: named by a proof, it names a definition outside test code, or only ones in it that are no test, a helper of a test module among them; `ambiguous`: its symbol names definitions of several paths; `replaced`: it resolves through a path its symbol only ends, where git's history shows a change of its file that removed the definitions of its whole path; `unverified`: its file is of a kind no resolver reads or cannot be indexed, or, named by a proof, its language has forms of a test the index does not read or an attribute the index does not expand is on it; `weak`: its symbol is one name, not the whole path of what it names, that 10 or more files of its kind define; `pending`: it names nothing here and another worktree holds what it names; `planned`: it names nothing here, on a decision never accepted. `stale`, `pending` and `replaced` only where git was asked, `unresolved` only where it was not.",
+                          "description": "`stale`: it names nothing in this tree and no other worktree holds it, on a decision ever accepted; `unresolved`: it names nothing in this tree, where no other worktree or history was read or on a decision never accepted; `trurlic check` tells a stale from a pending one of a decision ever accepted, and, of one of a decision never accepted with nothing at its path, names the commit git's history shows removed the file there; `malformed`: a symbol out of the grammar or on a directory; `not_test`: named by a proof, it names a definition outside test code, or only ones in it that are no test, a helper of a test module among them; `ambiguous`: its symbol names definitions of several paths; `replaced`: it resolves through a path its symbol only ends, where git's history shows a change of its file that removed the definitions of its whole path; `unverified`: its file is of a kind no resolver reads or cannot be indexed, or, named by a proof, its language has forms of a test the index does not read or an attribute the index does not expand is on it; `weak`: its symbol is one name, not the whole path of what it names, that 10 or more files of its kind define; `pending`: it names nothing here and another worktree holds what it names. `stale`, `pending` and `replaced` only where other worktrees and history were read.",
                           "enum": [
                             "stale",
                             "unresolved",
@@ -5958,13 +6077,12 @@
                             "replaced",
                             "unverified",
                             "weak",
-                            "pending",
-                            "planned"
+                            "pending"
                           ],
                           "type": "string"
                         },
                         "not_resolving": {
-                          "description": "Whether the anchor counts as not resolving in this tree, as a `map` list counts it: a kind `trurlic check` fails on, `stale`, `malformed`, `not_test` or `ambiguous`, or `unresolved`, which it finds stale or pending. A `pending` one resolves in another worktree, a `replaced` one here; an `unverified`, `weak` or `planned` one is no fault of the anchor.",
+                          "description": "Whether the anchor counts as not resolving in this tree, as a `map` list counts it: `stale` or `unresolved`, or another kind `trurlic check` fails on, `malformed`, `not_test` or `ambiguous`. A `pending` one resolves in another worktree, a `replaced` one here; an `unverified` or `weak` one is no fault of the anchor.",
                           "type": "boolean"
                         },
                         "repair": {
@@ -5972,7 +6090,7 @@
                           "type": "string"
                         },
                         "severity": {
-                          "description": "Where git was asked, `trurlic check`: `error` for `stale`, `malformed`, `not_test` and `ambiguous`, which fail it; `warning` for `replaced`, `unverified` and `weak`; `note` for `pending` and `planned`.",
+                          "description": "Where `trurlic check` judged it: `error` for `stale`, `malformed`, `not_test` and `ambiguous`, which fail it; `warning` for `replaced`, `unverified` and `weak`; `note` for `pending` and `unresolved`.",
                           "enum": [
                             "error",
                             "warning",
@@ -6582,8 +6700,8 @@
                         },
                         "type": "array"
                       },
-                      "omitted": {
-                        "description": "The offences and unknown entries left out: `trurlic check` lists every one.",
+                      "offences_omitted": {
+                        "description": "The offending names left out of `offences`: `trurlic check` lists every one.",
                         "minimum": 0,
                         "type": "integer"
                       },
@@ -6607,27 +6725,45 @@
                         "type": "string"
                       },
                       "undecided": {
-                        "description": "How many names under the judged nodes have no node the index can tell, by cause.",
+                        "description": "The first names under the judged nodes the rule cannot judge, and files whose names are all so, by judged node, file, line and name.",
                         "items": {
                           "additionalProperties": false,
                           "properties": {
                             "cause": {
-                              "description": "`unknown_name`, a path whose named node the resolver cannot tell; `refused_file`, a source file the index refused; `unread_language`, a source file of a language whose imports the index does not read; `unknown_crate`, a crate whose manifest is unread or a dependency's crate the walk does not hold.",
+                              "description": "`unknown_name`, a path whose named node the resolver cannot tell, or a name of one of several files (`cfg` twins, a macro several files define) of which the rule allows some alone; `refused_file`, a source file the index refused; `unread_language`, a source file of a language whose imports the index does not read; `unknown_crate`, a crate whose manifest is unread or a dependency's crate the walk does not hold.",
                               "type": "string"
                             },
-                            "count": {
-                              "description": "The names of that cause, a file whose names are all unknown counted once.",
+                            "file": {
+                              "description": "The file that writes it, by its path from the code root.",
+                              "type": "string"
+                            },
+                            "line": {
+                              "description": "The line that writes it: an import's last segment, a dependency's key. Absent, with `name`, for a file whose names are all unknown.",
                               "minimum": 0,
                               "type": "integer"
+                            },
+                            "name": {
+                              "description": "The name as the file spells it: a path's segments joined by `::`, a macro invoked by its name alone with its `!`, a dependency's key.",
+                              "type": "string"
+                            },
+                            "node": {
+                              "description": "The judged node whose code writes the name, by its address.",
+                              "type": "string"
                             }
                           },
                           "required": [
-                            "cause",
-                            "count"
+                            "node",
+                            "file",
+                            "cause"
                           ],
                           "type": "object"
                         },
                         "type": "array"
+                      },
+                      "undecided_omitted": {
+                        "description": "The names left out of `undecided`: `trurlic check` lists every one.",
+                        "minimum": 0,
+                        "type": "integer"
                       },
                       "unknown_nodes": {
                         "description": "The first entries of the rule that name no node of the code tree, sorted.",
@@ -6635,6 +6771,11 @@
                           "type": "string"
                         },
                         "type": "array"
+                      },
+                      "unknown_nodes_omitted": {
+                        "description": "The entries left out of `unknown_nodes`: `trurlic check` lists every one.",
+                        "minimum": 0,
+                        "type": "integer"
                       }
                     },
                     "required": [
@@ -6682,8 +6823,8 @@
                         },
                         "type": "array"
                       },
-                      "omitted": {
-                        "description": "The offences and unknown entries left out: `trurlic check` lists every one.",
+                      "offences_omitted": {
+                        "description": "The offending names left out of `offences`: `trurlic check` lists every one.",
                         "minimum": 0,
                         "type": "integer"
                       },
@@ -6707,27 +6848,45 @@
                         "type": "string"
                       },
                       "undecided": {
-                        "description": "How many names under the judged nodes have no node the index can tell, by cause.",
+                        "description": "The first names under the judged nodes the rule cannot judge, and files whose names are all so, by judged node, file, line and name.",
                         "items": {
                           "additionalProperties": false,
                           "properties": {
                             "cause": {
-                              "description": "`unknown_name`, a path whose named node the resolver cannot tell; `refused_file`, a source file the index refused; `unread_language`, a source file of a language whose imports the index does not read; `unknown_crate`, a crate whose manifest is unread or a dependency's crate the walk does not hold.",
+                              "description": "`unknown_name`, a path whose named node the resolver cannot tell, or a name of one of several files (`cfg` twins, a macro several files define) of which the rule allows some alone; `refused_file`, a source file the index refused; `unread_language`, a source file of a language whose imports the index does not read; `unknown_crate`, a crate whose manifest is unread or a dependency's crate the walk does not hold.",
                               "type": "string"
                             },
-                            "count": {
-                              "description": "The names of that cause, a file whose names are all unknown counted once.",
+                            "file": {
+                              "description": "The file that writes it, by its path from the code root.",
+                              "type": "string"
+                            },
+                            "line": {
+                              "description": "The line that writes it: an import's last segment, a dependency's key. Absent, with `name`, for a file whose names are all unknown.",
                               "minimum": 0,
                               "type": "integer"
+                            },
+                            "name": {
+                              "description": "The name as the file spells it: a path's segments joined by `::`, a macro invoked by its name alone with its `!`, a dependency's key.",
+                              "type": "string"
+                            },
+                            "node": {
+                              "description": "The judged node whose code writes the name, by its address.",
+                              "type": "string"
                             }
                           },
                           "required": [
-                            "cause",
-                            "count"
+                            "node",
+                            "file",
+                            "cause"
                           ],
                           "type": "object"
                         },
                         "type": "array"
+                      },
+                      "undecided_omitted": {
+                        "description": "The names left out of `undecided`: `trurlic check` lists every one.",
+                        "minimum": 0,
+                        "type": "integer"
                       },
                       "unknown_nodes": {
                         "description": "The first entries of the rule that name no node of the code tree, sorted.",
@@ -6735,6 +6894,11 @@
                           "type": "string"
                         },
                         "type": "array"
+                      },
+                      "unknown_nodes_omitted": {
+                        "description": "The entries left out of `unknown_nodes`: `trurlic check` lists every one.",
+                        "minimum": 0,
+                        "type": "integer"
                       }
                     },
                     "required": [

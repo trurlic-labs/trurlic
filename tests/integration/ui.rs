@@ -1090,8 +1090,8 @@ fn answers_whose_body_is_past_its_bound_or_no_json_object_are_refused_400() {
 
 /// Answers the page posts with its token, each by the key `status` gave,
 /// are written as given through the page: an accept records `ui`, an
-/// accept of a decision whose anchor names a file not written is refused
-/// as planned, an answer by a key its text no longer has as changed.
+/// accept of a decision whose anchor names a file that does not resolve is
+/// refused as unresolved, an answer by a key its text no longer has as changed.
 #[test]
 fn answers_posted_with_the_token_are_written_as_given_through_the_page() {
     let project = project();
@@ -1140,7 +1140,7 @@ fn answers_posted_with_the_token_are_written_as_given_through_the_page() {
         refused,
         [
             ("keep-moved".to_owned(), "changed".to_owned()),
-            ("run-app".to_owned(), "planned".to_owned())
+            ("run-app".to_owned(), "unresolved".to_owned())
         ]
     );
     let written = project.read("decisions/keep-run.toml");

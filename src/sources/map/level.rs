@@ -4,7 +4,14 @@
 //! The level also gives what its holder is and counts the decisions
 //! anchored at or below it. Its nodes are those of the one code tree every
 //! unit reads ([`with_code_tree`]), its anchors judged against the walk and
-//! every file one names, and no git runs.
+//! every file one names, and git is asked nothing but what the walk
+//! passes over.
+//!
+//! What a level sums, tallies and lays on its children is read over the
+//! whole level, by the place of each child; a child's record, its roles,
+//! edges and the decisions it names in words, is built only when it is
+//! read ([`Level::child`]). So a level costs the nodes and links below its
+//! holder, and the records a reader reads of it.
 //!
 //! A decision is anchored in a node when one of its anchors' paths is the
 //! node's or lies below it; its symbol is not read, as a symbol names a
@@ -26,6 +33,7 @@
 //! it is left undecided.
 
 use std::collections::{BTreeMap, BTreeSet};
+use std::ops::Bound::{Excluded, Included};
 
 use crate::code::{self, CodeTree, Node};
 use crate::sources::anchors::with_code_tree;
@@ -38,15 +46,20 @@ use super::ruled::Ruled;
 /// The decisions a child's forbidden names list, the rest counted.
 pub(crate) const MAX_FORBIDDEN_DECISIONS: usize = 10;
 
-/// One level: what its holder is, the decisions anchored at or below it,
-/// and the nodes it holds.
-#[derive(Debug, Clone, PartialEq, Eq)]
-pub(crate) struct Level {
+/// One level as a reader takes it in: what its holder is, the decisions
+/// anchored at or below it, and the address of each node it holds, whose
+/// record is built only when read.
+#[derive(Clone)]
+pub(crate) struct Level<'l> {
     pub(crate) holder: Roles,
     /// The decisions anchored at or below the holder; at the code root,
     /// every decision of the graph.
     pub(crate) decisions: DecisionCounts,
-    pub(crate) children: Vec<Child>,
+    /// The address of each node it holds, in the level's order.
+    pub(crate) addresses: Vec<&'l str>,
+    /// The record of the node at a place of `addresses`, built at each
+    /// call; `None` past the last.
+    pub(crate) child: &'l dyn Fn(usize) -> Option<Child>,
 }
 
 /// A node of a level, as `map` shows it.
@@ -242,15 +255,18 @@ pub(crate) struct NoNode<'a> {
     pub(crate) address: &'a str,
 }
 
-/// The level below the node at the address `node` in the tree at
-/// `store`'s code root, the code root for `None`, with the decisions of
-/// `state`.
-pub(crate) fn level<'a>(
+/// What `read` makes of the level below the node at the address `node`
+/// in the tree at `store`'s code root, the code root for `None`, with the
+/// decisions of `state`.
+pub(crate) fn level<'a, T>(
     store: &Store,
     state: &ProjectState,
     node: Option<&'a str>,
-) -> Result<Level, NoNode<'a>> {
-    with_code_tree(store, state, |tree| level_in(tree, state, node))
+    read: impl FnOnce(Level<'_>) -> T,
+) -> Result<T, NoNode<'a>> {
+    with_code_tree(store, state, |tree| {
+        Ok(level_in(tree, state, node)?.read(read))
+    })
 }
 
 /// The node at the address `node` of `tree`, the code root for `None`.
@@ -264,45 +280,162 @@ pub(super) fn holder<'i, 'a>(
     }
 }
 
-/// [`level`] in `tree`.
-pub(crate) fn level_in<'a>(
-    tree: &CodeTree<'_>,
-    state: &ProjectState,
+/// The facts of [`level`] in `tree`, from which its records are built.
+pub(crate) fn level_in<'t, 'i, 's, 'a>(
+    tree: &'t CodeTree<'i>,
+    state: &'s ProjectState,
     node: Option<&'a str>,
-) -> Result<Level, NoNode<'a>> {
+) -> Result<LevelFacts<'t, 'i, 's>, NoNode<'a>> {
     let holder = holder(tree, node)?;
     let level = tree.level(holder);
     let ruled = Ruled::of(tree, state);
-    let mut tallied = Tallied::of(&level, tree, state, &ruled);
-    let mut laid = Laid::of(&level, tree, &ruled);
-    let mut edges = edges(&level, &laid.edges);
-    let rows = level.children.iter().zip(level.sums()).enumerate();
-    let children = rows.map(|(at, (&node, sums))| {
-        let (edges, unresolved_imports) = edges.remove(&at).unwrap_or_default();
-        Child {
-            address: node.address().to_owned(),
-            roles: roles(tree, node),
-            lines: sums.map(|sums| Lines {
+    let tallied = Tallied::of(&level, tree, state, &ruled);
+    let laid = Laid::of(&level, tree, &ruled);
+    let found = level.edges();
+    let outside = found.outside.into_iter().map(|(key, named)| {
+        let ways = (named.uses.map(Weights::of), named.used_by.map(Weights::of));
+        (key, ways)
+    });
+    let summed = level.children.iter().zip(level.sums());
+    let rows = summed
+        .zip(found.unresolved_imports)
+        .map(|((&node, sums), unresolved)| {
+            let lines = sums.map(|sums| Lines {
                 counted: sums.lines,
                 unread_files: sums.unread_files,
-            }),
-            definitions: sums.map(|sums| Definitions {
+            });
+            let definitions = sums.map(|sums| Definitions {
                 all: sums.definitions,
                 non_test: sums.non_test,
                 unindexed_files: sums.unindexed_files,
-            }),
-            decisions: tallied.by_child.remove(&at).unwrap_or_default(),
-            unresolved_imports: sums.map(|_| unresolved_imports),
-            undecided: laid.undecided.contains(&at),
-            forbidden: laid.children.remove(&at).map(ForbiddenNames::of),
-            edges,
-        }
-    });
-    Ok(Level {
-        holder: roles(tree, holder),
+            });
+            Row {
+                node,
+                sums: lines.zip(definitions),
+                unresolved_imports: unresolved,
+            }
+        });
+    Ok(LevelFacts {
+        tree,
+        holder,
+        rows: rows.collect(),
         decisions: tallied.holder,
-        children: children.collect(),
+        by_child: tallied.by_child,
+        siblings: sibling_edges(found.siblings, &laid.edges),
+        laid,
+        outside: outside.collect(),
     })
+}
+
+/// The edges between two children of a level, by the places of the child
+/// each leaves and of the child it reaches: the links `linked` sums, and
+/// the forbidden names `forbidden` counts on each pair, with no link
+/// summed where none runs.
+fn sibling_edges(
+    linked: BTreeMap<(usize, usize), code::Weights>,
+    forbidden: &BTreeMap<(usize, usize), usize>,
+) -> BTreeMap<(usize, usize), (Weights, usize)> {
+    let linked = linked.into_iter();
+    let mut edges: BTreeMap<(usize, usize), (Weights, usize)> = linked
+        .map(|(pair, weights)| (pair, (Weights::of(weights), 0)))
+        .collect();
+    for (&pair, &count) in forbidden {
+        let none = (Weights::of(code::Weights::NONE), 0);
+        edges.entry(pair).or_insert(none).1 = count;
+    }
+    edges
+}
+
+/// What a level of a tree sums, tallies and lays on each of its children,
+/// by the child's place, read once over the whole level; a child's record
+/// is built from it when read ([`LevelFacts::child`]).
+pub(crate) struct LevelFacts<'t, 'i, 's> {
+    tree: &'t CodeTree<'i>,
+    holder: Node<'i>,
+    /// Its children, in the level's order.
+    rows: Vec<Row<'i>>,
+    /// The decisions anchored at or below the holder.
+    decisions: DecisionCounts,
+    by_child: BTreeMap<usize, DecisionCounts>,
+    laid: Laid<'s>,
+    /// The links each way between two children, and the forbidden names
+    /// laid on them.
+    siblings: BTreeMap<(usize, usize), (Weights, usize)>,
+    /// The links each way, `uses` then `used_by`, between a child and a
+    /// node outside the level.
+    outside: BTreeMap<(usize, Node<'i>), (Option<Weights>, Option<Weights>)>,
+}
+
+/// A child of a level, with what the walked files at or below it hold.
+#[derive(Clone, Copy)]
+struct Row<'i> {
+    node: Node<'i>,
+    /// Their lines and definitions; `None` where no walked file is.
+    sums: Option<(Lines, Definitions)>,
+    /// Their imports that resolve to no file, re-exports included.
+    unresolved_imports: usize,
+}
+
+impl LevelFacts<'_, '_, '_> {
+    /// What `read` makes of the level, each child's record built at each
+    /// call of [`Level::child`].
+    pub(crate) fn read<T>(&self, read: impl FnOnce(Level<'_>) -> T) -> T {
+        let child = |at| self.child(at);
+        read(Level {
+            holder: roles(self.tree, self.holder),
+            decisions: self.decisions,
+            addresses: self.rows.iter().map(|row| row.node.address()).collect(),
+            child: &child,
+        })
+    }
+
+    /// The record of the child at `at`; `None` past the last.
+    fn child(&self, at: usize) -> Option<Child> {
+        let Row {
+            node,
+            sums,
+            unresolved_imports,
+        } = *self.rows.get(at)?;
+        Some(Child {
+            address: node.address().to_owned(),
+            roles: roles(self.tree, node),
+            lines: sums.map(|(lines, _)| lines),
+            definitions: sums.map(|(_, definitions)| definitions),
+            decisions: self.by_child.get(&at).copied().unwrap_or_default(),
+            unresolved_imports: sums.map(|_| unresolved_imports),
+            undecided: self.laid.undecided.contains(&at),
+            forbidden: self.laid.children.get(&at).map(ForbiddenNames::of),
+            edges: self.edges(at),
+        })
+    }
+
+    /// The edges of the child at `at`: to each other child in the order
+    /// of their places, then to each node outside the level by its path.
+    fn edges(&self, at: usize) -> Edges {
+        let siblings = self.siblings.range((at, 0)..(at + 1, 0));
+        let siblings = siblings.filter_map(|(&(_, to), &(weights, forbidden_names))| {
+            Some(SiblingEdge {
+                to: self.rows.get(to)?.node.address().to_owned(),
+                weights,
+                forbidden_names,
+            })
+        });
+        let root = CodeTree::root();
+        let outside = self
+            .outside
+            .range((Included((at, root)), Excluded((at + 1, root))));
+        let outside = outside.map(|(&(_, node), &(uses, used_by))| OutsideEdge {
+            node: node.address().to_owned(),
+            uses,
+            used_by,
+        });
+        Edges {
+            siblings: siblings.collect(),
+            outside: outside.collect(),
+            omitted: 0,
+            omitted_forbidden: 0,
+        }
+    }
 }
 
 /// A decision anchored at or below a level's holder: its name, the
@@ -419,7 +552,7 @@ impl<'s> Laid<'s> {
 
 impl ForbiddenNames {
     /// `ends`, its decisions past [`MAX_FORBIDDEN_DECISIONS`] counted.
-    fn of(ends: Ends<'_>) -> Self {
+    fn of(ends: &Ends<'_>) -> Self {
         let listed = ends.decisions.iter().take(MAX_FORBIDDEN_DECISIONS);
         Self {
             names: ends.names,
@@ -430,61 +563,18 @@ impl ForbiddenNames {
     }
 }
 
-/// The edges of each child of `level`, with the counts of forbidden names
-/// `forbidden` gives laid on them, and the imports below it that do not
-/// resolve, by its place; a child with neither is not held.
-fn edges(
-    level: &code::Level<'_, '_>,
-    forbidden: &BTreeMap<(usize, usize), usize>,
-) -> BTreeMap<usize, (Edges, usize)> {
-    let found = level.edges();
-    let mut edges: BTreeMap<usize, (Edges, usize)> = BTreeMap::new();
-    for (from, edge) in sibling_edges(level, found.siblings, forbidden) {
-        edges.entry(from).or_default().0.siblings.push(edge);
+/// How the tests read a level whole.
+#[cfg(test)]
+impl LevelFacts<'_, '_, '_> {
+    /// Every child's record, in the level's order.
+    pub(crate) fn children(&self) -> Vec<Child> {
+        (0..).map_while(|at| self.child(at)).collect()
     }
-    for ((at, node), named) in found.outside {
-        let edge = OutsideEdge {
-            node: node.address().to_owned(),
-            uses: named.uses.map(Weights::of),
-            used_by: named.used_by.map(Weights::of),
-        };
-        edges.entry(at).or_default().0.outside.push(edge);
-    }
-    let unresolved = found.unresolved_imports.into_iter().enumerate();
-    for (at, count) in unresolved.filter(|(_, count)| *count > 0) {
-        edges.entry(at).or_default().1 = count;
-    }
-    edges
-}
 
-/// Each edge between two children of `level`: the links `linked` sums by
-/// their places, and each pair `forbidden` counts names on, no link summed
-/// where none runs; by the place of the child it leaves, in the order of
-/// the places.
-fn sibling_edges(
-    level: &code::Level<'_, '_>,
-    linked: BTreeMap<(usize, usize), code::Weights>,
-    forbidden: &BTreeMap<(usize, usize), usize>,
-) -> Vec<(usize, SiblingEdge)> {
-    let mut ends: BTreeMap<(usize, usize), code::Weights> = linked;
-    for &pair in forbidden.keys() {
-        ends.entry(pair).or_insert(code::Weights::NONE);
+    /// What its holder is.
+    pub(crate) fn holder(&self) -> Roles {
+        roles(self.tree, self.holder)
     }
-    let address = |at: usize| {
-        level
-            .children
-            .get(at)
-            .map(|child| child.address().to_owned())
-    };
-    let edges = ends.into_iter().filter_map(|((from, to), weights)| {
-        let edge = SiblingEdge {
-            to: address(to)?,
-            weights: Weights::of(weights),
-            forbidden_names: forbidden.get(&(from, to)).copied().unwrap_or_default(),
-        };
-        Some((from, edge))
-    });
-    edges.collect()
 }
 
 #[cfg(test)]
@@ -531,10 +621,9 @@ mod tests {
         let level = level_in(tree, state, node).unwrap();
         let spell = |counts: DecisionCounts| format!("{} {}", counts.total, counts.proposed);
         let holder = format!("holder {}", spell(level.decisions));
-        let children = level
-            .children
-            .iter()
-            .map(|child| format!("{} {}", child.address, spell(child.decisions)));
+        let children = level.children().into_iter();
+        let children =
+            children.map(|child| format!("{} {}", child.address, spell(child.decisions)));
         std::iter::once(holder).chain(children).collect()
     }
 
@@ -647,7 +736,11 @@ mod tests {
                 decisions_not_resolving,
             ]
         };
-        let children: Vec<[usize; 5]> = level.children.iter().map(|c| flags(c.decisions)).collect();
+        let children: Vec<[usize; 5]> = level
+            .children()
+            .iter()
+            .map(|c| flags(c.decisions))
+            .collect();
         assert_eq!(flags(level.decisions), [4, 3, 1, 1, 1]);
         assert_eq!(children, [[2, 1, 1, 0, 1], [1, 1, 0, 1, 0], [0; 5]]);
         let listed = decisions_in(&tree, &decisions, Some("src")).unwrap();
@@ -686,11 +779,12 @@ mod tests {
         ];
         let facts = facts(&files, &[]);
         let tree = CodeTree::of(&facts, []);
+        let state = empty_state();
         let spelled = |node: Option<&str>| -> Vec<String> {
-            let level = level_in(&tree, &empty_state(), node).unwrap();
-            let roles = std::iter::once(("holder".to_owned(), level.holder));
+            let level = level_in(&tree, &state, node).unwrap();
+            let roles = std::iter::once(("holder".to_owned(), level.holder()));
             let children = level
-                .children
+                .children()
                 .into_iter()
                 .map(|child| (child.address, child.roles));
             let spelled = roles.chain(children).map(|(address, roles)| {
@@ -807,7 +901,7 @@ mod tests {
                     "{holder:?}"
                 );
             }
-            for child in &level.children {
+            for child in &level.children() {
                 assert_eq!(
                     child.decisions.total,
                     anchored_at(&child.address),
@@ -951,11 +1045,10 @@ mod tests {
     fn assert_sums_of_files_below(tree: &CodeTree<'_>) {
         let mut files = BTreeMap::new();
         let mut nodes = Vec::new();
+        let state = empty_state();
         for holder in holders(tree) {
-            for child in level_in(tree, &empty_state(), Some(holder.address()))
-                .unwrap()
-                .children
-            {
+            let level = level_in(tree, &state, Some(holder.address())).unwrap();
+            for child in level.children() {
                 let sums = (child.lines, child.definitions, child.unresolved_imports);
                 match child.roles.kind {
                     NodeKind::File => files.insert(child.address, sums),

@@ -7,7 +7,7 @@
 
 use std::fmt;
 
-use super::import::{Before, FirstStep, Import, LocalBinding, PathStep};
+use super::import::{Before, FirstStep, Import, Invocation, LocalBinding, PathStep};
 use super::kinds::{DefinitionKind, Role, SelfType, TestMark, Visibility};
 use super::manifest::Manifest;
 use super::scope::{MAX_NESTING, Scope, ScopeId};
@@ -187,13 +187,28 @@ impl Doc {
 }
 
 /// A `mod name;` whose items are in a file of their own: the module's
-/// scope, whether the declaration is test code, and the file a
-/// `#[path = ".."]` names.
+/// scope, the role of each file it may name, the file a
+/// `#[path = ".."]` names, each file a `cfg_attr` may name instead, and
+/// whether its macros stay in scope past it.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub(crate) struct ModuleFile {
     pub(in crate::code) scope: ScopeId,
+    /// The role of the file `path` or the module's name gives: the
+    /// declaration's, and test code where a `cfg_attr` names another file
+    /// in every build but a test's.
     pub(in crate::code) role: Role,
+    /// The string of the last `#[path = ".."]`.
     pub(in crate::code) path: Option<String>,
+    /// The string of each `#[path = ".."]` a `cfg_attr` applies, nested
+    /// ones included, in order, with the role of its file: the
+    /// declaration's, and test code where its `cfg_attr`s hold only under
+    /// `test`. Whether a predicate holds is not known otherwise, so the
+    /// module's file may be any of these or the one `path` or the
+    /// module's name gives.
+    pub(in crate::code) cfg_paths: Vec<(String, Role)>,
+    /// Whether `#[macro_use]`, or a `cfg_attr` that may apply it, keeps
+    /// the module's macros in scope past its declaration.
+    pub(in crate::code) macro_use: bool,
 }
 
 /// What a file of a kind with a resolver defines.
@@ -223,6 +238,7 @@ impl FileIndex {
             module_files: Vec::new(),
             steps: Vec::new(),
             imports: Vec::new(),
+            invocations: Vec::new(),
             binders: None,
         },
         manifest: None,
@@ -231,7 +247,8 @@ impl FileIndex {
 
 /// What a Rust file holds besides its definitions, which the second step
 /// over its crate follows: the modules declared to be in files of their
-/// own, and the paths it names into its crate.
+/// own, the paths it names into its crate, and the macros it invokes by
+/// name alone.
 #[derive(Debug, Clone, Default, PartialEq, Eq)]
 pub(in crate::code) struct RustFacts {
     /// In the order of the file.
@@ -241,6 +258,11 @@ pub(in crate::code) struct RustFacts {
     pub(in crate::code) steps: Vec<PathStep>,
     /// In the order of the file.
     pub(in crate::code) imports: Vec<Import>,
+    /// Sorted by name, then role. A name the file defines by
+    /// `macro_rules!` where the invocation sees that definition is none:
+    /// test code sees each of the file's, other code those outside test
+    /// code.
+    pub(in crate::code) invocations: Vec<Invocation>,
     /// `None` where nothing past its modules' items and `use`s binds a
     /// name a path leads with, as in most files.
     pub(in crate::code) binders: Option<Box<Binders>>,
@@ -289,6 +311,23 @@ impl RustFacts {
         self.binders
             .as_deref()
             .map_or(&[], |binders| &binders.first_steps)
+    }
+
+    /// The path whose last step is at `last`, its segments as spelled,
+    /// joined by `::`.
+    pub(in crate::code) fn spelled(&self, last: usize) -> String {
+        let mut segments = Vec::new();
+        let mut at = last;
+        while let Some(step) = self.steps.get(at) {
+            segments.push(step.segment.as_str());
+            match step.before {
+                Before::Step(before) if before < at => at = before,
+                // Each step's own is below it, so the walk back ends.
+                Before::Step(_) | Before::Start(_) => break,
+            }
+        }
+        segments.reverse();
+        segments.join("::")
     }
 
     /// The first step of the path the step at `at` is of, where its chain

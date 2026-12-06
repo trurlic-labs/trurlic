@@ -7,9 +7,11 @@ use serde_json::{Map, Value};
 use crate::Result;
 use crate::budget::MAX_REQUEST_BYTES;
 use crate::console::{diag, out};
+use crate::sources::IgnoredPath;
 use crate::store::{Applied, Done, Field, OpKind, Warning};
 use crate::tools::{
-    APPLY, AcceptedChange, Answer, Change, Duplicates, PAIRS_MORE, SharedAnchor, ToolError,
+    APPLY, AcceptedChange, Answer, Change, Collisions, Duplicates, PAIRS_MORE, SharedAnchor,
+    ToolError,
 };
 
 use super::{Format, answer};
@@ -132,6 +134,31 @@ fn print_collisions(answer: &Answer) {
             "warning: and {} more decision(s) with likely duplicates: `trurlic status --section \
              lint` ranks the pairs, and {PAIRS_MORE}",
             found.more_likely_duplicates
+        );
+    }
+    print_ignored(found);
+}
+
+/// Print each anchor the batch gave on a path git ignores on stderr, with
+/// the count of those not listed.
+fn print_ignored(found: &Collisions) {
+    for ignored in &found.ignored_anchors {
+        let (decision, anchor) = (&ignored.decision, &ignored.anchor);
+        match ignored.path {
+            IgnoredPath::File => diag!(
+                "warning: `{decision}` anchors `{anchor}`, on a file git ignores: no clone holds \
+                 it, and `check` in another worktree calls it pending while this one holds it"
+            ),
+            IgnoredPath::Directory => diag!(
+                "warning: `{decision}` anchors `{anchor}`, a directory whose files git ignores: \
+                 it holds no file the walk reaches, so it resolves in no tree"
+            ),
+        }
+    }
+    if found.more_ignored_anchors > 0 {
+        diag!(
+            "warning: and {} more anchor(s) on paths git ignores",
+            found.more_ignored_anchors
         );
     }
 }

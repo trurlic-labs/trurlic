@@ -19,8 +19,9 @@
 //! its work tree differs in from the commit where its line forked from the
 //! calling tree's, the merge base of the two HEADs (`git diff --name-only`
 //! from that base, then the untracked files `git ls-files --others`
-//! lists). So code written there and not committed, or not yet added,
-//! counts whether that worktree is ahead, behind or at the calling tree's
+//! lists, ignored ones too). So code written there and not committed, or
+//! not yet added, or a file git ignores, which no commit holds, counts
+//! whether that worktree is ahead, behind or at the calling tree's
 //! commit. The anchor is held there only when it does not resolve in those
 //! files as the fork held them, so a branch cut before the calling tree
 //! deleted something, whose work tree still holds it, never hides the

@@ -49,8 +49,8 @@ pub(in crate::commands) fn ruled(item: &RulesItem) -> Result<()> {
 }
 
 /// What a rule finds, of `label`: its result and the severity `check`
-/// gives it, then a line each offence, unknown entry and cause of its
-/// undecided names.
+/// gives it, then a line each offence, unknown entry and undecided name,
+/// each list followed by the count of what it leaves out.
 fn judged(label: &str, judged: &JudgmentItem) -> Result<()> {
     let result = judged.result.as_str();
     match judged.severity {
@@ -66,14 +66,30 @@ fn judged(label: &str, judged: &JudgmentItem) -> Result<()> {
             visible(&offence.node)
         )?;
     }
+    more(judged.offences_omitted, "offending names")?;
     for entry in &judged.unknown_nodes {
         out!("    `{}` is no node of the code tree", visible(entry))?;
     }
-    for count in &judged.undecided {
-        out!("    unknown: {} `{}`", count.count, visible(count.cause))?;
+    more(judged.unknown_nodes_omitted, "entries that name no node")?;
+    for undecided in &judged.undecided {
+        let (file, cause) = (visible(&undecided.file), undecided.cause);
+        match &undecided.written {
+            Some(written) => out!(
+                "    what `{file}:{}` names by `{}` is unknown, `{cause}`",
+                written.line,
+                visible(&written.name)
+            )?,
+            None => out!("    what `{file}` names is unknown, `{cause}`")?,
+        }
     }
-    match judged.omitted {
+    more(judged.undecided_omitted, "names it cannot judge")
+}
+
+/// The line that counts `omitted` more of a list of `what`, where it
+/// leaves any out.
+fn more(omitted: usize, what: &str) -> Result<()> {
+    match omitted {
         0 => Ok(()),
-        omitted => out!("    and {omitted} more: `trurlic check` lists every one"),
+        omitted => out!("    and {omitted} more {what}: `trurlic check` lists every one"),
     }
 }

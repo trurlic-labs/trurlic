@@ -377,8 +377,8 @@ fn arguments<'q>(
 }
 
 /// The change stamp of the graph found from `cwd` and of its project's
-/// git, which this command reads as the store never does: one child, none
-/// where no `.git` is above the code root. No repository, a branch with no
+/// git, which this command reads as the store never does: one child beside
+/// the walk's, none where no `.git` is above the code root. No repository, a branch with no
 /// commit yet and a git that fails or is absent are each a value the stamp
 /// folds, so the stamp moves when that changes and is never refused for it.
 fn stamp_of(cwd: &Path, arguments: &Map<String, Value>) -> Result<Stamp, ToolError> {

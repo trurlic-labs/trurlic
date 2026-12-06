@@ -16,6 +16,6 @@ error: unclosed group
   warning: anchor `notes.txt::line` of `unverified-rule` is unverified: its symbol is on a kind of file no resolver reads, so what it names is not verified
   warning: anchor `src/lib.rs::run` of `weak-rule` is weak: its symbol is one name, defined in 10 files of its kind
   warning: the worktree at <worktrees>/broken was not read for pending anchors: `git merge-base <head> 1111111111111111111111111111111111111111` in <project> failed (exit status: 128): fatal: Not a valid commit name 1111111111111111111111111111111111111111
+  note: anchor `src/later.rs` of `drafted-rule` is unresolved: nothing is at its path
   note: anchor `src/lib.rs::only_here` of `pending-rule` is pending: its file defines nothing its symbol names here; it resolves in the worktree at <worktrees>/feature on branch `feature`
-  note: anchor `src/later.rs` of `planned-rule` is planned: nothing is at its path
 error: 7 consistency error(s) found

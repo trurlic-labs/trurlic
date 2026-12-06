@@ -1,14 +1,13 @@
 component = "sources"
 choice = "Only check and a review of this worktree run git for other worktrees, and another worktree resolves a missing anchor only in a file it changed since the fork"
-reason = "sources runs git only when an anchor of a decision ever accepted is missing and a .git is at or above the code root, because each call costs a process. Another worktree counts only at the paths it changed since the merge base of the two HEADs, untracked files included. The anchor must also not resolve in those files as they were at the merge base, so a branch cut before a deletion never hides the deletion. A git failure leaves the worktrees unread, as a check warning."
+reason = "sources runs git only when an anchor of a decision ever accepted is missing and a .git is at or above the code root, because each call costs a process. Another worktree counts only at the paths it changed since the merge base of the two HEADs, untracked files included, a file git ignores too: no commit holds it, so only the worktree that made it does. Only the paths asked are listed, and a directory git lists whole is not read into, so an ignored build directory costs one line. The anchor must also not resolve in those files as they were at the merge base, so a branch cut before a deletion never hides the deletion. A git failure leaves the worktrees unread, as a check warning."
 alternatives = [
     "Count any worktree whose HEAD is no ancestor of this HEAD: a branch cut before a deletion still has the deleted code and hides the deletion",
     "Count only committed changes: an agent's new worktree has its code uncommitted, and check then fails on an accepted decision about that code",
     "Walk each other worktree whole: each check then reads every source file of every worktree",
 ]
-status = "accepted"
-accepted_via = "elicitation"
-origin = "decision cleanup"
+status = "proposed"
+origin = "an anchor's verdict agrees across checkouts"
 created = "2026-11-24T10:39:08.594384541Z"
 anchors = [
     { file = "src/git/layout.rs", symbol = "work_tree_of" },
@@ -22,5 +21,19 @@ depends_on = [
 ]
 
 [proof.test]
+file = "tests/integration/placement.rs"
+symbol = "a_worktree_that_did_not_change_the_file_since_the_fork_makes_nothing_pending"
+
+[accepted_text]
+choice = "Only check and a review of this worktree run git for other worktrees, and another worktree resolves a missing anchor only in a file it changed since the fork"
+reason = "sources runs git only when an anchor of a decision ever accepted is missing and a .git is at or above the code root, because each call costs a process. Another worktree counts only at the paths it changed since the merge base of the two HEADs, untracked files included. The anchor must also not resolve in those files as they were at the merge base, so a branch cut before a deletion never hides the deletion. A git failure leaves the worktrees unread, as a check warning."
+alternatives = [
+    "Count any worktree whose HEAD is no ancestor of this HEAD: a branch cut before a deletion still has the deleted code and hides the deletion",
+    "Count only committed changes: an agent's new worktree has its code uncommitted, and check then fails on an accepted decision about that code",
+    "Walk each other worktree whole: each check then reads every source file of every worktree",
+]
+accepted_via = "elicitation"
+
+[accepted_text.proof.test]
 file = "tests/integration/placement.rs"
 symbol = "a_worktree_that_did_not_change_the_file_since_the_fork_makes_nothing_pending"

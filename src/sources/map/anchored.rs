@@ -1,4 +1,5 @@
-//! One decision's anchors as the calling tree reads them, git not asked,
+//! One decision's anchors as the calling tree reads them, no other
+//! worktree or history read,
 //! as `status` shows a decision whole: what each resolves to, its
 //! definitions with their kind, test role and lines, or its finding as
 //! [`anchors::in_tree`] judges it, the finding a map frame gives an
@@ -190,7 +191,7 @@ fn reading(
     file: Option<String>,
 ) -> Reading {
     let resolution = facts.resolve(named.anchor);
-    let target = match anchors::named_in_tree(&resolution, named.part, named.accepted) {
+    let target = match anchors::named_in_tree(&resolution, named.part) {
         Ok(target) => target,
         Err(kind) => return Reading::Finding(AnchorFinding::of(&kind, Unasked)),
     };

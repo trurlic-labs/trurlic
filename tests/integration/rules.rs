@@ -1,6 +1,7 @@
 //! The rules decisions hold, as `check` and `status --section rules`
-//! report them over a crate whose `a` and `c` name `b`, with a Python
-//! script beside it: what each rule finds, its severity by which rule of
+//! report them over a crate whose `a` and `c` name `b` and whose `d`
+//! writes a path the resolver cannot tell, with a Python script beside
+//! it: what each rule finds, its severity by which rule of
 //! which decision it is, the exit status, and the section's pages. Text
 //! and JSON are pinned in goldens.
 
@@ -12,15 +13,20 @@ use serde_json::Value;
 use crate::golden::assert_golden;
 use crate::harness::{Project, decision, git};
 
-/// The crate: `src/a.rs` names `b` at line 1, `src/c.rs` at line 2, and
+/// The crate: `src/a.rs` names `b` at line 1, `src/c.rs` at line 2,
+/// `src/d.rs` a module by a macro's metavariable at line 3, and
 /// `scripts/tool.py` is of a language whose imports the index does not
 /// read.
 fn sources(project: &Project) {
     project.source("Cargo.toml", "[package]\nname = \"p\"\n");
-    project.source("src/lib.rs", "mod a;\nmod b;\nmod c;\n");
+    project.source("src/lib.rs", "mod a;\nmod b;\nmod c;\nmod d;\n");
     project.source("src/a.rs", "use crate::b::f;\n");
     project.source("src/b.rs", "pub fn f() {}\n");
     project.source("src/c.rs", "pub fn g() {\n    crate::b::f();\n}\n");
+    project.source(
+        "src/d.rs",
+        "macro_rules! each {\n    ($m:ident) => {\n        crate::$m::run()\n    };\n}\n",
+    );
     project.source("scripts/tool.py", "import os\n");
 }
 
@@ -50,7 +56,11 @@ fn every_finding() -> Project {
         ("held", "accepted", HELD),
         ("broken", "accepted", r#"nodes = ["src/c.rs"]"#),
         ("planned", "proposed", NAMES_B),
-        ("undecided", "accepted", SCRIPTS),
+        (
+            "undecided",
+            "accepted",
+            r#"nodes = ["scripts", "src/d.rs"]"#,
+        ),
         ("undecided-planned", "proposed", SCRIPTS),
         ("mixed", "accepted", r#"nodes = ["scripts", "src/a.rs"]"#),
         ("unknown", "accepted", r#"nodes = ["src/gone.rs"]"#),
@@ -209,7 +219,7 @@ fn the_rules_section_pages_to_completion_with_each_decision_once() {
         for item in page["rules"]["items"].as_array().unwrap() {
             let governing = &item["governing"];
             assert_eq!(governing["offences"].as_array().unwrap().len(), 10);
-            assert_eq!(governing["omitted"], 2);
+            assert_eq!(governing["offences_omitted"], 2);
             listed.push(item["decision"].as_str().unwrap().to_owned());
         }
         pages += 1;

@@ -84,17 +84,17 @@ impl<T> Listed<T> {
         fitted: impl Fn(T, usize) -> Option<T>,
         bytes: impl Fn(&T, Option<&T>) -> usize,
     ) -> (Part<T>, Option<T>) {
-        let items = self.items.into_iter().rev();
-        let mut pending: Vec<(T, usize)> = items.map(|item| (item, room)).collect();
-        let filled = fill(&mut pending, fitted, bytes);
-        let omitted = pending.len();
+        let count = self.items.len();
+        let pending = self.items.into_iter().map(|item| (item, room));
+        let filled = fill(pending, fitted, bytes);
+        let omitted = count - filled.listed.len() - filled.too_large;
         let part = Part {
             total: self.total,
             items: filled.listed,
             omitted,
             more: (omitted > 0).then_some(more),
         };
-        (part, pending.pop().map(|(item, _)| item))
+        (part, filled.left)
     }
 }
 

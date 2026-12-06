@@ -1,5 +1,5 @@
 //! The questions about the files of a work tree: which the index tracks and
-//! which an ignore rule matches.
+//! which an ignore rule matches, file by file or a directory at once.
 
 use std::path::{Path, PathBuf};
 
@@ -34,6 +34,23 @@ pub(crate) fn ignored(dir: &Path, pathspec: &Path) -> Result<Vec<PathBuf>> {
         "--exclude-standard".as_ref(),
         "--".as_ref(),
         pathspec.as_os_str(),
+    ];
+    Ok(paths(&run(command(dir), dir, &args, None)?))
+}
+
+/// The places under `dir` that the index does not hold and an ignore rule
+/// matches, relative to `dir` as git prints them: a directory whose every
+/// entry is such a place once, ending in `/`, its entries never read, so
+/// a large build directory costs one line; any other such file by its own
+/// path; and `./` alone where a rule matches `dir` itself.
+pub(crate) fn ignored_places(dir: &Path) -> Result<Vec<PathBuf>> {
+    let args = [
+        "ls-files".as_ref(),
+        "-z".as_ref(),
+        "--others".as_ref(),
+        "--ignored".as_ref(),
+        "--exclude-standard".as_ref(),
+        "--directory".as_ref(),
     ];
     Ok(paths(&run(command(dir), dir, &args, None)?))
 }
@@ -130,6 +147,36 @@ mod tests {
         assert_eq!(
             ignoring_rule(dir, Path::new("store/new.toml")).unwrap(),
             None
+        );
+    }
+
+    #[test]
+    fn ignored_places_lists_an_ignored_directory_once_and_an_ignored_file_beside_a_tracked_one() {
+        let tmp = TempDir::new().unwrap();
+        let dir = tmp.path();
+        git(dir, &["init", "--quiet"]);
+        for file in [
+            "dist/a.js",
+            "dist/deep/b.js",
+            "build/kept.rs",
+            "build/junk.rs",
+        ] {
+            fs::create_dir_all(dir.join(file).parent().unwrap()).unwrap();
+            fs::write(dir.join(file), "").unwrap();
+        }
+        fs::write(dir.join(".gitignore"), "dist/\nbuild/\n").unwrap();
+        git(dir, &["add", "--force", "build/kept.rs"]);
+
+        let mut found = ignored_places(dir).unwrap();
+        found.sort();
+
+        assert_eq!(
+            found,
+            [PathBuf::from("build/junk.rs"), PathBuf::from("dist/")]
+        );
+        assert_eq!(
+            ignored_places(&dir.join("dist")).unwrap(),
+            [PathBuf::from("./")]
         );
     }
 }

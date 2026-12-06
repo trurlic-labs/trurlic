@@ -1,14 +1,15 @@
-//! What binds a path's first name in a block or an item, as the facts
-//! read it (`facts/reading.rs`): each local scope, a block or an item with
-//! generic parameters that binds a name, with what it binds, and the
+//! What binds a path's first name in a block or an item, as the facts read
+//! it (`facts/imports/reading.rs`): each local scope, a block or an item
+//! with generic parameters that binds a name, with what it binds, and the
 //! innermost local scope over each path's first step led by a name.
 //!
 //! A block binds a name by a type it holds as an item, a `use` leaf or an
 //! `extern crate` it holds, over the whole block, and any name by a glob
-//! `use`; an item binds its generic parameters over the item. A function,
-//! a `const`, a `static` or a `macro_rules!` of a block binds no name a
-//! path with segments after it leads with. A macro statement's output is
-//! not seen. A path led by `::` is read from the crates alone.
+//! `use`; an item binds its generic parameters over the item. A function, a
+//! `const`, a `static` or a `macro_rules!` of a block binds no name a path
+//! with segments after it leads with. A macro statement's output is not
+//! seen. A path led by `::` is read from the crates alone, or in an edition
+//! 2015 crate from its root module (`facts/imports/editions.rs`).
 
 use std::cmp::Reverse;
 use std::collections::BTreeMap;

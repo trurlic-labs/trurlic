@@ -1,11 +1,12 @@
 //! One file of the code tree as `map` frames it: what it is beside its
 //! path, its line count and whether the index read it, whether its text is
-//! given, its definitions, and where the decisions' anchors lie in it.
+//! given, its definitions, its imports that resolve to no file, and where
+//! the decisions' anchors lie in it.
 //! Read as a level is, from the one code tree, so every file node has a
 //! frame: a file an anchor names that the walk does not take has no lines
 //! and no definitions, and its decisions are listed all the same. An
-//! anchor resolves against the walk and every file one names, and no git
-//! runs.
+//! anchor resolves against the walk and every file one names, and git is
+//! asked nothing but what the walk passes over.
 //!
 //! An anchor on the file with no symbol, or on a directory above it, puts
 //! its decision on the file, listed apart and in no range. The file's
@@ -13,7 +14,8 @@
 //! symbol anchors resolve to spans covering it. A symbol anchor on the
 //! file that resolves to no span, or on a path below the file, is listed
 //! with its finding, judged as
-//! `lint` judges one with git not asked ([`anchors::in_tree`]). Each
+//! `lint` judges one with no other worktree or history read
+//! ([`anchors::in_tree`]). Each
 //! decision those name is listed once more with its choice
 //! ([`ListedDecision`]), so the lists of the file name it alone.
 
@@ -61,6 +63,18 @@ pub(crate) struct Frame {
     pub(crate) ranges: Vec<LineRange>,
     /// In its index's order.
     pub(crate) definitions: Vec<FileDefinition>,
+    /// Its imports that resolve to no file, the ones its level counts, by
+    /// line, then path.
+    pub(crate) unresolved_imports: Vec<UnresolvedImport>,
+}
+
+/// An import of a frame's file that resolves to no file.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub(crate) struct UnresolvedImport {
+    pub(crate) line: usize,
+    /// As spelled, a glob's ending `::*` and a macro invoked by name
+    /// alone ending `!`.
+    pub(crate) path: String,
 }
 
 /// Whether the index holds a file, and why not when it does not.
@@ -264,7 +278,9 @@ pub(crate) fn frame_in(
             (*lines, state, fault.map(ToString::to_string))
         }
         // A file an anchor names that the walk does not take.
-        Some(Entry::Directory | Entry::Unindexed) | None => (None, IndexState::NotWalked, None),
+        Some(Entry::Directory | Entry::Unreached | Entry::Unindexed) | None => {
+            (None, IndexState::NotWalked, None)
+        }
     };
     let anchors = state.decisions.iter().flat_map(|(name, decision)| {
         let key = Key { name, decision };
@@ -291,7 +307,18 @@ pub(crate) fn frame_in(
         unspanned_anchors: unspanned.collect(),
         ranges: ranges.collect(),
         definitions: definitions.map(framed).collect(),
+        unresolved_imports: unresolved_imports(tree, path),
     })
+}
+
+/// The imports of the file at `path` of `tree` that resolve to no file.
+fn unresolved_imports(tree: &CodeTree<'_>, path: &str) -> Vec<UnresolvedImport> {
+    let imports = tree.unresolved_imports(path).into_iter();
+    let imports = imports.map(|import| UnresolvedImport {
+        line: import.line,
+        path: import.path,
+    });
+    imports.collect()
 }
 
 /// Each decision of `state` that `coverage` names, on the file, on a range
@@ -326,7 +353,7 @@ fn listed(
 /// `symbol` as a frame lists it when it resolves to no span; `None` when
 /// it resolves, as its spans lie in the ranges.
 fn unspanned(symbol: &SymbolAnchor<'_, Key<'_>>) -> Option<UnspannedAnchor> {
-    let kind = anchors::in_tree(&symbol.resolution, &symbol.key.decision.status).err()?;
+    let kind = anchors::in_tree(&symbol.resolution).err()?;
     Some(UnspannedAnchor {
         decision: named(symbol.key),
         anchor: symbol.anchor.to_string(),

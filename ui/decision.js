@@ -31,6 +31,7 @@ import { WORD, bareGlyph, findingOf, marked, offence, removalGlyph } from './gly
 import { diff } from './logic/diff.js';
 import { visible } from './logic/names.js';
 import { href } from './logic/route.js';
+import { more, undecidedAbout } from './logic/rules.js';
 import { exhausted, stateOf } from './logic/state.js';
 import { readQueue } from './pages.js';
 import { cuts, stopped } from './shell.js';
@@ -264,10 +265,10 @@ function ledger(whole, asked) {
  * @returns {HTMLElement}
  */
 function breaches(judgment) {
-  const omitted = judgment?.omitted;
+  const left = more(judgment?.offences_omitted);
   return h('ul', { class: 'dbrk', 'aria-label': 'Names that break its rule' },
     (judgment?.offences ?? []).map((breach) => h('li', {}, offence(breach))),
-    omitted ? h('li', { class: 'quiet' }, `${omitted} more: \`trurlic check\` lists every one`) : null);
+    left ? h('li', { class: 'quiet' }, left) : null);
 }
 
 /**
@@ -345,7 +346,8 @@ const RESULT = { broken: 'broken', unknown_node: 'unknown node', undecided: 'und
 
 /**
  * The rows of what holds a decision: `proof`'s rule, its result as
- * `judgment` finds it, then its `nodes` and its `names_only`, an entry
+ * `judgment` finds it, the names it cannot judge that the judgment lists
+ * and how many more, then its `nodes` and its `names_only`, an entry
  * that names no node struck; or `proof`'s test, read as an anchor is, by
  * `check`'s finding of it in `proved` or as `tested` reads it here; an
  * open ring, `on trust`, without one.
@@ -364,17 +366,38 @@ function held(proof, judgment, tested, proved) {
   }
   if (rule === undefined) throw new Error('status gave a proof that is neither a rule nor a test');
   const unknown = new Set(judgment?.unknown_nodes ?? []);
-  const causes = (judgment?.undecided ?? []).map((cause) => `${cause.count} ${cause.cause}`).join(', ');
-  const result = judgment ? `${RESULT[judgment.result]}${causes ? `: ${causes}` : ''}` : '';
+  const result = judgment ? RESULT[judgment.result] : '';
   /** @param {string} entry */
   const entryRow = (entry) => (unknown.has(entry)
     ? h('p', { class: 'srow unres' }, h('b', {}, visible(entry)), h('span', { class: 'fd' }, h('b', {}, 'unknown node')))
     : h('p', { class: 'srow' }, h('b', {}, visible(entry))));
   return [
     h('p', { class: `srow rl ${judgment?.result ?? ''}` }, h('b', {}, rule.ordered ? 'rule, ordered' : 'rule'), h('span', {}, result)),
+    ...undecidedRows(judgment),
     h('p', { class: 'wk' }, 'nodes'), ...rule.nodes.map(entryRow),
     h('p', { class: 'wk' }, 'names_only'),
     ...(rule.names_only.length > 0 ? rule.names_only.map(entryRow) : [h('p', { class: 'srow quiet' }, h('b', {}, 'none'))]),
+  ];
+}
+
+/**
+ * The names `judgment` lists that its rule cannot judge, under their
+ * word, each a row of its file and line and what else it is about, then
+ * how many more it left out; none where it lists none.
+ * @param {Judgment | undefined} judgment
+ * @returns {HTMLElement[]}
+ */
+function undecidedRows(judgment) {
+  const undecided = judgment?.undecided ?? [];
+  if (undecided.length === 0) return [];
+  const left = more(judgment?.undecided_omitted);
+  return [
+    h('p', { class: 'wk' }, 'undecided'),
+    ...undecided.map((name) => {
+      const [at, ...rest] = undecidedAbout(name).map(visible);
+      return h('p', { class: 'srow quiet' }, h('b', {}, at), h('span', { class: 'fd' }, rest.map((text) => h('span', {}, text))));
+    }),
+    ...(left ? [h('p', { class: 'srow quiet' }, h('b', {}, left))] : []),
   ];
 }
 

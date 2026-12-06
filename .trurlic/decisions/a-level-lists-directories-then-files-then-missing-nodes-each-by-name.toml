@@ -10,10 +10,10 @@ accepted_via = "elicitation"
 origin = "decision cleanup"
 created = "2026-11-27T22:38:39.927037958Z"
 anchors = [
-    { file = "src/code/facts/tree.rs", symbol = "CodeTree::children" },
-    { file = "src/code/facts/tree.rs", symbol = "CodeTree::subtree" },
+    { file = "src/code/facts/tree/code_tree.rs", symbol = "CodeTree::children" },
+    { file = "src/code/facts/tree/code_tree.rs", symbol = "CodeTree::subtree" },
 ]
 
 [proof.test]
-file = "src/code/facts/tree.rs"
+file = "src/code/facts/tree/code_tree.rs"
 symbol = "tests::a_level_lists_directories_then_files_then_missing_nodes_each_by_name"

@@ -167,7 +167,7 @@ pub(super) fn written(
 
 /// `answered`, of `questions`, written by the store's one write of
 /// answers with the key each question was shown, those with an anchor or
-/// a proof planned named; no write for none. Refused, under the lock,
+/// a proof's test that does not resolve named; no write for none. Refused, under the lock,
 /// while the graph holds an acceptance by hand ([`check_acceptances`]).
 fn write(
     store: &Store,
@@ -187,15 +187,15 @@ fn write(
             verdict,
         })
         .collect();
-    let planned: BTreeSet<&str> = questions
+    let unresolved: BTreeSet<&str> = questions
         .iter()
-        .filter(|question| question.planned)
+        .filter(|question| question.unresolved)
         .map(|question| question.name.as_str())
         .collect();
     let mut writer = store.begin_write()?;
     // A hand edit made while the owner answered is judged again here.
     check_acceptances(store, writer.state())?;
-    Ok(writer.answer(&answers, via.accepted_via(), &planned)?)
+    Ok(writer.answer(&answers, via.accepted_via(), &unresolved)?)
 }
 
 impl Accepted {
@@ -249,7 +249,7 @@ impl Refused {
             Unanswered::Gone => Self::of(decision, RefusedKind::Gone),
             Unanswered::Changed => Self::of(decision, RefusedKind::Changed),
             Unanswered::NotWaiting => Self::of(decision, RefusedKind::NotWaiting),
-            Unanswered::Planned => Self::of(decision, RefusedKind::Planned),
+            Unanswered::Unresolved => Self::of(decision, RefusedKind::Unresolved),
             Unanswered::Breaks(rule) => Self {
                 decision,
                 kind: RefusedKind::Rule,

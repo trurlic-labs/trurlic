@@ -1,11 +1,11 @@
 //! The one-byte codes of an entry's closed sets: a definition's kind, its
 //! test mark, its role, its visibility and a trait impl's self type, and a
-//! dependency's kind, each read back by its place in its set, and whether
-//! a doc is there and whole.
+//! dependency's and a target's kind, each read back by its place in its
+//! set, whether a doc is there and whole, and an edition.
 
 use crate::code::index::file::Doc;
 use crate::code::index::kinds::{DefinitionKind, Role, SelfType, TestMark, Visibility};
-use crate::code::index::manifest::DependencyKind;
+use crate::code::index::manifest::{DependencyKind, Edition, TargetKind};
 
 /// A kind's code: its place in [`DefinitionKind::ALL`], by which a read
 /// takes it back.
@@ -25,6 +25,24 @@ pub(super) fn test_mark_code(mark: TestMark) -> u8 {
 /// A dependency kind's code: its place in [`DependencyKind::ALL`].
 pub(super) fn dependency_kind_code(kind: DependencyKind) -> u8 {
     place_in(&DependencyKind::ALL, &kind)
+}
+
+/// An edition's code: 0 for none, 1 for 2015, 2 for 2018 and later.
+pub(super) const fn edition_code(edition: Option<Edition>) -> u8 {
+    match edition {
+        None => 0,
+        Some(Edition::Rust2015) => 1,
+        Some(Edition::Rust2018) => 2,
+    }
+}
+
+/// The code of a package's `edition.workspace = true`, past every
+/// edition's.
+pub(super) const WORKSPACE_EDITION: u8 = 3;
+
+/// A target kind's code: its place in [`TargetKind::ALL`].
+pub(super) fn target_kind_code(kind: TargetKind) -> u8 {
+    place_in(&TargetKind::ALL, &kind)
 }
 /// A definition's marks hold a visibility's code in three bits: every
 /// code [`visibility_code`] gives, the one past the set's end for a value

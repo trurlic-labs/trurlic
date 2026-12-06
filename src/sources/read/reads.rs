@@ -38,13 +38,26 @@ pub(in crate::sources) fn read_paths(
 
 /// Which files a gather reads.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub(in crate::sources) enum Scope {
+pub(in crate::sources) enum Scope<'h> {
     /// Every source the walk of the calling tree took (the reads'), once a
     /// call, the anchored paths, and the manifests above an anchored Rust
     /// file the walk does not take.
     Tree,
+    /// As `Tree`, of the side git holds that `Held` lists, the index's or a
+    /// commit's, whose directories are judged by what it lists.
+    Held(&'h Held),
     /// The anchored paths alone.
     Anchored,
+}
+
+impl Scope<'_> {
+    /// Whether it reads the walk and the manifests above an anchored file.
+    const fn is_tree(self) -> bool {
+        match self {
+            Self::Tree | Self::Held(_) => true,
+            Self::Anchored => false,
+        }
+    }
 }
 
 /// What is in the tree at `root` by `scope`, by path, and which paths the
@@ -52,15 +65,15 @@ pub(in crate::sources) enum Scope {
 pub(in crate::sources) fn read_tree<'a>(
     store: &Store,
     root: &Path,
-    scope: Scope,
+    scope: Scope<'_>,
     anchored: impl Iterator<Item = &'a str>,
     reads: &mut Reads,
 ) -> (BTreeMap<String, Entry>, BTreeSet<String>) {
-    let walked = match scope {
-        Scope::Tree => std::mem::take(&mut reads.walked),
-        Scope::Anchored => BTreeMap::new(),
+    let walked = match scope.is_tree() {
+        true => std::mem::take(&mut reads.walked),
+        false => BTreeMap::new(),
     };
-    let (mut entries, anchored) = probe_anchored(root, anchored, &walked, scope);
+    let (mut entries, anchored) = probe_anchored(root, anchored, &walked, &reads.ignored, scope);
     // clone: the facts tell the files the walk took from those an anchor
     // brought in.
     let walked_paths: BTreeSet<String> = walked.keys().cloned().collect();
@@ -95,24 +108,80 @@ pub(in crate::sources) fn read_tree<'a>(
 /// an anchored path that is absent is followed up its directories to the
 /// first one something is at, each judged as an anchored path is, so the
 /// code tree tells a directory that exists above it from one that does
-/// not: at most one judgement a segment of the path.
+/// not: at most one judgement a segment of the path. A directory is one
+/// only where it holds a file the walk reaches from it
+/// ([`walk::reaches_file`]), `ignored` the places git ignores in the
+/// calling tree; else it is judged absent.
 fn probe_anchored<'a>(
     root: &Path,
     anchored: impl Iterator<Item = &'a str>,
     walked: &BTreeMap<String, FileKind>,
-    scope: Scope,
+    ignored: &BTreeSet<String>,
+    scope: Scope<'_>,
 ) -> (BTreeMap<String, Entry>, BTreeMap<String, FileKind>) {
     let mut probed = Probed::default();
     for path in anchored {
         let mut next = Some(path);
         while let Some(path) = next {
-            next = match (probed.judge(root, path, walked, scope), scope) {
-                (Probe::Absent, Scope::Tree) => path.rsplit_once('/').map(|(above, _)| above),
-                (Probe::Absent, Scope::Anchored) | (Probe::Directory | Probe::Other, _) => None,
+            let at = At {
+                root,
+                path,
+                ignored,
+            };
+            next = match (probed.judge(&at, walked, scope), scope.is_tree()) {
+                (Probe::Absent | Probe::Unreached, true) => {
+                    path.rsplit_once('/').map(|(above, _)| above)
+                }
+                (Probe::Absent | Probe::Unreached, false)
+                | (Probe::Directory | Probe::Other, _) => None,
             };
         }
     }
     (probed.entries, probed.to_read)
+}
+
+/// What is at `at` as `scope` judges it. A directory is one only where it
+/// holds, at or below it, a file the walk reaches from it: on a side git
+/// holds, one that side lists ([`walk::holds_reached_file`]), whatever
+/// the disk holds there; else one on disk ([`walk::reaches_file`]). The
+/// disk stands for a side git holds inside a submodule, and at a path git
+/// ignores in the calling tree, which no commit holds and only the work
+/// tree that made it does. A directory that holds none is unreached, and
+/// one the side does not hold, its disk aside, absent.
+fn probe(at: &At<'_>, scope: Scope<'_>) -> Probe {
+    let At {
+        root,
+        path,
+        ignored,
+    } = *at;
+    if let Scope::Held(held) = scope
+        && !held.is_in_submodule(path)
+        && !walk::is_ignored(ignored, path)
+    {
+        if walk::holds_reached_file(root, path, held) {
+            return Probe::Directory;
+        }
+        if held.holds(path) && !held.tracked.contains(path) {
+            return Probe::Unreached;
+        }
+        return match walk::probe(root, path) {
+            Probe::Directory | Probe::Unreached => Probe::Absent,
+            probe @ (Probe::Absent | Probe::Other) => probe,
+        };
+    }
+    match walk::probe(root, path) {
+        Probe::Directory if !walk::reaches_file(root, path, ignored) => Probe::Unreached,
+        probe @ (Probe::Absent | Probe::Directory | Probe::Unreached | Probe::Other) => probe,
+    }
+}
+
+/// An anchored path, the root of the tree it is probed in, and the places
+/// git ignores in the calling tree.
+#[derive(Clone, Copy)]
+struct At<'a> {
+    root: &'a Path,
+    path: &'a str,
+    ignored: &'a BTreeSet<String>,
 }
 
 /// What the probes of anchored paths found: the entries of the
@@ -124,24 +193,27 @@ struct Probed {
 }
 
 impl Probed {
-    /// Add what is at `path` under `root`, the walk having taken `walked`,
-    /// and give what the probe found.
+    /// Add what is at `at` by `scope` ([`probe`]), the walk having taken
+    /// `walked`, and give what the probe found.
     fn judge(
         &mut self,
-        root: &Path,
-        path: &str,
+        at: &At<'_>,
         walked: &BTreeMap<String, FileKind>,
-        scope: Scope,
+        scope: Scope<'_>,
     ) -> Probe {
-        let probe = walk::probe(root, path);
+        let (root, path) = (at.root, at.path);
+        let probe = probe(at, scope);
         match (probe, FileKind::of(path)) {
             (Probe::Absent, _) => {}
             (Probe::Directory, _) => {
                 self.entries.insert(path.to_owned(), Entry::Directory);
             }
+            (Probe::Unreached, _) => {
+                self.entries.insert(path.to_owned(), Entry::Unreached);
+            }
             (Probe::Other, Some(kind)) => {
                 let outside = kind == FileKind::Rust && !walked.contains_key(path);
-                if outside && scope == Scope::Tree {
+                if outside && scope.is_tree() {
                     self.to_read.extend(walk::manifests_above(root, path));
                 }
                 self.to_read.insert(path.to_owned(), kind);
@@ -163,6 +235,9 @@ impl Probed {
 /// never prune the entries of the calling tree.
 pub(in crate::sources) struct Reads {
     walked: BTreeMap<String, FileKind>,
+    /// The places git ignores in the calling tree, by their paths from its
+    /// root: none where the reads walk no tree.
+    ignored: BTreeSet<String>,
     pub(super) indexer: Indexer,
     pub(super) misses: BTreeMap<SymbolsKey, Vec<u8>>,
     live: BTreeSet<SymbolsKey>,
@@ -174,8 +249,10 @@ impl Reads {
     /// an indexer, so no file is ever indexed against other sets.
     pub(in crate::sources) fn of_tree(store: &Store) -> Self {
         let root = store.code_root();
+        let ignored = walk::ignored(root);
         let mut reads = Self {
-            walked: walk::tree_sources(root).into_iter().collect(),
+            walked: walk::walked_sources(root, &ignored).into_iter().collect(),
+            ignored,
             indexer: Indexer::new(),
             misses: BTreeMap::new(),
             live: BTreeSet::new(),
@@ -197,6 +274,7 @@ impl Reads {
         }
         Self {
             walked: BTreeMap::new(),
+            ignored: BTreeSet::new(),
             indexer: Indexer::new(),
             misses: BTreeMap::new(),
             live: BTreeSet::new(),
@@ -220,6 +298,12 @@ impl Reads {
             Some((path.as_str(), id))
         });
         files.collect()
+    }
+
+    /// Whether git ignores `path`, or a directory above it, in the calling
+    /// tree: none where the reads walk no tree.
+    pub(in crate::sources) fn is_ignored(&self, path: &str) -> bool {
+        walk::is_ignored(&self.ignored, path)
     }
 
     /// The entry of a file of `kind` that `read` gave, the cache entries

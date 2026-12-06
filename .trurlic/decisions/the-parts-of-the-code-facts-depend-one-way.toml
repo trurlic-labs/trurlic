@@ -1,0 +1,33 @@
+component = "code"
+choice = "The code facts have seven parts in one order, path.rs, crates, modules, anchors, imports, tree and rules, and each part names only the parts before it"
+reason = "An edge from a part to one after it closes a cycle, and then no part can be read, tested or changed alone. A part names another part's items through that part's module, never through the re-exports of the root, which hide the part an item belongs to. The rule states the order on the code tree, where mod.rs is no part; it lets anchors and imports name path.rs, which no code does. The test each_part_of_the_code_facts_names_only_the_parts_before_it checks every path a part spells against the same order. Neither sees a method call, which names no path. CodeTree is tree's and Resolver is imports'; no part calls a method of either that a later part defines, in rules/ or tree/unresolved.rs, and review alone holds that."
+alternatives = [
+    "Keep the facts flat: thirty files then have no order, and a cycle between them goes unseen",
+    "Put held.rs, macros.rs and modules.rs in modules/ beside the walk: they name the facts of anchors/ and the steps of imports/, which name them back, so no order holds",
+    "Put every impl of CodeTree and Resolver in its type's part: the reading of names and the unresolved imports would leave the only part that calls them",
+]
+status = "proposed"
+origin = "the code facts split into parts that depend one way"
+created = "2026-12-05T22:28:43.563637124Z"
+anchors = [
+    { file = "src/code/facts/mod.rs", symbol = "tests::PARTS" },
+    { file = "src/code/facts/mod.rs", symbol = "tests::each_part_of_the_code_facts_names_only_the_parts_before_it" },
+    { file = "src/purity/layer.rs", symbol = "Crate::places_beyond" },
+]
+
+[proof.rule]
+nodes = [
+    "src/code/facts/path.rs",
+    "src/code/facts/crates",
+    "src/code/facts/modules",
+    "src/code/facts/anchors",
+    "src/code/facts/imports",
+    "src/code/facts/tree",
+    "src/code/facts/rules",
+]
+names_only = [
+    "src/code/index",
+    "src/code/parse",
+    "src/store/mod.rs",
+]
+ordered = true

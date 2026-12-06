@@ -2,10 +2,12 @@
 //! what the write needs holding no lock, then hands the batch to the
 //! store's one write.
 
+use std::collections::BTreeSet;
+
 use crate::failpoint::{self, Site};
 use crate::sources::{self, Seen};
 use crate::store::limits::MAX_ORIGIN_BYTES;
-use crate::store::{Batch, Op, PreparedBar, RepairAnchors, Store, Writer};
+use crate::store::{Anchor, Batch, Op, PreparedBar, RepairAnchors, Store, Writer};
 use crate::tools::spec::kinds::Text;
 use crate::tools::spec::tool::{Access, Destructive, Outcome, ToolSpec};
 use crate::tools::spec::{Args, Fields};
@@ -114,9 +116,13 @@ fn apply(mut writer: Writer<'_>, arguments: ApplyArgs) -> Outcome<Answer> {
     let batch = Batch { ops, origin };
     let applied = writer.apply(batch, &bar)?;
     let left = repairs::left(writer.state(), unrepaired, &applied.left);
+    // clone: git is asked of the anchors once the lock is released.
+    let root = writer.store().code_root().to_path_buf();
     // The collisions read the graph the write left, the lock released.
     let state = writer.into_state();
-    let found = collisions::found(&applied.ops, &applied.given, &state);
+    let files: BTreeSet<&str> = applied.given.values().flatten().map(Anchor::file).collect();
+    let ignored = sources::ignored_paths(&root, &files);
+    let found = collisions::found(&applied.ops, &applied.given, &state, &ignored);
     Ok(result::fit(applied, found, left))
 }
 

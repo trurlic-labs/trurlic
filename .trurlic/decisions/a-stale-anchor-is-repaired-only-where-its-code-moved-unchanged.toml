@@ -11,7 +11,7 @@ accepted_via = "elicitation"
 origin = "decision cleanup"
 created = "2026-11-26T07:48:25.688106240Z"
 anchors = [
-    { file = "src/code/facts/code_facts.rs", symbol = "CodeFacts::writers" },
+    { file = "src/code/facts/anchors/resolution.rs", symbol = "CodeFacts::writers" },
     { file = "src/lint/anchors/repair.rs", symbol = "followed" },
     { file = "src/lint/anchors/repair.rs", symbol = "lost" },
     { file = "src/lint/anchors/repair.rs", symbol = "missing" },

@@ -4,17 +4,19 @@ use crate::code::index::file::{
     Binders, Definition, Doc, FileIndex, FileKind, IndexFault, Indexed, ModuleFile, RustFacts,
 };
 use crate::code::index::import::{
-    Before, Binds, FirstStep, Import, ImportKind, Lead, LocalBinding, LocalBound, PathStep,
-    ReadFrom,
+    Before, Binds, FirstStep, Import, ImportKind, Invocation, Lead, LocalBinding, LocalBound,
+    PathStep, ReadFrom,
 };
 use crate::code::index::kinds::{DefinitionKind, Role, SelfType, TestMark, Visibility};
 use crate::code::index::manifest::{
-    Dependency, DependencyKind, DependencySource, Manifest, Package, Workspace, WorkspaceDependency,
+    Dependency, DependencyKind, DependencySource, Edition, Manifest, Package, PackageEdition,
+    Target, TargetKind, Workspace, WorkspaceDependency,
 };
 use crate::code::index::scope::{MAX_NESTING, Scope, ScopeId};
 use crate::code::index::span::{Span, SpanHash};
 use crate::code::index::symbol::Segment;
 
+use super::codes::WORKSPACE_EDITION;
 use super::room::{DEPTH_BYTES, block, max_entry_bytes};
 
 /// The index `bytes` hold for a file of `kind` of `source_bytes` bytes;
@@ -54,6 +56,18 @@ pub(crate) fn decode(bytes: &[u8], kind: FileKind, source_bytes: usize) -> Optio
 /// writes it.
 fn role_of(code: u8) -> Option<Role> {
     [Role::Code, Role::Test].get(usize::from(code)).copied()
+}
+
+/// The edition whose code is `code`, as
+/// [`edition_code`](super::codes::edition_code) writes it; `None` for a
+/// code it writes for no edition.
+const fn edition_of(code: u8) -> Option<Option<Edition>> {
+    match code {
+        0 => Some(None),
+        1 => Some(Some(Edition::Rust2015)),
+        2 => Some(Some(Edition::Rust2018)),
+        _ => None,
+    }
 }
 
 /// The self type of a definition of `kind` whose code is `code`, as
@@ -198,8 +212,9 @@ impl<'b> Reader<'b> {
 
     /// What a Rust file holds besides its definitions, in an index of
     /// `scopes` scopes: its module files, its steps, each after a step
-    /// below it, its imports, each ending at one of them, and its
-    /// modules that hold a macro invocation as an item.
+    /// below it, its imports, each ending at one of them, its macro
+    /// invocations, and what binds a path's first name past its modules'
+    /// items and `use`s.
     fn rust_facts(&mut self, scopes: usize) -> Option<RustFacts> {
         let count = self.items::<ModuleFile>()?;
         let mut module_files = Vec::with_capacity(count);
@@ -216,13 +231,36 @@ impl<'b> Reader<'b> {
         for _ in 0..count {
             imports.push(self.import(steps.len())?);
         }
+        let invocations = self.invocations()?;
         let binders = self.binders(scopes, steps.len())?;
         Some(RustFacts {
             module_files,
             steps,
             imports,
+            invocations,
             binders,
         })
+    }
+
+    /// The macro invocations of a file, each name and role once, sorted by
+    /// name, then role.
+    fn invocations(&mut self) -> Option<Vec<Invocation>> {
+        let count = self.items::<Invocation>()?;
+        let mut invocations: Vec<Invocation> = Vec::with_capacity(count);
+        for _ in 0..count {
+            let name = self.text()?;
+            let line = self.number()?;
+            let role = role_of(self.byte()?)?;
+            let key = (name.as_str(), role);
+            if invocations
+                .last()
+                .is_some_and(|last| (last.name.as_str(), last.role) >= key)
+            {
+                return None;
+            }
+            invocations.push(Invocation { name, line, role });
+        }
+        Some(invocations)
     }
 
     /// What binds a path's first name past a file's modules' items and
@@ -329,7 +367,7 @@ impl<'b> Reader<'b> {
         let line = self.number()?;
         let marks = self.byte()?;
         let role = role_of(marks & 1)?;
-        let lead = match marks >> 3 {
+        let lead = match (marks >> 3) & 3 {
             0 => Lead::Crate,
             1 => Lead::Unresolvable,
             2 => Lead::Name,
@@ -342,12 +380,19 @@ impl<'b> Reader<'b> {
             3 => ImportKind::ExternCrate(self.binds()?),
             _ => return None,
         };
+        // A macro is invoked by a path in code alone.
+        let invoked = match (marks >> 5, &kind) {
+            (0, _) => false,
+            (1, ImportKind::Code) => true,
+            _ => return None,
+        };
         Some(Import {
             last,
             line,
             role,
             kind,
             lead,
+            invoked,
         })
     }
 
@@ -376,9 +421,26 @@ impl<'b> Reader<'b> {
 
     fn module_file(&mut self, scopes: usize) -> Option<ModuleFile> {
         let scope = ScopeId::of(self.number()?).filter(|id| id.at() < scopes)?;
-        let role = role_of(self.byte()?)?;
+        let marks = self.byte()?;
+        let role = role_of(marks & 1)?;
+        let macro_use = match marks >> 1 {
+            0 => false,
+            1 => true,
+            _ => return None,
+        };
         let path = self.optional_text()?;
-        Some(ModuleFile { scope, role, path })
+        let count = self.items::<(String, Role)>()?;
+        let mut cfg_paths = Vec::with_capacity(count);
+        for _ in 0..count {
+            cfg_paths.push((self.text()?, role_of(self.byte()?)?));
+        }
+        Some(ModuleFile {
+            scope,
+            role,
+            path,
+            cfg_paths,
+            macro_use,
+        })
     }
 
     /// A manifest, with a package or a workspace or both.
@@ -399,32 +461,63 @@ impl<'b> Reader<'b> {
     fn package(&mut self) -> Option<Package> {
         let name = self.optional_text()?;
         let workspace = self.optional_text()?;
-        let library_name = self.optional_text()?;
-        let library_path = self.optional_text()?;
+        let edition = match self.byte()? {
+            WORKSPACE_EDITION => PackageEdition::Workspace,
+            code => PackageEdition::Own(edition_of(code)?),
+        };
+        let count = self.items::<Target>()?;
+        let mut targets = Vec::with_capacity(count);
+        for _ in 0..count {
+            targets.push(Target {
+                kind: self.target_kind()?,
+                name: self.optional_text()?,
+                path: self.optional_text()?,
+            });
+        }
+        let count = self.items::<(TargetKind, bool)>()?;
+        let mut discovery = Vec::with_capacity(count);
+        for _ in 0..count {
+            let kind = self.target_kind()?;
+            let on = match self.byte()? {
+                0 => false,
+                1 => true,
+                _ => return None,
+            };
+            discovery.push((kind, on));
+        }
         let count = self.items::<Dependency>()?;
         let mut dependencies = Vec::with_capacity(count);
         for _ in 0..count {
-            let kind = *DependencyKind::ALL.get(usize::from(self.byte()?))?;
-            let name = self.text()?;
-            let line = self.number()?;
-            let source = match self.byte()? {
-                0 => DependencySource::Path(self.text()?),
-                1 => DependencySource::Workspace,
-                _ => return None,
-            };
-            dependencies.push(Dependency {
-                kind,
-                name,
-                line,
-                source,
-            });
+            dependencies.push(self.dependency()?);
         }
         Some(Package {
             name,
             workspace,
-            library_name,
-            library_path,
+            edition,
+            targets,
+            discovery,
             dependencies,
+        })
+    }
+
+    fn target_kind(&mut self) -> Option<TargetKind> {
+        TargetKind::ALL.get(usize::from(self.byte()?)).copied()
+    }
+
+    fn dependency(&mut self) -> Option<Dependency> {
+        let kind = *DependencyKind::ALL.get(usize::from(self.byte()?))?;
+        let name = self.text()?;
+        let line = self.number()?;
+        let source = match self.byte()? {
+            0 => DependencySource::Path(self.text()?),
+            1 => DependencySource::Workspace,
+            _ => return None,
+        };
+        Some(Dependency {
+            kind,
+            name,
+            line,
+            source,
         })
     }
 
@@ -445,6 +538,7 @@ impl<'b> Reader<'b> {
         Some(Workspace {
             dependencies,
             exclude,
+            edition: edition_of(self.byte()?)?,
         })
     }
 

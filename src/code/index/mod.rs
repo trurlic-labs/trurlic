@@ -24,15 +24,16 @@ pub(crate) use file::{
     Definition, Doc, FileIndex, FileKind, IndexFault, Indexed, MAX_SOURCE_BYTES, ModuleFile,
 };
 pub(in crate::code) use import::{
-    Before, Binds, FirstStep, Import, ImportKind, Lead, LocalBinding, LocalBound, PathStep,
-    ReadFrom,
+    Before, Binds, FirstStep, Import, ImportKind, Invocation, Lead, LocalBinding, LocalBound,
+    PathStep, ReadFrom,
 };
 pub(crate) use kinds::{DefinitionKind, Role, TestMark, Visibility};
 pub(in crate::code) use kinds::{SelfType, What};
-pub(crate) use manifest::DependencyKind;
 pub(in crate::code) use manifest::{
-    Dependency, DependencySource, Manifest, Package, Workspace, WorkspaceDependency,
+    Dependency, DependencySource, Edition, Manifest, Package, PackageEdition, Target, Workspace,
+    WorkspaceDependency,
 };
+pub(crate) use manifest::{DependencyKind, TargetKind};
 pub(crate) use scope::{MAX_NESTING, Scope, ScopeId, Scopes};
 pub(in crate::code) use scope_tree::ScopeTree;
 pub(in crate::code) use span::{CLOSE_MARK, Lines, NESTED_MARK, OPEN_MARK};

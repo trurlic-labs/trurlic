@@ -2,12 +2,13 @@
 //! under the call's origin, judged in the calling tree alone, as items,
 //! and their counts by kind.
 //!
-//! `status` runs no git in the project, so it cannot tell an anchor
-//! another worktree holds (pending) from one none does (stale): it names
-//! either one unresolved, "does not resolve in this tree", and leaves the
-//! verdict, and the planned anchors of decisions never accepted, to
-//! `trurlic check`, which runs git; so is a replaced anchor, which only
-//! git's history shows. A malformed, ambiguous, unverified or weak anchor
+//! `status` reads no other worktree and no history, so it cannot tell an
+//! anchor another worktree holds (pending) from one none does (stale), nor
+//! one whose code was deleted from one never written: it names each one
+//! unresolved, "does not resolve in this tree", whatever its decision's
+//! status, and leaves the verdict to `trurlic check`, which reads them; so
+//! is a replaced anchor, which only git's history shows. A malformed,
+//! ambiguous, unverified or weak anchor
 //! needs no git, and is the finding `check` gives, but for the severity
 //! `check` alone judges.
 //!
@@ -106,7 +107,8 @@ impl<S> AnchorItem<S> {
 
 /// How `check` reports a finding, where a result has it.
 pub(in crate::tools) trait Judgement {
-    /// `None` where git was not asked, so no severity was judged.
+    /// `None` where no other worktree or history was read, so no severity
+    /// was judged.
     fn severity(&self) -> Option<&Severity>;
 }
 
@@ -127,8 +129,11 @@ const _: () = assert!(WEAK_FILES == 10, "the `kind` description names 10 files")
 
 /// The kinds of an anchor finding.
 const KINDS: &str = "`stale`: it names nothing in this tree and no other worktree holds it, on \
-     a decision ever accepted; `unresolved`: the same where git was not asked, so stale or \
-     pending, which only `trurlic check` tells apart; `malformed`: a symbol out of the grammar \
+     a decision ever accepted; `unresolved`: it names nothing in this tree, where no other \
+     worktree or history was read or on a decision never accepted; `trurlic check` tells a stale \
+     from a pending one of a decision ever accepted, and, of one of a decision never accepted \
+     with nothing at its path, names the commit git's history shows removed the file there; \
+     `malformed`: a symbol out of the grammar \
      or on a directory; `not_test`: named by a proof, it names a definition outside test code, \
      or only ones in it that are no test, a helper of a test module among them; `ambiguous`: its symbol names definitions of \
      several paths; `replaced`: it resolves through a path its symbol only ends, where git's \
@@ -137,9 +142,8 @@ const KINDS: &str = "`stale`: it names nothing in this tree and no other worktre
      or, named by a proof, its language has forms of a test the index does not read or an \
      attribute the index does not expand is on it; `weak`: its \
      symbol is one name, not the whole path of what it names, that 10 or more files of its \
-     kind define; `pending`: it names nothing here and another worktree holds what it names; \
-     `planned`: it names nothing here, on a decision never accepted. `stale`, `pending` and \
-     `replaced` only where git was asked, `unresolved` only where it was not.";
+     kind define; `pending`: it names nothing here and another worktree holds what it names. \
+     `stale`, `pending` and `replaced` only where other worktrees and history were read.";
 
 pub(in crate::tools) const SEVERITY: Tag<Severity> = Tag {
     all: &Severity::ALL,
@@ -156,11 +160,10 @@ impl<S: Judgement> Output for AnchorFinding<S> {
         let cause = "What makes it one, as a sentence after the anchor: the cause, or the count.";
         fields.required("cause", cause, &Str, |finding| &finding.cause);
         let not_resolving = "Whether the anchor counts as not resolving in this tree, as a \
-                             `map` list counts it: a kind `trurlic check` fails on, `stale`, \
-                             `malformed`, `not_test` or `ambiguous`, or `unresolved`, which it \
-                             finds stale or pending. A `pending` one resolves in another worktree, a \
-                             `replaced` one here; an `unverified`, `weak` or `planned` one is no \
-                             fault of the anchor.";
+                             `map` list counts it: `stale` or `unresolved`, or another kind \
+                             `trurlic check` fails on, `malformed`, `not_test` or `ambiguous`. A \
+                             `pending` one resolves in another worktree, a `replaced` one here; \
+                             an `unverified` or `weak` one is no fault of the anchor.";
         fields.required("not_resolving", not_resolving, &Bool, |finding| {
             if finding.kind.is_not_resolving() {
                 &true
@@ -168,9 +171,10 @@ impl<S: Judgement> Output for AnchorFinding<S> {
                 &false
             }
         });
-        let severity = "Where git was asked, `trurlic check`: `error` for `stale`, \
+        let severity = "Where `trurlic check` judged it: `error` for `stale`, \
                         `malformed`, `not_test` and `ambiguous`, which fail it; `warning` for \
-                        `replaced`, `unverified` and `weak`; `note` for `pending` and `planned`.";
+                        `replaced`, `unverified` and `weak`; `note` for `pending` and \
+                        `unresolved`.";
         fields.optional("severity", severity, &SEVERITY, |finding| {
             finding.severity.severity()
         });

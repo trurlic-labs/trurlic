@@ -9,28 +9,36 @@
 //! holds, as cargo reads it; else one with a string `path` is a path
 //! dependency; anything else (a version, a git repository) is not read.
 //! `[workspace.dependencies]` keeps every entry, with its string `path`
-//! when it has one, and `[workspace]` the strings of its `exclude`. Not
-//! read: the underscore spellings
-//! (`dev_dependencies`) that edition 2024 refuses, `[patch]`, `[replace]`,
-//! the target tables (`[lib]`, `[[bin]]`) and the workspace's `members`.
+//! when it has one, and `[workspace]` the strings of its `exclude`. A
+//! target is read from `[lib]` and each `[[bin]]`, `[[test]]`,
+//! `[[bench]]` and `[[example]]` that is a table, with its string `name`
+//! and `path`, and from a string `package.build`; the discovery of a kind
+//! from a bool `package.autolib`, `autobins`, `autotests`, `autobenches`,
+//! `autoexamples` or `build`. The edition is read from `package.edition`
+//! and `[workspace.package] edition` ([`edition_of`]). Not read: the
+//! underscore spellings (`dev_dependencies`) that edition 2024 refuses,
+//! `[patch]`, `[replace]` and the workspace's `members`.
 
-use toml::de::DeTable;
+use toml::de::{DeTable, DeValue};
 
 use crate::code::index::{
-    Dependency, DependencyKind, DependencySource, Lines, Manifest, Package, Workspace,
-    WorkspaceDependency,
+    Dependency, DependencyKind, DependencySource, Edition, Lines, Manifest, Package,
+    PackageEdition, Target, TargetKind, Workspace, WorkspaceDependency,
 };
 
 /// The manifest `document`, whose lines are `lines`, is; `None` when it
 /// has neither a `[package]` nor a `[workspace]` table.
 pub(super) fn manifest(document: &DeTable<'_>, lines: &Lines) -> Option<Manifest> {
-    let library = table(document, "lib");
-    let package = table(document, "package").map(|package| Package {
-        name: string(package, "name"),
-        workspace: string(package, "workspace"),
-        library_name: library.and_then(|library| string(library, "name")),
-        library_path: library.and_then(|library| string(library, "path")),
-        dependencies: dependencies(document, lines),
+    let package = table(document, "package").map(|package| {
+        let (targets, discovery) = targets(document, package);
+        Package {
+            name: string(package, "name"),
+            workspace: string(package, "workspace"),
+            edition: package_edition(package),
+            targets,
+            discovery,
+            dependencies: dependencies(document, lines),
+        }
     });
     let workspace = table(document, "workspace").map(|workspace| Workspace {
         dependencies: table(workspace, "dependencies")
@@ -42,8 +50,88 @@ pub(super) fn manifest(document: &DeTable<'_>, lines: &Lines) -> Option<Manifest
                 let strings = paths.iter().filter_map(|path| path.get_ref().as_str());
                 strings.map(str::to_owned).collect()
             }),
+        edition: table(workspace, "package")
+            .and_then(|package| package.get("edition"))
+            .and_then(|edition| edition_of(edition.get_ref())),
     });
     (package.is_some() || workspace.is_some()).then_some(Manifest { package, workspace })
+}
+
+/// The edition `package`, a `[package]`, states: edition 2015 where it
+/// has no `edition`, its workspace root's for `edition.workspace = true`.
+fn package_edition(package: &DeTable<'_>) -> PackageEdition {
+    let Some(edition) = package.get("edition").map(|edition| edition.get_ref()) else {
+        return PackageEdition::Own(Some(Edition::Rust2015));
+    };
+    let inherited = edition
+        .as_table()
+        .and_then(|edition| edition.get("workspace"))
+        .and_then(|workspace| workspace.get_ref().as_bool());
+    match inherited {
+        Some(true) => PackageEdition::Workspace,
+        Some(false) | None => PackageEdition::Own(edition_of(edition)),
+    }
+}
+
+/// The edition `value`, an `edition` key's value, states: 2015 for the
+/// string `"2015"`, the newest rules for any other string, a year the
+/// tool does not know included; `None` for a value that is no string,
+/// which cargo refuses.
+fn edition_of(value: &DeValue<'_>) -> Option<Edition> {
+    value.as_str().map(|year| match year {
+        "2015" => Edition::Rust2015,
+        _ => Edition::Rust2018,
+    })
+}
+
+/// The targets `document`, whose `[package]` is `package`, states, in the
+/// order of [`TargetKind::ALL`], and the discovery of each kind it states.
+fn targets(
+    document: &DeTable<'_>,
+    package: &DeTable<'_>,
+) -> (Vec<Target>, Vec<(TargetKind, bool)>) {
+    let mut targets = Vec::new();
+    let mut discovery = Vec::new();
+    for kind in TargetKind::ALL {
+        let Some((key, auto)) = keys(kind) else {
+            let build = package.get("build").map(|build| build.get_ref());
+            targets.extend(build.and_then(DeValue::as_str).map(|path| Target {
+                kind,
+                name: None,
+                path: Some(path.to_owned()),
+            }));
+            discovery.extend(build.and_then(DeValue::as_bool).map(|on| (kind, on)));
+            continue;
+        };
+        let value = document.get(key).map(|value| value.get_ref());
+        let listed = value.and_then(DeValue::as_array).into_iter().flatten();
+        let tables = value
+            .and_then(DeValue::as_table)
+            .into_iter()
+            .chain(listed.filter_map(|entry| entry.get_ref().as_table()));
+        targets.extend(tables.map(|table| Target {
+            kind,
+            name: string(table, "name"),
+            path: string(table, "path"),
+        }));
+        let stated = package.get(auto).and_then(|auto| auto.get_ref().as_bool());
+        discovery.extend(stated.map(|on| (kind, on)));
+    }
+    (targets, discovery)
+}
+
+/// The key of the tables that state targets of `kind`, and the
+/// `[package]` key that states their discovery; `None` for a build
+/// script, which `package.build` states alone.
+const fn keys(kind: TargetKind) -> Option<(&'static str, &'static str)> {
+    match kind {
+        TargetKind::Lib => Some(("lib", "autolib")),
+        TargetKind::Bin => Some(("bin", "autobins")),
+        TargetKind::Test => Some(("test", "autotests")),
+        TargetKind::Bench => Some(("bench", "autobenches")),
+        TargetKind::Example => Some(("example", "autoexamples")),
+        TargetKind::Build => None,
+    }
 }
 
 /// The path and workspace dependencies of `document`'s tables.
@@ -191,6 +279,94 @@ e = { path = '../e' }
     }
 
     #[test]
+    fn a_target_is_read_from_a_table_of_its_kind_and_a_kind_s_discovery_from_a_package_bool() {
+        let text = "\
+example = ['no table']
+
+[package]
+name = 'app'
+build = 'gen/build.rs'
+autobins = false
+autotests = true
+autoexamples = 'no'
+
+[lib]
+name = 'core'
+path = 'src/core.rs'
+
+[[bin]]
+name = 'tool'
+
+[[bin]]
+path = 'cli/main.rs'
+
+[[test]]
+name = 7
+path = 'it/flow.rs'
+";
+        let target = |kind, name: Option<&str>, path: Option<&str>| Target {
+            kind,
+            name: name.map(str::to_owned),
+            path: path.map(str::to_owned),
+        };
+        let package = read(text).and_then(|manifest| manifest.package).unwrap();
+        let off = read("[package]\nbuild = false\n").and_then(|manifest| manifest.package);
+
+        assert_eq!(
+            package.targets,
+            [
+                target(TargetKind::Lib, Some("core"), Some("src/core.rs")),
+                target(TargetKind::Bin, Some("tool"), None),
+                target(TargetKind::Bin, None, Some("cli/main.rs")),
+                target(TargetKind::Build, None, Some("gen/build.rs")),
+                target(TargetKind::Test, None, Some("it/flow.rs")),
+            ]
+        );
+        assert_eq!(
+            package.discovery,
+            [(TargetKind::Bin, false), (TargetKind::Test, true)]
+        );
+        assert_eq!(
+            off.map(|package| package.discovery),
+            Some(vec![(TargetKind::Build, false)])
+        );
+    }
+
+    #[test]
+    fn a_package_s_edition_is_2015_without_the_key_and_the_workspace_s_where_it_inherits() {
+        let edition = |package: &str| {
+            let text = format!("[package]\n{package}");
+            read(&text)
+                .and_then(|manifest| manifest.package)
+                .map(|package| package.edition)
+        };
+        let root = read("[workspace]\n[workspace.package]\nedition = '2015'\n");
+
+        let own = |edition| Some(PackageEdition::Own(edition));
+
+        assert_eq!(edition(""), own(Some(Edition::Rust2015)));
+        assert_eq!(edition("edition = '2015'\n"), own(Some(Edition::Rust2015)));
+        assert_eq!(edition("edition = '2021'\n"), own(Some(Edition::Rust2018)));
+        assert_eq!(edition("edition = '2030'\n"), own(Some(Edition::Rust2018)));
+        for unknown in ["7", "[]", "{ workspace = false }", "{}"] {
+            assert_eq!(edition(&format!("edition = {unknown}\n")), own(None));
+        }
+        assert_eq!(
+            edition("edition.workspace = true\n"),
+            Some(PackageEdition::Workspace)
+        );
+        assert_eq!(
+            edition("edition = { workspace = true }\n"),
+            Some(PackageEdition::Workspace)
+        );
+        assert_eq!(
+            root.and_then(|manifest| manifest.workspace)
+                .map(|workspace| workspace.edition),
+            Some(Some(Edition::Rust2015))
+        );
+    }
+
+    #[test]
     fn a_workspace_root_keeps_every_dependency_and_its_excluded_paths() {
         let text = "\
 [workspace]
@@ -213,6 +389,7 @@ serde = '1'
                 workspace: Some(Workspace {
                     dependencies: vec![entry("a", Some("crates/a")), entry("serde", None)],
                     exclude: vec!["old".to_owned()],
+                    edition: None,
                 }),
             })
         );
@@ -221,6 +398,7 @@ serde = '1'
             Some(Workspace {
                 dependencies: Vec::new(),
                 exclude: Vec::new(),
+                edition: None,
             })
         );
     }

@@ -74,6 +74,7 @@ function joined(pages) {
     unspanned_anchors: pages.flatMap((page) => page.unspanned_anchors),
     ranges: pages.flatMap((page) => page.ranges),
     definitions: pages.flatMap((page) => page.definitions),
+    unresolved_imports: pages.flatMap((page) => page.unresolved_imports),
   };
 }
 

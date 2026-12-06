@@ -62,7 +62,6 @@ impl<'s> Ruled<'s> {
         if judgment.breaks() {
             self.broken.insert(decision);
         }
-        self.undecided.extend(judgment.undecided_nodes);
         for finding in judgment.findings {
             match finding {
                 RuleFinding::Broken(Breach {
@@ -74,8 +73,9 @@ impl<'s> Ruled<'s> {
                 RuleFinding::UnknownNode(_) => {
                     *self.unknown_entries.entry(decision).or_default() += 1;
                 }
-                // The nodes it lies under are the judgment's.
-                RuleFinding::Undecided(_) => {}
+                RuleFinding::Undecided(undecided) => {
+                    self.undecided.insert(undecided.node);
+                }
             }
         }
     }

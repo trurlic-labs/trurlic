@@ -1,8 +1,9 @@
 //! A Rust file's imports (`index::Import`): the paths its reading names
 //! ([`Reading::paths`]) that a rule or an edge reads, each with the role of
 //! the bytes it stands in, added to its index after the walk of its items,
-//! with what binds their first names in its blocks (`locals.rs`). Which
-//! path is an import, of what kind and lead, is `leads.rs`'s.
+//! with what binds their first names in its blocks (`locals.rs`), and the
+//! macros it invokes by name alone (`invocations.rs`). Which path is an
+//! import, of what kind and lead, is `leads.rs`'s.
 //!
 //! Each path is a chain of steps, each token's step added once: a list's
 //! prefix is one chain for all its entries.
@@ -10,11 +11,12 @@
 use std::collections::BTreeMap;
 use std::ops::Range;
 
+use super::invocations::{self, OwnMacro};
 use super::leads::{Kept, Setting};
 use super::locals;
 use super::paths::Paths;
 use super::reading::Reading;
-use crate::code::index::{Before, Import, IndexFault, PathStep, Role, ScopeId};
+use crate::code::index::{Before, Import, ImportKind, IndexFault, PathStep, Role, ScopeId};
 use crate::code::parse::tree_index::TreeIndex;
 
 /// What the walk of a file's items finds of where its bytes stand.
@@ -32,6 +34,9 @@ pub(super) struct Regions<'t> {
     /// Those of `bound` a type of a block or a generic parameter binds,
     /// the file's own.
     pub(super) own: Vec<(&'t str, Range<usize>)>,
+    /// Each `macro_rules!` of the file, with the bytes it is in scope
+    /// over.
+    pub(super) macros: Vec<OwnMacro<'t>>,
 }
 
 impl<'t> Regions<'t> {
@@ -45,6 +50,11 @@ impl<'t> Regions<'t> {
     /// over `bytes` as the file's own.
     pub(super) fn add_own(&mut self, name: &'t str, bytes: Range<usize>) {
         self.own.push((name, bytes));
+    }
+
+    /// Note `own`, a `macro_rules!` of the file.
+    pub(super) fn add_macro(&mut self, own: OwnMacro<'t>) {
+        self.macros.push(own);
     }
 
     /// Note `bytes`, an item that is test code where what holds it is not.
@@ -114,8 +124,10 @@ pub(super) fn add<'t>(
             // clone: the kept path is read again for its first step.
             kind: kept.kind.clone(),
             lead: kept.lead,
+            invoked: kept.kind == ImportKind::Code && reading.invokes(kept.last + 1),
         })?;
     }
+    invocations::add(reading, &paths, &regions, build)?;
     locals::add((reading, &paths, &regions), &kept, &lasts, &steps, build)
 }
 

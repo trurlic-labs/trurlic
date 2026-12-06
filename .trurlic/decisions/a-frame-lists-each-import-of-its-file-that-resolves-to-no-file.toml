@@ -1,0 +1,21 @@
+component = "tools"
+choice = "A file's frame lists each of its imports that resolves to no file, by line and path as spelled, and a level's child counts them alone"
+reason = "A count alone cannot tell a name the resolver cannot place from one a macro makes, so the user cannot judge the edges a level leaves out. The frame reads the file's imports again by the rule its edges were read by, so its list holds exactly what the level counts, re-exports included. A glob ends its path with ::* and a macro invoked by name alone with !. The list is the frame's last kind of item, paged by position with the rest. A directory's child keeps the count, as a file's frame lists each and a level's page stays bounded by its children."
+alternatives = [
+    "List them on every child of a level: a page of children would carry every import below each, past the result budget",
+    "Keep each unresolved import beside the edges when the tree is read: a second holder of the count, built on every call though one frame reads it",
+    "A command or tool of its own: map already pages a file's items, and a second surface repeats its paging",
+]
+status = "proposed"
+origin = "a macro's path names a macro, an unread #[macro_use] module leaves bare invocations unknown, and a file's own macro hides only the invocations its textual scope reaches"
+created = "2026-12-05T20:08:30.744740427Z"
+anchors = [
+    { file = "src/code/facts/tree/unresolved.rs", symbol = "CodeTree::unresolved_imports" },
+    { file = "src/code/facts/tree/unresolved.rs", symbol = "Resolver::unresolved" },
+    { file = "src/sources/map/frame.rs", symbol = "UnresolvedImport" },
+    { file = "src/tools/map/frame.rs", symbol = "declare_lists" },
+]
+
+[proof.test]
+file = "src/code/facts/tree/unresolved.rs"
+symbol = "tests::a_files_unresolved_imports_are_listed_as_spelled_by_line"

@@ -10,8 +10,8 @@ accepted_via = "elicitation"
 origin = "decision cleanup"
 created = "2026-11-25T16:09:32.096681384Z"
 anchors = [
-    { file = "src/code/facts/code_facts.rs", symbol = "CodeFacts::find" },
-    { file = "src/code/facts/definitions.rs", symbol = "Definitions::of" },
+    { file = "src/code/facts/anchors/definitions.rs", symbol = "Definitions::of" },
+    { file = "src/code/facts/anchors/resolution.rs", symbol = "CodeFacts::find" },
     { file = "src/code/index/span.rs", symbol = "SpanHash::of_members" },
     { file = "src/code/index/symbol.rs", symbol = "Symbol::is_path_of" },
 ]

@@ -1,14 +1,13 @@
 component = "store"
 choice = "Writer::answer writes the owner's answers to proposals, revisions and removals in one accept commit, and refuses by name each answer that it cannot write"
-reason = "No apply op writes accepted or accepted_via, so an agent cannot accept its own proposal. Writer::answer judges every answer against the graph as loaded under the lock, so no answer of the call changes the judgement of another. It refuses an answer whose decision is gone, has nothing waiting or has a changed key, and a reject of a proposal that a waiting removal goes to. It refuses an accept while an anchor or a proof test is planned. It writes the other answers in one commit, or none when they add a validation issue."
+reason = "No apply op writes accepted or accepted_via, so an agent cannot accept its own proposal. Writer::answer judges every answer against the graph as loaded under the lock, so no answer of the call changes the judgement of another. It refuses an answer whose decision is gone, has nothing waiting or has a changed key, and a reject of a proposal that a waiting removal goes to. It refuses an accept while an anchor or a proof test of the decision's own text does not resolve in the calling tree. It writes the other answers in one commit, or none when they add a validation issue."
 alternatives = [
     "An apply op that accepts: an agent can then accept its own proposals",
     "One commit per answer: a stop between commits leaves half an answer",
     "Refuse the whole write for one changed key: the owner answers every item again for one revised text",
 ]
-status = "accepted"
-accepted_via = "elicitation"
-origin = "decision cleanup"
+status = "proposed"
+origin = "a missing anchor of a decision never accepted is unresolved, accept's refusal included"
 created = "2026-12-03T11:06:16.694983210Z"
 anchors = [
     { file = "src/store/apply/answer.rs", symbol = "Effect" },
@@ -23,5 +22,19 @@ depends_on = [
 ]
 
 [proof.test]
+file = "src/store/apply/answer.rs"
+symbol = "tests::a_proposal_a_pending_merge_goes_to_is_not_rejected_in_either_order"
+
+[accepted_text]
+choice = "Writer::answer writes the owner's answers to proposals, revisions and removals in one accept commit, and refuses by name each answer that it cannot write"
+reason = "No apply op writes accepted or accepted_via, so an agent cannot accept its own proposal. Writer::answer judges every answer against the graph as loaded under the lock, so no answer of the call changes the judgement of another. It refuses an answer whose decision is gone, has nothing waiting or has a changed key, and a reject of a proposal that a waiting removal goes to. It refuses an accept while an anchor or a proof test is planned. It writes the other answers in one commit, or none when they add a validation issue."
+alternatives = [
+    "An apply op that accepts: an agent can then accept its own proposals",
+    "One commit per answer: a stop between commits leaves half an answer",
+    "Refuse the whole write for one changed key: the owner answers every item again for one revised text",
+]
+accepted_via = "elicitation"
+
+[accepted_text.proof.test]
 file = "src/store/apply/answer.rs"
 symbol = "tests::a_proposal_a_pending_merge_goes_to_is_not_rejected_in_either_order"

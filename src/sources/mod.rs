@@ -37,8 +37,8 @@ mod map;
 mod read;
 
 pub(crate) use anchors::{
-    CheckedTree, Seen, UnreadLine, UnreadWorktree, checked_findings, checked_tree, planned,
-    still_holding, tree_findings, tree_rules,
+    CheckedTree, Seen, UnreadLine, UnreadWorktree, checked_findings, checked_tree, still_holding,
+    tree_findings, tree_rules, unresolved,
 };
 pub(crate) use diff::{
     ChangeFacts, ChangeSources, Compare, PlacementChange, StrictnessChange, Written, change,
@@ -52,10 +52,10 @@ pub(crate) use map::{
     Lines, ListedDecision, MAX_FORBIDDEN_DECISIONS, MAX_LISTED_DEFINITIONS, MAX_QUERY_BYTES,
     MIN_QUERY_BYTES, Match, ModuleRole, NodeDecision, NodeKind, OutsideEdge, Query, QueryFault,
     Reading, Resolved, Roles, Search, SiblingEdge, TargetKind, TestReadings, Unlisted,
-    UnspannedAnchor, VISIBILITIES, Weights, Window, anchor_readings, frame, level, node_decisions,
-    search,
+    UnresolvedImport, UnspannedAnchor, VISIBILITIES, Weights, Window, anchor_readings, frame,
+    level, node_decisions, search,
 };
-pub(crate) use read::{served_bytes, tree_sources};
+pub(crate) use read::{IgnoredPath, ignored_paths, served_bytes, tree_sources};
 
 #[cfg(test)]
 pub(crate) use anchors::{anchor_paths, calling_facts, with_code_tree};

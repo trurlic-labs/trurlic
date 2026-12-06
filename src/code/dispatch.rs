@@ -22,7 +22,7 @@ use super::parse::{
 /// The version of an index's shape and of the rules that build it. A
 /// change to either is a new version, so no cached index built under the
 /// old rules is read as one of the new (`tests::the_index_format_names_its_rules`).
-pub(crate) const INDEX_FORMAT: u32 = 29;
+pub(crate) const INDEX_FORMAT: u32 = 30;
 
 /// Every bound an index is built within, by name and value: in a cache
 /// key, so an index built under other bounds is never read as one of
@@ -148,7 +148,7 @@ mod tests {
     /// moves it, and a cached index of the old rules would then be read as
     /// one of the new: such a change raises the format and appends its
     /// fingerprint. A change to the corpus alone pins the last one again.
-    const FINGERPRINTS: [(u32, &str); 29] = [
+    const FINGERPRINTS: [(u32, &str); 30] = [
         (
             1,
             "1f2e5879839d9fe325832833197cf195d6326671d14d3c2582784605fa310bc6",
@@ -264,6 +264,10 @@ mod tests {
         (
             29,
             "f505adf70176d730838f117cbaf44e746000b766fb598b805de6cd53d6defcad",
+        ),
+        (
+            30,
+            "9ec10ca1d3260d5e3975ad52d3cba00953d70e44f6df8be02aedb8b619711f4a",
         ),
     ];
 

@@ -30,7 +30,7 @@ f-gone (accepted, on trust)
 
 rules broken or undecided in the side after:
   undecided `e-rule` (warning)
-    unknown: 1 `unread_language`
+    what `app/view.py` names is unknown, `unread_language`
 
 anchor findings on the changed paths:
   f-gone `src/store.rs::gone`: stale (its file defines nothing its symbol names)

@@ -10,13 +10,13 @@ accepted_via = "elicitation"
 origin = "decision cleanup"
 created = "2026-12-02T16:14:01.293502299Z"
 anchors = [
-    { file = "src/code/facts/globs.rs", symbol = "Resolver::through_globs" },
-    { file = "src/code/facts/imports.rs", symbol = "Resolver::step_into" },
-    { file = "src/code/facts/reading.rs", symbol = "Resolver::first" },
-    { file = "src/code/facts/reading.rs", symbol = "Resolver::named" },
-    { file = "src/code/facts/reading.rs", symbol = "Resolver::through_use" },
+    { file = "src/code/facts/imports/globs.rs", symbol = "Resolver::through_globs" },
+    { file = "src/code/facts/imports/reading.rs", symbol = "Resolver::first" },
+    { file = "src/code/facts/imports/reading.rs", symbol = "Resolver::named" },
+    { file = "src/code/facts/imports/reading.rs", symbol = "Resolver::through_use" },
+    { file = "src/code/facts/imports/resolver.rs", symbol = "Resolver::step_into" },
 ]
 
 [proof.test]
-file = "src/code/facts/rule.rs"
+file = "src/code/facts/rules/rule.rs"
 symbol = "tests::a_name_is_judged_on_the_node_it_is_written_by_not_where_a_re_export_leads"

@@ -1,14 +1,13 @@
 component = "sources"
-choice = "A repair, or a replaced anchor, reads git's history only back to the oldest commit it queries, in at most eight git processes, and runs no git when it has no query"
-reason = "check reads the history on every call, so its cost must not grow with the history or the anchors. One log, limited to the paths of the stale anchors and of those that resolve through a path their symbol only ends, names the commits to read. The walk reads at most MAX_WALKED_COMMITS commits and stops after the oldest commit that a gone path or a stale symbol's loss names. No git runs when no stale file is gone, no other file writes a stale symbol and no anchor resolves through a suffix. A failed process leaves only the anchors it concerned without a repair or a replaced finding."
+choice = "A repair, a replaced anchor or an unresolved one's removed file reads git's history only back to the oldest commit it queries, in at most eight git processes, and runs no git when it has no query"
+reason = "check reads the history on every call, so its cost must not grow with the history or the anchors. One log, limited to the paths of the stale anchors, of the unresolved ones with nothing at their path and of those that resolve through a suffix, names the commits to read, back to HEAD's MAX_WALKED_COMMITS-th first-parent ancestor at most. The walk reads at most MAX_WALKED_COMMITS commits and stops after the oldest commit that a gone path or a stale symbol's loss names. An unresolved anchor reads only the log's newest change at its path, a deletion, or what is not committed: a merge's resolution, which the log passes over, and a directory's path, which holds no change of its own, name no commit. No git runs when no anchor asks. A failed process leaves only the anchors it concerned without a repair, a commit or a replaced finding."
 alternatives = [
     "Read the whole bounded walk on every call: a deletion near HEAD then pays for every older commit",
     "Run git once per gone path: the processes then grow with the paths, and history simplification misses side-branch deletions",
     "Read every version of every anchor's file in blob order: old large versions then push the blobs of a recent loss past the batch's bound",
 ]
-status = "accepted"
-accepted_via = "ui"
-origin = "an anchor whose definition is removed no longer names a namesake in silence"
+status = "proposed"
+origin = "an unresolved anchor names only the change that removed the file at its path"
 created = "2026-11-26T11:10:13.206285053Z"
 anchors = [
     { file = "src/git/renames.rs", symbol = "MAX_WALKED_COMMITS" },
@@ -19,5 +18,19 @@ anchors = [
 ]
 
 [proof.test]
+file = "tests/integration/repair.rs"
+symbol = "the_history_is_read_by_at_most_eight_git_processes"
+
+[accepted_text]
+choice = "A repair, or a replaced anchor, reads git's history only back to the oldest commit it queries, in at most eight git processes, and runs no git when it has no query"
+reason = "check reads the history on every call, so its cost must not grow with the history or the anchors. One log, limited to the paths of the stale anchors and of those that resolve through a path their symbol only ends, names the commits to read. The walk reads at most MAX_WALKED_COMMITS commits and stops after the oldest commit that a gone path or a stale symbol's loss names. No git runs when no stale file is gone, no other file writes a stale symbol and no anchor resolves through a suffix. A failed process leaves only the anchors it concerned without a repair or a replaced finding."
+alternatives = [
+    "Read the whole bounded walk on every call: a deletion near HEAD then pays for every older commit",
+    "Run git once per gone path: the processes then grow with the paths, and history simplification misses side-branch deletions",
+    "Read every version of every anchor's file in blob order: old large versions then push the blobs of a recent loss past the batch's bound",
+]
+accepted_via = "ui"
+
+[accepted_text.proof.test]
 file = "tests/integration/repair.rs"
 symbol = "the_history_is_read_by_at_most_eight_git_processes"

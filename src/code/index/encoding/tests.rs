@@ -238,9 +238,11 @@ fn bytes_that_break_the_form_are_no_index() {
 fn a_step_reads_back_only_after_a_step_below_it_and_an_import_only_at_a_step() {
     let decoded = |bytes: &[u8]| decode(bytes, FileKind::Rust, 64);
     // No scope, definition or module file; one step `a` that starts a
-    // path, one import of it in code at line 1; no macro module, local
-    // scope, local binding or first step, doc or manifest.
-    let whole = [0, 0, 0, 0, 1, 0, 0, 1, b'a', 1, 0, 1, 0, 0, 0, 0, 0, 0, 0];
+    // path, one import of it in code at line 1; no macro invocation, macro
+    // module, local scope, local binding or first step, doc or manifest.
+    let whole = [
+        0, 0, 0, 0, 1, 0, 0, 1, b'a', 1, 0, 1, 0, 0, 0, 0, 0, 0, 0, 0,
+    ];
     let Some(Ok(index)) = decoded(&whole) else {
         panic!("a step and its import are an index");
     };
@@ -280,13 +282,14 @@ fn a_step_reads_back_only_after_a_step_below_it_and_an_import_only_at_a_step() {
             0,
             0,
             0,
+            0,
         ]
     };
     assert!(matches!(decoded(&used(0)), Some(Ok(_))));
     assert_eq!(decoded(&used(4)), None);
     // The file's own module as holding a macro invocation, once and twice.
     let macros = |modules: &[u8]| {
-        let mut entry = vec![0, 0, 0, 0, 0, 0, u8::try_from(modules.len()).unwrap()];
+        let mut entry = vec![0, 0, 0, 0, 0, 0, 0, u8::try_from(modules.len()).unwrap()];
         entry.extend(modules);
         entry.extend([0, 0, 0, 0, 0]);
         decoded(&entry)
@@ -299,6 +302,35 @@ fn a_step_reads_back_only_after_a_step_below_it_and_an_import_only_at_a_step() {
 }
 
 #[test]
+fn macro_invocations_read_back_each_name_and_role_once_in_order() {
+    let decoded = |bytes: &[u8]| decode(bytes, FileKind::Rust, 64);
+    // Each invocation's name, line 1 and role, after no scope,
+    // definition, module file, step or import; no binder, doc or
+    // manifest.
+    let invoked = |invocations: &[(u8, u8)]| {
+        let mut entry = vec![0, 0, 0, 0, 0, 0, u8::try_from(invocations.len()).unwrap()];
+        for &(name, role) in invocations {
+            entry.extend([1, name, 1, role]);
+        }
+        entry.extend([0, 0, 0, 0, 0, 0]);
+        decoded(&entry)
+    };
+    let Some(Ok(index)) = invoked(&[(b'a', 0), (b'a', 1), (b'b', 0)]) else {
+        panic!("invocations in order are an index");
+    };
+    assert_eq!(index.rust.invocations.len(), 3);
+
+    for broken in [
+        [(b'a', 0), (b'a', 0)],
+        [(b'b', 0), (b'a', 0)],
+        [(b'a', 1), (b'a', 0)],
+        [(b'a', 0), (b'b', 2)],
+    ] {
+        assert_eq!(invoked(&broken), None, "{broken:?}");
+    }
+}
+
+#[test]
 fn a_local_scope_reads_back_only_in_one_before_it_and_its_bindings_and_first_steps_at_their_places()
 {
     let decoded = |bytes: &[u8]| decode(bytes, FileKind::Rust, 64);
@@ -306,7 +338,7 @@ fn a_local_scope_reads_back_only_in_one_before_it_and_its_bindings_and_first_ste
     // first; a `use` of the second that binds `b` at step 0; the step 0
     // read from the second first; no doc or manifest.
     let whole = [
-        0, 0, 0, 0, 1, 0, 0, 1, b'a', 1, 0, 1, 0, 0, 2, 0, 1, 1, 1, 1, 1, b'b', 0, 1, 0, 2, 0, 0,
+        0, 0, 0, 0, 1, 0, 0, 1, b'a', 1, 0, 1, 0, 0, 0, 2, 0, 1, 1, 1, 1, 1, b'b', 0, 1, 0, 2, 0, 0,
     ];
     let Some(Ok(index)) = decoded(&whole) else {
         panic!("local scopes, a binding and a first step are an index");
@@ -326,11 +358,11 @@ fn a_local_scope_reads_back_only_in_one_before_it_and_its_bindings_and_first_ste
     // An outer scope at its own place, a binding of no scope, one past
     // the steps, one of no kind, and a first step read from no scope.
     for broken in [
-        broken(16, 2),
-        broken(18, 2),
-        broken(22, 1),
-        broken(19, 3),
-        broken(25, 3),
+        broken(17, 2),
+        broken(19, 2),
+        broken(23, 1),
+        broken(20, 3),
+        broken(26, 3),
     ] {
         assert_eq!(decoded(&broken), None, "{broken:?}");
     }
@@ -372,11 +404,11 @@ fn a_rust_files_imports_are_indexed_within_its_room_however_many_long_or_deep() 
 }
 
 /// An entry of no scope, definition, module file, step, import, macro
-/// module, local scope, local binding, first step or manifest, and a file
-/// doc of `code` and `text`.
+/// invocation, macro module, local scope, local binding, first step or
+/// manifest, and a file doc of `code` and `text`.
 fn file_doc_entry(code: u8, text: &[u8]) -> Vec<u8> {
     let length = u16::try_from(text.len()).unwrap();
-    let mut entry = vec![0, 0, 0, 0, 0, 0, 0, 0, 0, 0, code];
+    let mut entry = vec![0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, code];
     entry.extend([0x80 | (length & 0x7f) as u8, (length >> 7) as u8]);
     entry.extend(text);
     entry.push(0);
@@ -398,7 +430,7 @@ fn a_doc_reads_back_within_its_bound_and_none_past_it_empty_or_of_no_code() {
     assert_eq!(decoded(&file_doc_entry(1, &past)), None);
     assert_eq!(decoded(&file_doc_entry(1, b"")), None);
     assert_eq!(decoded(&file_doc_entry(3, b"a")), None);
-    assert_eq!(decoded(&[0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 3, 0]), None);
+    assert_eq!(decoded(&[0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 3, 0]), None);
 }
 
 /// An entry of `scopes` scopes of one segment of a one-byte name each,
@@ -414,7 +446,7 @@ fn forged(scopes: usize) -> Vec<u8> {
     for _ in 0..scopes {
         forged.extend([0, 1, 0, 1, b'a']);
     }
-    forged.extend([0, 0, 0, 0, 0, 0, 0, 0, 0, 0]);
+    forged.extend([0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0]);
     forged
 }
 
@@ -431,7 +463,7 @@ fn malloc(n: usize) -> usize {
 /// 48-byte segment and one of its one-byte name.
 fn resident(scopes: usize) -> usize {
     let count = (usize::BITS - scopes.leading_zeros()).div_ceil(7).max(1) as usize;
-    let entry = 1 + count + 5 * scopes + 10;
+    let entry = 1 + count + 5 * scopes + 11;
     entry + malloc(scopes * 32) + malloc(scopes * 8) + scopes * (64 + 32)
 }
 
@@ -495,6 +527,12 @@ fn measured(index: &FileIndex) -> usize {
             .imports
             .iter()
             .map(Measure::import)
+            .sum::<usize>()
+        + index
+            .rust
+            .invocations
+            .iter()
+            .map(Measure::invocation)
             .sum::<usize>()
         + binders(&index.rust)
         + index.manifest.as_deref().map_or(0, Measure::manifest)
@@ -587,6 +625,9 @@ fn an_entry_is_bounded_by_its_file_whatever_it_holds() {
     let aliased = format!("use crate::a as b;\nfn f() {{{}}}", "b::a;".repeat(100_000));
     let generic = "fn f<T>(){T::a;}".repeat(60_000);
     let block = format!("fn f() {{{}}}", "{use b::*;c::d;}".repeat(60_000));
+    // A macro invoked by a distinct name every 7.7 bytes on average.
+    let invoked: String = (0..60_000).map(|n| format!("{}!();", name_of(n))).collect();
+    let invoked = format!("fn f() {{{invoked}}}");
     for (kind, text) in [
         (FileKind::Rust, documented.as_str()),
         (FileKind::Rust, paragraph.as_str()),
@@ -601,6 +642,7 @@ fn an_entry_is_bounded_by_its_file_whatever_it_holds() {
         (FileKind::Rust, aliased.as_str()),
         (FileKind::Rust, generic.as_str()),
         (FileKind::Rust, block.as_str()),
+        (FileKind::Rust, invoked.as_str()),
         (FileKind::Make, targets.as_str()),
         (FileKind::Markdown, headings.as_str()),
         (FileKind::Json, keys.as_str()),

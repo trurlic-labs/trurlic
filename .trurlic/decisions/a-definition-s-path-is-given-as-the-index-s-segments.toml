@@ -9,7 +9,7 @@ accepted_via = "elicitation"
 origin = "decision cleanup"
 created = "2026-11-28T04:23:14.932032285Z"
 anchors = [
-    { file = "src/code/facts/frame.rs", symbol = "FileDefinition" },
-    { file = "src/code/facts/frame.rs", symbol = "spelled" },
-    { file = "src/code/facts/search.rs", symbol = "FoundDefinition::segments" },
+    { file = "src/code/facts/tree/frame.rs", symbol = "FileDefinition" },
+    { file = "src/code/facts/tree/frame.rs", symbol = "spelled" },
+    { file = "src/code/facts/tree/search.rs", symbol = "FoundDefinition::segments" },
 ]

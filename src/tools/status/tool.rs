@@ -46,7 +46,7 @@ unread file or test) or weak (a bare name ten or more files define), each with i
 `anchor` or `proof`. `section: \"queue\"` alone: the proposed decisions in the owner's \
 order, totals by flag and origin, paged by `from`. `section: \"rules\"` alone reads the \
 code tree: each decision a rule holds, the result of its governing rule and apart a \
-revised one (`broken`, by offending name; `unknown_node`; `undecided`, by cause; `held`) \
+revised one (`broken`, by offending name; `unknown_node`; `undecided`, by name; `held`) \
 and its `check` severity, paged by `from`. A rule reads each `cfg` branch and target \
 apart, no file no resolver reads. It misses macro output, `self`/`super` in \
 `macro_rules!`, 2015 paths, methods, fields, the target-to-library link and registry \

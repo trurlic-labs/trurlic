@@ -1,0 +1,27 @@
+component = "code"
+choice = "In an edition 2015 crate a use path and a path led by :: start at the crate's root module, which says whether their first name leads into the crate; an unknown edition leaves them unknown"
+reason = "Edition 2015 reads a use path from the crate root: use b::f in any module, even one in a function, is crate::b::f, and read as 2018 it names no node: a rule that forbids it holds in silence. Whether a first name leads into the crate is read once from what the root defines and binds: an item or a module leads in, an extern crate out to its crate, a root use as its own first name leads, a cycle nowhere; a name a root glob may bring leads nowhere an edge can tell. That one lead sorts what a holder binds, an edge and a name, so a 2015 glob or re-export is followed as one led by crate. No edition key is 2015, an unknown year the newest, edition.workspace the root's. A value that is no string, or a root that states none, is an unknown crate's."
+alternatives = [
+    "Read every crate as edition 2018: a 2015 use path into the crate names no node, and a rule that forbids it holds in silence",
+    "Rewrite a 2015 crate's use paths as crate:: paths in the index: an entry would depend on the manifest, not on its file's kind and bytes",
+    "Read an unknown edition as 2018: a rule over a member whose workspace root is unread would hold or break on a guess",
+    "Read a 2015 use led by a name as an item of its file, as an edge reads a use out of the crate: a glob or re-export into the crate would go unfollowed, and a rule over it hold in silence",
+]
+status = "proposed"
+origin = "a use's first name leads as its crate's edition reads it, and a cfg_attr path is read in every string form and as test code where only a test builds it"
+created = "2026-12-05T20:26:01.109454910Z"
+anchors = [
+    { file = "src/code/facts/crates/crate_graph.rs", symbol = "Graph::editions" },
+    { file = "src/code/facts/imports/editions.rs", symbol = "FirstRead" },
+    { file = "src/code/facts/imports/editions.rs", symbol = "Resolver::by_edition" },
+    { file = "src/code/facts/imports/editions.rs", symbol = "Resolver::lead_of" },
+    { file = "src/code/facts/imports/editions.rs", symbol = "RootNames" },
+    { file = "src/code/facts/imports/editions.rs", symbol = "first_reads" },
+    { file = "src/code/facts/imports/editions.rs", symbol = "leads" },
+    { file = "src/code/facts/imports/held.rs", symbol = "HeldNames::lead" },
+    { file = "src/code/lexical/manifest.rs", symbol = "package_edition" },
+]
+
+[proof.test]
+file = "src/code/facts/imports/editions.rs"
+symbol = "tests::a_use_path_of_a_2015_crate_starts_at_the_crate_root"

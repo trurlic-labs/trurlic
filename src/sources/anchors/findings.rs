@@ -40,8 +40,9 @@ pub(crate) struct CheckedTree<'s> {
 /// The anchor findings of `decisions` that `check` reports, judged in the
 /// tree at `store`'s code root and, for an anchor of a decision ever
 /// accepted that is missing there, in the repository's other worktrees
-/// that changed its file since their line forked from the calling tree's.
-/// Decisions with no anchor read no file.
+/// that changed its file since their line forked from the calling tree's;
+/// for one of a decision never accepted with nothing at its path, git's
+/// history alone is asked what removed the file there. Decisions with no anchor read no file.
 pub(crate) fn checked_findings<'s>(
     store: &Store,
     decisions: impl IntoIterator<Item = (&'s String, &'s Decision)>,
@@ -110,7 +111,7 @@ fn anchor_findings<'s>(
     reads: &mut Reads,
 ) -> CheckedFindings<'s> {
     let here = Here::of(decisions, facts);
-    let mut asked = Asked::new(here.unresolved(decisions));
+    let mut asked = Asked::new(&here, decisions);
     let unread = elsewhere(store, facts, &mut asked, reads);
     let (asked, head) = repair::with_history(store, facts, &here, asked, reads);
     CheckedFindings {
@@ -139,7 +140,7 @@ pub(in crate::sources) fn side_findings<'s>(
         (false, true) => anchor_findings(store, &decisions, facts, reads),
         (false, false) => {
             let here = Here::of(&decisions, facts);
-            let asked = Asked::new(here.unresolved(&decisions));
+            let asked = Asked::new(&here, &decisions);
             CheckedFindings {
                 findings: anchors::findings(&decisions, &here, &asked),
                 unread: Vec::new(),
@@ -164,11 +165,12 @@ pub(crate) fn tree_findings<'s>(
     anchors::unasked(&decisions, &Here::of(&decisions, &facts))
 }
 
-/// The names of `decisions` with an anchor or a proof's test planned,
-/// judged in the tree at `store`'s code root alone, the project's git
-/// asked nothing: what `accept` hands the store, which reads no code.
+/// The names of `decisions` with an anchor or a proof's test of their own
+/// text missing, judged in the tree at `store`'s code root alone, no other
+/// worktree or history read: what `accept` hands the store, which reads no
+/// code.
 /// Decisions with no anchor and no test read no file.
-pub(crate) fn planned<'s>(
+pub(crate) fn unresolved<'s>(
     store: &Store,
     decisions: impl IntoIterator<Item = (&'s String, &'s Decision)>,
 ) -> BTreeSet<&'s str> {
@@ -177,12 +179,12 @@ pub(crate) fn planned<'s>(
         return BTreeSet::new();
     }
     let facts = calling_facts(store, &decisions);
-    anchors::planned(&decisions, &Here::of(&decisions, &facts))
+    anchors::unresolved(&decisions, &Here::of(&decisions, &facts))
 }
 
 /// The rules `decisions` hold, judged in the code tree of the walk of the
-/// tree at `store`'s code root: what `status` lists, the project's git
-/// asked nothing. No file is read when none of them holds a rule.
+/// tree at `store`'s code root: what `status` lists. No file is read when
+/// none of them holds a rule.
 pub(crate) fn tree_rules<'s>(
     store: &Store,
     decisions: impl IntoIterator<Item = (&'s String, &'s Decision)>,
@@ -196,7 +198,7 @@ pub(crate) fn tree_rules<'s>(
 
 /// The facts of the calling tree for `decisions` ([`calling_tree`]), the
 /// misses of the index's cache written: what `status` and `map` judge
-/// anchors against, git not asked.
+/// anchors against, no other worktree or history read.
 pub(crate) fn calling_facts(store: &Store, decisions: &Decisions<'_>) -> CodeFacts {
     let mut reads = Reads::of_tree(store);
     let facts = calling_tree(store, decisions, &mut reads);
@@ -353,9 +355,10 @@ mod tests {
     use crate::sources::testing::{LEDGER, fixture_tree};
 
     /// The anchors of the graph are judged against the code root: `check`
-    /// names a planned anchor, `status`, which runs no git, gives it no
-    /// finding; both name a symbol on a directory malformed, and neither a
-    /// field and its getter, which resolve to one place.
+    /// and `status`, which reads no other worktree, both name a missing
+    /// anchor of a proposed decision unresolved and a symbol on a directory
+    /// malformed,
+    /// and neither a field and its getter, which resolve to one place.
     #[test]
     fn the_anchors_of_the_graph_are_judged_against_the_code_root() {
         let (tmp, store) = fixture_tree();
@@ -384,16 +387,12 @@ mod tests {
 
         let malformed =
             "anchor `docs::intro` of `pages` is malformed: its symbol is on a directory".to_owned();
-        assert_eq!(
-            checked,
-            [
-                malformed.clone(),
-                format!(
-                    "anchor `{LEDGER}::Book::torn` of `pages` is planned: its file defines nothing its symbol names"
-                )
-            ]
+        let torn = format!(
+            "anchor `{LEDGER}::Book::torn` of `pages` is unresolved: its file defines nothing its \
+             symbol names"
         );
+        assert_eq!(checked, [torn.clone(), malformed.clone()]);
         let unasked: Vec<String> = unasked.iter().map(ToString::to_string).collect();
-        assert_eq!(unasked, [malformed]);
+        assert_eq!(unasked, [format!("{torn} in this tree"), malformed]);
     }
 }

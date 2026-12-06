@@ -17,7 +17,7 @@ pub(crate) use anchored::{
 };
 pub(crate) use frame::{
     AnchoredDecision, DEFINITION_KINDS, FileDefinition, Frame, ImplBlock, Impls, IndexState,
-    LineRange, UnspannedAnchor, VISIBILITIES, frame,
+    LineRange, UnresolvedImport, UnspannedAnchor, VISIBILITIES, frame,
 };
 pub(crate) use level::{
     Child, DecisionCounts, Definitions, DependencyCounts, Edges, ForbiddenNames, ImportCounts,

@@ -9,6 +9,7 @@ use tree_sitter::Node;
 
 use super::docs;
 use super::imports::{self, Regions};
+use super::invocations::OwnMacro;
 use super::items::{Item, Within};
 use super::lexicon::LEXICON;
 use super::marks::{self, Marks};
@@ -40,6 +41,7 @@ pub(in crate::code) fn index(text: &str, scopes: ScopeTree) -> Result<FileIndex,
         regions: Regions::default(),
         module_scopes: BTreeSet::new(),
         macro_modules: BTreeSet::new(),
+        textual: Vec::new(),
     };
     walk.run(tree.root_node())?;
     reexports::define(walk.reexports, &mut walk.build, text)?;
@@ -69,6 +71,18 @@ struct Walk<'t> {
     /// Each module, by its inline module's scope or `None` for the file's
     /// own, that holds a macro invocation as an item.
     macro_modules: BTreeSet<Option<ScopeId>>,
+    /// Each block and inline module entered, the textual scope of the
+    /// macros it defines, in the order entered.
+    textual: Vec<Textual>,
+}
+
+/// A block or an inline module as the textual scope of the macros that
+/// stand in it: its last byte, the one it stands in, `None` for the file,
+/// and whether `#[macro_use]` carries its macros on into that one.
+struct Textual {
+    end: usize,
+    outer: Option<usize>,
+    macro_use: bool,
 }
 
 /// Nodes whose tokens are no items: an attribute's, a macro body's, a
@@ -82,13 +96,15 @@ const HOLD_NO_ITEMS: [&str; 5] = [
 ];
 
 /// What a node's children are walked in: the scope of their path (`None`
-/// at the file's top), the container they stand in, and whether they are
-/// test code.
+/// at the file's top), the container they stand in, whether they are test
+/// code, and the textual scope of their macros, a place among
+/// [`Walk::textual`] or `None` for the file's.
 #[derive(Clone, Copy)]
 struct Context {
     scope: Option<ScopeId>,
     within: Within,
     role: Role,
+    textual: Option<usize>,
 }
 
 /// A node to visit: its context, where it starts with the attributes and
@@ -101,7 +117,7 @@ struct Visit<'n> {
     context: Context,
     start: usize,
     /// What its attributes say: its role is in its context.
-    marks: Marks<'n>,
+    marks: Marks,
     /// The attributes and outer doc comments before it, in order: the
     /// outer part of its doc.
     attached: Vec<Node<'n>>,
@@ -115,13 +131,14 @@ impl Walk<'_> {
                 scope: None,
                 within: Within::Items,
                 role: Role::Code,
+                textual: None,
             },
             start: root.start_byte(),
             marks: Marks {
                 role: Role::Code,
                 test: TestMark::NotTest,
                 macro_export: false,
-                path: None,
+                macro_use: false,
             },
             attached: Vec::new(),
         }];
@@ -162,7 +179,8 @@ impl Walk<'_> {
             }
             "block" => {
                 self.note_block_items(node);
-                Some(context)
+                let textual = self.enter_textual(node, context.textual, false);
+                Some(Context { textual, ..context })
             }
             "foreign_mod_item" => Some(Context {
                 within: Within::Items,
@@ -192,10 +210,8 @@ impl Walk<'_> {
             return Ok(context);
         };
         let name = text_of(name, self.text);
-        let scope = self
-            .build
-            .scopes
-            .enter(context.scope, vec![Segment::of_rust(name)])?;
+        let segment = vec![Segment::of_rust(name)];
+        let scope = self.build.scopes.enter(context.scope, segment)?;
         if name != "_" {
             let test = if kind.is_function() {
                 visit.marks.test
@@ -210,14 +226,45 @@ impl Walk<'_> {
             self.build
                 .define(scope, visit.start..node.end_byte(), what, doc)?;
         }
-        if item == Item::Module {
-            self.add_module(scope, context.role, visit, body)?;
-        }
+        let textual = match item {
+            Item::Module => self.add_module(scope, context, visit, body)?,
+            _ => context.textual,
+        };
         Ok(Context {
             scope: Some(scope),
             within: inner_within,
-            role: context.role,
+            textual,
+            ..context
         })
+    }
+
+    /// Enter `node`, a block or an inline module standing in the textual
+    /// scope at `outer`, whose macros `macro_use` carries on; its place.
+    fn enter_textual(
+        &mut self,
+        node: Node<'_>,
+        outer: Option<usize>,
+        macro_use: bool,
+    ) -> Option<usize> {
+        self.textual.push(Textual {
+            end: node.end_byte(),
+            outer,
+            macro_use,
+        });
+        Some(self.textual.len() - 1)
+    }
+
+    /// The last byte of the textual scope at `at`, `#[macro_use]` carrying
+    /// it out of each module it marks: the file's end for the file's.
+    fn textual_end(&self, at: Option<usize>) -> usize {
+        let mut at = at;
+        while let Some(textual) = at.and_then(|at| self.textual.get(at))
+            && textual.macro_use
+        {
+            at = textual.outer;
+        }
+        at.and_then(|at| self.textual.get(at))
+            .map_or(self.text.len(), |textual| textual.end)
     }
 
     /// Note the name of each item `block` holds, which a path in the
@@ -274,40 +321,54 @@ impl Walk<'_> {
         held
     }
 
-    /// Add `scope`, of a module that `visit` declares with `role`: a module
-    /// of this file where it has a `body`, else (`mod name;`) one whose
-    /// items are in a file of its own, the file a `#[path = ".."]` names
-    /// if one does.
+    /// Add `scope`, of a module that `visit` declares in `context`, its
+    /// role the module's: a module of this file where it has a `body`, the
+    /// textual scope of its macros, else (`mod name;`) one whose items are
+    /// in a file of its own, with the files its attributes name
+    /// ([`marks::module_paths`]). The textual scope of what it holds.
     fn add_module(
         &mut self,
         scope: ScopeId,
-        role: Role,
+        context: Context,
         visit: &Visit<'_>,
         body: Option<Node<'_>>,
-    ) -> Result<(), IndexFault> {
+    ) -> Result<Option<usize>, IndexFault> {
         if body.is_some() {
             self.regions.add_module(visit.node.start_byte(), scope);
             self.module_scopes.insert(scope);
-            return Ok(());
+            let macro_use = visit.marks.macro_use;
+            return Ok(self.enter_textual(visit.node, context.textual, macro_use));
         }
-        let path = visit
-            .marks
-            .path
-            .map(|literal| marks::string_value(literal, self.text));
+        let (path, cfg_paths, own) = marks::module_paths(&visit.attached, self.text);
+        let cfg_paths = cfg_paths
+            .into_iter()
+            .map(|(path, of)| (path, context.role.or(of)));
         self.build.add_module_file(ModuleFile {
             scope,
-            role,
-            path: path.map(str::to_owned),
-        })
+            role: context.role.or(own),
+            path,
+            cfg_paths: cfg_paths.collect(),
+            macro_use: visit.marks.macro_use,
+        })?;
+        Ok(context.textual)
     }
 
-    /// Define a `macro_rules!` macro. A macro is private to its module and
-    /// those below unless an attribute exports it.
+    /// Define a `macro_rules!` macro, noted in scope from its end to its
+    /// textual scope's. A macro is private to its module and those below
+    /// unless an attribute exports it.
     fn define_macro(&mut self, visit: &Visit<'_>) -> Result<(), IndexFault> {
         let Some(name) = visit.node.child_by_field_name("name") else {
             return Ok(());
         };
-        let name = vec![Segment::of_rust(text_of(name, self.text))];
+        let name = text_of(name, self.text);
+        let end = visit.node.end_byte();
+        self.regions.add_macro(OwnMacro {
+            // As an invocation's token reads it.
+            name: name.strip_prefix("r#").unwrap_or(name),
+            role: visit.context.role,
+            scope: end..self.textual_end(visit.context.textual).max(end),
+        });
+        let name = vec![Segment::of_rust(name)];
         let scope = self.build.scopes.enter(visit.context.scope, name)?;
         let visibility = match visit.marks.macro_export {
             true => Visibility::Public,
@@ -350,13 +411,13 @@ impl Walk<'_> {
                 Context {
                     scope: Some(scope),
                     within: Within::TraitImpl,
-                    role: context.role,
+                    ..context
                 }
             }
             None => Context {
                 scope: Some(self.build.scopes.enter(context.scope, vec![type_segment])?),
                 within: Within::Impl,
-                role: context.role,
+                ..context
             },
         })
     }
@@ -366,7 +427,7 @@ impl Walk<'_> {
 /// first starts, what the attributes say, and the nodes of both.
 struct Leading<'n> {
     start: usize,
-    marks: Marks<'n>,
+    marks: Marks,
     attached: Vec<Node<'n>>,
 }
 
@@ -380,7 +441,7 @@ impl Leading<'_> {
                 role,
                 test: TestMark::NotTest,
                 macro_export: false,
-                path: None,
+                macro_use: false,
             },
             attached: Vec::new(),
         }

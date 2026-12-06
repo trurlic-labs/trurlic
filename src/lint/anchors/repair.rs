@@ -5,8 +5,9 @@
 //! repair is given only on evidence of the code itself, never of a name;
 //! an anchor without such evidence stays stale, as it is.
 //!
-//! Only a stale anchor is repaired: a planned one names what is not
-//! written yet, and a pending one's code is on a branch. A file anchor
+//! Only a stale anchor is repaired: one of a decision never accepted may
+//! name code never written, or code a proposal plans anew where other code
+//! once was, and a pending one's code is on a branch. A file anchor
 //! whose file is gone follows that file where git's history shows its
 //! blob moved, unchanged, as the shell follows it ([`Renames`]), into a
 //! file that defines an item: a file of comments or nothing alone is no
@@ -115,7 +116,10 @@ pub(crate) fn followed<'s>(
         .iter()
         .copied()
         .filter(|&anchor| {
-            let gone = here.resolutions.get(anchor) == Some(&Resolution::FileMissing);
+            let gone = matches!(
+                here.resolutions.get(anchor),
+                Some(Resolution::FileMissing | Resolution::Unreached)
+            );
             anchor.symbol().is_none() && gone
         })
         .filter_map(|anchor| {
@@ -150,7 +154,7 @@ pub(crate) fn missing<'s, 'f>(
     let missing = asked.stale().iter().copied().filter(|&anchor| {
         let missing = matches!(
             here.resolutions.get(anchor),
-            Some(Resolution::SymbolMissing | Resolution::FileMissing)
+            Some(Resolution::SymbolMissing | Resolution::FileMissing | Resolution::Unreached)
         );
         anchor.symbol().is_some() && missing
     });
@@ -424,7 +428,7 @@ mod tests {
         let decisions = [("d", decision(&anchors, StatusName::Accepted))];
         let named: Vec<(&str, &Decision)> = decisions.iter().map(|(n, d)| (*n, d)).collect();
         let here = Here::of(&named, &here);
-        let asked = Asked::new(here.unresolved(&named));
+        let asked = Asked::new(&here, &named);
 
         let followed = repair::followed(&asked, &here, &renames);
 
@@ -468,19 +472,19 @@ mod tests {
         assert_eq!(repair.map(|repair| repair.to.to_string()), Some(to));
     }
 
-    /// Only a stale anchor is repaired: a planned one names what is not
-    /// written yet, and a pending one's code is on a branch. A proposed
-    /// revision of an accepted decision is stale, so searched, and the finding
-    /// shows its repair.
+    /// Only a stale anchor is repaired: an unresolved one, of a decision
+    /// never accepted, may name code never written, and a pending one's code
+    /// is on a branch. A proposed revision of an accepted decision is stale,
+    /// so searched, and the finding shows its repair.
     #[test]
-    fn a_planned_or_pending_anchor_is_never_repaired() {
+    fn an_unresolved_or_pending_anchor_is_never_repaired() {
         use crate::store::AcceptedText;
 
         let here = facts(
             &[
                 MANIFEST,
                 ("src/lib.rs", ""),
-                ("src/moved.rs", "pub fn gone() {}\npub fn planned() {}\n"),
+                ("src/moved.rs", "pub fn gone() {}\npub fn drafted() {}\n"),
             ],
             &[],
         );
@@ -504,8 +508,8 @@ mod tests {
         };
         let decisions = [
             (
-                "planned",
-                decision(&["src/lib.rs::planned"], StatusName::Proposed),
+                "drafted",
+                decision(&["src/lib.rs::drafted"], StatusName::Proposed),
             ),
             (
                 "pending",
@@ -515,7 +519,7 @@ mod tests {
         ];
         let named: Vec<(&str, &Decision)> = decisions.iter().map(|(n, d)| (*n, d)).collect();
         let here = Here::of(&named, &here);
-        let mut asked = Asked::new(here.unresolved(&named));
+        let mut asked = Asked::new(&here, &named);
         asked.read(elsewhere);
         let found = repair::missing(&asked, &here);
         let gone = anchor("src/lib.rs::gone");
@@ -535,10 +539,10 @@ mod tests {
             [
                 "anchor `src/lib.rs::gone` of `revised` is stale: its file defines nothing its \
                  symbol names; repair: `src/moved.rs::gone`",
+                "anchor `src/lib.rs::drafted` of `drafted` is unresolved: its file defines nothing \
+                 its symbol names",
                 "anchor `src/lib.rs::branch` of `pending` is pending: its file defines nothing its \
                  symbol names here; it resolves in the worktree at /w/branch on branch `branch`",
-                "anchor `src/lib.rs::planned` of `planned` is planned: its file defines nothing its \
-                 symbol names",
             ]
         );
     }

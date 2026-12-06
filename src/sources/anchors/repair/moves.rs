@@ -1,19 +1,22 @@
-//! The repairs git's history shows for stale anchors ([`with_history`]):
-//! a gone file followed by its blob, and a symbol's code followed into the
-//! one file its loss changed that shows it moved there; and the anchors
-//! it shows replaced, whose file lost their whole path while they resolve
-//! through a path they only end. What each needs of the history is read
-//! first, and the walk only as far as the last of it: a symbol's loss is
-//! found among its file's newest versions, listed by a log limited to that
-//! file, before any walk.
+//! The repairs git's history shows for stale anchors ([`with_history`]): a
+//! gone file followed by its blob, and a symbol's code followed into the
+//! one file its loss changed that shows it moved there; the change it shows
+//! removed the file at the path of a missing anchor of a decision never
+//! accepted; and the anchors it shows replaced, whose file lost their whole
+//! path while they resolve through a path they only end. What each needs of
+//! the history is read first, and the walk only as far as the last of it: a
+//! symbol's loss is found among its file's newest versions, listed by a log
+//! limited to that file, before any walk. The removal of a file is read
+//! from that log alone, never from the walk or a version.
 
 use std::collections::{BTreeMap, BTreeSet};
+use std::path::Path;
 
 use crate::code::CodeFacts;
 use crate::git::renames::{Change, PathChanges, newest_changes};
 use crate::git::{self, DotGit, uncommitted};
 use crate::lint::anchors::repair::{self, Search, Shown};
-use crate::lint::anchors::{Asked, Here, Prior, Renames, Repair};
+use crate::lint::anchors::{Asked, Here, Prior, Removed, Renames, Repair};
 use crate::sources::read::{Blobs, Reads, read_paths};
 use crate::store::{Anchor, Store};
 
@@ -35,14 +38,15 @@ const MAX_SINCE_CHANGES: usize = 128;
 /// since, so a commit of thousands of files is never read whole.
 const MAX_LOSS_CANDIDATES: usize = 16;
 
-/// `asked` with the repair of each stale anchor git's history shows: a
-/// move of its gone file's blob, or of its symbol's code into the one file
-/// its loss changed that shows it; with each anchor `here` resolves
-/// through a path its symbol only ends whose file's history shows the loss
-/// of its whole path, replaced; and the commit `HEAD` named, `None` when no
-/// repair needed git's history. The walk is read only when a gone path's
-/// newest change or a stale symbol's loss is a commit, to the oldest of
-/// them.
+/// `asked` with the repair of each stale anchor git's history shows: a move
+/// of its gone file's blob, or of its symbol's code into the one file its
+/// loss changed that shows it; with the change that removed the file at
+/// each unaccepted anchor's path, where it shows one; with each anchor
+/// `here` resolves through a path its symbol only ends whose file's history
+/// shows the loss of its whole path, replaced; and the commit `HEAD` named,
+/// `None` when no repair needed git's history. The walk is read only when a
+/// gone path's newest change or a stale symbol's loss is a commit, to the
+/// oldest of them.
 pub(in crate::sources) fn with_history<'s>(
     store: &Store,
     facts: &CodeFacts,
@@ -50,16 +54,9 @@ pub(in crate::sources) fn with_history<'s>(
     asked: Asked<'s>,
     reads: &mut Reads,
 ) -> (Asked<'s>, Option<String>) {
-    let gone = asked.gone(here);
-    let missing = repair::missing(&asked, here);
-    let suffixed = here.suffixed();
+    let asking = Asking::of(&asked, here);
     let root = store.code_root();
-    let absent = || {
-        git::dot_git(root)
-            .ok()
-            .is_none_or(|found| found == DotGit::Absent)
-    };
-    if (gone.is_empty() && missing.is_empty() && suffixed.is_empty()) || absent() {
+    if asking.is_empty() || outside_git(root) {
         return (asked, None);
     }
     // Without what is not committed, the history would be asked of every
@@ -70,23 +67,16 @@ pub(in crate::sources) fn with_history<'s>(
         Err(failed) => return (asked.unrepaired(Some(failed.to_string())), None),
     };
     let committed = |path: &&str| !uncommitted.iter().any(|change| change.path == *path);
-    let gone_committed: BTreeSet<&str> = gone.iter().copied().filter(committed).collect();
-    let mut paths: BTreeMap<&str, usize> = gone_committed.iter().map(|&path| (path, 1)).collect();
-    let symbols = missing.keys().chain(&suffixed).copied();
-    paths.extend(symbols.map(|anchor| (anchor.file(), MAX_LOSS_CHANGES)));
-    let (changes, unread) = match newest_changes(root, &paths) {
+    let gone_committed: BTreeSet<&str> = asking.gone.iter().copied().filter(committed).collect();
+    let (changes, unread) = match newest_changes(root, &asking.logged(&gone_committed, committed)) {
         Ok(changes) => (changes, None),
         Err(failed) => (BTreeMap::new(), Some(failed.to_string())),
     };
     let read = (&changes, uncommitted.as_slice());
-    let (lost, replaced, prior) = losses(store, (&missing, suffixed), read, reads);
-    let newest = gone_committed
-        .iter()
-        .filter_map(|path| changes.get(*path)?.first());
-    let mut questions: BTreeSet<&str> = newest.map(|(id, _)| id.as_str()).collect();
-    questions.extend(lost.iter().filter_map(|l| l.version.commit.as_deref()));
+    let losses = losses(store, &asking, read, reads);
+    let questions = questions(&gone_committed, &changes, &losses.lost);
     let history = History::read(root, uncommitted, questions);
-    let to = history.renamed(&gone);
+    let to = history.renamed(&asking.gone);
     let mut repairs = BTreeMap::new();
     if !to.is_empty() {
         // clone: the paths are read apart from the map that keeps them.
@@ -94,11 +84,125 @@ pub(in crate::sources) fn with_history<'s>(
         let read = facts.beside(&read_paths(store, root, paths, reads));
         repairs = repair::followed(&asked, here, &Renames { to, facts: read });
     }
-    repairs.extend(moves(store, &history, facts, (lost, prior), reads));
+    repairs.extend(moves(
+        store,
+        &history,
+        facts,
+        (losses.lost, losses.prior),
+        reads,
+    ));
     let head = head(&history, head_now, &repairs);
     let unrepaired = unread.or_else(|| history.unread());
-    let asked = asked.with_repairs(repairs).with_replaced(replaced);
-    (asked.unrepaired(unrepaired), head)
+    let asked = asked.with_repairs(repairs).with_replaced(losses.replaced);
+    (
+        asked.with_removed(losses.removed).unrepaired(unrepaired),
+        head,
+    )
+}
+
+/// The commits the walk is read to: the newest change of each of `gone`,
+/// the committed paths of the gone files, in `changes`, and each of
+/// `lost` in a commit.
+fn questions<'c>(
+    gone: &BTreeSet<&str>,
+    changes: &'c PathChanges,
+    lost: &'c [Lost<'_, '_>],
+) -> BTreeSet<&'c str> {
+    let newest = gone.iter().filter_map(|path| changes.get(*path)?.first());
+    let mut questions: BTreeSet<&str> = newest.map(|(id, _)| id.as_str()).collect();
+    questions.extend(lost.iter().filter_map(|l| l.version.commit.as_deref()));
+    questions
+}
+
+/// Whether no `.git` is at or above `root`, or git cannot say.
+fn outside_git(root: &Path) -> bool {
+    git::dot_git(root)
+        .ok()
+        .is_none_or(|found| found == DotGit::Absent)
+}
+
+/// What git's history is asked of the anchors.
+struct Asking<'s, 'f> {
+    /// The files of the stale file anchors with nothing at their path.
+    gone: BTreeSet<&'s str>,
+    /// The stale symbol anchors whose file is gone or defines nothing their
+    /// symbol names, with the files that write their symbol now.
+    missing: BTreeMap<&'s Anchor, BTreeSet<&'f str>>,
+    /// The anchors that resolve through a path their symbol only ends.
+    suffixed: BTreeSet<&'s Anchor>,
+    /// The anchors of decisions never accepted with nothing at their
+    /// path.
+    unaccepted: BTreeSet<&'s Anchor>,
+}
+
+impl<'s, 'f> Asking<'s, 'f> {
+    /// What git's history is asked of `asked`'s anchors, which resolve as
+    /// `here` says.
+    fn of(asked: &Asked<'s>, here: &Here<'s, 'f>) -> Self {
+        Self {
+            gone: asked.gone(here),
+            missing: repair::missing(asked, here),
+            suffixed: here.suffixed(),
+            // clone: the set of anchors is read after `asked` moves on.
+            unaccepted: asked.unaccepted().clone(),
+        }
+    }
+
+    /// Whether git's history is asked nothing.
+    fn is_empty(&self) -> bool {
+        let stale = self.gone.is_empty() && self.missing.is_empty();
+        stale && self.suffixed.is_empty() && self.unaccepted.is_empty()
+    }
+
+    /// The symbol anchors whose file's newest versions are read for a
+    /// loss.
+    fn symbols(&self) -> impl Iterator<Item = &'s Anchor> {
+        self.missing.keys().chain(&self.suffixed).copied()
+    }
+
+    /// The paths the log of newest changes is asked of, each with how many
+    /// it needs: the one that removed the file at each of `gone`, the gone
+    /// files' committed paths, and at each unaccepted anchor's path
+    /// `committed` keeps; and [`MAX_LOSS_CHANGES`] of the file of each of
+    /// [`symbols`](Self::symbols), among which a loss is looked for.
+    fn logged(
+        &self,
+        gone: &BTreeSet<&'s str>,
+        committed: impl Fn(&&str) -> bool,
+    ) -> BTreeMap<&'s str, usize> {
+        let files = self.unaccepted.iter().map(|anchor| anchor.file());
+        let files = gone.iter().copied().chain(files.filter(committed));
+        let mut paths: BTreeMap<&str, usize> = files.map(|path| (path, 1)).collect();
+        paths.extend(
+            self.symbols()
+                .map(|anchor| (anchor.file(), MAX_LOSS_CHANGES)),
+        );
+        paths
+    }
+}
+
+/// The change that removed the file at the path of each of `anchors`,
+/// with nothing at their path: one not committed, in `uncommitted`, else
+/// the newest of the path's `changes`, where that is a deletion. A path
+/// git paired with no other is all the log knows, so a file moved away
+/// reads as removed; a directory's path holds no change of its own.
+fn removals<'s>(
+    anchors: &BTreeSet<&'s Anchor>,
+    (changes, uncommitted): (&PathChanges, &[Change]),
+) -> BTreeMap<&'s Anchor, Removed> {
+    let deleted = |change: &Change| change.status == b'D';
+    let removal = |path: &str| match uncommitted.iter().find(|change| change.path == path) {
+        Some(change) => deleted(change).then_some(Removed::NotCommitted),
+        None => {
+            let (id, change) = changes.get(path)?.first()?;
+            // clone: the finding names the commit.
+            deleted(change).then(|| Removed::Commit(id.clone()))
+        }
+    };
+    let found = anchors
+        .iter()
+        .map(|&anchor| Some((anchor, removal(anchor.file())?)));
+    found.flatten().collect()
 }
 
 /// The commit `HEAD` names: the walk's newest, else, when there are
@@ -124,50 +228,65 @@ struct Lost<'s, 'w> {
     version: Version,
 }
 
-/// Each of `missing`, the stale symbol anchors with the files that write
-/// their symbol now, whose file lost its code, with the newest version that
-/// lost it; and those of `suffixed`, whose symbol resolves through a path
-/// it only ends, whose file lost an item of their whole path. A loss is
+/// What the log and the versions read show of the anchors [`Asking`]
+/// names, the gone files apart.
+struct Losses<'s, 'w> {
+    /// Each stale symbol anchor whose file lost its code, with the newest
+    /// version that lost it.
+    lost: Vec<Lost<'s, 'w>>,
+    /// Each suffixed one whose file lost an item of its whole path.
+    replaced: BTreeSet<&'s Anchor>,
+    /// The change that removed the file at each unaccepted one's path
+    /// ([`removals`]).
+    removed: BTreeMap<&'s Anchor, Removed>,
+    /// The versions read.
+    prior: Prior,
+}
+
+/// What the newest versions of the files of `asking`'s symbol anchors
+/// show, beside the removals at its unaccepted anchors' paths: a loss is
 /// looked for in the work tree's version, in `uncommitted`, and the file's
 /// newest `changes`, each read before and after in one batch, newest
 /// versions first, kept in the [`Prior`] given beside them.
 fn losses<'s, 'w>(
     store: &Store,
-    (missing, suffixed): (
-        &'w BTreeMap<&'s Anchor, BTreeSet<&'w str>>,
-        BTreeSet<&'s Anchor>,
-    ),
+    asking: &'w Asking<'s, '_>,
     (changes, uncommitted): (&PathChanges, &[Change]),
     reads: &mut Reads,
-) -> (Vec<Lost<'s, 'w>>, BTreeSet<&'s Anchor>, Prior) {
+) -> Losses<'s, 'w> {
     let root = store.code_root();
-    let anchors = missing.keys().copied().chain(suffixed);
-    let versions: BTreeMap<&Anchor, Vec<Version>> = anchors
+    let versions: BTreeMap<&Anchor, Vec<Version>> = asking
+        .symbols()
         .map(|anchor| (anchor, versions(changes, uncommitted, anchor.file())))
         .collect();
     let mut prior = Prior::default();
     prior.extend(Blobs { root, store }.read(reads, &around_versions(&versions)));
-    let (mut lost, mut replaced) = (Vec::new(), BTreeSet::new());
+    let mut losses = Losses {
+        lost: Vec::new(),
+        replaced: BTreeSet::new(),
+        removed: removals(&asking.unaccepted, (changes, uncommitted)),
+        prior,
+    };
     for (anchor, versions) in versions {
         let sides = versions
             .iter()
             .map(|v| (v.before.as_str(), v.after.as_deref()));
-        let Some(at) = repair::lost(anchor, sides, &prior) else {
+        let Some(at) = repair::lost(anchor, sides, &losses.prior) else {
             continue;
         };
-        let Some(writers) = missing.get(anchor) else {
-            replaced.insert(anchor);
+        let Some(writers) = asking.missing.get(anchor) else {
+            losses.replaced.insert(anchor);
             continue;
         };
         if let Some(version) = versions.into_iter().nth(at) {
-            lost.push(Lost {
+            losses.lost.push(Lost {
                 anchor,
                 writers,
                 version,
             });
         }
     }
-    (lost, replaced, prior)
+    losses
 }
 
 /// The repair of each of `lost`, whose files the [`Prior`] beside it holds
