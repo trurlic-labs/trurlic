@@ -8,7 +8,8 @@ alternatives = [
     "Refuse private key names only in the text route: the page's file links read the walk's rule, and would offer a link the route refuses",
     "Every read lists every file the walk reaches: check, status, review and the commit gate would each hold every asset, though none reads one",
 ]
-status = "proposed"
+status = "accepted"
+accepted_via = "ui"
 origin = "the change stamp moves on a write to a file an anchor names"
 created = "2026-11-24T09:45:08.417022803Z"
 anchors = [
@@ -25,21 +26,5 @@ anchors = [
 ]
 
 [proof.test]
-file = "src/sources/read/walk.rs"
-symbol = "tests::the_walk_reaches_every_file_by_its_rule_and_takes_its_sources_and_manifests"
-
-[accepted_text]
-choice = "The walk takes every source file and Cargo.toml, passing over what git ignores, dot entries, tool directories, symlinks and private key names; only map lists the rest"
-reason = "A count of definitions needs every source file, and a Rust file's role needs its manifest; data and prose are read only where anchored. Only Reads::of_map lists a file the walk reaches and does not take, by path, so no other call pays for an asset. One git ls-files --directory per walk names what git ignores, an ignored directory once and unread, so build output is never indexed. An anchored path there is still read from the disk, alone, on every side, and apply's warning judges an anchor by this listing. Nothing is ignored where no .git is at or above the code root, where git ignores the code root, or where git fails with a warning. The fixed rules stay for a tree without git and a tool directory no rule names. A directory holding .git is another work tree. A private key's name is never walked, even anchored."
-alternatives = [
-    "Pass over target, build and dist by name: a module or package of those names has source",
-    "Parse .gitignore files: git's ignore rules have layers, global, info/exclude and negation, that a second implementation gets wrong, or a dependency carries",
-    "git ls-files --others --ignored without --directory, or git status --ignored=matching: the first prints every file of an ignored directory, so a large target directory grows the output without bound; the second also looks at every tracked file and may refresh the index",
-    "Refuse private key names only in the text route: the page's file links read the walk's rule, and would offer a link the route refuses",
-    "Every read lists every file the walk reaches: check, status, review, the commit gate and the stamp the page polls each hold or look up every asset, though none reads one",
-]
-accepted_via = "ui"
-
-[accepted_text.proof.test]
 file = "src/sources/read/walk.rs"
 symbol = "tests::the_walk_reaches_every_file_by_its_rule_and_takes_its_sources_and_manifests"

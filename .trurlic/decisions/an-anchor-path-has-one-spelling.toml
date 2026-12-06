@@ -6,7 +6,8 @@ alternatives = [
     "Resolve paths against the file system: the result depends on the tree, follows symlinks and fails for a file not yet written",
     "Accept a backslash as a separator: a backslash is a legal file name character on Linux, so the path has two meanings",
 ]
-status = "proposed"
+status = "accepted"
+accepted_via = "ui"
 origin = "review gives the hunks of a changed file whatever characters its path holds"
 created = "2026-11-24T01:00:00Z"
 anchors = [
@@ -17,19 +18,5 @@ anchors = [
 ]
 
 [proof.test]
-file = "src/store/model/anchor.rs"
-symbol = "tests::an_anchor_path_has_one_spelling_below_the_root"
-
-[accepted_text]
-choice = "An anchor path has one spelling: relative to the code root, separated by /, with no .., empty or . segment, no backslash and no drive"
-reason = "Anchors are a set matched by string, so two spellings of one file would be two anchors that sort apart and match differently. Anchor::new refuses a path out of this grammar at the read and in apply, and names the fault. normalize_path puts a query path in this spelling before the same check, so a query cannot name a place outside the code root. A rule entry and a test proof use the same path_fault, so a rule can name every path that an anchor can name."
-alternatives = [
-    "Normalize anchor paths at load: the file keeps a spelling that the loaded state does not, and fmt rewrites paths without the author",
-    "Resolve paths against the file system: the result depends on the tree, follows symlinks and fails for a file not yet written",
-    "Accept a backslash as a separator: a backslash is a legal file name character on Linux, so the path has two meanings",
-]
-accepted_via = "elicitation"
-
-[accepted_text.proof.test]
 file = "src/store/model/anchor.rs"
 symbol = "tests::an_anchor_path_has_one_spelling_below_the_root"

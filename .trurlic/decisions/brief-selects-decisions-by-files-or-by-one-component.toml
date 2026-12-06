@@ -8,7 +8,8 @@ alternatives = [
     "Refuse a path that names nothing: a file not yet written gets the decisions of its directories",
     "Name each path in the notes: 100 paths of 500 bytes would not fit the result budget beside a page",
 ]
-status = "proposed"
+status = "accepted"
+accepted_via = "ui"
 origin = "brief flags a path through a symlink as missing, as the walk follows none"
 created = "2026-12-02T09:42:04.227650034Z"
 anchors = [
@@ -24,21 +25,5 @@ depends_on = [
 ]
 
 [proof.test]
-file = "src/tools/brief/tool.rs"
-symbol = "tests::a_call_naming_neither_or_both_selectors_or_no_file_is_refused_naming_files"
-
-[accepted_text]
-choice = "brief takes up to 100 paths or one component, never both, pages the decisions they select, and notes the paths that name nothing and the decisions below each path"
-reason = "An agent that edits files needs their decisions, and a designer a component's. file::symbol names its file, as every command prints an anchor. A path that could leave the code root is refused. An empty answer for a misread path reads as no decision, so the page says what it did not list: missing gives the positions of the paths that name nothing under the code root, below counts the decisions anchored below each path, which map --decisions lists, and a brief of files that lists none counts the project-wide decisions. The notes name positions, not paths, so 100 long paths fit beside a page. A component is refused when it is not project, has no file in components/ and no decision names it. An oversized decision has its texts cut, then loses its alternatives and every anchor but the matched one. trurlic brief prints JSON, with --json or without."
-alternatives = [
-    "One tool per selection: two reads of one list in two shapes become different",
-    "Cut an oversized brief to its first decisions: the agent never reads the decisions that were cut",
-    "List the decisions below a directory in its brief: a brief of src would list most of the graph, which map --decisions pages by node",
-    "Refuse a path that names nothing: a file not yet written gets the decisions of its directories",
-    "Name each path in the notes: 100 paths of 500 bytes would not fit the result budget beside a page",
-]
-accepted_via = "ui"
-
-[accepted_text.proof.test]
 file = "src/tools/brief/tool.rs"
 symbol = "tests::a_call_naming_neither_or_both_selectors_or_no_file_is_refused_naming_files"
