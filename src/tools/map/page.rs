@@ -312,7 +312,7 @@ mod tests {
     /// of them with every one counted, and the same counts as `child`.
     fn assert_edges_whole_or_counted(shown: &Value, child: &Child) {
         let whole = to_value(child);
-        for key in ["lines", "definitions", "decisions", "unresolved_imports"] {
+        for key in ["lines", "definitions", "decisions", "imports"] {
             assert_eq!(shown[key], whole[key], "{}", child.address);
         }
         let edges = &shown["edges"];
@@ -426,7 +426,7 @@ mod tests {
             lines: Some(Lines::default()),
             definitions: Some(Definitions::default()),
             decisions: DecisionCounts::default(),
-            unresolved_imports: Some(0),
+            imports: Some(crate::sources::Imports::default()),
             undecided: false,
             forbidden: None,
             edges: crate::sources::Edges {

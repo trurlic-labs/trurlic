@@ -15,7 +15,7 @@ mod unresolved;
 pub(crate) use code_tree::{CodeTree, Node, Shape, address_of};
 pub(crate) use coverage::{Coverage, SymbolAnchor};
 pub(crate) use frame::{FileDefinition, Impls};
-pub(crate) use level::{Level, Weights};
+pub(crate) use level::{Level, Sums, Weights};
 #[cfg(test)]
 pub(crate) use links::Weight;
 pub(crate) use search::{Found, Hit, Match};

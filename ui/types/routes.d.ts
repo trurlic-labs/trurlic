@@ -478,13 +478,20 @@ export type MapResult = {
       /** The decisions `decisions` leaves out. */
       omitted?: number;
     };
+    /** The imports of the walked files at or below it. */
+    imports?: {
+      /** The files whose imports the index does not read (of a language whose imports it does not read, of a kind no resolver reads, or with no index), whose imports `unresolved` leaves out and `edges` do not show. */
+      unread_files: number;
+      /** The Rust imports that resolve to no file, re-exports included; a file's frame lists each. */
+      unresolved: number;
+    };
     /** `directory` or `file`, as on disk; `missing`: a path an anchor names where nothing is, or a directory above one where nothing is either. */
     kind: "directory" | "file" | "missing";
-    /** The lines of the walked files at or below it; absent, as `definitions` and `unresolved_imports` are, where no walked file is, whose lines are unknown. */
+    /** The lines of the walked files at or below it; absent, as `definitions` and `imports` are, where no walked file is, whose lines are unknown. */
     lines?: {
       /** The lines of the files whose bytes were read. */
       counted: number;
-      /** The files none of whose bytes were read (past the size a source file may have, unreadable), whose lines `counted` leaves out. */
+      /** The files none of whose bytes were read (of a kind no resolver reads, data or prose no anchor names, past the size a source file may have, unreadable), whose lines `counted` leaves out. */
       unread_files: number;
     };
     /** Present on a Rust module alone: a file at its module path, or the directory whose files its mod declarations name. */
@@ -492,14 +499,12 @@ export type MapResult = {
       /** Its module path, its segments outermost first, where the node's path from its root module's directory does not spell it: a file a `#[path]` brings, or one in a directory of another name. */
       path?: Array<string>;
     };
-    /** Present on a walked file at no module path alone, saying why; a Rust file at its module has `module`. `no_module`: a file of a language with no modules, or a manifest; `unreached`: a Rust file no target's mod declarations reach; `unresolved_several`: one reached at two or more module paths; `unresolved_in_item`: one a mod inside a function or another item declares; `unresolved_two_files`: one declared where both name.rs and name/mod.rs are. */
-    place?: "no_module" | "unreached" | "unresolved_several" | "unresolved_in_item" | "unresolved_two_files";
+    /** Present on a walked Rust file at no module path alone, saying why; one at its module has `module`. `unreached`: one no target's mod declarations reach; `unresolved_several`: one reached at two or more module paths; `unresolved_in_item`: one a mod inside a function or another item declares; `unresolved_two_files`: one declared where both name.rs and name/mod.rs are. */
+    place?: "unreached" | "unresolved_several" | "unresolved_in_item" | "unresolved_two_files";
     /** Present on the root file of a cargo target alone, as cargo finds it without a manifest table: the target's kind. */
     target?: "lib" | "bin" | "build" | "test" | "bench" | "example";
     /** Present when the rule that governs a decision ever accepted judges a node at or below it whose own code names a node the index cannot tell: an unread or refused file, a language whose imports are not read, a name that does not resolve. */
     undecided?: boolean;
-    /** The Rust imports of the files at or below it that resolve to no file, re-exports included; a file's frame lists each. */
-    unresolved_imports?: number;
   }>;
   /** The decisions anchored at or below the node whose level this is, each once; at the code root, every decision of the graph. */
   decisions: {
@@ -565,8 +570,8 @@ export type MapResult = {
       /** Its module path, its segments outermost first, where the node's path from its root module's directory does not spell it: a file a `#[path]` brings, or one in a directory of another name. */
       path?: Array<string>;
     };
-    /** Present on a walked file at no module path alone, saying why; a Rust file at its module has `module`. `no_module`: a file of a language with no modules, or a manifest; `unreached`: a Rust file no target's mod declarations reach; `unresolved_several`: one reached at two or more module paths; `unresolved_in_item`: one a mod inside a function or another item declares; `unresolved_two_files`: one declared where both name.rs and name/mod.rs are. */
-    place?: "no_module" | "unreached" | "unresolved_several" | "unresolved_in_item" | "unresolved_two_files";
+    /** Present on a walked Rust file at no module path alone, saying why; one at its module has `module`. `unreached`: one no target's mod declarations reach; `unresolved_several`: one reached at two or more module paths; `unresolved_in_item`: one a mod inside a function or another item declares; `unresolved_two_files`: one declared where both name.rs and name/mod.rs are. */
+    place?: "unreached" | "unresolved_several" | "unresolved_in_item" | "unresolved_two_files";
     /** Present on the root file of a cargo target alone, as cargo finds it without a manifest table: the target's kind. */
     target?: "lib" | "bin" | "build" | "test" | "bench" | "example";
   };
@@ -744,8 +749,8 @@ export type MapFrameResult = {
     /** The paragraph, on one line. */
     text: string;
   };
-  /** `indexed`, or why the index holds none of it, so it lists no definition: `not_walked` (a file an anchor names that the walk does not take, its lines not read either), `too_large` (past the size a source file may have, or its kind is indexed within), `not_a_file`, `unreadable`, `no_thread` (no thread to index it on started), `not_utf8`, `syntax` (TOML or JSON that does not parse), `too_complex` (past its budget of work or size), `too_deep` (a path past the nesting bound), `grammar` (a grammar the parser does not load), `too_many_indentations` (a Python file). */
-  index_state: "indexed" | "not_walked" | "too_large" | "not_a_file" | "unreadable" | "no_thread" | "not_utf8" | "syntax" | "too_complex" | "too_deep" | "grammar" | "too_many_indentations";
+  /** `indexed`, or why the index holds none of it, so it lists no definition: `not_read` (a file the walk takes and no read does, of a kind no resolver reads or data or prose no anchor names, its lines not read either), `not_walked` (a file an anchor names that the walk does not take, its lines not read either), `too_large` (past the size a source file may have, or its kind is indexed within), `not_a_file`, `unreadable`, `no_thread` (no thread to index it on started), `not_utf8`, `syntax` (TOML or JSON that does not parse), `too_complex` (past its budget of work or size), `too_deep` (a path past the nesting bound), `grammar` (a grammar the parser does not load), `too_many_indentations` (a Python file). */
+  index_state: "indexed" | "not_read" | "not_walked" | "too_large" | "not_a_file" | "unreadable" | "no_thread" | "not_utf8" | "syntax" | "too_complex" | "too_deep" | "grammar" | "too_many_indentations";
   /** `directory` or `file`, as on disk; `missing`: a path an anchor names where nothing is, or a directory above one where nothing is either. */
   kind: "directory" | "file" | "missing";
   /** Its line count; absent when its bytes were not read, which `index_state` says why. */
@@ -766,8 +771,8 @@ export type MapFrameResult = {
     /** Its status. */
     status: "proposed" | "accepted";
   }>;
-  /** Present on a walked file at no module path alone, saying why; a Rust file at its module has `module`. `no_module`: a file of a language with no modules, or a manifest; `unreached`: a Rust file no target's mod declarations reach; `unresolved_several`: one reached at two or more module paths; `unresolved_in_item`: one a mod inside a function or another item declares; `unresolved_two_files`: one declared where both name.rs and name/mod.rs are. */
-  place?: "no_module" | "unreached" | "unresolved_several" | "unresolved_in_item" | "unresolved_two_files";
+  /** Present on a walked Rust file at no module path alone, saying why; one at its module has `module`. `unreached`: one no target's mod declarations reach; `unresolved_several`: one reached at two or more module paths; `unresolved_in_item`: one a mod inside a function or another item declares; `unresolved_two_files`: one declared where both name.rs and name/mod.rs are. */
+  place?: "unreached" | "unresolved_several" | "unresolved_in_item" | "unresolved_two_files";
   /** Its lines cut into ranges, from line 1 to its line count with no gap or overlap, each covered by one set of the decisions not in `on_file`, through the spans their symbol anchors resolve to; a range ends where that set changes. None when its bytes were not read or it has no line. */
   ranges: Array<{
     /** The decisions one of whose symbol anchors resolves to a span covering each of its lines, by name; empty where none does. */
@@ -792,8 +797,8 @@ export type MapFrameResult = {
   total: number;
   /** Present only when the result was cut to fit the result budget: each cut, by JSON pointer, with what it omitted. */
   truncated?: Array<{ [key: string]: unknown }>;
-  /** Its Rust imports that resolve to no file, those its level counts in `unresolved_imports`, re-exports included. By line, then path. */
-  unresolved_imports: Array<{
+  /** Its Rust imports that resolve to no file, those its level counts in `imports`, re-exports included. By line, then path. Absent where the index does not read its imports: a file of a language whose imports it does not read, of a kind no resolver reads, or with no index. */
+  unresolved_imports?: Array<{
     /** The line of its path's last segment. */
     line: number;
     /** Its path as spelled, a glob's ending `::*` and a macro invoked by name alone ending `!`. */

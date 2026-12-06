@@ -2,11 +2,13 @@
 //! its unresolved imports, listed as a file's frame gives them
 //! ([`CodeTree::unresolved_imports`]): each read again by the rule its
 //! edges were read by (`imports/resolver.rs`), so the list holds what the
-//! count counts.
+//! count counts. None is known of a file whose imports the index does not
+//! read ([`CodeTree::imports_are_read`]).
 
 use super::code_tree::CodeTree;
+use crate::code::facts::anchors::Entry;
 use crate::code::facts::imports::{Reader, Resolver};
-use crate::code::index::FileIndex;
+use crate::code::index::{FileIndex, FileKind};
 
 /// An import of a file that resolves to no file: the line of its last
 /// segment, and its path as spelled, a glob's ending `::*` and a macro
@@ -18,19 +20,44 @@ pub(crate) struct UnresolvedImport {
 }
 
 impl CodeTree<'_> {
-    /// The imports of the walked file at `path` that resolve to no file,
-    /// by line, then path. None in a tree that reads no edge.
-    pub(crate) fn unresolved_imports(&self, path: &str) -> Vec<UnresolvedImport> {
+    /// The imports of the file at `path` that resolve to no file, by line,
+    /// then path: none of a file of data or prose, and none in a tree that
+    /// reads no edge. `None` where the index does not read its imports.
+    pub(crate) fn unresolved_imports(&self, path: &str) -> Option<Vec<UnresolvedImport>> {
+        if !self.imports_are_read(path) {
+            return None;
+        }
         let (Some(held), Some((&file, &(_, index)))) =
             (&self.edge_names, self.files.get_key_value(path))
         else {
-            return Vec::new();
+            return Some(Vec::new());
         };
         let found = (&self.files, &self.places);
         let modules = (&self.resolved, held);
         let reads = &self.first_reads;
         let mut resolver = Resolver::of(found, &self.paths, modules, Reader::Edges, reads);
-        resolver.unresolved(file, index)
+        Some(resolver.unresolved(file, index))
+    }
+
+    /// Whether the index reads the imports of the file at `path`, so which
+    /// of them resolve is known: a file of data or prose, which imports
+    /// nothing, or a walked one of a language whose imports it reads that
+    /// it holds an index of. A file of any other language, one of a kind
+    /// no resolver reads, one it holds no index of, and one an anchor
+    /// brings from outside the walk, whose imports no edge follows, may
+    /// import anything.
+    pub(crate) fn imports_are_read(&self, path: &str) -> bool {
+        match self.facts.entries.get(path) {
+            Some(Entry::File { kind, index, .. }) if kind.is_code() => {
+                kind.imports_are_read() && index.is_ok() && self.is_walked(path)
+            }
+            // Data or prose, read.
+            Some(Entry::File { .. }) => true,
+            // Data or prose no anchor names, or a file of a kind no
+            // resolver reads.
+            Some(Entry::Unindexed) => FileKind::of(path).is_some_and(|kind| !kind.is_code()),
+            Some(Entry::Directory | Entry::Unreached) | None => false,
+        }
     }
 }
 
@@ -87,6 +114,7 @@ mod tests {
 
         let listed: Vec<String> = tree
             .unresolved_imports("src/user.rs")
+            .unwrap()
             .into_iter()
             .map(|import| format!("{} {}", import.line, import.path))
             .collect();

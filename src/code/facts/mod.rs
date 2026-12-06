@@ -35,8 +35,8 @@ pub(crate) use rules::{Judge, RuleEntries};
 #[cfg(test)]
 pub(crate) use tree::Weight;
 pub(crate) use tree::{
-    CodeTree, Coverage, FileDefinition, Found, Hit, Impls, Level, Match, Node, Shape, SymbolAnchor,
-    Weights, address_of,
+    CodeTree, Coverage, FileDefinition, Found, Hit, Impls, Level, Match, Node, Shape, Sums,
+    SymbolAnchor, Weights, address_of,
 };
 
 #[cfg(test)]

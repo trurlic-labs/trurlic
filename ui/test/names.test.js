@@ -26,7 +26,7 @@ test('a node is written by its address\'s last segment, a directory ending in a 
   /** @param {string} address @param {Child['kind']} kind @returns {Child} */
   const child = (address, kind) => ({
     address, kind, lines: { counted: 0, unread_files: 0 }, definitions: { all: 0, non_test: 0, unindexed_files: 0 },
-    decisions: none, unresolved_imports: 0, edges: { siblings: [], outside: [] },
+    decisions: none, imports: { unresolved: 0, unread_files: 0 }, edges: { siblings: [], outside: [] },
   });
   equal(written(child('src/store', 'directory')), 'store/');
   equal(written(child('src/lib.rs', 'file')), 'lib.rs');

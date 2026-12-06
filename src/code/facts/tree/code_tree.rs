@@ -154,7 +154,7 @@ impl<'i> CodeTree<'i> {
         let (places, path_only) = places(&files, &layout, &roots, &mut paths);
         let first_reads = first_reads(&files, &places, &graph.editions);
         let resolved = Modules::of(&files, &places, &mut paths);
-        let nodes = nodes(facts, &places, anchored);
+        let nodes = nodes(facts, anchored);
         let modules = directory_modules(&nodes, &places, &path_only);
         Self {
             facts,
@@ -192,6 +192,11 @@ impl<'i> CodeTree<'i> {
         }
         let (&path, _) = self.nodes.get_key_value(address)?;
         Some(Node { path })
+    }
+
+    /// Whether the walk took the file at `path`, read or not.
+    pub(crate) fn is_walked(&self, path: &str) -> bool {
+        self.facts.walked.contains(path)
     }
 
     /// What is at `node`'s path.
@@ -274,17 +279,20 @@ pub(super) fn deepest_common_directory<'p>(a: &'p str, b: &str) -> &'p str {
     end.and_then(|end| a.get(..end)).unwrap_or("")
 }
 
-/// The nodes of `places`' walked files and of `anchored`, with every
+/// The nodes of `facts`' walked files and of `anchored`, with every
 /// directory above one: a directory above a node that exists exists too,
 /// and one the facts hold nothing at and that only missing nodes lie
-/// below is missing.
+/// below is missing. A walked file gone before its read is no node.
 fn nodes<'i>(
     facts: &'i CodeFacts,
-    places: &BTreeMap<&'i str, Place<'i>>,
     anchored: impl IntoIterator<Item = &'i str>,
 ) -> BTreeMap<&'i str, Shape> {
     let mut nodes = BTreeMap::new();
-    for &path in places.keys() {
+    let walked = facts
+        .entries
+        .keys()
+        .filter(|path| facts.walked.contains(*path));
+    for path in walked {
         insert(&mut nodes, facts, path, Shape::File);
     }
     for path in anchored {
@@ -345,8 +353,9 @@ const fn shape_of(entry: &Entry) -> Shape {
     }
 }
 
-/// The walked files of `facts`, each with its kind and index, one with no
-/// index with an index of nothing; and those with no index.
+/// The walked files of `facts` the walk or an anchor read, each with its
+/// kind and index, one with no index with an index of nothing; and those
+/// with no index.
 fn walked_files(facts: &CodeFacts) -> (Files<'_>, BTreeSet<&str>) {
     let mut files = Files::new();
     let mut unread = BTreeSet::new();
@@ -372,7 +381,9 @@ fn walked_files(facts: &CodeFacts) -> (Files<'_>, BTreeSet<&str>) {
                 files.insert(path, (*kind, &NO_INDEX));
                 unread.insert(path);
             }
-            // The walk takes files of a kind with a resolver alone.
+            // A file no read took, of a kind no resolver reads or data or
+            // prose no anchor names: it holds nothing to follow. The walk
+            // takes no directory.
             Entry::Directory | Entry::Unreached | Entry::Unindexed => {}
         }
     }

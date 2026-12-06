@@ -148,14 +148,14 @@ fn items(frame: &mut Frame) -> Vec<Item> {
     let unspanned = std::mem::take(&mut frame.unspanned_anchors);
     let ranges = std::mem::take(&mut frame.ranges);
     let definitions = std::mem::take(&mut frame.definitions);
-    let unresolved = std::mem::take(&mut frame.unresolved_imports);
+    let unresolved = frame.unresolved_imports.as_mut().map(std::mem::take);
     let items = decisions.into_iter().map(Item::Decision);
     items
         .chain(on_file.into_iter().map(Item::OnFile))
         .chain(unspanned.into_iter().map(Item::Unspanned))
         .chain(ranges.into_iter().map(Item::Range))
         .chain(definitions.into_iter().map(Item::Definition))
-        .chain(unresolved.into_iter().map(Item::Unresolved))
+        .chain(unresolved.into_iter().flatten().map(Item::Unresolved))
         .collect()
 }
 
@@ -169,7 +169,10 @@ impl FramePage {
             Item::Unspanned(anchor) => frame.unspanned_anchors.push(anchor),
             Item::Range(range) => frame.ranges.push(range),
             Item::Definition(definition) => frame.definitions.push(definition),
-            Item::Unresolved(import) => frame.unresolved_imports.push(import),
+            Item::Unresolved(import) => frame
+                .unresolved_imports
+                .get_or_insert_default()
+                .push(import),
         }
     }
 }
@@ -255,6 +258,8 @@ fn declare_index(fields: &mut Shown<'_, FramePage>) {
         name: IndexState::as_str,
     };
     let about = "`indexed`, or why the index holds none of it, so it lists no definition: \
+                 `not_read` (a file the walk takes and no read does, of a kind no resolver \
+                 reads or data or prose no anchor names, its lines not read either), \
                  `not_walked` (a file an anchor names that the walk does not take, its lines \
                  not read either), `too_large` (past the size a source file may have, or its \
                  kind is indexed within), `not_a_file`, `unreadable`, `no_thread` (no thread \
@@ -315,12 +320,14 @@ fn declare_code(fields: &mut Shown<'_, FramePage>) {
         &page.frame.definitions
     });
     let unresolved = "Its Rust imports that resolve to no file, those its level counts in \
-                      `unresolved_imports`, re-exports included. By line, then path.";
+                      `imports`, re-exports included. By line, then path. Absent where the \
+                      index does not read its imports: a file of a language whose imports it \
+                      does not read, of a kind no resolver reads, or with no index.";
     let kind = Items {
         item: Nested::<UnresolvedImport>::new(),
     };
-    fields.required("unresolved_imports", unresolved, &kind, |page| {
-        &page.frame.unresolved_imports
+    fields.optional("unresolved_imports", unresolved, &kind, |page| {
+        page.frame.unresolved_imports.as_ref()
     });
 }
 
@@ -481,7 +488,7 @@ mod tests {
 
     use super::*;
     use crate::code::{CodeFacts, CodeTree, Resolution, Target};
-    use crate::sources::NodeKind;
+    use crate::sources::{Imports, NodeKind};
     use crate::store::Decision;
     use crate::store::corpus::Corpus;
     use crate::store::testing::empty_state;
@@ -550,14 +557,14 @@ mod tests {
 
     /// The address of every file of `tree`, its levels walked, with the
     /// unresolved imports its level counts.
-    fn files(tree: &CodeTree<'_>) -> Vec<(String, Option<usize>)> {
+    fn files(tree: &CodeTree<'_>) -> Vec<(String, Option<Imports>)> {
         let (mut files, mut pending) = (Vec::new(), vec![None]);
         let state = empty_state();
         while let Some(node) = pending.pop() {
             let level = crate::sources::level_in(tree, &state, node.as_deref()).unwrap();
             for child in level.children() {
                 match child.roles.kind {
-                    NodeKind::File => files.push((child.address, child.unresolved_imports)),
+                    NodeKind::File => files.push((child.address, child.imports)),
                     NodeKind::Directory | NodeKind::Missing => pending.push(Some(child.address)),
                 }
             }
@@ -576,18 +583,18 @@ mod tests {
     /// counted, the ranges cutting the file's lines with no gap or overlap,
     /// each line's decisions those [`covering`] finds, each decision named
     /// listed once with its choice, and as many unresolved imports as its
-    /// level counts. The most pages one frame took.
+    /// level counts, none listed on any page where its level counts its
+    /// imports unread. The most pages one frame took.
     fn walk(facts: &CodeFacts, state: &ProjectState) -> usize {
         let tree = CodeTree::of(facts, []);
         let mut most = 0;
-        for (address, unresolved) in files(&tree) {
+        for (address, imports) in files(&tree) {
             let path = address.as_str();
             let frame = crate::sources::frame_in(&tree, state, &address, true).unwrap();
             let pages = pages(&frame);
             let listed = |key: &str| -> Vec<Value> {
-                let lists = pages
-                    .iter()
-                    .map(|page| page[key].as_array().unwrap().clone());
+                let lists = pages.iter().filter_map(|page| page.get(key));
+                let lists = lists.map(|list| list.as_array().unwrap().clone());
                 lists.flatten().collect()
             };
             let definitions: Vec<Value> = frame.definitions.iter().map(to_value).collect();
@@ -602,8 +609,15 @@ mod tests {
             ];
             let total: usize = items.into_iter().map(|key| listed(key).len()).sum();
             assert_eq!(pages[0]["total"], total, "{path}");
-            let counted = unresolved.unwrap_or(0);
-            assert_eq!(listed("unresolved_imports").len(), counted, "{path}");
+            let imports = imports.unwrap();
+            let unread = imports.unread_files == 1;
+            let absent = |page: &Value| page.get("unresolved_imports").is_none();
+            assert!(pages.iter().all(|page| absent(page) == unread), "{path}");
+            assert_eq!(
+                listed("unresolved_imports").len(),
+                imports.unresolved,
+                "{path}"
+            );
             let ranges = listed("ranges");
             let (on_file, unspanned) = (listed("on_file"), listed("unspanned_anchors"));
             let in_ranges = ranges
@@ -684,7 +698,7 @@ mod tests {
             unspanned_anchors: Vec::new(),
             ranges: Vec::new(),
             definitions,
-            unresolved_imports: Vec::new(),
+            unresolved_imports: Some(Vec::new()),
         }
     }
 

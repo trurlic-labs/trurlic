@@ -101,8 +101,8 @@ fn map(project: &Project, args: &[&str]) -> Value {
 /// ask first, those revised and those that do not resolve, with what the
 /// holder is; then each child, one a line: its address and kind, its
 /// lines and unread files, its definitions, non-test ones and unindexed
-/// files, its decisions, its unresolved imports, what else it is, and its
-/// edges.
+/// files, its decisions, its unresolved imports and the files whose
+/// imports are unread, what else it is, and its edges.
 fn spelled(level: &Value) -> Vec<String> {
     let counts = |counts: &Value| {
         format!(
@@ -117,13 +117,14 @@ fn spelled(level: &Value) -> Vec<String> {
     let holder = format!("holder {} {}", counts(&level["decisions"]), level["holder"]);
     let children = level["children"].as_array().unwrap().iter().map(|child| {
         let (lines, definitions) = (&child["lines"], &child["definitions"]);
+        let imports = &child["imports"];
         let mut roles = child.as_object().unwrap().clone();
         for key in [
             "address",
             "lines",
             "definitions",
             "decisions",
-            "unresolved_imports",
+            "imports",
             "edges",
         ] {
             roles.remove(key);
@@ -131,13 +132,14 @@ fn spelled(level: &Value) -> Vec<String> {
         let sums = match child.get("lines") {
             None => "no walked file".to_owned(),
             Some(_) => format!(
-                "lines {}+{} definitions {}/{}+{} unresolved {}",
+                "lines {}+{} definitions {}/{}+{} imports {}+{}",
                 lines["counted"],
                 lines["unread_files"],
                 definitions["all"],
                 definitions["non_test"],
                 definitions["unindexed_files"],
-                child["unresolved_imports"],
+                imports["unresolved"],
+                imports["unread_files"],
             ),
         };
         format!(
@@ -153,9 +155,10 @@ fn spelled(level: &Value) -> Vec<String> {
 
 /// The code root's level, which the golden holds too, as a reader checks
 /// it by hand: the crates' directories with no crate hop, a `src` that
-/// holds a target's root and is no module, the missing README an anchor
-/// names with no sums, and the dependency of `app` on `core` drawn from
-/// its manifest to the directory that holds `core`.
+/// holds a target's root and is no module, the imports unread of the
+/// file not UTF-8 and of the two Python files, the missing README an
+/// anchor names with no sums, and the dependency of `app` on `core` drawn
+/// from its manifest to the directory that holds `core`.
 #[test]
 fn a_level_holds_the_hand_checked_sums_decisions_roles_and_edges() {
     let project = project();
@@ -168,14 +171,14 @@ fn a_level_holds_the_hand_checked_sums_decisions_roles_and_edges() {
             "holder 7/3 !3 M0 ?2 {\"crate\":{\"dependencies\":{\"build\":[],\"dev\":[{\"endpoint\":\
              \"unwalked\",\"value\":\"../far\"}],\"normal\":[{\"endpoint\":\"crate\",\"value\":\
              \"crates/core\"}]},\"name\":\"app\",\"standing\":\"member\"},\"kind\":\"directory\"}",
-            "crates: lines 5+0 definitions 3/3+1 unresolved 0 decisions 1/0 !0 M0 ?0 \
+            "crates: lines 5+0 definitions 3/3+1 imports 0+0 decisions 1/0 !0 M0 ?0 \
              {\"kind\":\"directory\"} {\"outside\":[],\"siblings\":[]}",
-            "src: lines 31+0 definitions 13/11+1 unresolved 1 decisions 5/2 !2 M0 ?1 \
+            "src: lines 31+0 definitions 13/11+1 imports 1+1 decisions 5/2 !2 M0 ?1 \
              {\"kind\":\"directory\"} {\"outside\":[],\"siblings\":[]}",
-            "tools: lines 2+1 definitions 1/1+1 unresolved 0 decisions 1/1 !1 M0 ?0 \
+            "tools: lines 2+1 definitions 1/1+1 imports 0+2 decisions 1/1 !1 M0 ?0 \
              {\"kind\":\"directory\"} {\"outside\":[],\"siblings\":[]}",
-            "Cargo.toml: lines 7+0 definitions 9/9+0 unresolved 0 decisions 0/0 !0 M0 ?0 \
-             {\"kind\":\"file\",\"place\":\"no_module\"} {\"outside\":[],\"siblings\":[{\
+            "Cargo.toml: lines 7+0 definitions 9/9+0 imports 0+0 decisions 0/0 !0 M0 ?0 \
+             {\"kind\":\"file\"} {\"outside\":[],\"siblings\":[{\
              \"dependencies\":{\"build\":0,\"dev\":0,\"normal\":1},\"to\":\"crates\"}]}",
             "README.md: no walked file decisions 1/0 !0 M0 ?1 \
              {\"kind\":\"missing\"} {\"outside\":[],\"siblings\":[]}",
@@ -294,6 +297,76 @@ fn a_directory_git_ignores_is_unread_but_for_the_file_an_anchor_names() {
     assert_eq!(found["total"], 0, "{found}");
     assert_eq!(children, ["dist/bundle.js"], "{level}");
     assert_eq!(level["decisions"]["decisions_not_resolving"], 0, "{level}");
+}
+
+/// A directory of CUDA kernels: a `.cu` file, of a kind no resolver
+/// reads, beside the header that declares its function, which the C++
+/// resolver reads; and a Python script, a language whose imports the
+/// index does not read.
+fn kernels() -> Project {
+    let project = Project::init();
+    project.source("kernels/add.h", "int add(int a, int b);\n");
+    project.source(
+        "kernels/add.cu",
+        "__global__ void add_kernel(int* x) {\n    x[0] = 1;\n}\nint add(int a, int b) {\n    \
+         return a + b;\n}\n",
+    );
+    project.source("tools/run.py", "import os\nfrom kernels import add\n");
+    project
+}
+
+/// The kernel's lines are not read, so its directory counts the header's
+/// line alone and the kernel as a file whose lines are unknown.
+#[test]
+fn a_file_no_resolver_reads_is_an_unread_file_of_its_directory() {
+    let project = kernels();
+
+    let level = map(&project, &[]);
+
+    let kernels = &level["children"][0];
+    assert_eq!(kernels["address"], "kernels", "{level}");
+    let lines = serde_json::json!({ "counted": 1, "unread_files": 1 });
+    assert_eq!(kernels["lines"], lines, "{level}");
+}
+
+#[test]
+fn a_file_no_resolver_reads_is_a_node_a_search_finds_and_its_frame_says_not_read() {
+    let project = kernels();
+
+    let found = map(&project, &["--search", "add.cu"]);
+    let frame = map(&project, &["--frame", "kernels/add.cu"]);
+
+    let hit =
+        serde_json::json!({ "address": "kernels/add.cu", "kind": "file", "match": "exact_name" });
+    assert_eq!(found["hits"], serde_json::json!([hit]), "{found}");
+    assert_eq!(frame["index_state"], "not_read", "{frame}");
+}
+
+/// The script's imports are not read: its level counts the file whose
+/// imports are unread beside no unresolved import, and its frame lists
+/// none, as no number of them is known.
+#[test]
+fn a_file_whose_imports_are_unread_says_so_on_its_level_and_its_frame() {
+    let project = kernels();
+
+    let level = map(&project, &["tools"]);
+    let frame = map(&project, &["--frame", "tools/run.py"]);
+
+    let script = &level["children"][0];
+    let imports = serde_json::json!({ "unresolved": 0, "unread_files": 1 });
+    assert_eq!(script["imports"], imports, "{level}");
+    assert_eq!(frame.get("unresolved_imports"), None, "{frame}");
+}
+
+/// A Python file has no module path, as no file of a language without
+/// modules has: `place` is a Rust file's.
+#[test]
+fn a_file_of_another_language_than_rust_has_no_place() {
+    let project = kernels();
+
+    let level = map(&project, &["tools"]);
+
+    assert_eq!(level["children"][0].get("place"), None, "{level}");
 }
 
 /// Decisions are anchored on this file: its frame lists them, and the

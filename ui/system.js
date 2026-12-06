@@ -244,9 +244,10 @@ function draw(drawing, routes, focused) {
  * Draw the edges of the tile of `child`, beside every forbidden one, and
  * read it out: its forbidden names and the decisions they break, in place
  * of its doc. Then what it uses and what uses it, by every edge of the
- * level, those to a pill among them, to which no edge is drawn; and the
- * nodes outside the level its links run to and from, to which no edge is
- * drawn either.
+ * level, those to a pill among them, to which no edge is drawn; the files
+ * whose imports the index does not read, where there are any, in place of
+ * a use of nothing; and the nodes outside the level its links run to and
+ * from, to which no edge is drawn either.
  * @param {Board} drawn
  * @param {{ boxes: Map<string, Box>, width: number, height: number }} board
  * @param {Edge[]} edges
@@ -274,12 +275,15 @@ function focus(drawn, board, edges, byAddress, child) {
   const { outside } = child.edges;
   const usesOutside = outside.filter((edge) => edge.uses !== undefined && carries(edge.uses)).map((edge) => visible(edge.node));
   const usedOutside = outside.filter((edge) => edge.used_by !== undefined && carries(edge.used_by)).map((edge) => visible(edge.node));
-  const { doc, forbidden } = child;
+  const { doc, forbidden, imports } = child;
+  const unread = imports === undefined || imports.unread_files === 0 ? null
+    : `imports of ${imports.unread_files === 1 ? '1 file' : `${imports.unread_files} files`} not read`;
   drawn.readout.replaceChildren(
     h('p', {}, h('span', { class: 'nm' }, written(child)),
       forbidden ? breaking(forbidden) : doc ? h('span', { class: 'dc' }, doc.text) : null),
     h('p', { class: 'us' },
-      uses.length > 0 ? ['uses ', h('b', {}, uses.join(', '))] : 'uses nothing here',
+      uses.length > 0 ? ['uses ', h('b', {}, uses.join(', '))] : unread ?? 'uses nothing here',
+      uses.length > 0 && unread !== null ? [h('i', {}, '\u00b7'), unread] : null,
       h('i', {}, '\u00b7'),
       users.length > 0 ? ['used by ', h('b', {}, users.join(', '))] : 'used by nothing here',
       usesOutside.length > 0 ? [h('i', {}, '\u00b7'), 'outside, uses ', h('b', {}, usesOutside.join(', '))] : null,

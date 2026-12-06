@@ -100,6 +100,21 @@ impl FileKind {
         }
     }
 
+    /// Whether the index reads the imports of a file of this kind that it
+    /// holds an index of: Rust's, and data's and prose's, which import
+    /// nothing; no other language's.
+    pub(crate) const fn imports_are_read(self) -> bool {
+        match self {
+            Self::Rust | Self::Toml | Self::Json | Self::Make | Self::Markdown => true,
+            Self::Python
+            | Self::TypeScript
+            | Self::TypeScriptDeclarations
+            | Self::Tsx
+            | Self::C
+            | Self::Cpp => false,
+        }
+    }
+
     /// Whether its files blank the macros their tree defines as
     /// attributes, which a C or C++ file does.
     pub(crate) const fn blanks_macros(self) -> bool {

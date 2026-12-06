@@ -21,7 +21,7 @@ pub(crate) use frame::{
 };
 pub(crate) use level::{
     Child, DecisionCounts, Definitions, DependencyCounts, Edges, ForbiddenNames, ImportCounts,
-    Level, Lines, MAX_FORBIDDEN_DECISIONS, OutsideEdge, SiblingEdge, Weights, level,
+    Imports, Level, Lines, MAX_FORBIDDEN_DECISIONS, OutsideEdge, SiblingEdge, Weights, level,
 };
 pub(crate) use listed::{ListedDecision, NodeDecision, Unlisted, node_decisions};
 pub(crate) use roles::{

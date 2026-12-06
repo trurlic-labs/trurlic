@@ -231,8 +231,8 @@ impl<'i> CodeTree<'i> {
         own.into_iter().chain(claim).chain(under)
     }
 
-    /// Whether the walk took a file at or under `node`: one probe of the
-    /// nodes under it, stopped at the first walked file.
+    /// Whether the walk took a file at or under `node` and read it: one
+    /// probe of the nodes under it, stopped at the first such file.
     fn walked_at_or_under(&self, node: Node<'_>) -> bool {
         self.files.contains_key(node.path())
             || self

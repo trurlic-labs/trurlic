@@ -1,13 +1,13 @@
 component = "tools"
 choice = "map gives one child per path, with a crate, module or target key only for a role it has, and leaves out a sum it cannot count"
-reason = "The page's types are generated from map's outputSchema, so each key has one meaning on every child. A directory can be a crate root and a module at once, so a role is a key of the node. lines, definitions and unresolved_imports sum the walked files at or below the child. Where no walked file is, the three keys are absent, because zero would read as a known count. A child's roles are built only when a page reaches the child, never for the whole level, as a module path grows with the depth of its module."
+reason = "The page's types are generated from map's outputSchema, so each key has one meaning on every child. A directory can be a crate root and a module at once, so a role is a key of the node. lines, definitions and imports sum the walked files at or below the child, each with the files its counts leave out. place is a walked Rust file's alone, as no other language has modules. Where no walked file is, the three keys are absent, because zero would read as a known count. A child's roles are built only when a page reaches the child, never for the whole level, as a module path grows with the depth of its module."
 alternatives = [
     "One node per kind, a crate, a module and a directory: a directory that is all three would show as three nodes",
     "A name and a chain beside the address: both repeat the address, and a second spelling can differ from it",
     "Count the lines of an unknown file as zero: the sum would read as known and smaller than it is",
 ]
 status = "proposed"
-origin = "a map level built for its page"
+origin = "map says which files and which imports it does not read"
 created = "2026-11-28T00:39:42.663158794Z"
 anchors = [
     { file = "src/sources/map/level.rs", symbol = "Child" },

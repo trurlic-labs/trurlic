@@ -28,8 +28,8 @@ pub(crate) use dispatch::{BOUNDS, INDEX_FORMAT, index};
 pub(crate) use facts::{
     Ambiguity, Code, CodeFacts, CodeTree, Coverage, Crate, Edge, Endpoint, Entry, FileDefinition,
     FileFault, Found, Hit, Impls, Judge, Level, MANIFEST, Match, Member, Module, Node, ReadFault,
-    Resolution, RuleEntries, Shape, Sides, Standing, SymbolAnchor, Target, Unresolved, Weights,
-    address_of,
+    Resolution, RuleEntries, Shape, Sides, Standing, Sums, SymbolAnchor, Target, Unresolved,
+    Weights, address_of,
 };
 #[cfg(test)]
 pub(crate) use facts::{Declarations, Weight};

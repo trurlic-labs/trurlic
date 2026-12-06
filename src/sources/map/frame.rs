@@ -3,8 +3,9 @@
 //! given, its definitions, its imports that resolve to no file, and where
 //! the decisions' anchors lie in it.
 //! Read as a level is, from the one code tree, so every file node has a
-//! frame: a file an anchor names that the walk does not take has no lines
-//! and no definitions, and its decisions are listed all the same. An
+//! frame: a file the walk read nothing of, and one an anchor names that
+//! the walk does not take, has no lines and no definitions, and its
+//! decisions are listed all the same. An
 //! anchor resolves against the walk and every file one names, and git is
 //! asked nothing but what the walk passes over.
 //!
@@ -24,8 +25,8 @@ use std::collections::BTreeSet;
 use std::sync::LazyLock;
 
 use crate::code::{
-    self, CodeTree, Coverage, DefinitionKind, Entry, FileFault, IndexFault, ReadFault, Role, Shape,
-    SymbolAnchor, Visibility,
+    self, CodeTree, Coverage, DefinitionKind, Entry, FileFault, FileKind, IndexFault, ReadFault,
+    Role, Shape, SymbolAnchor, Visibility,
 };
 use crate::lint::anchors::{self, AnchorFinding, Unasked};
 use crate::sources::anchors::{anchor_paths, with_code_tree};
@@ -64,8 +65,8 @@ pub(crate) struct Frame {
     /// In its index's order.
     pub(crate) definitions: Vec<FileDefinition>,
     /// Its imports that resolve to no file, the ones its level counts, by
-    /// line, then path.
-    pub(crate) unresolved_imports: Vec<UnresolvedImport>,
+    /// line, then path; `None` where the index does not read its imports.
+    pub(crate) unresolved_imports: Option<Vec<UnresolvedImport>>,
 }
 
 /// An import of a frame's file that resolves to no file.
@@ -81,6 +82,9 @@ pub(crate) struct UnresolvedImport {
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub(crate) enum IndexState {
     Indexed,
+    /// A file the walk takes and no read takes: of a kind no resolver
+    /// reads, or data or prose no anchor names.
+    NotRead,
     /// A file an anchor names that the walk does not take: its lines and
     /// its definitions are not read.
     NotWalked,
@@ -98,8 +102,9 @@ pub(crate) enum IndexState {
 }
 
 impl IndexState {
-    pub(crate) const ALL: [Self; 12] = [
+    pub(crate) const ALL: [Self; 13] = [
         Self::Indexed,
+        Self::NotRead,
         Self::NotWalked,
         Self::TooLarge,
         Self::NotAFile,
@@ -116,6 +121,7 @@ impl IndexState {
     pub(crate) const fn as_str(self) -> &'static str {
         match self {
             Self::Indexed => "indexed",
+            Self::NotRead => "not_read",
             Self::NotWalked => "not_walked",
             Self::TooLarge => "too_large",
             Self::NotAFile => "not_a_file",
@@ -277,9 +283,8 @@ pub(crate) fn frame_in(
             let state = fault.map_or(IndexState::Indexed, |fault| IndexState::of(*fault));
             (*lines, state, fault.map(ToString::to_string))
         }
-        // A file an anchor names that the walk does not take.
         Some(Entry::Directory | Entry::Unreached | Entry::Unindexed) | None => {
-            (None, IndexState::NotWalked, None)
+            unread_state(tree, path)
         }
     };
     let anchors = state.decisions.iter().flat_map(|(name, decision)| {
@@ -311,14 +316,29 @@ pub(crate) fn frame_in(
     })
 }
 
-/// The imports of the file at `path` of `tree` that resolve to no file.
-fn unresolved_imports(tree: &CodeTree<'_>, path: &str) -> Vec<UnresolvedImport> {
-    let imports = tree.unresolved_imports(path).into_iter();
+/// The line count, index state and cause of the file node at `path` of
+/// `tree` that no read of the walk took: one the walk took and read
+/// nothing of, or one an anchor names that it did not take.
+fn unread_state(tree: &CodeTree<'_>, path: &str) -> (Option<usize>, IndexState, Option<String>) {
+    if !tree.is_walked(path) {
+        return (None, IndexState::NotWalked, None);
+    }
+    let cause = match FileKind::of(path) {
+        Some(_) => "is data or prose, which is read only where an anchor names it",
+        None => "is of a kind no resolver reads",
+    };
+    (None, IndexState::NotRead, Some(cause.to_owned()))
+}
+
+/// The imports of the file at `path` of `tree` that resolve to no file;
+/// `None` where the index does not read its imports.
+fn unresolved_imports(tree: &CodeTree<'_>, path: &str) -> Option<Vec<UnresolvedImport>> {
+    let imports = tree.unresolved_imports(path)?.into_iter();
     let imports = imports.map(|import| UnresolvedImport {
         line: import.line,
         path: import.path,
     });
-    imports.collect()
+    Some(imports.collect())
 }
 
 /// Each decision of `state` that `coverage` names, on the file, on a range
@@ -423,7 +443,7 @@ mod tests {
         let read = |fault| Some((FileFault::Read(fault), false));
         let index = |fault| Some((FileFault::Index(fault), true));
         match state {
-            IndexState::Indexed | IndexState::NotWalked => None,
+            IndexState::Indexed | IndexState::NotRead | IndexState::NotWalked => None,
             IndexState::TooLarge => read(ReadFault::TooLarge { bytes: 9, max: 8 }),
             IndexState::NotAFile => read(ReadFault::NotAFile),
             IndexState::Unreadable => read(ReadFault::Unreadable(std::io::ErrorKind::Other)),
@@ -478,6 +498,6 @@ mod tests {
             assert_eq!(ranges, expected, "{state:?}");
             assert_eq!(frame.line_count, read.then_some(3), "{state:?}");
         }
-        assert_eq!(faults.len(), IndexState::ALL.len() - 2);
+        assert_eq!(faults.len(), IndexState::ALL.len() - 3);
     }
 }

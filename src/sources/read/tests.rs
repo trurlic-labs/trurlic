@@ -1582,8 +1582,9 @@ fn a_directory_that_reaches_no_file_is_unreached_and_a_path_with_nothing_missing
     );
 }
 
-/// An anchored path where nothing is: under a directory the walk did not
-/// list, under a directory that is not there either, and under a file.
+/// An anchored path where nothing is: under a directory the walk lists
+/// a file of prose in, under a directory that is not there either, and
+/// under a file.
 #[test]
 fn an_absent_anchored_path_is_missing_below_the_nearest_directory_that_exists() {
     let tmp = TempDir::new().unwrap();
@@ -1601,6 +1602,7 @@ fn an_absent_anchored_path_is_missing_below_the_nearest_directory_that_exists() 
         tree.spelled_subtree(CodeTree::root()),
         [
             "docs directory",
+            "  docs/guide.md file",
             "  docs/gone.md missing",
             "src directory",
             "  src/lib.rs file",

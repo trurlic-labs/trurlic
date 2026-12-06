@@ -49,6 +49,9 @@ pub(crate) struct Sums {
     pub(crate) non_test: usize,
     /// Those with no index.
     pub(crate) unindexed_files: usize,
+    /// Those of source code whose imports the index does not read
+    /// ([`CodeTree::imports_are_read`]), or of a kind no resolver reads.
+    pub(crate) unread_imports: usize,
 }
 
 /// The links of one or more kinds between two nodes, summed.
@@ -144,6 +147,7 @@ impl<'i> CodeTree<'i> {
 
     /// Add what the walked file at `path` holds to `sums`.
     fn add_file(&self, path: &str, sums: &mut Sums) {
+        sums.unread_imports += usize::from(!self.imports_are_read(path));
         let Some(Entry::File { lines, index, .. }) = self.facts.entries.get(path) else {
             sums.unread_files += 1;
             sums.unindexed_files += 1;
@@ -181,7 +185,7 @@ impl<'i> Level<'_, 'i> {
     /// lies in.
     fn files(&self) -> impl Iterator<Item = (&'i str, usize)> + '_ {
         let walked = self.tree.subtree(self.holder);
-        let walked = walked.filter(|(path, _)| self.tree.places.contains_key(**path));
+        let walked = walked.filter(|(path, _)| self.tree.is_walked(path));
         walked.filter_map(|(&path, _)| Some((path, self.lies_in(path)?)))
     }
 
@@ -476,30 +480,76 @@ mod tests {
         let walked: BTreeSet<String> = entries.keys().cloned().collect();
         let facts = CodeFacts::new(entries, walked);
         let tree = CodeTree::of(&facts, ["README.md"]);
-        let sum = |lines, unread_files, definitions, non_test, unindexed_files| Sums {
-            lines,
-            unread_files,
-            definitions,
-            non_test,
-            unindexed_files,
-        };
 
         let level = tree.level(tree.node("src").unwrap());
 
         assert_eq!(
             level.sums(),
             [
-                Some(sum(4, 0, 2, 1, 0)),
-                Some(sum(0, 1, 0, 0, 1)),
-                Some(sum(1, 0, 0, 0, 1)),
-                Some(sum(5, 0, 4, 3, 0)),
-                Some(sum(1, 0, 1, 0, 0)),
+                Some(sum([4, 0], [2, 1, 0], 0)),
+                Some(sum([0, 1], [0, 0, 1], 1)),
+                Some(sum([1, 0], [0, 0, 1], 1)),
+                Some(sum([5, 0], [4, 3, 0], 0)),
+                Some(sum([1, 0], [1, 0, 0], 0)),
             ]
         );
         assert_eq!(
             tree.level(CodeTree::root()).sums(),
-            [Some(sum(11, 1, 7, 4, 2)), Some(sum(1, 0, 1, 1, 0)), None],
+            [
+                Some(sum([11, 1], [7, 4, 2], 2)),
+                Some(sum([1, 0], [1, 1, 0], 0)),
+                None
+            ],
             "a node sums every walked file below it, and one with none sums nothing"
+        );
+    }
+
+    /// The sums of lines `[counted, unread_files]`, definitions `[all,
+    /// non_test, unindexed_files]` and `unread_imports`.
+    fn sum(
+        [lines, unread_files]: [usize; 2],
+        definitions: [usize; 3],
+        unread_imports: usize,
+    ) -> Sums {
+        let [definitions, non_test, unindexed_files] = definitions;
+        Sums {
+            lines,
+            unread_files,
+            definitions,
+            non_test,
+            unindexed_files,
+            unread_imports,
+        }
+    }
+
+    /// A kernel of a kind no resolver reads and a README no anchor names
+    /// are walked files no read took: their lines and definitions are
+    /// unknown, and so are the kernel's imports, while prose imports
+    /// nothing. The imports of the header and of the script, languages
+    /// whose imports the index does not read, are unknown too.
+    #[test]
+    fn a_walked_file_no_read_took_is_summed_as_unread_and_so_are_unread_imports() {
+        let files = [
+            ("kernels/add.h", "int add(int a, int b);\n"),
+            ("tools/run.py", "import os\n"),
+        ];
+        let unread = [
+            ("kernels/add.cu", Entry::Unindexed),
+            ("kernels/README.md", Entry::Unindexed),
+        ];
+        let entries = facts(&files, &unread).entries;
+        let walked: BTreeSet<String> = entries.keys().cloned().collect();
+        let facts = CodeFacts::new(entries, walked);
+        let tree = CodeTree::of(&facts, []);
+
+        let sums = tree.level(CodeTree::root()).sums();
+
+        assert_eq!(
+            sums,
+            [
+                Some(sum([1, 2], [1, 1, 2], 2)),
+                Some(sum([1, 0], [0, 0, 0], 1))
+            ]
         );
     }
 }

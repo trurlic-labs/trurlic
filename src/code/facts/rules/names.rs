@@ -167,18 +167,24 @@ fn invoked_name<'i>(invocation: &Invocation, invoked: Invoked<'i>) -> Option<Nam
 /// Why the names of `file`, a walked file of `kind` at `entry`, are
 /// unknown whole; `None` where its index tells them, or it names none.
 fn unknown_whole(file: &str, kind: FileKind, entry: Option<&Entry>) -> Option<Cause> {
+    if !kind.imports_are_read() {
+        return Some(Cause::UnreadLanguage);
+    }
     let unread = is_unread(entry);
     match kind {
         FileKind::Rust => unread.then_some(Cause::RefusedFile),
         FileKind::Toml => (unread && file_name(file) == MANIFEST).then_some(Cause::UnknownCrate),
-        FileKind::Python
+        // A file of data or prose names nothing, read or not; one of a
+        // language whose imports are unread is unknown whole above.
+        FileKind::Json
+        | FileKind::Make
+        | FileKind::Markdown
+        | FileKind::Python
         | FileKind::TypeScript
         | FileKind::TypeScriptDeclarations
         | FileKind::Tsx
         | FileKind::C
-        | FileKind::Cpp => Some(Cause::UnreadLanguage),
-        // A file of data or prose names nothing, read or not.
-        FileKind::Json | FileKind::Make | FileKind::Markdown => None,
+        | FileKind::Cpp => None,
     }
 }
 

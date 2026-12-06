@@ -65,9 +65,9 @@ fn split<'i>(
 
 impl CodeFacts {
     /// The facts of `entries`, which hold every path an anchor to be
-    /// resolved names, every file of `walked` (the tree's sources and
-    /// manifests) and the manifests above each anchored Rust file outside
-    /// them: a path absent from them is missing.
+    /// resolved names, every file of `walked` (each file the walk took, its
+    /// sources and manifests read) and the manifests above each anchored
+    /// Rust file outside them: a path absent from them is missing.
     pub(crate) fn new(entries: BTreeMap<String, Entry>, walked: BTreeSet<String>) -> Self {
         let (tree, outside) = split(&entries, &walked);
         let paths = || entries.keys().map(String::as_str);
