@@ -38,7 +38,7 @@ const SCRIPT: &str = "text/javascript; charset=utf-8";
 /// files of `ui/` and of `ui/logic/`, compiled into the binary as they
 /// are, so nothing is read from disk for them and no build step stands
 /// between.
-const PAGE: [(&str, &str, &[u8]); 30] = [
+const PAGE: [(&str, &str, &[u8]); 31] = [
     (
         DOCUMENT_PATH,
         "text/html; charset=utf-8",
@@ -147,6 +147,11 @@ const PAGE: [(&str, &str, &[u8]); 30] = [
         "/logic/rules.js",
         SCRIPT,
         include_bytes!("../../../ui/logic/rules.js"),
+    ),
+    (
+        "/logic/runs.js",
+        SCRIPT,
+        include_bytes!("../../../ui/logic/runs.js"),
     ),
     (
         "/logic/state.js",

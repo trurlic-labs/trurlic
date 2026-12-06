@@ -2172,6 +2172,11 @@
                   "held"
                 ],
                 "type": "object"
+              },
+              "waiting": {
+                "description": "What waits for the owner's answer, every item of the queue: each proposed decision and each accepted one whose removal or merge waits, under `origin`, the change that put it there, when given.",
+                "minimum": 0,
+                "type": "integer"
               }
             },
             "required": [
@@ -2179,6 +2184,7 @@
               "decisions",
               "project_wide",
               "proposed",
+              "waiting",
               "by_rule",
               "by_test",
               "on_trust",

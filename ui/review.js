@@ -1,21 +1,21 @@
-// Review: what waits for the owner. First a band: the proposed decisions,
-// and a reading of the graph's errors, of the names that break a rule and
-// of the anchors and rule entries `check` fails on. It reads each mark the
-// queue carries, and how many decisions the owner accepted and a rule
-// holds.
+// Review: what waits for the owner. First a band: what waits for the
+// owner's answer, and a reading of the graph's errors, of the names that
+// break a rule and of the anchors and rule entries `check` fails on, each
+// a chip that jumps to its section. It reads each mark the queue carries,
+// and how many decisions the owner accepted and a rule holds.
 // Then each decision broken with the fix for an agent; what `check` finds
 // beyond anchors and the errors of rules, each list in its order; and the
 // anchors and rule entries that do not resolve. Last the queue in its
 // order, a decision in the section of the first mark it carries, the rest
-// by change, each row with what holds its decision and the owner's mark
-// on it, a change's local proposals marked accepted together. Under the
-// revisions, each accepted decision taken away: one whose removal or
-// merge waits, with the survivor and whether it still governs, answered
-// on its Decision place, and one the change under review removed, merged
-// away or deleted, with the command that restores it, a decision both
-// read drawn once. Above all, what the answers last sent wrote. `check`
-// is asked each time the place opens, as other worktrees are no part of
-// the change stamp.
+// by each run of one change, each row with what holds its decision and
+// the owner's mark on it, a change's local proposals marked accepted
+// together. Under the revisions, each accepted decision taken away: one
+// whose removal or merge waits, with the survivor and whether it still
+// governs, answered on its Decision place, and one the change under
+// review removed, merged away or deleted, with the command that restores
+// it, a decision both read drawn once. Above all, what the answers last
+// sent wrote. `check` is asked each time the place opens, as other
+// worktrees are no part of the change stamp.
 
 /** @import { StatusResult, CheckResult } from './types/routes.js' */
 /** @import { View, Where } from './shell.js' */
@@ -32,6 +32,7 @@ import { COUNTED, bareGlyph, findingOf, glyph, heldBy, marked, offence, removalG
 import { visible } from './logic/names.js';
 import { href } from './logic/route.js';
 import { about, more } from './logic/rules.js';
+import { runs } from './logic/runs.js';
 import { exhausted } from './logic/state.js';
 import { afterPosition, afterRules, readAll, readQueue } from './pages.js';
 import { cuts, stopped } from './shell.js';
@@ -44,6 +45,9 @@ const ENTRIES_FAILING = 'rule entries name no node';
 
 /** What the band says of the names `check` fails on as breaking a rule: names, not decisions. */
 const BREAKING = 'names break a rule';
+
+/** What the band's hero number counts: what waits for the owner's answer. */
+const WAITING = 'to answer';
 
 /** What the band says of the errors `check` fails on that are the graph's own. */
 const GRAPH_FAILING = 'graph errors fail check';
@@ -64,45 +68,81 @@ export async function review() {
   const { items } = queue;
   const failing = check.kind === 'result' ? check.results[0].counts : null;
   const choices = new Map(items.map((item) => [item.decision, item.choice]));
+  /** @type {Sections} */
+  const sections = {
+    beyond: check.kind === 'result' ? beyondAnchors(check.results) : null,
+    broken: broken(rules),
+    unres: check.kind === 'result' ? notResolving(check.results) : section('unres', [stopped(check)]),
+    ask: flagged(items.filter((item) => item.asks_first && !item.removal), 'ask'),
+    rev: flagged(items.filter((item) => item.revised && !item.asks_first), 'rev'),
+  };
   const node = h('div', { class: 'scroll', 'data-scroll': true },
     h('div', { class: 'home' },
-      band(counts, counts.queue, failing),
+      band(counts, counts.queue, failing, sections),
       lastAnswer((name) => choices.get(name)),
       cuts(queue.results),
-      broken(rules),
-      check.kind === 'result' ? [cuts(check.results), beyondAnchors(check.results), notResolving(check.results)] : section('unres', [stopped(check)]),
-      flagged(items.filter((item) => item.asks_first && !item.removal), 'ask'),
-      flagged(items.filter((item) => item.revised && !item.asks_first), 'rev'),
+      sections.broken,
+      check.kind === 'result' ? cuts(check.results) : null,
+      sections.beyond,
+      sections.unres,
+      sections.ask,
+      sections.rev,
       gone(items.filter((item) => item.removal), changed),
       byChange(items.filter((item) => !item.asks_first && !item.revised && !item.removal))));
   return { where, node, keys: [['1', 'review'], ['2', 'system']] };
 }
 
 /**
- * The band: the proposed decisions, a reading of the errors `check` fails
- * on and of each mark present; how many decisions of all the owner
- * accepted, how many a rule holds, and how many a test holds against
- * those nothing holds.
+ * The sections the band's chips jump to, each `null` where it is not
+ * drawn: what `check` finds beyond anchors, and the sections of a state.
+ * @typedef {{ beyond: HTMLElement | null, broken: HTMLElement | null, unres: HTMLElement | null, ask: HTMLElement | null, rev: HTMLElement | null }} Sections
+ */
+
+/**
+ * A chip of the band, of class `kind`: its count under `word`, after
+ * `glyph`, a button that brings `target` into view where it is drawn.
+ * @param {string} kind
+ * @param {Node[]} glyph
+ * @param {number} count
+ * @param {string} word
+ * @param {HTMLElement | null} target
+ * @returns {HTMLElement}
+ */
+function chip(kind, glyph, count, word, target) {
+  const parts = [...glyph, h('b', {}, String(count)), word];
+  const shown = target === null
+    ? h('span', { class: kind }, parts)
+    : h('button', { type: 'button', class: kind, on: { click: () => target.scrollIntoView() } }, parts);
+  return h('li', {}, shown);
+}
+
+/**
+ * The band: what waits for the owner's answer, a reading of the errors
+ * `check` fails on and of each mark present, each a chip that jumps to
+ * its section; how many decisions of all the owner accepted, how many a
+ * rule holds, and how many a test holds against those nothing holds.
  * @param {StatusResult['counts']} graph what `status` counts of the graph
  * @param {NonNullable<StatusResult['counts']['queue']>} counts
  * @param {CheckResult['counts'] | null} failing what `check` counts, `null` when it gave no result
+ * @param {Sections} sections
  * @returns {HTMLElement}
  */
-function band(graph, counts, failing) {
-  /** @type {Array<[State, number, string]>} */
+function band(graph, counts, failing, sections) {
+  /** @type {Array<[State, number, string, HTMLElement | null]>} */
   const present = [
-    ['broken', failing?.broken_errors ?? 0, BREAKING],
-    ['unres', failing?.anchor_errors ?? 0, FAILING], ['unres', failing?.unknown_node_errors ?? 0, ENTRIES_FAILING],
-    ['ask', counts.asks_first, COUNTED.ask], ['rev', counts.revised, COUNTED.rev]];
+    ['broken', failing?.broken_errors ?? 0, BREAKING, sections.broken],
+    ['unres', failing?.anchor_errors ?? 0, FAILING, sections.unres],
+    ['unres', failing?.unknown_node_errors ?? 0, ENTRIES_FAILING, sections.unres],
+    ['ask', counts.asks_first, COUNTED.ask, sections.ask], ['rev', counts.revised, COUNTED.rev, sections.rev]];
   const graphErrors = failing?.graph_errors ?? 0;
   const readings = [
-    graphErrors > 0 ? h('li', { class: 'bc' }, h('b', {}, String(graphErrors)), GRAPH_FAILING) : null,
+    graphErrors > 0 ? chip('bc', [], graphErrors, GRAPH_FAILING, sections.beyond) : null,
     ...present.filter(([, count]) => count > 0)
-      .map(([state, count, word]) => h('li', { class: `bc ${state}` }, bareGlyph(state), h('b', {}, String(count)), word)),
+      .map(([state, count, word, target]) => chip(`bc ${state}`, [bareGlyph(state)], count, word, target)),
   ].filter((reading) => reading !== null);
   return h('section', { class: 'hband', 'aria-label': 'What waits' },
     h('div', { class: 'hero' },
-      h('p', { class: 'hh' }, h('span', { class: 'hn' }, String(graph.proposed)), COUNTED.prop),
+      h('p', { class: 'hh' }, h('span', { class: 'hn' }, String(graph.waiting)), WAITING),
       readings.length > 0 ? h('ul', { class: 'hchips' }, readings) : null),
     h('div', { class: 'hread' },
       reading(counts.accepted, 'accepted by you', `of ${graph.decisions}`, graph.decisions),
@@ -408,23 +448,20 @@ function flagged(items, state) {
 }
 
 /**
- * The rest of the queue by the change that last wrote it, each change in
- * the queue's order of its first decision, its proposals marked accepted
- * together by `Accept all`.
+ * The rest of the queue by the change that last wrote it, each run of one
+ * change in the queue's order, its proposals marked accepted together by
+ * `Accept all`.
  * @param {Item[]} items
  * @returns {HTMLElement | null}
  */
 function byChange(items) {
   if (items.length === 0) return null;
-  /** @type {Map<string | undefined, Item[]>} */
-  const changes = new Map();
-  for (const item of items) changes.set(item.origin, [...(changes.get(item.origin) ?? []), item]);
   /** @param {Item[]} grouped */
   const acceptAll = (grouped) => h('button', {
     type: 'button', class: 'abtn',
     on: { click: () => { mark(...grouped.map((item) => ({ name: item.decision, key: item.key, choice: item.choice, mark: /** @type {const} */ ({ answer: 'accept' }) }))); } },
   }, 'Accept all');
-  const groups = [...changes].map(([origin, grouped]) => h('div', { class: 'chg' },
+  const groups = runs(items, (item) => item.origin).map(({ key: origin, items: grouped }) => h('div', { class: 'chg' },
     h('h3', { class: 'chh' }, origin ?? h('i', {}, 'written under no change'), origin === undefined ? null : acceptAll(grouped)),
     h('div', { class: 'rows' }, grouped.map((item) => row(item, 'prop')))));
   return section('prop', groups);

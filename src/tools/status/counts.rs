@@ -5,7 +5,7 @@
 //! read from the graph alone.
 
 use crate::store::{
-    Level, PROJECT_COMPONENT, ProjectState, Proof, Quality, RemovalKind, Status, Waits,
+    Level, PROJECT_COMPONENT, ProjectState, Proof, Quality, RemovalKind, Status, Waiting, Waits,
 };
 use crate::tools::spec::output::{Count, Nested};
 use crate::tools::spec::{Output, Shown};
@@ -20,6 +20,8 @@ pub(crate) struct Counts {
     pub(crate) decisions: usize,
     pub(crate) project_wide: usize,
     pub(crate) proposed: usize,
+    /// What waits for the owner's answer: every item of the queue.
+    pub(crate) waiting: usize,
     /// Of the decisions, those a rule holds: the proof that governs each.
     pub(crate) by_rule: usize,
     /// Of the decisions, those a named test holds, as `by_rule` counts.
@@ -51,14 +53,9 @@ pub(crate) struct AcceptedChanges {
 }
 
 impl AcceptedChanges {
-    /// The changes of accepted decisions that wait in `state`, those whose
-    /// origin is `origin` alone where it is given.
-    fn of(state: &ProjectState, origin: Option<&str>) -> Self {
+    /// The changes of accepted decisions among what `waiting` waits for.
+    fn of(waiting: &[Waiting<'_>]) -> Self {
         let mut changes = Self::default();
-        let waiting = state
-            .decision_files()
-            .filter_map(|(_, decision)| state.waiting(decision))
-            .filter(|waiting| origin.is_none_or(|origin| waiting.origin == Some(origin)));
         for waiting in waiting {
             match waiting.waits {
                 Waits::Removal(removal) => match removal.kind {
@@ -95,6 +92,11 @@ pub(super) fn counts(state: &ProjectState, origin: Option<&str>, issues: usize) 
             None => on_trust += 1,
         }
     }
+    let waiting: Vec<Waiting<'_>> = state
+        .decision_files()
+        .filter_map(|(_, decision)| state.waiting(decision))
+        .filter(|waiting| origin.is_none_or(|origin| waiting.origin == Some(origin)))
+        .collect();
     Counts {
         components: state.components.len(),
         decisions: decisions.len(),
@@ -106,11 +108,12 @@ pub(super) fn counts(state: &ProjectState, origin: Option<&str>, issues: usize) 
             .iter()
             .filter(|decision| matches!(decision.status, Status::Proposed { .. }))
             .count(),
+        waiting: waiting.len(),
         by_rule,
         by_test,
         on_trust,
         edges: state.decisions.values().map(|d| d.depends_on.len()).sum(),
-        accepted_changes: AcceptedChanges::of(state, origin),
+        accepted_changes: AcceptedChanges::of(&waiting),
         issues,
         non_canonical: state.non_canonical.len(),
         lint: None,
@@ -166,6 +169,10 @@ impl Output for Counts {
         fields.required("proposed", "Of them, the proposed.", &Count, |counts| {
             &counts.proposed
         });
+        let waiting = "What waits for the owner's answer, every item of the queue: each \
+                       proposed decision and each accepted one whose removal or merge waits, \
+                       under `origin`, the change that put it there, when given.";
+        fields.required("waiting", waiting, &Count, |counts| &counts.waiting);
         let by_rule = "Of them, those a rule holds: the proof that governs each, on a revision \
                        the one the owner accepted.";
         fields.required("by_rule", by_rule, &Count, |counts| &counts.by_rule);
@@ -359,5 +366,37 @@ mod tests {
 
         let counted = (changes.revised, changes.removed, changes.merged);
         assert_eq!(counted, (1, 2, 3));
+    }
+
+    /// What waits for the owner is every item of the queue: a proposal and
+    /// the removal of an accepted decision, not an accepted decision with
+    /// nothing waiting; under an origin, what that origin put there.
+    #[test]
+    fn the_decisions_waiting_are_the_queue_s_items() {
+        use crate::store::testing::{empty_state, sample_decision};
+        use crate::store::{Removal, RemovalKind};
+        use crate::tools::status::queue::ranked;
+
+        let mut state = empty_state();
+        let mut proposal = sample_decision("store");
+        proposal.status = Status::Proposed {
+            accepted_text: None,
+        };
+        proposal.origin = Some("written".into());
+        let mut removed = sample_decision("store");
+        removed.removal = Some(Removal {
+            origin: Some("removed".into()),
+            stopped: false,
+            kind: RemovalKind::Remove { repoint_to: None },
+        });
+        state.place("proposal".into(), proposal);
+        state.place("removed".into(), removed);
+        state.place("accepted".into(), sample_decision("store"));
+
+        for origin in [None, Some("written"), Some("removed")] {
+            let waiting = counts(&state, origin, 0).waiting;
+            assert_eq!(waiting, ranked(&state, origin).0.len(), "{origin:?}");
+        }
+        assert_eq!(counts(&state, None, 0).waiting, 2);
     }
 }

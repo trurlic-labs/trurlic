@@ -162,7 +162,8 @@ function tile(child, pill, light, dim) {
 /**
  * The map of `children`: the tiles, the pills under them and the drawing
  * of a focused tile's edges, which `readout` reads out; the tiles placed
- * in rows as wide as the board, once it is mounted and its width known.
+ * in rows as wide as the board, once it is mounted and its width known,
+ * and again on each resize that changes that width.
  * @param {Child[]} children
  * @param {Edge[]} edges
  * @param {HTMLElement} readout
@@ -187,9 +188,13 @@ function map(children, edges, readout) {
   for (const child of children) tiles.set(child.address, tile(child, !tiled.has(child.address), light(child), dim));
   const pills = children.filter((child) => !tiled.has(child.address)).map((child) => tiles.get(child.address));
   const box = h('div', { class: 'mbox' }, surface, pills.length > 0 ? h('div', { class: 'pills' }, pills) : null);
-  const mounted = () => {
+  /** The board's width the tiles were last placed in. */
+  let placedIn = -1;
+  const lay = () => {
     const style = getComputedStyle(box);
     const width = box.clientWidth - parseFloat(style.paddingLeft) - parseFloat(style.paddingRight);
+    if (width === placedIn) return;
+    placedIn = width;
     board = place(rows([...tiled], edges, columns(width, GEOMETRY)), GEOMETRY);
     drawing.setAttribute('width', String(board.width));
     drawing.setAttribute('height', String(board.height));
@@ -206,6 +211,16 @@ function map(children, edges, readout) {
     surface.style.width = `${board.width}px`;
     surface.style.height = `${board.height}px`;
     dim();
+  };
+  // A resize lays the map out again while it is shown; the first after it
+  // is gone takes the listener away.
+  const resized = () => {
+    if (box.isConnected) lay();
+    else removeEventListener('resize', resized);
+  };
+  const mounted = () => {
+    lay();
+    addEventListener('resize', resized);
   };
   return { node: box, mounted };
 }

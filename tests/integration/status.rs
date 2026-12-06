@@ -46,7 +46,8 @@ const REVISED: &str = "[accepted_text]\nchoice = \"The accepted choice\"\n\
 /// the order, every rule before it tied and the rule after it pointing the
 /// other way, and two accepted ones: `a` asks first, `b` is a revision;
 /// `c` has a dependent, and a test not yet written holds it; `e` is older
-/// than `d`; `d` and `f` differ by name alone.
+/// than `d`; `f`, of `e`'s origin, comes before `d`, of another, by which
+/// origin ranks first.
 fn ranked_once() -> Project {
     review(&[
         ("a", "project", "proposed", NEW, "change one", ""),
@@ -336,7 +337,7 @@ fn a_queued_decision_larger_than_a_page_is_listed_cut_and_the_walk_passes_it() {
 
     let listed = walk(project.path());
 
-    assert_eq!(listed, ["a", "b", "c", "d", "e", "f"]);
+    assert_eq!(listed, ["a", "b", "c", "f", "d", "e"]);
     let (_, from_b) = page(project.path(), Some("b"));
     let choice = from_b["queue"]["items"][0]["choice"].as_str().unwrap();
     assert!(

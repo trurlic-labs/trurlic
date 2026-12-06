@@ -35,7 +35,7 @@ function queuePage(next) {
   const queue = { accepted: 0, asks_first: 0, revised: 0, removals: 0, origins: [] };
   return {
     project: 'p', placement: 'tracked', quality: { limits: 0, refusing: 0, warning: 0 },
-    counts: { components: 0, decisions: 0, project_wide: 0, proposed: 0, by_rule: 0, by_test: 0, on_trust: 0, edges: 0, accepted_changes: { revised: 0, removed: 0, merged: 0 }, issues: 0, non_canonical: 0, queue: next === undefined ? queue : { ...queue, next } },
+    counts: { components: 0, decisions: 0, project_wide: 0, proposed: 0, waiting: 0, by_rule: 0, by_test: 0, on_trust: 0, edges: 0, accepted_changes: { revised: 0, removed: 0, merged: 0 }, issues: 0, non_canonical: 0, queue: next === undefined ? queue : { ...queue, next } },
   };
 }
 

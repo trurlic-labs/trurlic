@@ -8,13 +8,15 @@
 //! the tree and asks git nothing.
 //!
 //! The order: the decisions that ask the owner first
-//! ([`ProjectState::asks_first`]), then the revisions of accepted
-//! decisions, then the removals, then by how many decisions name each in
-//! `depends_on`, the most first, then the oldest `created` first, then by
-//! name. Dependents
-//! are counted directly, the count a decision's own list of dependents
-//! shows; a revision keeps the `created` of its first record, the one
-//! time its file holds.
+//! ([`ProjectState::asks_first`]) but those whose removal waits, then the
+//! revisions of accepted decisions, then the removals, then the rest; each
+//! by how many decisions name it in `depends_on`, the most first, then the
+//! oldest `created` first, then by name. The rest is gathered by origin,
+//! each origin at the rank of its first decision, so a reader that groups
+//! runs of one origin shows the queue in its order. Dependents are counted
+//! directly, the count a decision's own list of dependents shows; a
+//! revision keeps the `created` of its first record, the one time its file
+//! holds.
 //!
 //! A page lists the queue from `from` on while it fits the budget, and
 //! names in `next` the first decision it leaves out. Beside its items it
@@ -158,7 +160,7 @@ pub(in crate::tools) fn ranked(
 ) -> (Vec<QueueItem>, usize) {
     let dependents = state.dependents();
     let count = |name: &str| dependents.get(name).map_or(0, Vec::len);
-    let mut ranked: Vec<(Rank<'_>, QueueItem)> = Vec::new();
+    let mut ranked: Vec<(Rank<'_>, Option<&str>, QueueItem)> = Vec::new();
     let mut accepted = 0;
     for (name, decision) in state.decision_files() {
         let waiting = state.waiting(decision);
@@ -173,17 +175,37 @@ pub(in crate::tools) fn ranked(
         };
         let item = item(state, name, decision, waiting, count(name));
         let rank = (
-            Reverse(item.asks_first),
+            Reverse(item.asks_first && item.removal.is_none()),
             Reverse(item.revised),
             Reverse(item.removal.is_some()),
             Reverse(item.dependent_count),
             decision.created,
             name.as_str(),
         );
-        ranked.push((rank, item));
+        ranked.push((rank, waiting.origin, item));
     }
-    ranked.sort_by_key(|(rank, _)| *rank);
-    (ranked.into_iter().map(|(_, item)| item).collect(), accepted)
+    ranked.sort_by_key(|(rank, ..)| *rank);
+    by_origin(&mut ranked);
+    (
+        ranked.into_iter().map(|(.., item)| item).collect(),
+        accepted,
+    )
+}
+
+/// Gather the rest of `ranked`, in rank, past the decisions under a flag,
+/// by origin: each origin at the rank of its first decision, its own
+/// decisions in their ranks.
+fn by_origin(ranked: &mut [(Rank<'_>, Option<&str>, QueueItem)]) {
+    let start = ranked
+        .partition_point(|(.., item)| item.asks_first || item.revised || item.removal.is_some());
+    let Some(rest) = ranked.get_mut(start..) else {
+        return;
+    };
+    let mut first: BTreeMap<Option<&str>, usize> = BTreeMap::new();
+    for (at, (_, origin, _)) in rest.iter().enumerate() {
+        first.entry(*origin).or_insert(at);
+    }
+    rest.sort_by_key(|(_, origin, _)| first.get(origin).copied());
 }
 
 /// `decision`, named `name`, as the queue lists what of it is `waiting`.
@@ -544,6 +566,45 @@ mod tests {
         let state = ranked_once();
 
         assert_eq!(order(&state), ["a", "b", "r", "c", "e", "d", "f"]);
+    }
+
+    /// Past the flags the queue comes by origin: `a`, `b`, `c`, `d` and `e`
+    /// rank by name alone, and each origin stands at the rank of its first
+    /// decision, its own decisions in their ranks.
+    #[test]
+    fn the_rest_comes_by_origin_at_the_rank_of_its_first_decision() {
+        let mut state = empty_state();
+        let origins = [
+            ("a", Some("one")),
+            ("b", None),
+            ("c", Some("two")),
+            ("d", Some("one")),
+            ("e", None),
+        ];
+        for (name, origin) in origins {
+            let mut decision = proposed("store", "2026-01-01T00:00:00Z");
+            decision.origin = origin.map(str::to_owned);
+            state.decisions.insert(name.into(), decision);
+        }
+
+        assert_eq!(order(&state), ["a", "d", "b", "e", "c"]);
+    }
+
+    /// A removal that asks first ranks among the removals, where Review
+    /// draws every removal, and not before the revisions.
+    #[test]
+    fn a_removal_that_asks_first_ranks_among_the_removals() {
+        let mut state = ranked_once();
+        let mut removed = sample_decision("project");
+        removed.created = "2026-06-01T00:00:00Z".parse().unwrap();
+        removed.removal = Some(Removal {
+            origin: None,
+            stopped: false,
+            kind: RemovalKind::Remove { repoint_to: None },
+        });
+        state.decisions.insert("q".into(), removed);
+
+        assert_eq!(order(&state), ["a", "b", "q", "r", "c", "e", "d", "f"]);
     }
 
     #[test]

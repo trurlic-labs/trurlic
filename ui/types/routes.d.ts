@@ -1591,6 +1591,8 @@ export type StatusResult = {
       /** The decisions whose governing rule's `result` is `unknown_node`. */
       unknown_node: number;
     };
+    /** What waits for the owner's answer, every item of the queue: each proposed decision and each accepted one whose removal or merge waits, under `origin`, the change that put it there, when given. */
+    waiting: number;
   };
   /** The decision `name` names, whole. Past the result budget its longest texts and lists are cut as any tool result is, `truncated` naming each cut, and its file under .trurlic/decisions/ holds the whole. */
   decision?: {
