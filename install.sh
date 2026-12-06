@@ -25,7 +25,7 @@
 #   2. Downloads the release archive from GitHub Releases.
 #   3. Verifies the SHA-256 checksum.
 #   4. Verifies the minisign signature (requires minisign unless TRURLIC_SKIP_SIGNATURE_CHECK=1).
-#   5. Verifies build provenance (if gh CLI is available).
+#   5. Verifies build provenance (if gh CLI is available and logged in).
 #   6. Extracts the binary to the install directory.
 #   7. Verifies the installed binary runs.
 #
@@ -136,7 +136,10 @@ verify_checksum() {
     actual="$(sha256sum "$file" | awk '{print $1}')"
 
     if [ "$actual" != "$expected" ]; then
-        fail "Checksum mismatch!\n  Expected: $expected\n  Got:      $actual\n  The download may be corrupted or tampered with."
+        fail "Checksum mismatch!
+  Expected: $expected
+  Got:      $actual
+  The download may be corrupted or tampered with."
     fi
 }
 
@@ -153,12 +156,18 @@ verify_attestation() {
         return 0
     fi
 
+    # gh exits 4 where a command needs a login it does not have.
     info "  Verifying build provenance..."
-    if gh attestation verify "$file" --repo "trurlic-labs/trurlic" 2>&1; then
-        ok "Build provenance verified"
-    else
-        fail "Build provenance verification failed. The artifact may have been tampered with."
-    fi
+    local status=0
+    gh attestation verify "$file" --repo "trurlic-labs/trurlic" 2>&1 || status=$?
+    case "$status" in
+        0) ok "Build provenance verified" ;;
+        4)
+            warn "gh is not logged in — skipping build provenance verification."
+            warn "Run gh auth login to verify artifacts were built by the official CI pipeline."
+            ;;
+        *) fail "Build provenance verification failed. The artifact may have been tampered with." ;;
+    esac
 }
 
 # ---------------------------------------------------------------------------
@@ -314,6 +323,7 @@ main() {
     info "  Next steps, in your project's root:"
     echo ""
     echo "    trurlic init --placement tracked          # or shared"
+    echo "    git add .trurlic                          # tracked: check fails until git tracks the graph"
     echo "    trurlic install claude-code               # Claude Code: the MCP server and the skills"
     echo "    trurlic install claude-code --project     # the protocol in the project's CLAUDE.md"
     echo ""
