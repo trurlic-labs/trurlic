@@ -942,11 +942,11 @@ mod tests {
         );
     }
 
-    /// Walked files under `src/`, and anchored paths the walk passed over,
-    /// absent, under an existing directory it did not walk, and below a
-    /// file.
+    /// Files the walk reaches under `src/`, the one it takes as the one it
+    /// does not, and anchored paths the walk passed over, absent, under an
+    /// existing directory it did not walk, and below a file.
     #[test]
-    fn a_node_is_a_walked_file_an_anchored_path_or_a_directory_above_one() {
+    fn a_node_is_a_reached_file_an_anchored_path_or_a_directory_above_one() {
         let files = [
             ("Cargo.toml", "[package]\n"),
             ("src/lib.rs", "mod a;\n"),
@@ -958,7 +958,8 @@ mod tests {
             ("docs", crate::code::Entry::Directory),
             ("README.md", crate::code::Entry::Unindexed),
         ];
-        let facts = facts(&files, &entries);
+        let untaken = BTreeSet::from(["src/kernel.cu".to_owned()]);
+        let facts = facts(&files, &entries).reaching(untaken);
         let anchored = [
             ".github/ci.yml",
             "README.md",
@@ -978,6 +979,7 @@ mod tests {
                 "  docs/gone.md missing",
                 "src directory",
                 "  src/a.rs file",
+                "  src/kernel.cu file",
                 "  src/lib.rs file",
                 "    src/lib.rs/inside missing",
                 "Cargo.toml file",
