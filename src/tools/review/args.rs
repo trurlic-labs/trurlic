@@ -4,9 +4,10 @@
 use crate::Error;
 use crate::sources::Compare;
 use crate::store::limits::MAX_ORIGIN_BYTES;
+use crate::tools::map::MAX_ADDRESS_BYTES;
 use crate::tools::message::Message;
 use crate::tools::result::ToolError;
-use crate::tools::spec::kinds::{AnchorPath, Bool, Choice, List, Position, Text};
+use crate::tools::spec::kinds::{Address, AnchorPath, Bool, Choice, List, Position, Text};
 use crate::tools::spec::tool::Outcome;
 use crate::tools::spec::{Args, Fields};
 
@@ -152,8 +153,12 @@ fn code_paths(fields: &mut Fields<'_, '_>) -> (Option<Vec<String>>, Option<Strin
     let path = fields.optional(
         "path",
         "With `section: \"hunks\"`, which needs it: the changed file whose hunks to give, \
-         read as `paths` reads a path; a directory, `.` among them, has none.",
-        &AnchorPath { code_root },
+         its address as `map` gives it, read as `paths` reads a path and refused only \
+         outside the code root; a directory, `.` among them, has none.",
+        &Address {
+            max_bytes: MAX_ADDRESS_BYTES,
+            code_root,
+        },
     );
     (paths, path)
 }

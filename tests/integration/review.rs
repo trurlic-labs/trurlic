@@ -378,6 +378,27 @@ fn a_path_outside_the_code_root_is_refused() {
     assert!(refused.contains("outside the code root"), "{refused}");
 }
 
+/// The hunks of a changed file are given by its path whatever characters
+/// it holds, a bidirectional control among them, which no anchor's path
+/// may hold: `path` names a file of the change, not an anchor.
+#[test]
+fn the_hunks_of_a_file_no_anchor_can_name_are_given() {
+    let project = project(&[]);
+    let file = "app/rtl\u{202e}yp.py";
+    project.source(file, PYTHON);
+    commit(&project);
+    project.source(file, &PYTHON.replace("return 2", "return 3"));
+
+    let hunks = json(&project, &["--section", "hunks", "--path", file]);
+
+    let hunk = &hunks["hunks"]["items"][0];
+    assert_eq!(
+        (&hunk["start"], &hunk["count"]),
+        (&6.into(), &1.into()),
+        "{hunks}"
+    );
+}
+
 /// A project no git work tree holds cannot be reviewed, and says so.
 #[test]
 fn a_project_outside_git_is_refused() {

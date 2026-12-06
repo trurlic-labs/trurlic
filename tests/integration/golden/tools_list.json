@@ -4186,7 +4186,8 @@
             "type": "string"
           },
           "path": {
-            "description": "With `section: \"hunks\"`, which needs it: the changed file whose hunks to give, read as `paths` reads a path; a directory, `.` among them, has none.",
+            "description": "With `section: \"hunks\"`, which needs it: the changed file whose hunks to give, its address as `map` gives it, read as `paths` reads a path and refused only outside the code root; a directory, `.` among them, has none.",
+            "maxLength": 24576,
             "type": "string"
           },
           "paths": {

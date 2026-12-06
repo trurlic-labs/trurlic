@@ -29,7 +29,7 @@ pub(crate) struct MapArgs {
 /// The most bytes an address argument holds: an address a page lists
 /// takes no more raw bytes than its JSON escape, which the page holds
 /// within the result budget.
-pub(super) const MAX_ADDRESS_BYTES: usize = MAX_TOOL_RESULT_BYTES;
+pub(in crate::tools) const MAX_ADDRESS_BYTES: usize = MAX_TOOL_RESULT_BYTES;
 
 impl Args for MapArgs {
     fn declare(fields: &mut Fields<'_, '_>) -> Self {
