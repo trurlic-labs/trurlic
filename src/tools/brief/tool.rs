@@ -6,6 +6,7 @@ use std::path::Path;
 use crate::sources;
 use crate::store::limits::MAX_LISTED_NAME_BYTES;
 use crate::store::{PROJECT_COMPONENT, ProjectState, Store};
+use crate::tools::message::Message;
 use crate::tools::paging::decisions_page;
 use crate::tools::result::ToolError;
 use crate::tools::spec::kinds::{AnchorPath, Choice, List, Position, Text};
@@ -125,7 +126,11 @@ fn brief(store: &Store, state: &ProjectState, arguments: BriefArgs) -> Outcome<B
             PathNotes::default(),
         ),
         (Some(_), Some(_)) | (None, None) => {
-            let message = "give `files` or `component`, exactly one of them";
+            let message = Message::from("give ")
+                .argument("files")
+                .text(" or ")
+                .argument("component")
+                .text(", exactly one of them");
             return Err(ToolError::invalid("files", message));
         }
     };

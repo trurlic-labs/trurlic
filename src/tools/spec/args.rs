@@ -277,7 +277,7 @@ mod tests {
             json!({ "type": "object", "properties": {}, "additionalProperties": false })
         );
         let refused = parse::<Empty>(json!({ "x": 1 }).as_object().unwrap(), At::Root);
-        assert_eq!(refused.unwrap_err().field, "x");
+        assert_eq!(refused.unwrap_err().field.unwrap().to_string(), "x");
     }
 
     /// One of two optional fields: the schema's `oneOf`, and a parse that
@@ -316,7 +316,7 @@ mod tests {
         );
         for refused in [json!({}), json!({ "a": true, "b": false })] {
             let fault = read(refused).unwrap_err();
-            assert_eq!(fault.field, "proof");
+            assert_eq!(fault.field.unwrap().to_string(), "proof");
             assert_eq!(fault.fault, Fault::NotOneKeyOf(vec!["a", "b"]));
         }
     }

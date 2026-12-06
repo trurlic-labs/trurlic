@@ -4,6 +4,7 @@
 
 use crate::store::limits::{MAX_LISTED_NAME_BYTES, MAX_ORIGIN_BYTES};
 use crate::store::{ProjectState, Store};
+use crate::tools::message::Message;
 use crate::tools::result::ToolError;
 use crate::tools::spec::kinds::{Choice, Text};
 use crate::tools::spec::tool::{Access, Destructive, Outcome, ToolSpec};
@@ -183,7 +184,11 @@ fn asked(arguments: &StatusArgs) -> Outcome<Asked<'_>> {
             Asked::Report
         }
         (Some(Section::Decision), None) => {
-            let message = "`section: \"decision\"` shows the decision `name` names: give it";
+            let message = Message::default()
+                .given("section", "decision")
+                .text(" shows the decision ")
+                .argument("name")
+                .text(" names: give it");
             return Err(ToolError::invalid("name", message));
         }
         (
@@ -199,8 +204,11 @@ fn asked(arguments: &StatusArgs) -> Outcome<Asked<'_>> {
             | None,
             Some(_),
         ) => {
-            let message = "`name` names the decision `section: \"decision\"` shows: give it with \
-                           that section";
+            let message = Message::default()
+                .argument("name")
+                .text(" names the decision ")
+                .given("section", "decision")
+                .text(" shows: give it with that section");
             return Err(ToolError::invalid("name", message));
         }
     };
@@ -215,11 +223,16 @@ fn check_from<'a>(asked: Asked<'a>, from: Option<&str>) -> Outcome<Asked<'a>> {
             Ok(asked)
         }
         (Asked::Report | Asked::Anchors | Asked::Decision { .. }, Some(_)) => {
-            Err(ToolError::invalid(
-                "from",
-                "`from` reads on from a decision, which only `section: \"lint\"`, `section: \
-                 \"queue\"` and `section: \"rules\"` page: give it with one of them",
-            ))
+            let message = Message::default()
+                .argument("from")
+                .text(" reads on from a decision, which only ")
+                .given("section", "lint")
+                .text(", ")
+                .given("section", "queue")
+                .text(" and ")
+                .given("section", "rules")
+                .text(" page: give it with one of them");
+            Err(ToolError::invalid("from", message))
         }
     }
 }

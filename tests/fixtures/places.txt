@@ -361,6 +361,7 @@ src/tools/map/mod.rs: . src > tools::map
 src/tools/map/page.rs: . src > tools::map::page
 src/tools/map/search.rs: . src > tools::map::search
 src/tools/map/tool.rs: . src > tools::map::tool
+src/tools/message.rs: . src > tools::message
 src/tools/mod.rs: . src > tools
 src/tools/paging.rs: . src > tools::paging
 src/tools/part.rs: . src > tools::part

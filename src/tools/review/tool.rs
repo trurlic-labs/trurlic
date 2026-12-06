@@ -14,6 +14,7 @@ use crate::review::{self, AcceptedChange, AcceptedKind, Change, GraphSides};
 use crate::sources::{self, ChangeFacts, ChangeSources, Compare, Written};
 use crate::store::limits::MAX_ORIGIN_BYTES;
 use crate::store::{Decision, GraphRange, Placement, ProjectState, Reached, Store};
+use crate::tools::message::Message;
 use crate::tools::result::ToolError;
 use crate::tools::spec::kinds::{AnchorPath, Bool, Choice, List, Position, Text};
 use crate::tools::spec::tool::{Access, Destructive, Outcome, ToolSpec};
@@ -219,14 +220,8 @@ fn compare(arguments: &ReviewArgs) -> Outcome<Compare<'_>> {
     match (&arguments.range, staged) {
         (None, false) => Ok(Compare::WorkTree { base }),
         (None, true) => Ok(Compare::Staged { base }),
-        (Some(_), true) => Err(ToolError::invalid(
-            "range",
-            "give `range` or `staged`, not both",
-        )),
-        (Some(_), false) if base.is_some() => Err(ToolError::invalid(
-            "range",
-            "give `range` or `base`, not both",
-        )),
+        (Some(_), true) => Err(not_both("staged")),
+        (Some(_), false) if base.is_some() => Err(not_both("base")),
         (Some(range), false) => match range.split_once("..") {
             Some((from, to))
                 if !from.is_empty()
@@ -239,6 +234,16 @@ fn compare(arguments: &ReviewArgs) -> Outcome<Compare<'_>> {
             Some(_) | None => Err(ToolError::invalid("range", "a range is `from..to`")),
         },
     }
+}
+
+/// The refusal of `range` given beside `other`.
+fn not_both(other: &str) -> ToolError {
+    let message = Message::from("give ")
+        .argument("range")
+        .text(" or ")
+        .argument(other)
+        .text(", not both");
+    ToolError::invalid("range", message)
 }
 
 /// The report of the change `arguments` name, fitted by `fit`.
@@ -254,11 +259,11 @@ fn reviewed(store: &Store, arguments: ReviewArgs, fit: Fit) -> Outcome<Report> {
     let (facts, sources) = sources::change(store, compare, paths, Some(range))
         .map_err(|error| refused(error, &arguments))?;
     if arguments.since.is_some() && !facts.shared {
-        return Err(ToolError::invalid(
-            "since",
-            "`since` names a commit of a shared graph's history; under `tracked` the change \
-             starts the interdiff at its own base",
-        ));
+        let message = Message::default().argument("since").text(
+            " names a commit of a shared graph's history; under `tracked` the change starts the \
+             interdiff at its own base",
+        );
+        return Err(ToolError::invalid("since", message));
     }
     let judged = judged(store, compare, facts, sources, &arguments)?;
     let (section, from) = (arguments.section, arguments.from_position);
@@ -268,15 +273,26 @@ fn reviewed(store: &Store, arguments: ReviewArgs, fit: Fit) -> Outcome<Report> {
 /// Refused: `section: "hunks"` without `path`, `path` beside another
 /// section or none, and `from_position` without the section it pages.
 fn checked(arguments: &ReviewArgs) -> Outcome<()> {
-    let hunks = "`path` names the file of `section: \"hunks\"`, which needs it";
+    let hunks = || {
+        let message = Message::default()
+            .argument("path")
+            .text(" names the file of ")
+            .given("section", "hunks")
+            .text(", which needs it");
+        ToolError::invalid("path", message)
+    };
     match (arguments.section, &arguments.path, arguments.from_position) {
-        (Some(Section::Hunks), None, _) => Err(ToolError::invalid("path", hunks)),
+        (Some(Section::Hunks), None, _) => Err(hunks()),
         (Some(Section::Hunks), Some(_), _) | (Some(_), None, _) => Ok(()),
-        (Some(_) | None, Some(_), _) => Err(ToolError::invalid("path", hunks)),
-        (None, None, Some(_)) => Err(ToolError::invalid(
-            "from_position",
-            "`from_position` pages one `section`, a previous page's `next`: give the section",
-        )),
+        (Some(_) | None, Some(_), _) => Err(hunks()),
+        (None, None, Some(_)) => {
+            let message = Message::default()
+                .argument("from_position")
+                .text(" pages one ")
+                .argument("section")
+                .text(", a previous page's `next`: give the section");
+            Err(ToolError::invalid("from_position", message))
+        }
         (None, None, None) => Ok(()),
     }
 }

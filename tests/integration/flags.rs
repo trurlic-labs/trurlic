@@ -64,6 +64,36 @@ const REFUSALS: &[(&[&str], &str, &str)] = &[
     (&["accept", "nope"], "`<NAMES>`", "`names`"),
     (&["accept", "on-lib", "on-lib"], "`<NAMES>`", "`names`"),
     (&["accept", "--origin", "nothing"], "`--origin`", "`origin`"),
+    // A revision that names no commit is a value, whatever flag shares its
+    // name.
+    (
+        &["review", "--range", "origin..HEAD"],
+        "`--range`: `origin`",
+        "`--origin`",
+    ),
+    (
+        &["review", "--range", "HEAD..staged"],
+        "`--range`: `staged`",
+        "`--staged`",
+    ),
+    (
+        &["review", "--range", "base..HEAD"],
+        "`--range`: `base`",
+        "`--base`",
+    ),
+    // A value typed equal to the name of the argument at fault leaves the
+    // line led by that argument.
+    (
+        &["map", "--decisions", "node"],
+        "`<NODE>`: `node`",
+        "error: `node`",
+    ),
+    (
+        &["review", "--section", "hunks", "path"],
+        "`--path` names",
+        "error: `path`",
+    ),
+    (&["status", "--from", "x"], "`--from` reads on", "`from`"),
 ];
 
 /// Each refusal's line names the command's flag, not the tool's argument,

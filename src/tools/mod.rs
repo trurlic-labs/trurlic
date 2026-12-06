@@ -15,6 +15,7 @@ mod brief;
 pub(crate) mod check;
 mod gate;
 mod map;
+mod message;
 mod paging;
 mod part;
 mod registry;
@@ -40,6 +41,7 @@ pub(crate) use apply::{
 pub(crate) use brief::{BRIEF, depth_names};
 pub(crate) use gate::{Unjudged, gate};
 pub(crate) use map::{DECISIONS, FRAME, MAP, SEARCH};
+pub(crate) use message::Argument;
 pub(crate) use registry::{TOOLS, listed};
 pub(crate) use result::{ResultKind, ToolError, ToolResult};
 pub(crate) use review::{

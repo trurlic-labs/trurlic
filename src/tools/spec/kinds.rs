@@ -371,6 +371,7 @@ mod tests {
     use super::*;
     use crate::sources::QueryFault;
     use crate::store::PathFault;
+    use crate::tools::ToolError;
 
     /// Every field kind, in one spec.
     #[derive(Debug, PartialEq)]
@@ -723,18 +724,14 @@ mod tests {
         ];
         for (case, arguments, field, fault) in cases {
             let refused = probe(&arguments).expect_err(case);
+            let named = refused.field.as_ref().map(ToString::to_string);
             assert_eq!(
-                refused,
-                InvalidArgument {
-                    field: field.into(),
-                    fault
-                },
+                (named.as_deref(), &refused.fault),
+                (Some(field), &fault),
                 "{case}"
             );
-            assert!(
-                refused.to_string().starts_with(&format!("`{field}` ")),
-                "{case}"
-            );
+            let message = ToolError::from(refused).to_string();
+            assert!(message.starts_with(&format!("`{field}` ")), "{case}");
         }
     }
 
@@ -745,7 +742,10 @@ mod tests {
         let mut arguments = with("/extra", Some(json!(1)));
         arguments["depth"] = json!("deep");
         arguments["labels"] = json!(1);
-        assert_eq!(probe(&arguments).unwrap_err().field, "depth");
+        assert_eq!(
+            probe(&arguments).unwrap_err().field.unwrap().to_string(),
+            "depth"
+        );
     }
 
     #[test]

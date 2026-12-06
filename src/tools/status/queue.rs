@@ -37,6 +37,7 @@ use crate::store::{
     ASKS_FIRST, Decision, HELD_BY, ProjectState, Proof, ProofKind, Removal, Timestamp, Waiting,
     Waits,
 };
+use crate::tools::message::Message;
 use crate::tools::paging::cut;
 use crate::tools::result::ToolError;
 use crate::tools::spec::output::{Bool, Count, Items, Nested, Str, Tag, Texts};
@@ -286,10 +287,9 @@ fn start(items: &[QueueItem], from: Option<&str>) -> Outcome<usize> {
     };
     let at = items.iter().position(|item| item.decision == from);
     at.ok_or_else(|| {
-        let message = format!(
-            "`{from}` names no decision of the queue: `from` takes a page's `next`, and \
-             without it the queue is read from its start"
-        );
+        let message = Message::from(format!("`{from}` names no decision of the queue: "))
+            .argument("from")
+            .text(" takes a page's `next`, and without it the queue is read from its start");
         ToolError::invalid("from", message)
     })
 }

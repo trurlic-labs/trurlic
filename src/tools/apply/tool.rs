@@ -139,6 +139,6 @@ mod tests {
         let one = json!({ "op": "remove", "name": "a" });
         let too_many = json!({ "ops": vec![one; MAX_BATCH_OPS + 1] });
         let refused = parse::<ApplyArgs>(too_many.as_object().unwrap(), At::Root).unwrap_err();
-        assert_eq!(refused.field, "ops");
+        assert_eq!(refused.field.unwrap().to_string(), "ops");
     }
 }

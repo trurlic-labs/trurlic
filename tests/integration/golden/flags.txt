@@ -30,3 +30,15 @@ $ trurlic accept on-lib on-lib
 error: `<NAMES>`: a decision is named twice: name each once
 $ trurlic accept --origin nothing
 error: `--origin`: nothing proposed by `nothing` waits for the owner's answer
+$ trurlic review --range origin..HEAD
+error: `--range`: `origin` names no commit of the project's repository
+$ trurlic review --range HEAD..staged
+error: `--range`: `staged` names no commit of the project's repository
+$ trurlic review --range base..HEAD
+error: `--range`: `base` names no commit of the project's repository
+$ trurlic map --decisions node
+error: `<NODE>`: `node` is no node of the code tree: a level gives each node's address
+$ trurlic review --section hunks path
+error: `--path` names the file of `--section hunks`, which needs it
+$ trurlic status --from x
+error: `--from` reads on from a decision, which only `--section lint`, `--section queue` and `--section rules` page: give it with one of them
