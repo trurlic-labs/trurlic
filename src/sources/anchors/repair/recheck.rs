@@ -57,7 +57,10 @@ pub(crate) fn still_holding(
     repairs.retain(|from, to| {
         let stale = matches!(
             facts.resolve(from),
-            Resolution::FileMissing | Resolution::Unreached | Resolution::SymbolMissing
+            Resolution::FileMissing
+                | Resolution::Unreached
+                | Resolution::SymbolMissing
+                | Resolution::TraitAsName(_)
         );
         let same = seen
             .code

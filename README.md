@@ -154,7 +154,7 @@ The [rules guide](https://trurlic-docs.pages.dev/guides/rules/) has the rule's k
 
 The index runs no preprocessor and expands no macro. An item a Rust macro invocation produces is no definition: anchor the macro, an item written outside the invocation such as a method in the type's `impl`, or the file. Before a C or C++ file is parsed, the macros the tree's own headers define as attributes, specifiers or a namespace's opening and closing are blanked; what a function-like macro writes, a macro defined outside the tree, and the segments of a namespace a macro opens stay unseen.
 
-The [anchors guide](https://trurlic-docs.pages.dev/guides/anchors/) has the symbol grammar of each language, the findings and their repairs.
+An anchor's symbol names each definition of its file whose path ends with it, so `open` names `Store::open` too, and where it is the whole path of one, that one alone. The [anchors guide](https://trurlic-docs.pages.dev/guides/anchors/) has the symbol grammar of each language, the findings and their repairs.
 
 ## License
 

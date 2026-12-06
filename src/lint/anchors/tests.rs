@@ -5,7 +5,8 @@ use super::testing::{anchor, decision};
 use super::*;
 use crate::code::testing::facts;
 use crate::code::{
-    CodeFacts, DefinitionKind, Entry, FileFault, FileKind, ReadFault, Resolution, Role,
+    Ambiguity, CodeFacts, Declarations, DefinitionKind, Entry, FileFault, FileKind, ReadFault,
+    Resolution, Role,
 };
 use crate::lint::Severity;
 use crate::store::limits::MAX_ANCHOR_SYMBOL_BYTES;
@@ -194,6 +195,34 @@ fn an_unresolved_anchor_names_the_change_that_removed_its_file() {
     );
 }
 
+/// A stale symbol that writes a trait as a plain segment names the
+/// spelling with the trait's segment, and an unverified one on a file no
+/// resolver reads names the anchor on the header that declares it, each
+/// after its cause and with no repair.
+#[test]
+fn a_stale_or_unverified_anchor_names_the_spelling_that_resolves() {
+    let displayed = "pub struct Book;\nimpl std::fmt::Display for Book {\n    \
+                     fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result { Ok(()) }\n}\n";
+    let here = facts(
+        &[("src/lib.rs", displayed), ("k/add.h", "void add(int n);\n")],
+        &[("k/add.cu", Entry::Unindexed)],
+    );
+    let anchors = ["src/lib.rs::Display::fmt", "k/add.cu::add"];
+    let decisions = [("kept", decision(&anchors, StatusName::Accepted))];
+
+    assert_eq!(
+        judged(&decisions, &here, ASKED),
+        [
+            "anchor `src/lib.rs::Display::fmt` of `kept` is stale: its file defines nothing its \
+             symbol names; with its trait as a `<Trait>` segment after the type, it names \
+             `Book::<Display>::fmt`",
+            "anchor `k/add.cu::add` of `kept` is unverified: its symbol is on a kind of file no \
+             resolver reads, so what it names is not verified; the anchor `k/add.h::add` names \
+             its declaration in a header the index reads",
+        ]
+    );
+}
+
 /// With no other worktree or history read, an anchor that names nothing
 /// here is unresolved, stale, pending and never written alike, its cause
 /// kept, whatever its decision's status: only those tell them apart.
@@ -224,8 +253,8 @@ fn with_git_not_asked_an_anchor_that_names_nothing_is_unresolved() {
             "anchor `src/lib.rs::close` of `drafted` is unresolved: its file defines nothing its symbol names in this tree",
             "anchor `gone.rs` of `kept` is unresolved: nothing is at its path in this tree",
             "anchor `src/lib.rs::close` of `kept` is unresolved: its file defines nothing its symbol names in this tree",
-            "anchor `src/lib.rs::pages` of `drafted` is ambiguous: its symbol names definitions of 2 paths",
-            "anchor `src/lib.rs::pages` of `kept` is ambiguous: its symbol names definitions of 2 paths",
+            "anchor `src/lib.rs::pages` of `drafted` is ambiguous: its symbol names definitions of 2 paths, `Book::pages` and `Shelf::pages`",
+            "anchor `src/lib.rs::pages` of `kept` is ambiguous: its symbol names definitions of 2 paths, `Book::pages` and `Shelf::pages`",
         ]
     );
     let asked = judged(&decisions, &here, Some(vec![holder]));
@@ -367,7 +396,7 @@ fn code_the_fork_held_is_stale_though_another_worktree_holds_it() {
 }
 
 /// A symbol that names definitions of several paths is ambiguous with
-/// their count; one that names definitions of one path and more than one
+/// their count and their spellings; one that names definitions of one path and more than one
 /// kind, a field and its getter, is no finding: the index makes them one
 /// place on purpose.
 #[test]
@@ -387,7 +416,9 @@ fn several_paths_are_ambiguous_and_one_path_of_several_kinds_is_no_finding() {
 
     assert_eq!(
         judged(&decisions, &here, ASKED),
-        ["anchor `src/lib.rs::pages` of `d` is ambiguous: its symbol names definitions of 2 paths",]
+        [
+            "anchor `src/lib.rs::pages` of `d` is ambiguous: its symbol names definitions of 2 paths, `Book::pages` and `Shelf::pages`",
+        ]
     );
 }
 
@@ -519,9 +550,9 @@ fn each_kind_has_its_severity() {
         ),
         Kind::Malformed(Broken(Resolution::SymbolOnDirectory)),
         Kind::NotTest(not_test),
-        Kind::Ambiguous(2),
+        Kind::Ambiguous(Ambiguity::of(&["f", "m::f"])),
         Kind::Replaced(replaced),
-        Kind::Unverified(Unread::File(Resolution::NoResolver)),
+        Kind::Unverified(Unread::File(Resolution::NoResolver(Declarations::none()))),
         Kind::Weak(10),
         Kind::Missing(missing(), Checked::Pending(worktree)),
         Kind::Missing(missing(), Checked::Unresolved(None)),

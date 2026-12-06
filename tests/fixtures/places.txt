@@ -12,6 +12,7 @@ src/code/facts/anchors/definitions.rs: . src > code::facts::anchors::definitions
 src/code/facts/anchors/entry.rs: . src > code::facts::anchors::entry
 src/code/facts/anchors/mod.rs: . src > code::facts::anchors
 src/code/facts/anchors/resolution.rs: . src > code::facts::anchors::resolution
+src/code/facts/anchors/spellings.rs: . src > code::facts::anchors::spellings
 src/code/facts/crates/crate_graph.rs: . src > code::facts::crates::crate_graph
 src/code/facts/crates/layout.rs: . src > code::facts::crates::layout
 src/code/facts/crates/mod.rs: . src > code::facts::crates

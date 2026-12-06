@@ -467,6 +467,7 @@ mod tests {
     use std::path::PathBuf;
 
     use super::*;
+    use crate::code::Ambiguity;
     use crate::lint::anchors::{AnchorFinding, Kind, KindName, Part};
     use crate::store::{Anchor, HistoryFinding};
 
@@ -474,7 +475,7 @@ mod tests {
     /// anchor and a weak test a proof names, of decision `d`.
     fn findings(anchor: &Anchor) -> [Finding<'_, Checked>; 2] {
         let kinds = [
-            (Part::Anchor, Kind::Ambiguous(2)),
+            (Part::Anchor, Kind::Ambiguous(Ambiguity::of(&["f", "m::f"]))),
             (Part::Proof, Kind::Weak(10)),
         ];
         kinds.map(|(part, kind)| Finding {

@@ -39,7 +39,7 @@
           "anchor": "src/lib.rs::pages",
           "decision": "ambiguous-rule",
           "finding": {
-            "cause": "its symbol names definitions of 2 paths",
+            "cause": "its symbol names definitions of 2 paths, `Book::pages` and `Shelf::pages`",
             "kind": "ambiguous",
             "not_resolving": true,
             "severity": "error"

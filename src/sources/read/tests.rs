@@ -46,7 +46,9 @@ fn expected(cases: &[(&str, &str, &str)]) -> Vec<String> {
 const SYMBOL: &str = "symbol";
 /// The two definitions of one path a symbol names.
 const TWO: &str = "2 definitions";
-const TWO_PATHS: &str = "its symbol names definitions of 2 paths";
+/// The two impls of `From` a symbol of `Book`'s names.
+const FROM_PATHS: &str = "its symbol names definitions of 2 paths, `Book::<From<Entry>>::from` and \
+     `Book::<From<Weight>>::from`";
 const DEEPER: &str = "its file nests a path deeper than 64 segments";
 const MISSING: &str = "its file defines nothing its symbol names";
 const BOOKS: &str = "crates/ledger/src/books/mod.rs";
@@ -89,26 +91,50 @@ const RUST_CASES: &[(&str, &str, &str)] = &[
     (LEDGER, "Entry::Blank", SYMBOL),
     (LEDGER, "Amount", SYMBOL),
     (LEDGER, "Entry::Transfer::from", SYMBOL),
-    (LEDGER, "from", "its symbol names definitions of 3 paths"),
+    (
+        LEDGER,
+        "from",
+        "its symbol names definitions of 3 paths, `Book::<From<Entry>>::from`, \
+         `Book::<From<Weight>>::from` and `Entry::Transfer::from`",
+    ),
     (LEDGER, "Book::<Display>::fmt", SYMBOL),
     (LEDGER, "Book::<fmt::Display>::fmt", SYMBOL),
     (LEDGER, "Book::fmt", SYMBOL),
-    (LEDGER, "fmt", TWO_PATHS),
+    (
+        LEDGER,
+        "fmt",
+        "its symbol names definitions of 2 paths, `Book::<Display>::fmt` and \
+         `Weight::<Debug>::fmt`",
+    ),
+    (
+        LEDGER,
+        "Display::fmt",
+        "its file defines nothing its symbol names; with its trait as a `<Trait>` segment \
+         after the type, it names `Book::<Display>::fmt`",
+    ),
     (LEDGER, "Book::<Display>", SYMBOL),
     (LEDGER, "Weight::<Debug>", SYMBOL),
     (LEDGER, "Book::<From<Entry>>::from", SYMBOL),
     (LEDGER, "Book::<From<Entry>>", SYMBOL),
     (LEDGER, "<From<Weight>>", SYMBOL),
-    (LEDGER, "Book::<From>::from", TWO_PATHS),
-    (LEDGER, "Book::from", TWO_PATHS),
+    (LEDGER, "Book::<From>::from", FROM_PATHS),
+    (LEDGER, "Book::from", FROM_PATHS),
     (LEDGER, "From<Entry>", MISSING),
     (LEDGER, "Book::<Audit>::audit", SYMBOL),
     (LEDGER, "Book::<Audit>::Report", SYMBOL),
     (LEDGER, "Audit::audit", SYMBOL),
-    (LEDGER, "audit", TWO_PATHS),
+    (
+        LEDGER,
+        "audit",
+        "its symbol names definitions of 2 paths, `Audit::audit` and `Book::<Audit>::audit`",
+    ),
     (LEDGER, "Audit::Report", SYMBOL),
     (LEDGER, "Audit::summary", SYMBOL),
-    (LEDGER, "DEPTH", TWO_PATHS),
+    (
+        LEDGER,
+        "DEPTH",
+        "its symbol names definitions of 2 paths, `Audit::DEPTH` and `Book::<Audit>::DEPTH`",
+    ),
     (LEDGER, "Audit::DEPTH", SYMBOL),
     (LEDGER, "books", SYMBOL),
     (LEDGER, "archive", SYMBOL),
@@ -147,7 +173,7 @@ const RUST_CASES: &[(&str, &str, &str)] = &[
     (
         RULES,
         "a::spread",
-        "its symbol names definitions of 2 paths",
+        "its symbol names definitions of 2 paths, `x::a::spread` and `y::a::spread`",
     ),
     (RULES, "x::a::spread", TWO),
     (RULES, "r#Raw", SYMBOL),
@@ -230,7 +256,11 @@ const TYPESCRIPT_CASES: &[(&str, &str, &str)] = &[
     (SHELF_TS, "scan", SYMBOL),
     (SHELF_TS, "ambient", SYMBOL),
     (SHELF_TS, "flag", SYMBOL),
-    (SHELF_TS, "weigh", TWO_PATHS),
+    (
+        SHELF_TS,
+        "weigh",
+        "its symbol names definitions of 2 paths, `Base::weigh` and `Shelf::weigh`",
+    ),
     (SHELF_TS, "Base::weigh", SYMBOL),
     (SHELF_TS, "Shelf::read", SYMBOL),
     (SHELF_TS, "Shelf::size", TWO),

@@ -65,7 +65,7 @@ fn status_lists_each_finding_with_its_kind_and_cause() {
     let status = anchors(&mut client);
 
     let missing = "its file defines nothing its symbol names in this tree";
-    let ambiguous = "its symbol names definitions of 2 paths";
+    let ambiguous = "its symbol names definitions of 2 paths, `Book::pages` and `Shelf::pages`";
     let weak = "its symbol is one name, defined in 10 files of its kind";
     let malformed = "its symbol has an angle bracket that does not pair";
     let unverified =
@@ -162,7 +162,7 @@ fn check_fails_on_a_stale_or_an_ambiguous_anchor() {
             "src/lib.rs::pages",
             "accepted",
             Some(1),
-            "  error: anchor `src/lib.rs::pages` of `d` is ambiguous: its symbol names definitions of 2 paths\n",
+            "  error: anchor `src/lib.rs::pages` of `d` is ambiguous: its symbol names definitions of 2 paths, `Book::pages` and `Shelf::pages`\n",
         ),
         (
             "src/lib.rs::run",

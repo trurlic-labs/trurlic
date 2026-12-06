@@ -24,8 +24,10 @@ mod path;
 mod rules;
 mod tree;
 
+#[cfg(test)]
+pub(crate) use anchors::Declarations;
 pub(crate) use anchors::{
-    Code, CodeFacts, Entry, FileFault, Member, ReadFault, Resolution, Sides, Target,
+    Ambiguity, Code, CodeFacts, Entry, FileFault, Member, ReadFault, Resolution, Sides, Target,
 };
 pub(crate) use crates::{Crate, Edge, Endpoint, MANIFEST, Standing};
 pub(crate) use modules::{Module, Unresolved};

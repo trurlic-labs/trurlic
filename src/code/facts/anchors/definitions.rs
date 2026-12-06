@@ -34,6 +34,15 @@ pub(crate) struct Member {
     pub(crate) test: TestMark,
 }
 
+/// The path whose segments, from its last, are `from_end`, spelled as a
+/// symbol: its segments as the index spells them, outermost first, joined
+/// by `::`.
+pub(super) fn spelled<'a>(from_end: impl Iterator<Item = &'a Segment>) -> String {
+    let mut segments: Vec<String> = from_end.map(ToString::to_string).collect();
+    segments.reverse();
+    segments.join("::")
+}
+
 impl Definitions {
     /// The set of `first` and `rest`, definitions of the path whose
     /// segments, from its last, are `from_end`, in a file whose role is
@@ -63,11 +72,10 @@ impl Definitions {
         hashes.dedup_by_key(|(span, _)| *span);
         let mut hashes: Vec<SpanHash> = hashes.into_iter().map(|(_, hash)| hash).collect();
         hashes.sort_unstable();
-        let path: Vec<String> = from_end.iter().rev().map(ToString::to_string).collect();
         Self {
             members,
             hash: SpanHash::of_members(&hashes),
-            path: path.join("::"),
+            path: spelled(from_end.iter().copied()),
         }
     }
 

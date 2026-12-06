@@ -1,13 +1,13 @@
 component = "code"
 choice = "An anchor resolves to one Resolution, a variant for each cause; a file-only anchor resolves on a file, or on a directory holding a file the walk reaches, with no span and no hash"
-reason = "Each cause needs a different fix, so no outcome folds into another. A file the index cannot read is Unindexable with its fault, not SymbolMissing, as the anchor can be right. A linked worktree judges an anchor by its own files. A directory is one only where it holds, at or below it, a file of any kind the walk reaches from it, git ignoring neither it nor a directory above it; one that holds none is Unreached, not FileMissing, as it is there. Each side judges by its own content: the disk by a walk below it, a held side by the files it lists, a link or a submodule none. So an empty one, or one only passed-over or ignored files keep, resolves nowhere. A file-only anchor has no hash, so an edit to its file does not touch its decision."
+reason = "Each cause needs a different fix, so no outcome folds into another. A file the index cannot read is Unindexable with its fault, not SymbolMissing, as the anchor can be right. A symbol on a file no resolver reads is NoResolver with the anchors on walked headers that declare its whole path, never a repair. A linked worktree judges an anchor by its own files. A directory is one only where it holds, at or below it, a file the walk reaches from it, git ignoring neither it nor a directory above it; one that holds none is Unreached, not FileMissing, as it is there. Each side judges by its own content: the disk by a walk below it, a held side by the files it lists, a link or a submodule none. A file-only anchor has no hash, so an edit to its file does not touch its decision."
 alternatives = [
     "Fold every failure into one stale outcome: a missing file, an unreadable file and a symbol that needs a qualifier need different fixes",
     "Hash the whole file for a file-only anchor: each edit to the file touches the decision",
     "A directory resolves wherever it exists on disk: one a deletion left holding only __pycache__ resolves in this work tree, and not in a clone or at the commit gate",
 ]
 status = "proposed"
-origin = "an anchor's verdict agrees across checkouts"
+origin = "an anchor finding names the spellings that fix it"
 created = "2026-11-24T09:45:08.417022803Z"
 anchors = [
     { file = "src/code/facts/anchors/entry.rs", symbol = "FileFault" },
