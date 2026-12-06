@@ -37,8 +37,8 @@ mod map;
 mod read;
 
 pub(crate) use anchors::{
-    CheckedTree, Seen, UnreadLine, UnreadWorktree, checked_findings, checked_tree, still_holding,
-    tree_findings, tree_rules, unresolved,
+    CheckedTree, Seen, UnreadLine, UnreadWorktree, anchor_paths, checked_findings, checked_tree,
+    still_holding, tree_findings, tree_rules, unresolved,
 };
 pub(crate) use diff::{
     ChangeFacts, ChangeSources, Compare, PlacementChange, StrictnessChange, Written, change,
@@ -58,7 +58,7 @@ pub(crate) use map::{
 pub(crate) use read::{IgnoredPath, ignored_paths, is_absent, served_bytes, tree_files};
 
 #[cfg(test)]
-pub(crate) use anchors::{anchor_paths, calling_facts, with_code_tree};
+pub(crate) use anchors::{calling_facts, with_code_tree};
 #[cfg(test)]
 pub(crate) use map::{Marks, decisions_in, frame_in, level_in, search_in};
 #[cfg(test)]

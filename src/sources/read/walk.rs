@@ -7,7 +7,8 @@
 //! declarations that reach it, so the tree's facts hold all of them. A
 //! data or prose file is read when an anchor names it. A file the walk
 //! reaches and does not take, data, prose or of no kind the index reads,
-//! only `map` lists, by its path alone ([`reached_files`]). The walk never
+//! only `map` and the change stamp list, by its path alone
+//! ([`reached_files`], [`tree_files`]). The walk never
 //! leaves the tree the call comes from,
 //! and passes over what no one writes source in, each by a stated rule:
 //! every place the repository that holds the code root ignores, asked of

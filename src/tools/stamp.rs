@@ -3,16 +3,19 @@
 //! It says nothing else and is never a cache key.
 //!
 //! It folds the path, length and modification time of every file the
-//! walk of the code tree takes and of every file a load of the graph
-//! reads, never `.state/`, so a read that only writes the code index's
-//! cache leaves it still; the path alone of every file the walk reaches
-//! and does not take, which `map` lists, so one that comes or goes moves
-//! it and no write to one does; and what `commands` gathered of the
-//! project's git: the commit `HEAD` names, or why there is none, and the
-//! length and modification time of the index. Another worktree is not folded, on
-//! which `check`'s pending verdict stands. No tool returns it: no MCP
-//! client lists it, and the UI's server serves it.
+//! walk of the code tree takes, of every file a load of the graph reads,
+//! never `.state/`, so a read that only writes the code index's cache
+//! leaves it still, and of every file an anchor names, which a read takes
+//! from the disk wherever it lies; the path alone of every other file the
+//! walk reaches and does not take, which `map` lists, so one that comes or
+//! goes moves it and no write to one does; and what `commands` gathered
+//! of the project's git: the commit `HEAD` names, or why there is none,
+//! and the length and modification time of the index. Another worktree is
+//! not folded, on which `check`'s pending verdict stands. No tool returns
+//! it: no MCP client lists it, and the UI's server serves it.
 
+use std::collections::BTreeSet;
+use std::fs::Metadata;
 use std::path::Path;
 use std::time::UNIX_EPOCH;
 
@@ -62,6 +65,11 @@ pub(crate) fn stamp(store: &Store, git: &GitFacts<'_>) -> Outcome<Stamp> {
         Some(_) => fold(&mut hasher, &root.join(path)),
         None => fold_path(&mut hasher, &root.join(path)),
     });
+    let state = store.load_state()?;
+    let anchored: BTreeSet<&str> = sources::anchor_paths(&state).collect();
+    for path in anchored {
+        fold(&mut hasher, &root.join(path));
+    }
     if let Some(index) = git.index {
         fold(&mut hasher, index);
     }
@@ -77,11 +85,12 @@ pub(crate) fn stamp(store: &Store, git: &GitFacts<'_>) -> Outcome<Stamp> {
 }
 
 /// Fold the path of `file`, its length and its modification time, in
-/// nanoseconds since the epoch; a file that cannot be looked at folds its
-/// path alone.
+/// nanoseconds since the epoch; a path that cannot be looked at, or where
+/// no file is, a directory an anchor names among them, folds its path
+/// alone.
 fn fold(hasher: &mut blake3::Hasher, file: &Path) {
     fold_path(hasher, file);
-    let Ok(metadata) = file.metadata() else {
+    let Some(metadata) = file.metadata().ok().filter(Metadata::is_file) else {
         return;
     };
     let modified = metadata.modified().ok();
@@ -100,8 +109,8 @@ impl Output for Stamp {
     fn declare(fields: &mut Shown<'_, Self>) {
         let stamp = "An opaque value that moves when a file the commands' answers stand on \
                      moves: `project.toml`, a node file, a file the walk of the code tree \
-                     takes, the commit `HEAD` names or the index; and when a file the walk \
-                     reaches and does not take comes or goes. A reader that holds an \
+                     takes, a file an anchor names, the commit `HEAD` names or the index; and \
+                     when another file the walk reaches and does not take comes or goes. A reader that holds an \
                      answer requests it again when it moves; it says nothing else, and no other \
                      worktree is in it.";
         fields.required("stamp", stamp, &Str, |stamp| &stamp.stamp);
@@ -137,5 +146,36 @@ mod tests {
 
         assert_ne!(came, before);
         assert_eq!(stamped(), came);
+    }
+
+    /// A file an anchor names is read wherever it lies, so a write to
+    /// one moves the stamp: prose the walk reaches and does not take, and
+    /// data under a directory the walk passes over.
+    #[test]
+    fn a_write_to_a_file_an_anchor_names_moves_the_stamp() {
+        let tmp = TempDir::new().unwrap();
+        let store = setup_store(tmp.path());
+        let git = GitFacts {
+            head: "no repository",
+            index: None,
+        };
+        fs::create_dir_all(tmp.path().join("docs")).unwrap();
+        fs::create_dir_all(tmp.path().join(".config")).unwrap();
+        fs::write(tmp.path().join("docs/a.md"), "# A\n").unwrap();
+        fs::write(tmp.path().join(".config/b.toml"), "b = 1\n").unwrap();
+        let decision = "component = \"c\"\nchoice = \"C\"\nreason = \"R\"\nstatus = \"proposed\"\n\
+                        created = \"2026-01-01T00:00:00Z\"\nanchors = [\n    \
+                        { file = \".config/b.toml\", symbol = \"b\" },\n    \
+                        { file = \"docs/a.md\", symbol = \"A\" },\n]\n";
+        fs::write(store.root().join("decisions/d.toml"), decision).unwrap();
+        let stamped = || stamp(&store, &git).unwrap().stamp;
+
+        let before = stamped();
+        fs::write(tmp.path().join("docs/a.md"), "# A\nmore\n").unwrap();
+        let prose = stamped();
+        fs::write(tmp.path().join(".config/b.toml"), "b = 2\nc = 3\n").unwrap();
+
+        assert_ne!(prose, before);
+        assert_ne!(stamped(), prose);
     }
 }

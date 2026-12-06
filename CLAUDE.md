@@ -109,7 +109,7 @@ An arrow names the modules the module's non-test code may name, as `MAP` in `lib
 | `check`'s verdict, gathered once, its repair prompt / its JSON pages / one decision's anchor findings (`--decision`) / one order of items paged from a position | `tools/check/verdict.rs` / `tools/check/page.rs` / `tools/check/decision.rs` / `tools/paging.rs` |
 | Index work budgets / cache encoding | `code/index/work.rs` / `code/index/encoding/` |
 | Rust tokens no span hash holds (rustfmt's commas and braces) | `code/parse/rust/silent.rs` |
-| What the walk takes, and the files it reaches besides, which `map` alone lists / what it passes over: what git ignores, asked once a walk; dot names, tool-filled and marked directories, symlinks; a file named as a private key | `sources/read/walk.rs` (`reached_files`), `sources/read/reads.rs` (`Reads::of_map`) / `sources/read/walk.rs`, `git/files.rs` (`ignored_places`) |
+| What the walk takes, and the files it reaches besides, which `map` and the change stamp alone list / what it passes over: what git ignores, asked once a walk; dot names, tool-filled and marked directories, symlinks; a file named as a private key | `sources/read/walk.rs` (`reached_files`), `sources/read/reads.rs` (`Reads::of_map`) / `sources/read/walk.rs`, `git/files.rs` (`ignored_places`) |
 | The threads files are indexed on (pool, stack, bytes at once) | `sources/read/indexer.rs` |
 | The tree-sitter runtime and the patch that bounds a parse | `vendor/tree-sitter/`, `vendor/tree-sitter-0.27.2-bounds.patch` |
 | Likely duplicates (scoring, pair index) / which `status` call compares them | `lint/duplicates/` / `tools/status/lint/pairs.rs` |

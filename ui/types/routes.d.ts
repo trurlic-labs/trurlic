@@ -1385,7 +1385,7 @@ export type StampQuery = {
 
 /** What `/api/stamp` answers. */
 export type StampResult = {
-  /** An opaque value that moves when a file the commands' answers stand on moves: `project.toml`, a node file, a file the walk of the code tree takes, the commit `HEAD` names or the index; and when a file the walk reaches and does not take comes or goes. A reader that holds an answer requests it again when it moves; it says nothing else, and no other worktree is in it. */
+  /** An opaque value that moves when a file the commands' answers stand on moves: `project.toml`, a node file, a file the walk of the code tree takes, a file an anchor names, the commit `HEAD` names or the index; and when another file the walk reaches and does not take comes or goes. A reader that holds an answer requests it again when it moves; it says nothing else, and no other worktree is in it. */
   stamp: string;
   /** Present only when the result was cut to fit the result budget: each cut, by JSON pointer, with what it omitted. */
   truncated?: Array<{ [key: string]: unknown }>;

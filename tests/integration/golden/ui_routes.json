@@ -4394,7 +4394,7 @@
       "additionalProperties": false,
       "properties": {
         "stamp": {
-          "description": "An opaque value that moves when a file the commands' answers stand on moves: `project.toml`, a node file, a file the walk of the code tree takes, the commit `HEAD` names or the index; and when a file the walk reaches and does not take comes or goes. A reader that holds an answer requests it again when it moves; it says nothing else, and no other worktree is in it.",
+          "description": "An opaque value that moves when a file the commands' answers stand on moves: `project.toml`, a node file, a file the walk of the code tree takes, a file an anchor names, the commit `HEAD` names or the index; and when another file the walk reaches and does not take comes or goes. A reader that holds an answer requests it again when it moves; it says nothing else, and no other worktree is in it.",
           "type": "string"
         },
         "truncated": {

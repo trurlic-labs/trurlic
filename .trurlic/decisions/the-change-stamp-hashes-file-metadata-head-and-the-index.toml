@@ -1,4 +1,28 @@
 component = "tools"
+choice = "The change stamp hashes the path, length and mtime of each graph file, file the walk takes and anchored file, the path alone of any other file it reaches, never .state/, with HEAD and the git index"
+reason = "The stamp only says that something moved, so the metadata of a file is enough and its bytes are never read. A file an anchor names is read wherever it lies, and a frame's lines, an anchor's verdict and a served text stand on its bytes, so its metadata is folded too. Any other file the walk reaches and does not take is folded by its path alone, so the page sees one come or go in map, and a write to an asset neither moves the stamp nor costs a look-up. The index cache is in .state/, so a write of the cache does not move the stamp. The store runs no git command, so commands runs git::head_and_index for the stamp. No repository, an unborn branch and a failing git are each a stated value, never a refusal. Other worktrees are not hashed."
+alternatives = [
+    "Read HEAD, the refs and the index from the files of the git directory: reftable, worktrees and submodules change that layout",
+    "A file watcher in the server: it keeps state between requests, which no process does",
+    "Hash the bytes of the files: every request would read the whole tree",
+    "Hash the metadata of every file the walk reaches: a write to any asset moves the stamp, every open page reads its places again, and each poll looks up every asset",
+]
+status = "proposed"
+origin = "the change stamp moves on a write to a file an anchor names"
+created = "2026-11-30T23:48:56.030839609Z"
+anchors = [
+    { file = "src/commands/ui/route.rs", symbol = "stamp_of" },
+    { file = "src/git/revisions.rs", symbol = "head_and_index" },
+    { file = "src/store/format/load.rs", symbol = "Store::graph_files" },
+    { file = "src/tools/stamp.rs", symbol = "fold" },
+    { file = "src/tools/stamp.rs", symbol = "stamp" },
+]
+
+[proof.test]
+file = "tests/integration/ui.rs"
+symbol = "a_hand_edit_of_a_decision_and_a_commit_each_move_the_stamp_and_the_index_cache_does_not"
+
+[accepted_text]
 choice = "The change stamp hashes the path, length and mtime of each graph file and file the walk takes, the path alone of each other file it reaches, never .state/, with HEAD and the git index"
 reason = "The stamp only says that something moved, so the metadata of a file is enough and its bytes are never read. A file the walk reaches and does not take is folded by its path alone, so the page sees one come or go in map, and a write to an asset neither moves the stamp nor costs a look-up. The index cache is in .state/, so a write of the cache does not move the stamp. The store runs no git command, so commands runs git::head_and_index for the stamp. No repository, an unborn branch and a failing git are each a stated value, never a refusal. Other worktrees are not hashed."
 alternatives = [
@@ -7,17 +31,8 @@ alternatives = [
     "Hash the bytes of the files: every request would read the whole tree",
     "Hash the metadata of every file the walk reaches: a write to any asset moves the stamp, every open page reads its places again, and each poll looks up every asset",
 ]
-status = "accepted"
 accepted_via = "ui"
-origin = "only map lists the files the walk reaches and does not take, which import nothing"
-created = "2026-11-30T23:48:56.030839609Z"
-anchors = [
-    { file = "src/commands/ui/route.rs", symbol = "stamp_of" },
-    { file = "src/git/revisions.rs", symbol = "head_and_index" },
-    { file = "src/store/format/load.rs", symbol = "Store::graph_files" },
-    { file = "src/tools/stamp.rs", symbol = "stamp" },
-]
 
-[proof.test]
+[accepted_text.proof.test]
 file = "tests/integration/ui.rs"
 symbol = "a_hand_edit_of_a_decision_and_a_commit_each_move_the_stamp_and_the_index_cache_does_not"
