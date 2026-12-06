@@ -85,6 +85,25 @@ fn the_queue_ranks_each_decision_by_one_rule_of_its_order() {
     assert_golden("status_queue.json", &json);
 }
 
+/// The text lists by component as many components as it counts: the
+/// project-wide decisions are on a line of their own, no component.
+#[test]
+fn the_text_lists_by_component_as_many_components_as_it_counts() {
+    let project = ranked_once();
+
+    let text = trurlic_ok(project.path(), &["status"]);
+
+    let lines = || text.lines();
+    let counted = lines().find_map(|line| line.strip_prefix("components: "));
+    let rows = lines().skip_while(|&line| line != "by component:").skip(1);
+    let rows = rows.take_while(|line| line.starts_with("  ")).count();
+    assert_eq!(counted, Some(rows.to_string().as_str()), "{text}");
+    assert!(
+        lines().any(|line| line == "project-wide: 2 (1 proposed)"),
+        "{text}"
+    );
+}
+
 /// A revision of an accepted decision's reason alone is listed in the
 /// queue by the field it changes, its choice shown once, in the text and
 /// in the JSON.

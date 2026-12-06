@@ -841,9 +841,16 @@ export type MapSearchResult = {
   /** The page's hits, in rank: by `match`, the better first, then the shorter path, then the path's bytes; then a node before a definition, definitions by file, lines and kind. */
   hits: Array<{
     /** Present on a node's hit alone: its address, `node` of a level. */
-    address?: string;
+    address: string;
+    definition?: never;
+    /** A node's kind, as a level names it, or `definition`, with the key `definition`. */
+    kind: "directory" | "file" | "missing" | "definition";
+    /** `exact_name`: its name is the query; `name_prefix`: its name starts with it; `path_substring`: its path holds it. A node's path is its address and its name the address's last segment; a definition's path is its segments joined by `::` and its name the last of them. */
+    match: "exact_name" | "name_prefix" | "path_substring";
+  } | {
+    address?: never;
     /** Present on a hit of kind `definition` alone. */
-    definition?: {
+    definition: {
       /** Its file's address, `file` of a frame. */
       file: string;
       /** The first line of its span: where its file's frame shows it. */

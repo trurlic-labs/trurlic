@@ -11,7 +11,7 @@ use serde_json::{Map, Value};
 
 use crate::Result;
 use crate::console::out;
-use crate::store::{Removal, RemovalKind, visible};
+use crate::store::{PROJECT_COMPONENT, Removal, RemovalKind, visible};
 use crate::tools::{
     AnchorCounts, Cut, LintItem, OriginCount, PairCounts, Part, PatternCounts, QualityCounts,
     QueueCounts, QueueItem, Report, STATUS, ToolError, shell,
@@ -86,8 +86,19 @@ fn print(report: &Report, origin: Option<&str>) -> Result<()> {
         out!("not in canonical form: {}", counts.non_canonical)?;
     }
     if let Some(components) = &report.components {
+        let (wide, named): (Vec<_>, Vec<_>) = components
+            .items
+            .iter()
+            .partition(|row| row.name == PROJECT_COMPONENT);
+        for row in wide {
+            out!(
+                "project-wide: {} ({} proposed)",
+                row.decisions,
+                row.proposed
+            )?;
+        }
         out!("by component:")?;
-        for row in &components.items {
+        for row in named {
             let (name, decisions, proposed) = (&row.name, row.decisions, row.proposed);
             out!("  {name}: {decisions} ({proposed} proposed)")?;
         }

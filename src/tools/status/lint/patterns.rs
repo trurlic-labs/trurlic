@@ -224,6 +224,12 @@ impl<'s> Reading<'s> {
         wanted.get(at).copied()
     }
 
+    /// The decisions the patterns want, by name: every one a page's `next`
+    /// may name.
+    pub(super) fn wanted(&self) -> impl Iterator<Item = &'s str> {
+        self.reach.wanted.iter().copied()
+    }
+
     /// The decision of the first finding past those the pass kept, when
     /// the patterns read a page: where its listing ends at the most.
     pub(super) fn page_end(&self) -> Option<&'s str> {
@@ -497,6 +503,65 @@ mod tests {
             Patterns::of(Some(Section::Queue), Some("d1")),
             Patterns::NotAsked
         );
+    }
+
+    /// Names of a thousand bytes, which a load lists past the write's
+    /// limit: a walk of the lint section from `next` to `next` keeps every
+    /// page within the budget uncut and lists each decision's findings on
+    /// one page.
+    #[test]
+    fn the_lint_section_pages_past_names_longer_than_a_write_allows() {
+        use crate::budget::MAX_TOOL_RESULT_BYTES;
+        use crate::store::testing::{empty_state, sample_decision, setup_store};
+        use crate::store::{DecisionField, Level, Pattern, Quality};
+        use crate::tools::result::ToolResult;
+
+        let tmp = TempDir::new().unwrap();
+        let store = setup_store(tmp.path());
+        let mut state = empty_state();
+        state.project.quality = Quality {
+            patterns: vec![Pattern {
+                pattern: "^".into(),
+                fields: [DecisionField::Choice].into(),
+                level: Level::Warn,
+                message: "M".into(),
+            }],
+            ..Quality::default()
+        };
+        let names: Vec<String> = (0..100)
+            .map(|index| format!("n{index:03}-{}", "\u{1d51e}".repeat(250)))
+            .collect();
+        for name in &names {
+            let mut decision = sample_decision("project");
+            decision.alternatives = vec!["None".into()];
+            state.decisions.insert(name.clone(), decision);
+        }
+        let mut listed = Vec::new();
+        let mut from: Option<String> = None;
+        loop {
+            let arguments = StatusArgs {
+                section: Some(Section::Lint),
+                origin: None,
+                from: from.clone(),
+                name: None,
+            };
+            let report = to_value(&status(&store, &state, arguments).unwrap());
+            let text = ToolResult::structured(report).text().to_owned();
+            assert!(text.len() <= MAX_TOOL_RESULT_BYTES, "{}", text.len());
+            let page: Value = serde_json::from_str(&text).unwrap();
+            assert!(page.get("truncated").is_none(), "{}", page["truncated"]);
+            let items = page["lint"]["items"].as_array().unwrap();
+            let quality = items.iter().filter(|item| item["kind"] == "quality");
+            let decisions = quality.map(|item| item["decision"].as_str().unwrap());
+            // Each decision by its first four bytes, `n` and its index.
+            listed.extend(decisions.map(|name| name[..4].to_owned()));
+            let next = &page["counts"]["lint"]["patterns"]["next"];
+            let Some(next) = next.as_str() else { break };
+            from = Some(next.to_owned());
+        }
+        listed.dedup();
+        let names: Vec<&str> = names.iter().map(|name| &name[..4]).collect();
+        assert_eq!(listed, names);
     }
 
     /// `[quality]` at its bounds: every limit set, and the most patterns,

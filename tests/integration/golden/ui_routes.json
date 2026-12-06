@@ -2769,6 +2769,18 @@
           "description": "The page's hits, in rank: by `match`, the better first, then the shorter path, then the path's bytes; then a node before a definition, definitions by file, lines and kind.",
           "items": {
             "additionalProperties": false,
+            "oneOf": [
+              {
+                "required": [
+                  "address"
+                ]
+              },
+              {
+                "required": [
+                  "definition"
+                ]
+              }
+            ],
             "properties": {
               "address": {
                 "description": "Present on a node's hit alone: its address, `node` of a level.",

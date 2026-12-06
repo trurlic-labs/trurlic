@@ -68,9 +68,7 @@ impl<T> Listed<T> {
     /// grow by beside its items: its `next`, the longest `decision` of an
     /// item.
     pub(crate) fn next_reserve(&self, decision: impl Fn(&T) -> &str) -> usize {
-        let names = self.items.iter();
-        let longest = names.map(|item| json_len(&Value::from(decision(item))));
-        r#","next":"#.len() + longest.max().unwrap_or(0)
+        next_bytes(self.items.iter().map(decision))
     }
 
     /// The page of a section paged by decision, its items from the first
@@ -96,6 +94,13 @@ impl<T> Listed<T> {
         };
         (part, filled.left)
     }
+}
+
+/// The bytes a page's `next` takes beside its counts where it names the
+/// longest of `names`: `,"next":` and the name as JSON.
+pub(crate) fn next_bytes<'n>(names: impl Iterator<Item = &'n str>) -> usize {
+    let longest = names.map(|name| json_len(&Value::from(name))).max();
+    r#","next":"#.len() + longest.unwrap_or(0)
 }
 
 /// The items of a section that fit, out of `total`.

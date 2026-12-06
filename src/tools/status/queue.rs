@@ -235,8 +235,8 @@ fn start(items: &[QueueItem], from: Option<&str>) -> Outcome<usize> {
     let at = items.iter().position(|item| item.decision == from);
     at.ok_or_else(|| {
         let message = format!(
-            "`{from}` waits for no answer in the queue: the graph changed since the page \
-             that named it, so read the queue again from its start, without `from`"
+            "`{from}` names no decision of the queue: `from` takes a page's `next`, and \
+             without it the queue is read from its start"
         );
         ToolError::invalid("from", message)
     })
@@ -613,15 +613,18 @@ mod tests {
         }
     }
 
+    /// The refusal says what is so of `from`: it names no decision of the
+    /// queue.
     #[test]
     fn a_page_from_a_decision_outside_the_queue_is_refused_naming_it() {
         let refused = queue(&ranked_once(), None, Some("user")).err().unwrap();
 
         let payload = serde_json::to_value(&refused).unwrap();
         assert_eq!(payload["field"], "from");
+        let message = payload["message"].as_str().unwrap();
         assert!(
-            payload["message"].as_str().unwrap().contains("`user`"),
-            "{payload}"
+            message.starts_with("`user` names no decision of the queue"),
+            "{message}"
         );
     }
 }

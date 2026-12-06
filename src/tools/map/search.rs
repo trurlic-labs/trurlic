@@ -176,6 +176,7 @@ impl Output for Hit {
         let own = "Present on a hit of kind `definition` alone.";
         let kind = Nested::<HitDefinition>::new();
         fields.optional("definition", own, &kind, |hit| hit.definition.as_ref());
+        fields.one_of(&["address", "definition"]);
     }
 }
 

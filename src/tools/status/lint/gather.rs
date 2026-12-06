@@ -4,9 +4,8 @@
 //! at a decision's boundary.
 
 use crate::lint::quality::{self, Found};
-use crate::store::limits::MAX_NAME_BYTES;
 use crate::store::{Bar, Decision, ProjectState, Shortfall};
-use crate::tools::part::{Listed, Part};
+use crate::tools::part::{Listed, Part, next_bytes};
 use crate::tools::spec::output::{Count, Nested};
 use crate::tools::spec::{Output, Shown};
 
@@ -51,10 +50,13 @@ pub(super) struct Page<'s> {
 
 impl LintItems<'_> {
     /// The bytes the counts of a page may grow by once the budget cuts its
-    /// listing: a `next` and why, beside the counts the frame measured.
+    /// listing: a `next`, naming the longest decision the patterns want,
+    /// and why, beside the counts the frame measured.
     pub(in crate::tools::status) fn reserve(&self) -> usize {
-        self.page.as_ref().map_or(0, |_| {
-            MAX_NAME_BYTES + r#","next":"","why":"work_limit","more":"""#.len() + PAGE_MORE.len()
+        self.page.as_ref().map_or(0, |page| {
+            next_bytes(page.reading.wanted())
+                + r#","why":"work_limit","more":"""#.len()
+                + PAGE_MORE.len()
         })
     }
 }
