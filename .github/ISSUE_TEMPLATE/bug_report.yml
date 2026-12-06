@@ -13,7 +13,7 @@ body:
     attributes:
       label: Trurlic version
       description: Output of `trurlic --version`.
-      placeholder: "trurlic 0.4.0"
+      placeholder: "trurlic 0.4.1"
     validations:
       required: true
 
