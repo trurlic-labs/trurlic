@@ -5,7 +5,8 @@ alternatives = [
     "Leave a path led by the package's own name unknown: each package with a library and a binary would leave its rules undecided",
     "Read the library's name only from the package name: a separate lib.name would make every path it leads name nothing",
 ]
-status = "proposed"
+status = "accepted"
+accepted_via = "ui"
 origin = "a 2015-edition crate's paths are read as edition 2015 reads them"
 created = "2026-12-02T16:14:01.293502299Z"
 anchors = [
@@ -18,18 +19,5 @@ anchors = [
 ]
 
 [proof.test]
-file = "src/code/facts/rules/names.rs"
-symbol = "tests::a_name_no_scope_binds_names_the_dependency_its_package_spells_so"
-
-[accepted_text]
-choice = "A first name that no scope binds names the package's library by its lib name, a normal or build path dependency by its key, else no node"
-reason = "A module names another crate of a workspace by a path, and a rule that missed it would hold falsely. The library's name is lib.name, else the package name with each - as _. A dependency keyed std or core comes before the sysroot crate, as in rustc. An extern crate at a target's root binds its name in every module. A library whose lib.path is not src/lib.rs leaves its node unknown."
-alternatives = [
-    "Leave a path led by the package's own name unknown: each package with a library and a binary would leave its rules undecided",
-    "Read the library's name only from the package name: a separate lib.name would make every path it leads name nothing",
-]
-accepted_via = "elicitation"
-
-[accepted_text.proof.test]
 file = "src/code/facts/rules/names.rs"
 symbol = "tests::a_name_no_scope_binds_names_the_dependency_its_package_spells_so"

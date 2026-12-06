@@ -5,7 +5,8 @@ alternatives = [
     "A second read of the tree for the rules: check then walks the code root and indexes every file twice",
     "Build the code tree on every check: a graph with no rule then pays for the places, links and names of every file",
 ]
-status = "proposed"
+status = "accepted"
+accepted_via = "ui"
 origin = "an unresolved anchor names only the change that removed the file at its path"
 created = "2026-12-02T16:51:39.511894250Z"
 anchors = [
@@ -14,12 +15,3 @@ anchors = [
     { file = "src/sources/anchors/findings.rs", symbol = "rules_in" },
     { file = "src/sources/anchors/findings.rs", symbol = "tree_rules" },
 ]
-
-[accepted_text]
-choice = "check judges every rule in one code tree built from the read of its anchor findings, and builds no tree when no decision has a rule"
-reason = "A rule needs the index of every walked file, and the anchor findings read those files already. The tree for the rules reads no level edges and no links, because a rule's judgment reads neither. A graph with no anchor and no rule reads no file. The rules section of status reads only the walk, runs no git, and reads no file when no decision has a rule."
-alternatives = [
-    "A second read of the tree for the rules: check then walks the code root and indexes every file twice",
-    "Build the code tree on every check: a graph with no rule then pays for the places, links and names of every file",
-]
-accepted_via = "elicitation"

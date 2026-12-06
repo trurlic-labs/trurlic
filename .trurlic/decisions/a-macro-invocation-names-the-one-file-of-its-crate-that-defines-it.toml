@@ -8,7 +8,8 @@ alternatives = [
     "Read a macro's path as any path's: crate::name! beside a module or function of the name names their file, never the macro's",
     "Leave every bare invocation unknown in a crate with any file unread: a module without #[macro_use] keeps its macros to itself, so its rules would be undecided for nothing",
 ]
-status = "proposed"
+status = "accepted"
+accepted_via = "ui"
 origin = "a macro's path names a macro, an unread #[macro_use] module leaves bare invocations unknown, and a file's own macro hides only the invocations its textual scope reaches"
 created = "2026-12-05T19:40:09.711392501Z"
 anchors = [

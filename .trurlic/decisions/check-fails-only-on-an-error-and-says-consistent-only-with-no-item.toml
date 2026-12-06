@@ -5,7 +5,8 @@ alternatives = [
     "Print consistent when only notes remain: a pending anchor hides behind that line",
     "Fail on an unresolved or pending anchor too: a proposed decision can anchor code that is not written yet",
 ]
-status = "proposed"
+status = "accepted"
+accepted_via = "ui"
 origin = "a missing anchor of a decision never accepted is unresolved, accept's refusal included"
 created = "2026-11-24T10:39:08.594384541Z"
 anchors = [
@@ -19,18 +20,5 @@ depends_on = [
 ]
 
 [proof.test]
-file = "tests/integration/rules.rs"
-symbol = "check_reports_every_finding_of_the_rules_by_severity"
-
-[accepted_text]
-choice = "check exits 1 only when its verdict has an error, and prints that the graph is consistent only when the verdict has no item"
-reason = "check is the gate before a commit. lint gives each finding its severity, and Error::CheckFailed counts the errors. A warning or a note never fails check, because a hand edit or a decision on code not yet written must not block a commit. A note needs no action, but the consistent line never hides it."
-alternatives = [
-    "Fail on a planned or pending anchor too: a proposed decision can anchor code that is not written yet",
-    "Print consistent when only notes remain: a pending anchor hides behind that line",
-]
-accepted_via = "elicitation"
-
-[accepted_text.proof.test]
 file = "tests/integration/rules.rs"
 symbol = "check_reports_every_finding_of_the_rules_by_severity"

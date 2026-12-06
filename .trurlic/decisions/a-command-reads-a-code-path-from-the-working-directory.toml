@@ -6,7 +6,8 @@ alternatives = [
     "Canonicalize a path against the file system: a file not yet written has no canonical path, and a symlink can lead out of the code root",
     "Refuse an absolute path in a tool: an agent that holds absolute paths is refused for a path under the root",
 ]
-status = "proposed"
+status = "accepted"
+accepted_via = "ui"
 origin = "a command reads a path under a code root not in UTF-8, and the code root as a directory"
 created = "2026-12-06T08:49:22.937097346Z"
 anchors = [

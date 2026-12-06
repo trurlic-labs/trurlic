@@ -6,7 +6,8 @@ alternatives = [
     "Any cfg that mentions test: cfg(any(test, feature)) builds into a release with the feature",
     "Test places as code for each language: each new language then needs new code",
 ]
-status = "proposed"
+status = "accepted"
+accepted_via = "ui"
 origin = "a use's first name leads as its crate's edition reads it, and a cfg_attr path is read in every string form and as test code where only a test builds it"
 created = "2026-11-24T10:33:26.877207089Z"
 anchors = [
@@ -18,19 +19,5 @@ anchors = [
 ]
 
 [proof.test]
-file = "src/code/parse/language/row.rs"
-symbol = "tests::a_test_place_is_a_directory_anywhere_above_or_a_file_name"
-
-[accepted_text]
-choice = "Test code is code under a test attribute, #[bench] or a test-only cfg, a Rust file under tests/ or declared only by test code, and a file at its language's test places"
-reason = "A diff review leaves tests out of the uncovered code, and a rule judges only code outside tests, so each definition has a role. A cfg marks test code only when it is true only under test. A Rust file's role comes from the mod walk over the targets, so a module named tests under src is test code only when test code declares it. A file's bytes do not say whether a runner collects it, so each other language lists its test places as data in its row."
-alternatives = [
-    "Mark test code by a tests segment anywhere in the path: a module named tests under src is not always test code",
-    "Any cfg that mentions test: cfg(any(test, feature)) builds into a release with the feature",
-    "Test places as code for each language: each new language then needs new code",
-]
-accepted_via = "elicitation"
-
-[accepted_text.proof.test]
 file = "src/code/parse/language/row.rs"
 symbol = "tests::a_test_place_is_a_directory_anywhere_above_or_a_file_name"

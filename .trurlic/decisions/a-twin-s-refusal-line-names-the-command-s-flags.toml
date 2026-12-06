@@ -6,7 +6,8 @@ alternatives = [
     "A CLI text beside the tool's text in each refusal: two texts a refusal, which drift apart",
     "Keep the tool's names on the command line: a user cannot find files[0] or from_position in --help",
 ]
-status = "proposed"
+status = "accepted"
+accepted_via = "ui"
 origin = "a refusal's message is built of text and the arguments it names"
 created = "2026-12-06T09:01:43.029827928Z"
 anchors = [

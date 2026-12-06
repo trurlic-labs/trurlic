@@ -5,7 +5,8 @@ alternatives = [
     "Answer a miss by names with an empty result and exit 0: the two selectors of one tool disagree on a miss, and a typo reads as done",
     "Refuse names when any one of them waits for nothing: one stale name in a list would hold back the answers to the rest",
 ]
-status = "proposed"
+status = "accepted"
+accepted_via = "ui"
 origin = "the command line speaks in flags"
 created = "2026-12-06T09:01:43.029827928Z"
 anchors = [

@@ -6,7 +6,8 @@ alternatives = [
     "Hash the whole file for a file-only anchor: each edit to the file touches the decision",
     "A directory resolves wherever it exists on disk: one a deletion left holding only __pycache__ resolves in this work tree, and not in a clone or at the commit gate",
 ]
-status = "proposed"
+status = "accepted"
+accepted_via = "ui"
 origin = "an anchor finding names the spellings that fix it"
 created = "2026-11-24T09:45:08.417022803Z"
 anchors = [
@@ -25,12 +26,3 @@ anchors = [
 [proof.test]
 file = "src/sources/diff/held.rs"
 symbol = "tests::a_directory_left_with_only_passed_over_files_resolves_on_neither_side"
-
-[accepted_text]
-choice = "An anchor resolves to one Resolution, a variant for each cause; a file-only anchor resolves when its path exists and has no span and no hash"
-reason = "Each cause needs a different fix, so no outcome is folded into another. A file that the index cannot read is Unindexable with its fault, not SymbolMissing, because the anchor can be right. An anchor resolves against the code root of the calling tree, so a linked worktree judges it by its own files. A file-only anchor has no hash, so an edit to its file does not touch its decision."
-alternatives = [
-    "Fold every failure into one stale outcome: a missing file, an unreadable file and a symbol that needs a qualifier need different fixes",
-    "Hash the whole file for a file-only anchor: each edit to the file touches the decision",
-]
-accepted_via = "elicitation"

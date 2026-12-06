@@ -8,7 +8,8 @@ alternatives = [
     "Trust that only accept writes an accepted text: a status set by hand or an accepted choice rewritten in place passes check, the gate and the review in silence",
     "Under tracked, refuse an accepted text that is neither the accepted nor the proposed text of the side before: a revision recorded and accepted within one change writes that same diff, so the owner's own accept would be refused",
 ]
-status = "proposed"
+status = "accepted"
+accepted_via = "ui"
 origin = "a repair of an accepted proof's test is no acceptance in a review"
 created = "2026-12-03T13:29:16.150608720Z"
 anchors = [
@@ -26,21 +27,5 @@ depends_on = [
 ]
 
 [proof.test]
-file = "tests/integration/review_graph.rs"
-symbol = "a_tracked_graph_lists_each_accepted_change_with_its_restore"
-
-[accepted_text]
-choice = "review lists first each accepted decision the change revised, removed, merged or deleted, and each accepted text it holds that the side before did not, with the command that restores the side before"
-reason = "A change of accepted text undoes or forges the owner's agreement, so the review lists it first: a proposal that replaces accepted text, an accepted file deleted with no [removal], and an acceptance. Under tracked the project's diff holds an accept as it holds a hand edit, so each accepted text the side before held under no name, as a rename carries one, is listed as accepted and refuses nothing; a shared graph's history tells them apart, so there only one a hand edit wrote is listed, as accepted_by_hand. An origin narrows what waits; a deleted file and an acceptance record none, as an accept records none, so every origin lists them: a hidden loss is the worse error. trurlic accept, answered reject, undoes a proposal; git restore brings back a file from the placement's repository, and a file the side before lacked is deleted."
-alternatives = [
-    "Leave them to the revised and removed items of the interdiff: the loss of accepted text would be one mark among every change",
-    "Restore them from review: a review reports and writes nothing, and only the owner's answer changes accepted text",
-    "List every waiting change of accepted text: a review reports one change, and the queue lists what waits",
-    "Trust that only accept writes an accepted text: a status set by hand or an accepted choice rewritten in place passes check, the gate and the review in silence",
-    "Under tracked, refuse an accepted text that is neither the accepted nor the proposed text of the side before: a revision recorded and accepted within one change writes that same diff, so the owner's own accept would be refused",
-]
-accepted_via = "ui"
-
-[accepted_text.proof.test]
 file = "tests/integration/review_graph.rs"
 symbol = "a_tracked_graph_lists_each_accepted_change_with_its_restore"

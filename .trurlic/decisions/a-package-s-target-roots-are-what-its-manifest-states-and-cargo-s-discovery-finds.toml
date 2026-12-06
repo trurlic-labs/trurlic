@@ -6,7 +6,8 @@ alternatives = [
     "Run cargo metadata for the targets: the index runs no process, and a tree in mid-edit may not build",
     "No root for an unread manifest: every file of its crate would go unreached while the manifest is being edited",
 ]
-status = "proposed"
+status = "accepted"
+accepted_via = "ui"
 origin = "a 2015-edition crate's paths are read as edition 2015 reads them"
 created = "2026-12-05T19:48:29.563151222Z"
 anchors = [

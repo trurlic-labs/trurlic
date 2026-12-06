@@ -6,7 +6,8 @@ alternatives = [
     "Answers as arguments of the accept tool: an ordinary agent call could then answer with no form shown to anyone",
     "A write of the page's own: the keys, the unresolved refusal and the result would exist twice and become different",
 ]
-status = "proposed"
+status = "accepted"
+accepted_via = "ui"
 origin = "a missing anchor of a decision never accepted is unresolved, accept's refusal included"
 created = "2026-12-03T14:17:09.555546357Z"
 anchors = [
@@ -19,19 +20,5 @@ depends_on = [
 ]
 
 [proof.test]
-file = "src/tools/accept/given.rs"
-symbol = "tests::answers_given_by_key_are_one_write_and_a_preference_is_returned_as_a_prompt"
-
-[accepted_text]
-choice = "The page sends the owner's answers through accept::given as data, each with the text key it showed, to the same write that a form's answers use"
-reason = "The page shows each question itself, so it fills no form. accept::given is the only entry for answers as data, and only the route /api/accept calls it. It reads the questions as accept does, so it refuses an unknown name, a name with nothing waiting and a faulty text by name. given refuses the whole call on a malformed answer before it compares a key. The write compares each key under its lock, so an answer to a changed text is refused."
-alternatives = [
-    "An Owner that the page fills by matching each form to an answer it sent: the page asked already, and such a form asks nothing",
-    "A write of the page's own: the keys, the planned refusal and the result would exist twice and become different",
-    "Answers as arguments of the accept tool: an ordinary agent call could then answer with no form shown to anyone",
-]
-accepted_via = "elicitation"
-
-[accepted_text.proof.test]
 file = "src/tools/accept/given.rs"
 symbol = "tests::answers_given_by_key_are_one_write_and_a_preference_is_returned_as_a_prompt"

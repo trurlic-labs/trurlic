@@ -8,7 +8,8 @@ alternatives = [
     "Build every child's record before the page is cut: each call then builds the module path of every child of the level, which grows with the square of a deep chain of modules",
     "Build the records of as many children as a page could hold before the page is cut: a page of deep module paths that lists three children still builds a hundred records",
 ]
-status = "proposed"
+status = "accepted"
+accepted_via = "ui"
 origin = "a map level built for its page"
 created = "2026-11-28T00:39:42.663158794Z"
 anchors = [
@@ -22,19 +23,5 @@ anchors = [
 ]
 
 [proof.test]
-file = "src/tools/map/page.rs"
-symbol = "tests::every_level_of_this_repository_pages_within_the_budget_each_child_once"
-
-[accepted_text]
-choice = "A map page lists a level's children from the child that from names while they fit, and next names the first child left out"
-reason = "A level can have thousands of files, so it is split into pages, and the generic truncation never cuts a page. A from that names no child of the level is refused as invalid_argument. A child's edges are in its own record, so they page with it. A child too large for a page alone is listed with its lists left out and counted, its forbidden edges kept first. A child too large even so is counted in too_large. Every page gives the holder."
-alternatives = [
-    "A page number: a file added between two calls moves every later page",
-    "Only the edges between the children of one page: an edge between children of two pages is never listed",
-    "Cut a large child's edges to a prefix: a partial list reads as the whole list, and an empty list with its count does not",
-]
-accepted_via = "elicitation"
-
-[accepted_text.proof.test]
 file = "src/tools/map/page.rs"
 symbol = "tests::every_level_of_this_repository_pages_within_the_budget_each_child_once"

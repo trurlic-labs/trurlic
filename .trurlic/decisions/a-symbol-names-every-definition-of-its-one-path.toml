@@ -5,7 +5,8 @@ alternatives = [
     "Ambiguous for every symbol that names several definitions: cfg twins and a field with its getter could have no anchor",
     "Resolve an ambiguous symbol to its first definition: the order of a file does not tell which definition the decision means",
 ]
-status = "proposed"
+status = "accepted"
+accepted_via = "ui"
 origin = "an anchor finding names the spellings that fix it"
 created = "2026-11-25T16:09:32.096681384Z"
 anchors = [
@@ -20,18 +21,5 @@ depends_on = [
 ]
 
 [proof.test]
-file = "src/sources/read/tests.rs"
-symbol = "a_symbol_of_one_path_resolves_to_each_of_its_definitions_with_one_hash"
-
-[accepted_text]
-choice = "A symbol names the definitions of its whole path, else of each path it ends; one path resolves to all its spans and one hash, several are Ambiguous(n)"
-reason = "If only suffixes matched, no spelling could name a module-level open apart from Store::open, so the whole path wins. The definitions of one path are one thing that no spelling can split: cfg twins, a field and its getter, a key of each element of an array. The hash is over the members' hashes in hash order, so twins that swap places change nothing. A symbol of several paths is Ambiguous, never resolved to the first."
-alternatives = [
-    "Ambiguous for every symbol that names several definitions: cfg twins and a field with its getter could have no anchor",
-    "Resolve an ambiguous symbol to its first definition: the order of a file does not tell which definition the decision means",
-]
-accepted_via = "elicitation"
-
-[accepted_text.proof.test]
 file = "src/sources/read/tests.rs"
 symbol = "a_symbol_of_one_path_resolves_to_each_of_its_definitions_with_one_hash"

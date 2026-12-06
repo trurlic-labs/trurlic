@@ -7,7 +7,8 @@ alternatives = [
     "A command or tool of its own: map already pages a file's items, and a second surface repeats its paging",
     "null for such a child's count: a directory that mixes languages loses the count of the imports it reads, and no output schema holds null",
 ]
-status = "proposed"
+status = "accepted"
+accepted_via = "ui"
 origin = "only map lists the files the walk reaches and does not take, which import nothing"
 created = "2026-12-05T20:08:30.744740427Z"
 anchors = [

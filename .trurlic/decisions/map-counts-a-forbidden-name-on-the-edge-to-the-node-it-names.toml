@@ -5,7 +5,8 @@ alternatives = [
     "Count a forbidden name on the edge its import resolves to: a name read through a re-export then draws on the edge to the defining file, which the rule allows",
     "Mark every node of an undecided rule undecided: one unread script then marks each module the rule judges",
 ]
-status = "proposed"
+status = "accepted"
+accepted_via = "ui"
 origin = "an undecided rule lists each name it cannot judge at its file and line, and a name whose every cfg twin a rule forbids breaks it"
 created = "2026-12-02T19:36:50.047751648Z"
 anchors = [
@@ -17,12 +18,3 @@ anchors = [
 depends_on = [
     "only-the-governing-rule-of-a-decision-ever-accepted-fails-check",
 ]
-
-[accepted_text]
-choice = "map counts a forbidden name on the edge to the child whose node the name names, not on the edge its import resolves to"
-reason = "The page computes no fact, so what a broken rule draws on a level is a field of map --json, and it must agree with check. Ruled::of judges only the rules that bind, once a call. A name read through a re-export counts on the edge to the node it names, so an edge can have forbidden_names and no import. Each child at either end of such an edge lists its first MAX_FORBIDDEN_DECISIONS decisions. A child is undecided when a node of undecided_nodes lies at or under it."
-alternatives = [
-    "Count a forbidden name on the edge its import resolves to: a name read through a re-export then draws on the edge to the defining file, which the rule allows",
-    "Mark every node of an undecided rule undecided: one unread script then marks each module the rule judges",
-]
-accepted_via = "elicitation"

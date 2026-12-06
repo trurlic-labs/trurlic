@@ -7,7 +7,8 @@ alternatives = [
     "Count the unknown names by Cause alone: nobody can find the name that keeps a rule undecided",
     "Leave a name of one of several files unknown: a rule that allows none of them would stay undecided, though every build breaks it",
 ]
-status = "proposed"
+status = "accepted"
+accepted_via = "ui"
 origin = "only map lists the files the walk reaches and does not take, which import nothing"
 created = "2026-12-02T16:14:01.293502299Z"
 anchors = [
@@ -20,18 +21,5 @@ anchors = [
 ]
 
 [proof.test]
-file = "src/code/facts/rules/rule.rs"
-symbol = "tests::a_name_the_resolver_cannot_tell_leaves_a_rule_undecided"
-
-[accepted_text]
-choice = "A rule is undecided, never held, where a name under a judged node has no node the facts can tell; each such name is counted by Cause"
-reason = "A verdict of held means that nothing under the node names a forbidden node, so a name that the facts cannot place keeps the rule from holding without breaking it. A refused source file, a file of a language whose imports are not read and an unread manifest make all their names unknown. A glob or macro name of another file's module names that module, so the rule can judge it. A file of a kind with no resolver names nothing."
-alternatives = [
-    "Undecided wherever an import does not resolve: glob and macro names would leave most rules undecided while their node is known",
-    "Skip a source file that has no index: a rule would hold over a node whose names the facts never read",
-]
-accepted_via = "elicitation"
-
-[accepted_text.proof.test]
 file = "src/code/facts/rules/rule.rs"
 symbol = "tests::a_name_the_resolver_cannot_tell_leaves_a_rule_undecided"

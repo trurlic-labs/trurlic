@@ -8,7 +8,8 @@ alternatives = [
     "A removal that asks first ranks with the decisions that ask first: Review draws every removal in one section, so j and k would leave that section and come back",
     "The page sorts the items, or groups and counts them by their flags: its rank or count can differ from what the CLI and an agent get, and a revision that asks first would count under two chips",
 ]
-status = "proposed"
+status = "accepted"
+accepted_via = "ui"
 origin = "each item of the queue names the group it ranks in, and the queue's counts are its groups'"
 created = "2026-11-30T22:06:19.383811788Z"
 anchors = [
@@ -29,19 +30,5 @@ depends_on = [
 ]
 
 [proof.test]
-file = "tests/integration/status.rs"
-symbol = "the_queue_ranks_each_decision_by_one_rule_of_its_order"
-
-[accepted_text]
-choice = "status section queue lists what waits for the owner in one total order: asks first, revisions, removals, most direct dependents, oldest created, then name"
-reason = "The page computes no rank or count, so the order and every number are fields of one call. The order puts first what blocks agents: a decision that asks first, then a change of a rule already followed, then a removal. A dependent count is direct, so it matches the dependents that a decision's own page lists. A revision ranks by the created time of its first record, because the queue runs no git. The name breaks the last tie, so every machine gives the same order."
-alternatives = [
-    "Order only by created: a decision that blocks agents would wait behind every older local proposal",
-    "The page sorts and counts the items: its rank or count can differ from what the CLI and an agent get",
-    "Count dependents through the transitive closure of depends_on: the count would differ from the dependents that a page lists",
-]
-accepted_via = "elicitation"
-
-[accepted_text.proof.test]
 file = "tests/integration/status.rs"
 symbol = "the_queue_ranks_each_decision_by_one_rule_of_its_order"
