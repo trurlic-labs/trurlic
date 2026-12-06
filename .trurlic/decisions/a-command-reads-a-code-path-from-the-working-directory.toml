@@ -1,18 +1,18 @@
 component = "tools"
 choice = "A twin hands its tool each code path it is given, read from the working directory, as the path below the code root, and a tool reads an absolute path under the code root alike"
-reason = "A path typed in a subdirectory names the file there, as git reads it; an agent holds absolute paths. One function, below_code_root, reads a twin's path joined to the working directory, for brief's files, review's paths and path and map's node and frame, and an absolute path a call gives. It compares segments as the file system holds them, so a code root not in UTF-8 holds its paths; a path below the root not in UTF-8, which no anchor holds, is refused naming it. The read is lexical: . and .. are read as a shell reads them and no symlink is followed, so a file not yet written has a path, and an absolute path through a symlink to the root is refused as outside it. The root is ., which every anchor lies below. A relative path given to a tool stays relative to the code root."
+reason = "A path typed in a subdirectory names the file there, as git reads it; an agent holds absolute paths. One function, below_code_root, reads every code path, a twin's joined to the working directory and a tool's joined to the code root, for brief's files, review's paths and path and map's node and frame, so a tool and its twin read one path alike. It compares segments as the file system holds them, so a code root not in UTF-8 holds its paths; a path below the root not in UTF-8, which no anchor holds, is refused naming it. The read is lexical: . and .. are read as a shell reads them and no symlink is followed, so a file not yet written has a path, and an absolute path through a symlink to the root is refused as outside it. The root is ., which every anchor lies below."
 alternatives = [
     "Hand the tool the path joined to the working directory as text: a code root not in UTF-8 is no text, and every path under it is refused as outside the root",
     "Canonicalize a path against the file system: a file not yet written has no canonical path, and a symlink can lead out of the code root",
     "Refuse an absolute path in a tool: an agent that holds absolute paths is refused for a path under the root",
 ]
-status = "accepted"
-accepted_via = "ui"
-origin = "a command reads a path under a code root not in UTF-8, and the code root as a directory"
+status = "proposed"
+origin = "a tool reads a path below the code root as its command line twin does, ./, ./. and a trailing slash included"
 created = "2026-12-06T08:49:22.937097346Z"
 anchors = [
     { file = "src/commands/mod.rs", symbol = "from_cwd" },
     { file = "src/tools/spec/args.rs", symbol = "Fields::code_root" },
+    { file = "src/tools/spec/kinds.rs", symbol = "below" },
     { file = "src/tools/spec/kinds.rs", symbol = "below_code_root" },
     { file = "src/tools/spec/tool.rs", symbol = "ToolSpec::run_under" },
 ]
@@ -21,5 +21,19 @@ depends_on = [
 ]
 
 [proof.test]
+file = "tests/integration/brief.rs"
+symbol = "the_twin_reads_a_path_from_the_working_directory"
+
+[accepted_text]
+choice = "A twin hands its tool each code path it is given, read from the working directory, as the path below the code root, and a tool reads an absolute path under the code root alike"
+reason = "A path typed in a subdirectory names the file there, as git reads it; an agent holds absolute paths. One function, below_code_root, reads a twin's path joined to the working directory, for brief's files, review's paths and path and map's node and frame, and an absolute path a call gives. It compares segments as the file system holds them, so a code root not in UTF-8 holds its paths; a path below the root not in UTF-8, which no anchor holds, is refused naming it. The read is lexical: . and .. are read as a shell reads them and no symlink is followed, so a file not yet written has a path, and an absolute path through a symlink to the root is refused as outside it. The root is ., which every anchor lies below. A relative path given to a tool stays relative to the code root."
+alternatives = [
+    "Hand the tool the path joined to the working directory as text: a code root not in UTF-8 is no text, and every path under it is refused as outside the root",
+    "Canonicalize a path against the file system: a file not yet written has no canonical path, and a symlink can lead out of the code root",
+    "Refuse an absolute path in a tool: an agent that holds absolute paths is refused for a path under the root",
+]
+accepted_via = "ui"
+
+[accepted_text.proof.test]
 file = "tests/integration/brief.rs"
 symbol = "the_twin_reads_a_path_from_the_working_directory"

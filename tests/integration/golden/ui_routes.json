@@ -2933,14 +2933,12 @@
           "type": "string"
         },
         "path": {
-          "description": "With `section: \"hunks\"`, which needs it: the changed file whose hunks to give, relative to the code root or absolute under it.",
-          "minLength": 1,
+          "description": "With `section: \"hunks\"`, which needs it: the changed file whose hunks to give, read as `paths` reads a path; a directory, `.` among them, has none.",
           "type": "string"
         },
         "paths": {
-          "description": "Review only the changes at or under these paths, relative to the code root or absolute under it.",
+          "description": "Review only the changes at or under these paths, relative to the code root or absolute under it, `.` the code root, each read as `brief` reads `files`.",
           "items": {
-            "minLength": 1,
             "type": "string"
           },
           "maxItems": 100,

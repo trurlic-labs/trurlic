@@ -24,8 +24,7 @@ pub(crate) use hooks::{CommitGate, Hooks};
 pub(crate) use name::NameFault;
 pub(in crate::store) use name::name_fault;
 pub(in crate::store) use ownership::Ownership;
-pub(in crate::store) use path::path_fault;
-pub(crate) use path::{CODE_ROOT, PathFault};
+pub(crate) use path::{CODE_ROOT, PathFault, path_fault};
 pub(crate) use proof::{EdgeRule, Proof, ProofFault, ProofInput, ProofKind, RuleInput, TestInput};
 pub(crate) use quality::{DecisionField, Level, Pattern, Quality, WordRange};
 pub(crate) use schema::{

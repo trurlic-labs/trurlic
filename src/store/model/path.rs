@@ -63,7 +63,7 @@ impl fmt::Display for Character {
 
 /// Why `path` is refused by the one path grammar, if it is: relative to
 /// the code root, `/`-separated, with no `..`, empty or `.` segment.
-pub(in crate::store) fn path_fault(path: &str) -> Option<PathFault> {
+pub(crate) fn path_fault(path: &str) -> Option<PathFault> {
     let first = path.split('/').next().unwrap_or_default();
     if path.is_empty() {
         Some(PathFault::Empty)

@@ -85,8 +85,10 @@ impl Args for BriefArgs {
                 "The files, or directories, whose decisions to give: paths relative to the code \
                  root, `/`-separated, or absolute under it, which need not exist; \
                  `file::symbol` names its file, and `.` or the code root's own path the code \
-                 root. A leading `./` is dropped; a relative path's `..`, a backslash and a \
-                 path outside the code root are refused.",
+                 root. Each is read as a command reads a path from the code root: a `.` or \
+                 empty segment and a trailing `/` dropped, a `..` taking the segment before \
+                 it. Refused: a path outside the code root, and one no anchor's file can hold (a \
+                 backslash, a drive, a hidden character, past the bound of its bytes).",
                 &files,
             ),
             component: fields.optional(

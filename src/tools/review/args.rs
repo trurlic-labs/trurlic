@@ -146,13 +146,13 @@ fn code_paths(fields: &mut Fields<'_, '_>) -> (Option<Vec<String>>, Option<Strin
     let paths = fields.optional(
         "paths",
         "Review only the changes at or under these paths, relative to the code root or \
-         absolute under it.",
+         absolute under it, `.` the code root, each read as `brief` reads `files`.",
         &paths,
     );
     let path = fields.optional(
         "path",
         "With `section: \"hunks\"`, which needs it: the changed file whose hunks to give, \
-         relative to the code root or absolute under it.",
+         read as `paths` reads a path; a directory, `.` among them, has none.",
         &AnchorPath { code_root },
     );
     (paths, path)

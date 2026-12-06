@@ -2,7 +2,6 @@
 //! JSON value into its type, and each bounded kind holds its limit as a
 //! field.
 
-use std::borrow::Cow;
 use std::ffi::OsStr;
 use std::marker::PhantomData;
 use std::path::{Component, Path};
@@ -12,7 +11,7 @@ use serde_json::{Map, Value, json};
 use super::args::{Args, Fields, Kind, declared_schema, input_schema, parse, read_fields, schema};
 use super::invalid::{At, Fault, InvalidArgument};
 use crate::sources::{MAX_QUERY_BYTES, MIN_QUERY_BYTES, Query};
-use crate::store::{CODE_ROOT, normalize_path};
+use crate::store::{CODE_ROOT, path_fault};
 use crate::tools::message::Argument;
 use crate::tools::result::ToolError;
 
@@ -84,11 +83,10 @@ impl Kind for QueryText {
 }
 
 /// A file or a directory under the code root, in the one spelling an
-/// anchor holds, or the code root itself, [`CODE_ROOT`]: its parse is
-/// [`normalize_path`], the boundary, whose refusal is a [`Fault::Path`], so
-/// its bound is the normalized path's. An absolute path is first read as
-/// the path below `code_root` ([`below_code_root`]). The file need not
-/// exist.
+/// anchor holds, or the code root itself, [`CODE_ROOT`]: read as the path
+/// below `code_root` it names ([`below`]), then held to the anchor's path
+/// grammar ([`path_fault`]), whose refusal is a [`Fault::Path`], so its
+/// bound is that path's. The file need not exist.
 pub(crate) struct AnchorPath<'r> {
     /// [`Fields::code_root`].
     pub code_root: Option<&'r Path>,
@@ -98,25 +96,24 @@ impl Kind for AnchorPath<'_> {
     type Out = String;
 
     fn schema(&self) -> Map<String, Value> {
-        schema([("type", "string".into()), ("minLength", 1.into())])
+        schema([("type", "string".into())])
     }
 
     fn parse(&self, value: &Value, at: At<'_>) -> Result<String, InvalidArgument> {
         let text = value
             .as_str()
             .ok_or_else(|| InvalidArgument::new(at, Fault::Expected("a string")))?;
-        let path = absolute_below(text, self.code_root, at)?;
-        if path == CODE_ROOT {
-            return Ok(path.into_owned());
+        let path = below(text, self.code_root, at)?;
+        match path_fault(&path).filter(|_| path != CODE_ROOT) {
+            Some(fault) => Err(InvalidArgument::new(at, Fault::Path(fault))),
+            None => Ok(path),
         }
-        normalize_path(&path).map_err(|fault| InvalidArgument::new(at, Fault::Path(fault)))
     }
 }
 
 /// The address of a node of the code tree, its path from the code root
-/// or [`CODE_ROOT`] for the root, a [`Text`] of at most `max_bytes`. An
-/// absolute path is first read as the path below `code_root`
-/// ([`below_code_root`]).
+/// or [`CODE_ROOT`] for the root, a [`Text`] of at most `max_bytes`, read
+/// as the path below `code_root` it names ([`below`]).
 pub(crate) struct Address<'r> {
     pub max_bytes: usize,
     /// [`Fields::code_root`].
@@ -138,23 +135,19 @@ impl Kind for Address<'_> {
             max_bytes: self.max_bytes,
         }
         .parse(value, at)?;
-        let address = absolute_below(&text, self.code_root, at)?;
-        Ok(address.into_owned())
+        below(&text, self.code_root, at)
     }
 }
 
-/// `text` as a path from the code root: an absolute path under `code_root`
-/// as [`below_code_root`] reads it, any other text as it is.
-fn absolute_below<'t>(
-    text: &'t str,
-    code_root: Option<&Path>,
-    at: At<'_>,
-) -> Result<Cow<'t, str>, InvalidArgument> {
-    match code_root.filter(|_| text.starts_with('/')) {
-        Some(code_root) => below_code_root(code_root, Path::new(text))
-            .map(Cow::Owned)
+/// `text` as the path below `code_root` it names, read as a command reads
+/// a path it is given at the code root ([`below_code_root`]): an absolute
+/// path, or one relative to the root joined to it. With no code root, as
+/// in an object the arguments nest, `text` as it is.
+fn below(text: &str, code_root: Option<&Path>, at: At<'_>) -> Result<String, InvalidArgument> {
+    match code_root {
+        Some(code_root) => below_code_root(code_root, &code_root.join(text))
             .map_err(|fault| InvalidArgument::new(at, fault)),
-        None => Ok(Cow::Borrowed(text)),
+        None => Ok(text.to_owned()),
     }
 }
 
@@ -873,12 +866,12 @@ mod tests {
         }
     }
 
-    /// Under a code root an absolute path reads as the path below the
-    /// root, its `.` and `..` segments read as a shell reads them, the
-    /// root's own as `.`, which names the root as a relative path too; a
-    /// relative one is read as it is.
+    /// Under a code root a path, absolute or relative to the root, reads
+    /// as the command line reads it at the root: a `.` segment, an empty
+    /// one and a trailing `/` dropped, a `..` taking the segment before it,
+    /// and the root's own path `.`.
     #[test]
-    fn an_absolute_path_under_the_code_root_reads_as_the_path_below_it() {
+    fn a_path_under_the_code_root_reads_as_the_command_line_reads_it() {
         let code_root = Some(Path::new("/work/tree"));
         let path = AnchorPath { code_root };
         let address = Address {
@@ -894,6 +887,12 @@ mod tests {
             ("src/a.rs", "src/a.rs"),
             ("/work/tree/sub/..", "."),
             (".", "."),
+            ("./", "."),
+            ("./.", "."),
+            ("src/", "src"),
+            ("./src//a.rs", "src/a.rs"),
+            ("src/./a.rs", "src/a.rs"),
+            ("src/../lib.rs", "lib.rs"),
         ] {
             assert_eq!(as_path(text), below, "{text}");
             assert_eq!(as_address(text), below, "{text}");
@@ -933,16 +932,22 @@ mod tests {
         assert_eq!(below, Err(Fault::NotUtf8));
     }
 
-    /// An absolute path outside the code root is refused naming the root,
-    /// and with no code root, as in a nested object, as one outside it.
+    /// A path outside the code root, absolute or climbing out of it, is
+    /// refused naming the root, and an absolute one with no code root, as
+    /// in a nested object, as one outside it.
     #[test]
-    fn an_absolute_path_outside_the_code_root_is_refused_naming_the_root() {
+    fn a_path_outside_the_code_root_is_refused_naming_the_root() {
         let under = AnchorPath {
             code_root: Some(Path::new("/work/tree")),
         };
         let outside = Fault::OutsideCodeRoot("/work/tree".into());
 
-        for text in ["/work/treehouse/a.rs", "/work/tree/../a.rs", "/work"] {
+        for text in [
+            "/work/treehouse/a.rs",
+            "/work/tree/../a.rs",
+            "/work",
+            "src/../../a.rs",
+        ] {
             let refused = under.parse(&json!(text), At::Root).unwrap_err();
             assert_eq!(refused.fault, outside, "{text}");
         }

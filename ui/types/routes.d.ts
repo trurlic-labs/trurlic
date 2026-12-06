@@ -887,9 +887,9 @@ export type ReviewQuery = {
   from_position?: number;
   /** Narrow to the change of this origin. `interdiff`: under `shared` with no `since`, every revision of the graph's commits of this origin; else the revisions the side after records it for, a decision added or whose text changed with this `origin` and a removal proposed under it (a deleted file and a change of name, anchors, edges, component or status alone record none). `accepted_changes`: what waits under it, and every deleted file and acceptance, as none records an origin; under `shared` with no `since`, the origin's commits hold no hand edit. `queue`: what waits under it, as `accept` and `status` read the queue with this `origin`. */
   origin?: string;
-  /** With `section: "hunks"`, which needs it: the changed file whose hunks to give, relative to the code root or absolute under it. */
+  /** With `section: "hunks"`, which needs it: the changed file whose hunks to give, read as `paths` reads a path; a directory, `.` among them, has none. */
   path?: string;
-  /** Review only the changes at or under these paths, relative to the code root or absolute under it. */
+  /** Review only the changes at or under these paths, relative to the code root or absolute under it, `.` the code root, each read as `brief` reads `files`. */
   paths?: Array<string>;
   /** Two commits, `from..to`: the change is `to` against `from`. */
   range?: string;
