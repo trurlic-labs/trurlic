@@ -1,7 +1,6 @@
 //! The likely duplicates of a decision: its nearest decisions in a graph,
 //! at the threshold of `lint::duplicates` or above, as `apply` lists them
-//! for each decision whose choice or reason a batch wrote and `status`
-//! for one decision.
+//! for each decision whose choice or reason a batch wrote.
 
 use crate::lint::duplicates::Similarity;
 use crate::store::ProjectState;
@@ -9,7 +8,7 @@ use crate::tools::spec::output::{Items, Nested, Str};
 use crate::tools::spec::{Output, Shown};
 
 /// The likely duplicates listed per decision, best first.
-pub(crate) const NEAREST: usize = 3;
+pub(super) const NEAREST: usize = 3;
 
 /// A decision the batch wrote the text of, and its likely duplicates.
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -53,7 +52,7 @@ impl Output for Nearest {
 /// The likely duplicates of each of `names` in `state`, in their order:
 /// at most [`NEAREST`] each, best first, then by name. One-sided: they are
 /// the decision's own nearest, whichever decisions name it among theirs.
-pub(crate) fn nearest(state: &ProjectState, names: &[&str]) -> Vec<Vec<Nearest>> {
+pub(super) fn nearest(state: &ProjectState, names: &[&str]) -> Vec<Vec<Nearest>> {
     let found = Similarity::of(&state.decisions).nearest(names, NEAREST);
     found
         .into_iter()

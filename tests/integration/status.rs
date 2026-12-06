@@ -387,8 +387,7 @@ fn on_this_repository_the_queue_lists_every_waiting_decision_once() {
 /// A revision of an accepted decision that added one alternative and
 /// dropped one and ordered its rule's nodes, depending on `base` and
 /// depended on by `user`, with a resolved, an unresolved and an ambiguous
-/// anchor, and `twin`, of the same text, its likely duplicate; and `base`,
-/// accepted, which a test of `src/lib.rs` holds.
+/// anchor; and `base`, accepted, which a test of `src/lib.rs` holds.
 fn revised_whole() -> Project {
     const REVISION: &str = "alternatives = [\"Kept: rejected\", \"Added: rejected\"]\n\
         depends_on = [\"base\"]\n\
@@ -417,7 +416,6 @@ fn revised_whole() -> Project {
             "",
             "depends_on = [\"rule\"]\n",
         ),
-        ("twin", "store", "accepted", OLD, "", ""),
     ]);
     project.source(
         "src/lib.rs",
@@ -425,7 +423,7 @@ fn revised_whole() -> Project {
          #[cfg(test)]\nmod tests {\n    #[test]\n    fn holds() {}\n}\n",
     );
     let rule = format!(
-        "component = \"store\"\nchoice = \"Choice of twin\"\nreason = \"Reason of twin\"\n\
+        "component = \"store\"\nchoice = \"Choice of rule\"\nreason = \"Reason of rule\"\n\
          status = \"proposed\"\norigin = \"change one\"\ncreated = \"{NEW}\"\n{REVISION}"
     );
     project.write("decisions/rule.toml", &rule);
@@ -434,7 +432,7 @@ fn revised_whole() -> Project {
 }
 
 #[test]
-fn a_decision_whole_shows_its_revision_edges_anchors_and_duplicates() {
+fn a_decision_whole_shows_its_revision_edges_and_anchors() {
     let project = revised_whole();
     let args = ["status", "--section", "decision", "--name", "rule"];
 

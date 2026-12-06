@@ -7,15 +7,14 @@
 // anchors, `f` copying the first, the one that shows its key; and beside
 // it the tree of what it leans on, what leans on it, what it is anchored
 // to, the proof `status` says holds it and the one a revision proposes in
-// its place, and its nearest likely duplicate. An
-// anchor `check` gives a finding of reads as that finding, what git tells
-// included; one it gives none of, as this tree reads it; a test a proof
-// names reads alike. A decision of
-// the queue has the walk's stepper, `j` and `k`. One that waits for the
-// owner is a question, answered in its bar: a proposal accepted, `a`,
-// rejected, `r`, or an alternative preferred by its number; a removal or
-// merge, drawn as what it would take away, confirmed or kept. An answer
-// is a mark, `u` taking it back, until the marks are sent.
+// its place. An anchor `check` gives a finding of reads as that finding,
+// what git tells included; one it gives none of, as this tree reads it; a
+// test a proof names reads alike. A decision of the queue has the walk's
+// stepper, `j` and `k`. One that waits for the owner is a question,
+// answered in its bar: a proposal accepted, `a`, rejected, `r`, or an
+// alternative preferred by its number; a removal or merge, drawn as what
+// it would take away, confirmed or kept. An answer is a mark, `u` taking
+// it back, until the marks are sent.
 
 /** @import { StatusResult } from './types/routes.js' */
 /** @import { Answer } from './api.js' */
@@ -309,9 +308,8 @@ function named(name) {
 /**
  * The tree beside the ledger: the decision's name, then what it leans
  * on, what leans on it with how many more the command left out, and its
- * anchors. Then the proof `status` says holds it, and the one a revision
- * proposes in its place where it proposes another; last its nearest
- * likely duplicate.
+ * anchors. Then the proof `status` says holds it, and last the one a
+ * revision proposes in its place where it proposes another.
  * @param {Whole} whole
  * @param {Answer<'/api/check/decision'>} check
  * @returns {HTMLElement}
@@ -320,7 +318,6 @@ function where(whole, check) {
   const leaned = whole.dependents.items.map(named);
   const { omitted, more } = whole.dependents;
   if (omitted) leaned.push(h('p', { class: 'srow quiet' }, more ? `${omitted} more: ${more}` : `${omitted} more`));
-  const duplicate = whole.duplicates[0];
   const items = check.kind === 'result' ? check.result.anchors : [];
   /** @type {Map<string, Finding>} */
   const checked = new Map(items.filter((item) => item.part === 'anchor').map((item) => [item.anchor, item.finding]));
@@ -334,11 +331,10 @@ function where(whole, check) {
     branch('leans on', whole.depends_on.map(named), false),
     branch('leaned on by', leaned, false),
     branch('anchored to', anchors, false),
-    branch('held by', governing, !proposes && !duplicate),
+    branch('held by', governing, !proposes),
     proposes
-      ? branch('a revision proposes', held(whole.proof, whole.rules?.revised, whole.tests?.revised, proved), !duplicate)
-      : null,
-    duplicate ? branch('likely duplicate', [named(duplicate.decision)], true) : null);
+      ? branch('a revision proposes', held(whole.proof, whole.rules?.revised, whole.tests?.revised, proved), true)
+      : null);
 }
 
 /** The word of each result of a rule. @type {Record<Judgment['result'], string>} */

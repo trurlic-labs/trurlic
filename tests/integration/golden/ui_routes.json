@@ -5400,28 +5400,6 @@
               },
               "type": "array"
             },
-            "duplicates": {
-              "description": "Its likely duplicates, the ones `apply` lists, best first, at most three: its own nearest, whichever decisions name it among theirs.",
-              "items": {
-                "additionalProperties": false,
-                "properties": {
-                  "decision": {
-                    "description": "The other decision.",
-                    "type": "string"
-                  },
-                  "score": {
-                    "description": "The TF-IDF cosine of the two choices and reasons, to six decimals.",
-                    "type": "string"
-                  }
-                },
-                "required": [
-                  "decision",
-                  "score"
-                ],
-                "type": "object"
-              },
-              "type": "array"
-            },
             "entries_not_resolving": {
               "description": "The entries of the rule that governs it, where it was ever accepted, that name no node of this tree, counted as a `map` list counts them.",
               "minimum": 0,
@@ -6256,8 +6234,7 @@
             "dependents",
             "anchors",
             "anchors_not_resolving",
-            "entries_not_resolving",
-            "duplicates"
+            "entries_not_resolving"
           ],
           "type": "object"
         },

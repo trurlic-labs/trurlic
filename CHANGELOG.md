@@ -53,6 +53,10 @@ This project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.htm
 - **The queue in the order Review draws it.** `status --section queue` gathers what waits after the decisions that ask first, the revisions and the removals by origin, each origin at the rank of its first decision, and ranks a removal that asks first among the removals; the page groups runs of one origin as given, so `j` and `k` step through the queue as Review draws it, where the page regrouped it by origin. `status` counts `waiting`, every item of the queue, which the Review tab and the band show where they showed the proposed decisions alone, without a waiting removal. A chip of the band jumps to its section, and the map lays its tiles out again when a resize changes its width.
 - **A search hit's schema.** The schema of `map --search --json` and of the page's search route states that a hit holds exactly one of `address` and `definition`.
 
+### Changed
+
+- **Likely duplicates show where they can be acted on.** `status --section decision` and the decision on the page no longer list a decision's likely duplicates (the `duplicates` field and the `likely duplicate` lines are gone): a cosine of the words two decisions share also pairs sibling decisions written from one template, which no threshold tells from a restatement. `status --section lint` lists the pairs on request, and `apply` lists the likely duplicates of each decision a batch wrote, while the batch can still be revised.
+
 ## [0.4.0] — 2026-12-04
 
 0.4.0 replaces the 0.3 surface: a new file format, five MCP tools, a code index, and checks that need no model. `trurlic migrate` carries an existing graph over. Each command's `--help` and each tool's schema hold the detail.

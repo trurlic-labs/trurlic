@@ -53,7 +53,7 @@ apart, no file no resolver reads. It misses macro output, `self`/`super` in \
 crates; reads a value a `use` binds outside the crate or file as a type, falsely held \
 where a glob or outer scope binds it as one; and reads past an outside glob or a block \
 macro's `use`: either may break, never hold. `section: \"decision\"` with `name`: that \
-decision whole with its edges, anchors and likely duplicates; `truncated` names each cut \
+decision whole with its edges and anchors; `truncated` names each cut \
 past the budget, the file holding all.";
 
 /// The arguments of `status`, and the flags of `trurlic status`.

@@ -12,7 +12,7 @@ use super::{omitted, removal_text};
 /// One decision whole: a line of its facts, the key of its text, the
 /// removal that waits for the owner, its text, the accepted text beside a
 /// revision, its edges, its anchors, what its rules find, the tests its
-/// proofs name, its likely duplicates.
+/// proofs name.
 pub(super) fn whole(decision: &WholeDecision) -> Result<()> {
     out!("{}", heading(decision))?;
     out!("  key {}", decision.key)?;
@@ -34,13 +34,6 @@ pub(super) fn whole(decision: &WholeDecision) -> Result<()> {
     }
     if let Some(tests) = &decision.tests {
         tested(tests)?;
-    }
-    for nearest in &decision.duplicates {
-        out!(
-            "  likely duplicate ({}): `{}`",
-            nearest.score,
-            nearest.decision
-        )?;
     }
     Ok(())
 }

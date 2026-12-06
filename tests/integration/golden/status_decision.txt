@@ -1,13 +1,13 @@
 project: review (tracked)
 components: 1
-decisions: 4 (0 project-wide, 1 proposed; 1 held by a rule, 1 by a test, 2 on trust)
+decisions: 3 (0 project-wide, 1 proposed; 1 held by a rule, 1 by a test, 1 on trust)
 edges: 2
 accepted, waiting for the owner: 1 revised, 0 removed, 0 merged
 quality: the built-in rules
 decision `rule` (store, proposed, revised, 2026-06-01T00:00:00Z, origin `change one`, asks first)
-  key b6c761b9732c17d130a1a9679ab0c9e3
-  choice: Choice of twin
-  reason: Reason of twin
+  key 69c7c1b4901d3fee38913d4e35767de6
+  choice: Choice of rule
+  reason: Reason of rule
   alternative: Kept: rejected
   alternative (added): Added: rejected
   rule: nodes `src/b`, `src/a` in order, naming nothing besides
@@ -27,4 +27,3 @@ decision `rule` (store, proposed, revised, 2026-06-01T00:00:00Z, origin `change 
   unknown_node `rule`, revised rule (note)
     `src/a` is no node of the code tree
     `src/b` is no node of the code tree
-  likely duplicate (1.000000): `twin`

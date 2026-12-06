@@ -1,16 +1,15 @@
 component = "tools"
 choice = "status section decision gives every fact that the page shows of one named decision in one call with no git command but the walk's, so the page computes no fact"
-reason = "The owner reaches a decision from the queue and from the map, and separate calls can disagree. asks_first, the governing proof and the likely duplicates come from the functions that the other tools use, so no second reader drifts. Each alternative is marked added or removed against the accepted text, compared as multisets of whole texts. The mark is on the item, so a cut that drops trailing alternatives keeps the marks true. An unknown name is refused."
+reason = "The owner reaches a decision from the queue and from the map, and separate calls can disagree. asks_first and the governing proof come from the functions that the other tools use, so no second reader drifts. Each alternative is marked added or removed against the accepted text, compared as multisets of whole texts. The mark is on the item, so a cut that drops trailing alternatives keeps the marks true. An unknown name is refused."
 alternatives = [
     "The page joins the queue, the anchors section and apply's warnings: three calls can disagree",
     "The page picks the governing proof: which proof governs is the store's rule, and a second reader drifts",
     "Places of the added and removed alternatives beside the lists: a cut of trailing alternatives leaves places that point past the kept ones",
 ]
 status = "proposed"
-origin = "the walk passes over what git ignores"
+origin = "likely duplicates show only where asked for or where a write can act"
 created = "2026-11-30T22:18:01.895651155Z"
 anchors = [
-    { file = "src/tools/apply/duplicates.rs", symbol = "nearest" },
     { file = "src/tools/status/decision.rs", symbol = "AcceptedAlternative" },
     { file = "src/tools/status/decision.rs", symbol = "Alternative" },
     { file = "src/tools/status/decision.rs", symbol = "WholeDecision" },
@@ -25,7 +24,7 @@ depends_on = [
 
 [proof.test]
 file = "tests/integration/status.rs"
-symbol = "a_decision_whole_shows_its_revision_edges_anchors_and_duplicates"
+symbol = "a_decision_whole_shows_its_revision_edges_and_anchors"
 
 [accepted_text]
 choice = "status section decision gives every fact that the page shows of one named decision in one call with no git command, so the page computes no fact"
@@ -39,4 +38,4 @@ accepted_via = "elicitation"
 
 [accepted_text.proof.test]
 file = "tests/integration/status.rs"
-symbol = "a_decision_whole_shows_its_revision_edges_anchors_and_duplicates"
+symbol = "a_decision_whole_shows_its_revision_edges_and_anchors"

@@ -1711,13 +1711,6 @@ export type StatusResult = {
     };
     /** The decisions it depends on, by name. */
     depends_on: Array<string>;
-    /** Its likely duplicates, the ones `apply` lists, best first, at most three: its own nearest, whichever decisions name it among theirs. */
-    duplicates: Array<{
-      /** The other decision. */
-      decision: string;
-      /** The TF-IDF cosine of the two choices and reasons, to six decimals. */
-      score: string;
-    }>;
     /** The entries of the rule that governs it, where it was ever accepted, that name no node of this tree, counted as a `map` list counts them. */
     entries_not_resolving: number;
     /** The proof that governs it, whose form `held_by` names: `proof`, or on a revision of an accepted decision the accepted text's, which governs until the owner answers. Absent when nothing but its text holds it. */
