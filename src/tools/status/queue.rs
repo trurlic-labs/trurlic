@@ -467,18 +467,7 @@ impl Output for QueueItem {
         let origin = "The change that put it in the queue, as `apply` was given it: the one \
                       that proposed its removal, else the one that last wrote its text.";
         fields.optional("origin", origin, &Str, |item| item.origin.as_deref());
-        fields.required("asks_first", ASKS_FIRST, &Bool, |item| &item.asks_first);
-        let revised = "Whether it is a revision of an accepted decision, with no removal \
-                       waiting.";
-        fields.required("revised", revised, &Bool, |item| &item.revised);
-        let group = "The group of the queue it ranks in, the first rule of its order: \
-                     `asks_first` but a removal, then `revised`, then `removal`, then \
-                     `proposed`, the rest, gathered by origin.";
-        let groups = Tag {
-            all: &Group::ALL,
-            name: Group::as_str,
-        };
-        fields.required("group", group, &groups, |item| &item.group);
+        declare_group(fields);
         let removal = "The removal or merge of an accepted decision that waits for the owner: \
                        an answer that accepts it confirms it, one that rejects it keeps the \
                        decision. Unless `stopped`, the decision governs until then. Its \
@@ -497,6 +486,21 @@ impl Output for QueueItem {
         let created = "When it was first recorded, RFC 3339 in UTC; a revision keeps it.";
         fields.required("created", created, &Str, |item| &item.created);
     }
+}
+
+/// What puts a [`QueueItem`] in its group of the queue, and the group.
+fn declare_group(fields: &mut Shown<'_, QueueItem>) {
+    fields.required("asks_first", ASKS_FIRST, &Bool, |item| &item.asks_first);
+    let revised = "Whether it is a revision of an accepted decision, with no removal waiting.";
+    fields.required("revised", revised, &Bool, |item| &item.revised);
+    let group = "The group of the queue it ranks in, the first rule of its order: \
+                 `asks_first` but a removal, then `revised`, then `removal`, then `proposed`, \
+                 the rest, gathered by origin.";
+    let groups = Tag {
+        all: &Group::ALL,
+        name: Group::as_str,
+    };
+    fields.required("group", group, &groups, |item| &item.group);
 }
 
 impl Output for QueueCounts {

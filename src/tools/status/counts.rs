@@ -92,11 +92,7 @@ pub(super) fn counts(state: &ProjectState, origin: Option<&str>, issues: usize) 
             None => on_trust += 1,
         }
     }
-    let waiting: Vec<Waiting<'_>> = state
-        .decision_files()
-        .filter_map(|(_, decision)| state.waiting(decision))
-        .filter(|waiting| origin.is_none_or(|origin| waiting.origin == Some(origin)))
-        .collect();
+    let waiting = waiting(state, origin);
     Counts {
         components: state.components.len(),
         decisions: decisions.len(),
@@ -121,6 +117,15 @@ pub(super) fn counts(state: &ProjectState, origin: Option<&str>, issues: usize) 
         queue: None,
         rules: None,
     }
+}
+
+/// What waits for the owner in `state` under `origin`, or all of it.
+fn waiting<'s>(state: &'s ProjectState, origin: Option<&str>) -> Vec<Waiting<'s>> {
+    state
+        .decision_files()
+        .filter_map(|(_, decision)| state.waiting(decision))
+        .filter(|waiting| origin.is_none_or(|origin| waiting.origin == Some(origin)))
+        .collect()
 }
 
 pub(super) fn quality_counts(quality: &Quality) -> QualityCounts {
@@ -154,32 +159,7 @@ impl Output for Counts {
         fields.required("components", "Components.", &Count, |counts| {
             &counts.components
         });
-        fields.required(
-            "decisions",
-            "Decisions, under `origin` when given.",
-            &Count,
-            |counts| &counts.decisions,
-        );
-        fields.required(
-            "project_wide",
-            "Of them, the project-wide.",
-            &Count,
-            |counts| &counts.project_wide,
-        );
-        fields.required("proposed", "Of them, the proposed.", &Count, |counts| {
-            &counts.proposed
-        });
-        let waiting = "What waits for the owner's answer, every item of the queue: each \
-                       proposed decision and each accepted one whose removal or merge waits, \
-                       under `origin`, the change that put it there, when given.";
-        fields.required("waiting", waiting, &Count, |counts| &counts.waiting);
-        let by_rule = "Of them, those a rule holds: the proof that governs each, on a revision \
-                       the one the owner accepted.";
-        fields.required("by_rule", by_rule, &Count, |counts| &counts.by_rule);
-        let by_test = "Of them, those a named test holds, as `by_rule` counts them.";
-        fields.required("by_test", by_test, &Count, |counts| &counts.by_test);
-        let on_trust = "Of them, those no proof holds.";
-        fields.required("on_trust", on_trust, &Count, |counts| &counts.on_trust);
+        declare_decisions(fields);
         fields.required("edges", "`depends_on` edges.", &Count, |counts| {
             &counts.edges
         });
@@ -200,6 +180,37 @@ impl Output for Counts {
         );
         declare_sections(fields);
     }
+}
+
+/// The counts of [`Counts`] over the decisions: how many, what of them
+/// waits for the owner and what holds them.
+fn declare_decisions(fields: &mut Shown<'_, Counts>) {
+    fields.required(
+        "decisions",
+        "Decisions, under `origin` when given.",
+        &Count,
+        |counts| &counts.decisions,
+    );
+    fields.required(
+        "project_wide",
+        "Of them, the project-wide.",
+        &Count,
+        |counts| &counts.project_wide,
+    );
+    fields.required("proposed", "Of them, the proposed.", &Count, |counts| {
+        &counts.proposed
+    });
+    let waiting = "What waits for the owner's answer, every item of the queue: each \
+                   proposed decision and each accepted one whose removal or merge waits, \
+                   under `origin`, the change that put it there, when given.";
+    fields.required("waiting", waiting, &Count, |counts| &counts.waiting);
+    let by_rule = "Of them, those a rule holds: the proof that governs each, on a revision \
+                   the one the owner accepted.";
+    fields.required("by_rule", by_rule, &Count, |counts| &counts.by_rule);
+    let by_test = "Of them, those a named test holds, as `by_rule` counts them.";
+    fields.required("by_test", by_test, &Count, |counts| &counts.by_test);
+    let on_trust = "Of them, those no proof holds.";
+    fields.required("on_trust", on_trust, &Count, |counts| &counts.on_trust);
 }
 
 /// The counts of [`Counts`] that a section asked for brings.

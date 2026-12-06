@@ -13,8 +13,8 @@ use crate::Result;
 use crate::console::out;
 use crate::store::{PROJECT_COMPONENT, Removal, RemovalKind, visible};
 use crate::tools::{
-    AnchorCounts, Cut, LintItem, OriginCount, PairCounts, Part, PatternCounts, QualityCounts,
-    QueueCounts, QueueItem, Report, STATUS, ToolError, shell,
+    AnchorCounts, ComponentItem, Cut, LintItem, OriginCount, PairCounts, Part, PatternCounts,
+    QualityCounts, QueueCounts, QueueItem, Report, STATUS, ToolError, shell,
 };
 
 use super::{Format, answer};
@@ -86,23 +86,7 @@ fn print(report: &Report, origin: Option<&str>) -> Result<()> {
         out!("not in canonical form: {}", counts.non_canonical)?;
     }
     if let Some(components) = &report.components {
-        let (wide, named): (Vec<_>, Vec<_>) = components
-            .items
-            .iter()
-            .partition(|row| row.name == PROJECT_COMPONENT);
-        for row in wide {
-            out!(
-                "project-wide: {} ({} proposed)",
-                row.decisions,
-                row.proposed
-            )?;
-        }
-        out!("by component:")?;
-        for row in named {
-            let (name, decisions, proposed) = (&row.name, row.decisions, row.proposed);
-            out!("  {name}: {decisions} ({proposed} proposed)")?;
-        }
-        omitted(components)?;
+        by_component(components)?;
     }
     if let Some(issues) = report.issues.as_ref().filter(|issues| issues.total > 0) {
         out!("issues: {}", issues.total)?;
@@ -116,6 +100,30 @@ fn print(report: &Report, origin: Option<&str>) -> Result<()> {
     }
     lint(report)?;
     alone(report, origin)
+}
+
+/// The project-wide decisions on a line of their own, then each component
+/// under `by component:`, the head where any is listed.
+fn by_component(components: &Part<ComponentItem>) -> Result<()> {
+    let (wide, named): (Vec<_>, Vec<_>) = components
+        .items
+        .iter()
+        .partition(|row| row.name == PROJECT_COMPONENT);
+    for row in wide {
+        out!(
+            "project-wide: {} ({} proposed)",
+            row.decisions,
+            row.proposed
+        )?;
+    }
+    if !named.is_empty() {
+        out!("by component:")?;
+    }
+    for row in named {
+        let (name, decisions, proposed) = (&row.name, row.decisions, row.proposed);
+        out!("  {name}: {decisions} ({proposed} proposed)")?;
+    }
+    omitted(components)
 }
 
 /// The sections a call gets only by asking for each alone.

@@ -34,6 +34,7 @@ pub(crate) use crate::tools::part::Part;
 pub(crate) use anchors::AnchorCounts;
 pub(crate) use anchors::AnchorItem;
 pub(in crate::tools) use anchors::SEVERITY;
+pub(crate) use components::ComponentItem;
 pub(crate) use counts::QualityCounts;
 pub(in crate::tools) use decision::named;
 pub(crate) use decision::{AcceptedText, StatedProof, WholeDecision};

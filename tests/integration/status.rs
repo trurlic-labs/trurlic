@@ -105,6 +105,18 @@ fn the_text_lists_by_component_as_many_components_as_it_counts() {
     );
 }
 
+/// The head `by component:` stands over the components it lists, and a
+/// graph with none prints no head.
+#[test]
+fn a_graph_with_no_component_prints_no_by_component_head() {
+    let project = Project::init();
+
+    let text = trurlic_ok(project.path(), &["status"]);
+
+    assert!(text.contains("components: 0\n"), "{text}");
+    assert!(!text.contains("by component:"), "{text}");
+}
+
 /// A revision of an accepted decision's reason alone is listed in the
 /// queue by the field it changes, its choice shown once, in the text and
 /// in the JSON.
