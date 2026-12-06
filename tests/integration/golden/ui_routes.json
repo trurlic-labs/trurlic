@@ -1014,7 +1014,7 @@
           "type": "string"
         },
         "node": {
-          "description": "The address of the node whose children to list: its path from the code root, as a level gives it, `.` for the code root, which it lists without it.",
+          "description": "The address of the node whose children to list: its path from the code root, as a level gives it, or the absolute path under it, `.` for the code root, which it lists without it.",
           "maxLength": 24576,
           "type": "string"
         }
@@ -1929,7 +1929,7 @@
           "type": "integer"
         },
         "node": {
-          "description": "The address of the node, its path from the code root, as a level gives it; every decision of the graph without it.",
+          "description": "The address of the node, its path from the code root, as a level gives it, or the absolute path under it; every decision of the graph without it.",
           "maxLength": 24576,
           "type": "string"
         }
@@ -2053,7 +2053,7 @@
       "additionalProperties": false,
       "properties": {
         "file": {
-          "description": "The address of a file node, its path from the code root, as a level gives it.",
+          "description": "The address of a file node, its path from the code root, as a level gives it, or the absolute path under it.",
           "maxLength": 24576,
           "type": "string"
         },
@@ -2921,12 +2921,12 @@
           "type": "string"
         },
         "path": {
-          "description": "With `section: \"hunks\"`, which needs it: the changed file whose hunks to give.",
+          "description": "With `section: \"hunks\"`, which needs it: the changed file whose hunks to give, relative to the code root or absolute under it.",
           "minLength": 1,
           "type": "string"
         },
         "paths": {
-          "description": "Review only the changes at or under these paths, relative to the code root.",
+          "description": "Review only the changes at or under these paths, relative to the code root or absolute under it.",
           "items": {
             "minLength": 1,
             "type": "string"

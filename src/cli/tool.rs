@@ -141,7 +141,7 @@ pub(super) enum ToolCommand {
         from_position: Option<usize>,
 
         /// With `--section hunks`, which needs it: the changed file whose
-        /// hunks to show.
+        /// hunks to show, relative to the working directory.
         #[arg(long)]
         path: Option<String>,
 
@@ -155,7 +155,7 @@ pub(super) enum ToolCommand {
         full: bool,
 
         /// Review only the changes at or under these paths, relative to
-        /// the code root.
+        /// the working directory.
         paths: Vec<String>,
     },
 
@@ -198,9 +198,10 @@ pub(super) enum ToolCommand {
 /// page starts.
 #[derive(clap::Args, Debug)]
 pub(super) struct BriefCommand {
-    /// Paths relative to the code root, which need not exist: the
-    /// decisions anchored at a symbol in each, at it, and at each
-    /// directory above it.
+    /// Paths relative to the working directory, or absolute under the
+    /// code root, which need not exist: the decisions anchored at a symbol
+    /// in each, at it, and at each directory above it; `file::symbol`
+    /// names its file.
     files: Vec<String>,
 
     /// The component whose decisions to print, `project` for the
@@ -238,9 +239,9 @@ impl BriefCommand {
 #[derive(clap::Args, Debug)]
 #[command(group(clap::ArgGroup::new("item_unit").args(["decisions", "frame", "search"])))]
 pub(super) struct MapCommand {
-    /// The address of the node whose children, or with `--decisions`
-    /// decisions, to list: its path from the code root, as a level gives
-    /// it, `.` for the code root, which is listed without it.
+    /// The node whose children, or with `--decisions` decisions, to list:
+    /// its path relative to the working directory, `.` for it. Without it,
+    /// the code root's children, or every decision.
     #[arg(conflicts_with_all = ["frame", "search"])]
     node: Option<String>,
 
@@ -249,9 +250,8 @@ pub(super) struct MapCommand {
     #[arg(long, conflicts_with_all = ["frame", "search"])]
     decisions: bool,
 
-    /// The address of a file node, its path from the code root, as a level
-    /// gives it: its frame, its lines, definitions and the decisions on each
-    /// line range.
+    /// A file node, its path relative to the working directory: its
+    /// frame, its lines, definitions and the decisions on each line range.
     #[arg(long, value_name = "ADDRESS", conflicts_with = "search")]
     frame: Option<String>,
 

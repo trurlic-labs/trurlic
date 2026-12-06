@@ -79,6 +79,14 @@ impl Anchor {
             levels: rest.matches('/').count(),
         })
     }
+
+    /// Whether this anchor names a place under `path`, compared by whole
+    /// segments: one that [`Anchor::reach`] does not reach.
+    #[must_use]
+    pub(crate) fn is_under(&self, path: &str) -> bool {
+        let rest = self.file.strip_prefix(path);
+        rest.is_some_and(|rest| rest.starts_with('/'))
+    }
 }
 
 /// The test a proof names: an anchor that names a symbol, which the

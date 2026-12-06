@@ -1,17 +1,21 @@
 //! The `brief` tool: its spec, its arguments, and the handler that
 //! selects the decisions a call names, by files or by component.
 
+use std::path::Path;
+
+use crate::sources;
 use crate::store::limits::MAX_LISTED_NAME_BYTES;
 use crate::store::{PROJECT_COMPONENT, ProjectState, Store};
-use crate::tools::paging::{DecisionsPage, decisions_page};
+use crate::tools::paging::decisions_page;
 use crate::tools::result::ToolError;
 use crate::tools::spec::kinds::{AnchorPath, Choice, List, Position, Text};
 use crate::tools::spec::tool::{Access, Destructive, Outcome, ToolSpec};
-use crate::tools::spec::{Args, Fields};
+use crate::tools::spec::{Args, Fields, to_value};
+use crate::tools::truncate::json_len;
 
-use super::page::{BriefItem, Depth, Matched};
+use super::page::{Below, BriefItem, BriefPage, Depth, Matched, PathNotes};
 
-pub(crate) static BRIEF: ToolSpec<BriefArgs, DecisionsPage<BriefItem>> = ToolSpec {
+pub(crate) static BRIEF: ToolSpec<BriefArgs, BriefPage> = ToolSpec {
     name: "brief",
     title: "Brief",
     description: DESCRIPTION,
@@ -21,10 +25,13 @@ pub(crate) static BRIEF: ToolSpec<BriefArgs, DecisionsPage<BriefItem>> = ToolSpe
 
 const DESCRIPTION: &str = "The decisions that bind the files you will read or edit, or those \
 of one component, each with its choice, status and anchors. Give `files` or `component`, \
-not both. A path is relative to the code root and need not exist: it gets the decisions \
-anchored at a symbol in it, at it, and at each directory above it, so a file not yet written \
-gets those of its directories. Project-wide rules anchored nowhere in the files are not \
-listed: `component: \"project\"` lists them. The order: the decisions that ask the owner \
+not both. A path is relative to the code root, or absolute under it, and need not exist: \
+it gets the decisions anchored at a symbol in it, at it, and at each directory above it, so a \
+file not yet written gets those of its directories; `file::symbol` gets its file's. The page \
+names the paths that name nothing under the code root (`missing`) and counts the decisions \
+anchored below each path, which it does not list (`below`). Project-wide rules anchored \
+nowhere in the files are not listed: `component: \"project\"` lists them, and a brief of \
+files that lists none counts them (`project_wide`). The order: the decisions that ask the owner \
 first (architecture, `asks_first`), then by the anchor that reaches a path, a symbol in it \
 first, then the path, then the directories above it, the nearer first, then by name; a \
 component's, those that ask first first, then by name. A decision is `proposed` until the owner accepts it: one that \
@@ -61,7 +68,9 @@ pub(crate) struct BriefArgs {
 impl Args for BriefArgs {
     fn declare(fields: &mut Fields<'_, '_>) -> Self {
         let files = List {
-            item: AnchorPath,
+            item: AnchorPath {
+                code_root: fields.code_root(),
+            },
             min_items: 1,
             max_items: MAX_FILES,
         };
@@ -72,8 +81,9 @@ impl Args for BriefArgs {
             files: fields.optional(
                 "files",
                 "The files, or directories, whose decisions to give: paths relative to the code \
-                 root, `/`-separated, which need not exist. A leading `./` is dropped; `..`, a \
-                 backslash and an absolute path are refused.",
+                 root, `/`-separated, or absolute under it, which need not exist; \
+                 `file::symbol` names its file. A leading `./` is dropped; a relative path's \
+                 `..`, a backslash and a path outside the code root are refused.",
                 &files,
             ),
             component: fields.optional(
@@ -97,25 +107,70 @@ impl Args for BriefArgs {
     }
 }
 
-/// The page of the decisions `arguments` select from `from_position` on.
-/// Refused: neither or both of `files` and `component`, no file, and a
-/// component that is neither `project`, nor a component of the graph, nor
-/// one a decision names.
-fn brief(
-    _: &Store,
-    state: &ProjectState,
-    arguments: BriefArgs,
-) -> Outcome<DecisionsPage<BriefItem>> {
+/// The page of the decisions `arguments` select from `from_position` on,
+/// with what the brief says of the paths asked. Refused: neither or both
+/// of `files` and `component`, no file, and a component that is neither
+/// `project`, nor a component of the graph, nor one a decision names.
+fn brief(store: &Store, state: &ProjectState, arguments: BriefArgs) -> Outcome<BriefPage> {
     let depth = arguments.depth.unwrap_or(Depth::Choices);
-    let items = match (arguments.files, arguments.component) {
-        (Some(files), None) => on_files(state, &files, depth),
-        (None, Some(component)) => of_component(state, &component, depth)?,
+    let (items, paths) = match (arguments.files, arguments.component) {
+        (Some(files), None) => {
+            let files: Vec<String> = files.into_iter().map(file_of).collect();
+            let items = on_files(state, &files, depth);
+            let notes = notes(store.code_root(), state, &files, items.is_empty());
+            (items, notes)
+        }
+        (None, Some(component)) => (
+            of_component(state, &component, depth)?,
+            PathNotes::default(),
+        ),
         (Some(_), Some(_)) | (None, None) => {
             let message = "give `files` or `component`, exactly one of them";
             return Err(ToolError::invalid("files", message));
         }
     };
-    decisions_page(items, arguments.from_position)
+    let beside = json_len(&to_value(&paths));
+    let decisions = decisions_page(items, arguments.from_position, beside)?;
+    Ok(BriefPage { decisions, paths })
+}
+
+/// The file of `path`: the path before its first `::`, the spelling of an
+/// anchor `file::symbol` every command prints, else the path whole.
+fn file_of(path: String) -> String {
+    match path.split_once("::") {
+        Some((file, _)) if !file.is_empty() => file.to_owned(),
+        Some(_) | None => path,
+    }
+}
+
+/// What a brief of `files` says of them under `code_root`: those that name
+/// nothing there, those with decisions below them, and where `listed_none`
+/// the project-wide decisions, which no brief of files lists unless one is
+/// anchored on them.
+fn notes(code_root: &Path, state: &ProjectState, files: &[String], listed_none: bool) -> PathNotes {
+    let positions = files.iter().enumerate();
+    let missing = positions
+        .clone()
+        .filter(|(_, file)| sources::is_absent(code_root, file))
+        .map(|(position, _)| position);
+    let below = positions.filter_map(|(position, file)| {
+        let decisions = state.decisions.values();
+        let under = decisions.filter(|decision| {
+            let mut anchors = decision.anchors.iter();
+            anchors.any(|anchor| anchor.is_under(file))
+        });
+        let decisions = under.count();
+        (decisions > 0).then_some(Below {
+            position,
+            decisions,
+        })
+    });
+    let project_wide = state.decisions_of(PROJECT_COMPONENT).len();
+    PathNotes {
+        missing: missing.collect(),
+        below: below.collect(),
+        project_wide: (listed_none && project_wide > 0).then_some(project_wide),
+    }
 }
 
 /// The decisions with an anchor that reaches one of `files`, each with
@@ -159,6 +214,7 @@ fn of_component(state: &ProjectState, component: &str, depth: Depth) -> Outcome<
 #[cfg(test)]
 mod tests {
     use std::collections::BTreeSet;
+    use std::path::Path;
 
     use serde_json::{Value, json};
     use tempfile::TempDir;
@@ -223,6 +279,101 @@ mod tests {
             let page = answer(&state, &json!({ "component": component })).unwrap();
             assert_eq!(page["total"], total, "{component}");
         }
+    }
+
+    /// The answer to `arguments` on `state` read for the code root `root`.
+    fn answer_in(root: &Path, state: &ProjectState, arguments: &Value) -> Value {
+        let store = Store::at(root.join(".trurlic"));
+        let arguments = parsed::<BriefArgs>(arguments.as_object().unwrap()).unwrap();
+        to_value(&brief(&store, state, arguments).unwrap())
+    }
+
+    /// The names a page lists, in its order.
+    fn names(page: &Value) -> Vec<&str> {
+        let decisions = page["decisions"].as_array().unwrap().iter();
+        decisions
+            .map(|item| item["decision"].as_str().unwrap())
+            .collect()
+    }
+
+    /// `src/a.rs::f`, an anchor as every command prints it, is a brief of
+    /// `src/a.rs`: the decisions at the file and above it, each matched
+    /// at the file.
+    #[test]
+    fn a_path_spelt_with_a_symbol_is_a_brief_of_its_file() {
+        let mut state = empty_state();
+        state
+            .decisions
+            .insert("above".into(), anchored("store", &["src"]));
+        let on_file = anchored("store", &["src/a.rs"]);
+        state.decisions.insert("on-file".into(), on_file);
+
+        let page = answer(&state, &json!({ "files": ["src/a.rs::f"] })).unwrap();
+
+        assert_eq!(names(&page), ["on-file", "above"]);
+        assert_eq!(page["decisions"][1]["matched"]["path"], "src/a.rs");
+    }
+
+    /// A path with decisions anchored below it, a directory, counts them by
+    /// its position; one with none below has no count.
+    #[test]
+    fn a_path_counts_the_decisions_anchored_below_it() {
+        let mut state = empty_state();
+        for (name, file) in [
+            ("at-tools", "src/tools"),
+            ("in-tools", "src/tools/a.rs"),
+            ("deep-in-tools", "src/tools/x/b.rs"),
+            ("in-store", "src/store/c.rs"),
+        ] {
+            state
+                .decisions
+                .insert(name.into(), anchored("store", &[file]));
+        }
+
+        let page = answer(
+            &state,
+            &json!({ "files": ["src/store/c.rs", "src/tools", "src"] }),
+        )
+        .unwrap();
+
+        let below = json!([
+            { "position": 1, "decisions": 2 },
+            { "position": 2, "decisions": 4 },
+        ]);
+        assert_eq!(page["below"], below, "{page}");
+    }
+
+    /// A path that names nothing under the code root, a file not yet
+    /// written or a misspelt one, is flagged by its position; a file and a
+    /// directory that exist are not.
+    #[test]
+    fn a_path_that_does_not_exist_is_flagged() {
+        let tmp = TempDir::new().unwrap();
+        std::fs::create_dir(tmp.path().join("src")).unwrap();
+        std::fs::write(tmp.path().join("src/a.rs"), "").unwrap();
+        let files = ["src/a.rs", "SRC/a.rs", "src", "src/b.rs", "src/a.rs::f"];
+
+        let page = answer_in(tmp.path(), &empty_state(), &json!({ "files": files }));
+
+        assert_eq!(page["missing"], json!([1, 3]), "{page}");
+    }
+
+    /// A brief of files that lists nothing counts the project-wide
+    /// decisions, which no file's brief lists; one that lists a decision,
+    /// or a graph with none, does not.
+    #[test]
+    fn an_empty_brief_counts_the_project_wide_decisions() {
+        let mut state = empty_state();
+        let docs = anchored(PROJECT_COMPONENT, &["docs"]);
+        state.decisions.insert("project-rule".into(), docs);
+
+        let empty = answer(&state, &json!({ "files": ["src/a.rs"] })).unwrap();
+        let listed = answer(&state, &json!({ "files": ["docs/x.md"] })).unwrap();
+        let none = answer(&empty_state(), &json!({ "files": ["src/a.rs"] })).unwrap();
+
+        assert_eq!(empty["project_wide"], 1, "{empty}");
+        assert_eq!(listed.get("project_wide"), None, "{listed}");
+        assert_eq!(none.get("project_wide"), None, "{none}");
     }
 
     /// A decision whose anchors alone pass a page is named all the same,

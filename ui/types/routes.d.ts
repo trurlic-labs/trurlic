@@ -308,7 +308,7 @@ export type CheckDecisionResult = {
 export type MapQuery = {
   /** The address of the first child to list: a previous page's `next`. */
   from?: string;
-  /** The address of the node whose children to list: its path from the code root, as a level gives it, `.` for the code root, which it lists without it. */
+  /** The address of the node whose children to list: its path from the code root, as a level gives it, or the absolute path under it, `.` for the code root, which it lists without it. */
   node?: string;
 };
 
@@ -593,7 +593,7 @@ export type MapResult = {
 export type MapDecisionsQuery = {
   /** The position of the first decision to list: a previous page's `next`. */
   from_position?: number;
-  /** The address of the node, its path from the code root, as a level gives it; every decision of the graph without it. */
+  /** The address of the node, its path from the code root, as a level gives it, or the absolute path under it; every decision of the graph without it. */
   node?: string;
 };
 
@@ -636,7 +636,7 @@ export type MapDecisionsResult = {
 
 /** The query of `/api/map/frame`. */
 export type MapFrameQuery = {
-  /** The address of a file node, its path from the code root, as a level gives it. */
+  /** The address of a file node, its path from the code root, as a level gives it, or the absolute path under it. */
   file: string;
   /** The position of the first item to list: a previous page's `next`. */
   from_position?: number;
@@ -880,9 +880,9 @@ export type ReviewQuery = {
   from_position?: number;
   /** Narrow to the change of this origin. `interdiff`: under `shared` with no `since`, every revision of the graph's commits of this origin; else the revisions the side after records it for, a decision added or whose text changed with this `origin` and a removal proposed under it (a deleted file and a change of name, anchors, edges, component or status alone record none). `accepted_changes`: what waits under it, and every deleted file and acceptance, as none records an origin; under `shared` with no `since`, the origin's commits hold no hand edit. `queue`: what waits under it, as `accept` and `status` read the queue with this `origin`. */
   origin?: string;
-  /** With `section: "hunks"`, which needs it: the changed file whose hunks to give. */
+  /** With `section: "hunks"`, which needs it: the changed file whose hunks to give, relative to the code root or absolute under it. */
   path?: string;
-  /** Review only the changes at or under these paths, relative to the code root. */
+  /** Review only the changes at or under these paths, relative to the code root or absolute under it. */
   paths?: Array<string>;
   /** Two commits, `from..to`: the change is `to` against `from`. */
   range?: string;

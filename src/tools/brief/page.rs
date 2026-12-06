@@ -19,10 +19,38 @@ use std::cmp::Reverse;
 use serde_json::Value;
 
 use crate::store::{ASKS_FIRST, Decision, HELD_BY, Label, ProofKind, Removal, StatusName};
-use crate::tools::paging::{PagedDecision, cut};
-use crate::tools::spec::output::{Bool, Count, Nested, Str, Tag, Texts};
+use crate::tools::paging::{DecisionsPage, PagedDecision, cut};
+use crate::tools::spec::output::{Bool, Count, Items, Nested, Str, Tag, Texts};
 use crate::tools::spec::{Output, Shown, to_value};
 use crate::tools::truncate::json_len;
+
+/// A page of a brief: its decisions, and what it says of the paths asked
+/// beside them, the same on every page.
+pub(crate) struct BriefPage {
+    pub(super) decisions: DecisionsPage<BriefItem>,
+    pub(super) paths: PathNotes,
+}
+
+/// What a brief of files says of its paths beside the decisions that
+/// reach them; nothing on a brief of a component.
+#[derive(Debug, Default)]
+pub(super) struct PathNotes {
+    /// The positions in `files` of the paths that name nothing under the
+    /// code root.
+    pub(super) missing: Vec<usize>,
+    /// Each path with decisions anchored below it.
+    pub(super) below: Vec<Below>,
+    /// The decisions of `project`, on a brief that lists none, where any.
+    pub(super) project_wide: Option<usize>,
+}
+
+/// A path asked, by its position in `files`, and the decisions anchored
+/// below it.
+#[derive(Debug)]
+pub(super) struct Below {
+    pub(super) position: usize,
+    pub(super) decisions: usize,
+}
 
 /// How much of each decision a brief shows.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -183,7 +211,8 @@ impl PagedDecision for BriefItem {
     /// of at most 255 bytes, its marks, one anchor and the matched path of
     /// at most 500 + 2 + 200 and 500 bytes, each at most doubled by JSON's
     /// escapes, and six texts cut to a marker of at most 36 bytes, under
-    /// 6 KiB beside a page's room of over 24 KiB.
+    /// 6 KiB beside a page's room of over 19 KiB, which the notes of 100
+    /// paths ([`PathNotes`]) leave it.
     fn fitted(mut self, room: usize) -> Option<Self> {
         if json_len(&to_value(&self)) <= room {
             return Some(self);
@@ -271,6 +300,50 @@ fn declare_lists(fields: &mut Shown<'_, BriefItem>) {
     });
 }
 
+impl Output for BriefPage {
+    fn declare(fields: &mut Shown<'_, Self>) {
+        fields.inline(|page| &page.decisions);
+        fields.inline(|page| &page.paths);
+    }
+}
+
+impl Output for PathNotes {
+    fn declare(fields: &mut Shown<'_, Self>) {
+        let missing = "With `files`, where any: the positions in `files`, from 0, of the paths \
+                       that name nothing under the code root, a file not yet written or a \
+                       misspelt one; a path that differs from a file's in case is one.";
+        let kind = Items { item: Count };
+        fields.optional("missing", missing, &kind, |notes| {
+            (!notes.missing.is_empty()).then_some(&notes.missing)
+        });
+        let below = "With `files`, where any: each path with decisions anchored below it, a \
+                     directory, which no brief lists: `trurlic map --json --decisions <path>` \
+                     lists them, with those at it.";
+        let kind = Items {
+            item: Nested::<Below>::new(),
+        };
+        fields.optional("below", below, &kind, |notes| {
+            (!notes.below.is_empty()).then_some(&notes.below)
+        });
+        let project_wide = "With `files`, on a brief that lists no decision: the project-wide \
+                            decisions, of the component `project`, which no file's brief lists \
+                            unless one is anchored on it; `component: \"project\"` lists them. \
+                            Absent where there is none.";
+        fields.optional("project_wide", project_wide, &Count, |notes| {
+            notes.project_wide.as_ref()
+        });
+    }
+}
+
+impl Output for Below {
+    fn declare(fields: &mut Shown<'_, Self>) {
+        let position = "The path's position in `files`, from 0.";
+        fields.required("position", position, &Count, |below| &below.position);
+        let decisions = "The decisions with an anchor below the path.";
+        fields.required("decisions", decisions, &Count, |below| &below.decisions);
+    }
+}
+
 impl Output for Matched {
     fn declare(fields: &mut Shown<'_, Self>) {
         let path = "The file or directory asked, in an anchor's spelling.";
@@ -294,7 +367,7 @@ mod tests {
 
     /// The one page of `item` alone, read back: it fits the budget uncut.
     fn alone(item: BriefItem) -> Value {
-        let page = decisions_page(vec![item], None).unwrap();
+        let page = decisions_page(vec![item], None, 0).unwrap();
         let text = ToolResult::structured(to_value(&page)).text().to_owned();
         assert!(text.len() <= MAX_TOOL_RESULT_BYTES, "{}", text.len());
         let page: Value = serde_json::from_str(&text).unwrap();

@@ -31,6 +31,8 @@ pub(crate) use serve::serve;
 pub(crate) use status::{StatusFlags, status};
 pub(crate) use ui::{DEFAULT_PORT, ui};
 
+use std::path::Path;
+
 use serde_json::{Map, Value};
 
 use crate::Result;
@@ -88,6 +90,15 @@ fn arguments<const N: usize>(fields: [(&str, Option<Value>); N]) -> Map<String, 
     given
         .filter_map(|(key, value)| Some((key.to_owned(), value?)))
         .collect()
+}
+
+/// `path`, a path a command is given, as its tool reads it: a relative
+/// path joined to the working directory `cwd`, so the tool reads it as
+/// the absolute path under the code root it names, as git reads a path.
+/// A path not in UTF-8 is read with U+FFFD in place of what is not, a
+/// name no anchor holds, as an anchor is UTF-8.
+fn from_cwd(cwd: &Path, path: &str) -> Value {
+    Value::from(cwd.join(path).to_string_lossy())
 }
 
 /// Whether a mutating command should preview its plan or actually write.

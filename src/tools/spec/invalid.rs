@@ -82,6 +82,9 @@ pub(in crate::tools) enum Fault {
     /// A path out of the grammar of an anchor's `file`, which a path is
     /// held to.
     Path(PathFault),
+    /// An absolute path that names no place under the code root, as the
+    /// code root is displayed.
+    OutsideCodeRoot(String),
 }
 
 impl fmt::Display for Fault {
@@ -105,6 +108,7 @@ impl fmt::Display for Fault {
             }
             Self::Query(fault) => fault.fmt(f),
             Self::Path(fault) => write!(f, "is a path in an anchor's grammar, and {fault}"),
+            Self::OutsideCodeRoot(root) => write!(f, "names a place outside the code root {root}"),
         }
     }
 }

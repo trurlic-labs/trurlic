@@ -2,7 +2,9 @@
 //! JSON value into its type, and each bounded kind holds its limit as a
 //! field.
 
+use std::borrow::Cow;
 use std::marker::PhantomData;
+use std::path::Path;
 
 use serde_json::{Map, Value, json};
 
@@ -81,10 +83,14 @@ impl Kind for QueryText {
 /// A file or a directory under the code root, in the one spelling an
 /// anchor holds: its parse is [`normalize_path`], the boundary, whose
 /// refusal is a [`Fault::Path`], so its bound is the normalized path's.
-/// The file need not exist.
-pub(crate) struct AnchorPath;
+/// An absolute path under `code_root` is first read as the path below it
+/// ([`below_code_root`]). The file need not exist.
+pub(crate) struct AnchorPath<'r> {
+    /// [`Fields::code_root`].
+    pub code_root: Option<&'r Path>,
+}
 
-impl Kind for AnchorPath {
+impl Kind for AnchorPath<'_> {
     type Out = String;
 
     fn schema(&self) -> Map<String, Value> {
@@ -95,8 +101,82 @@ impl Kind for AnchorPath {
         let text = value
             .as_str()
             .ok_or_else(|| InvalidArgument::new(at, Fault::Expected("a string")))?;
-        normalize_path(text).map_err(|fault| InvalidArgument::new(at, Fault::Path(fault)))
+        let path = below_code_root(text, self.code_root, at)?;
+        normalize_path(&path).map_err(|fault| InvalidArgument::new(at, Fault::Path(fault)))
     }
+}
+
+/// The address of a node of the code tree, its path from the code root
+/// or `.` for the root, a [`Text`] of at most `max_bytes`. An absolute
+/// path under `code_root` is first read as the path below it
+/// ([`below_code_root`]), and the root's own as `.`.
+pub(crate) struct Address<'r> {
+    pub max_bytes: usize,
+    /// [`Fields::code_root`].
+    pub code_root: Option<&'r Path>,
+}
+
+impl Kind for Address<'_> {
+    type Out = String;
+
+    fn schema(&self) -> Map<String, Value> {
+        Text {
+            max_bytes: self.max_bytes,
+        }
+        .schema()
+    }
+
+    fn parse(&self, value: &Value, at: At<'_>) -> Result<String, InvalidArgument> {
+        let text = Text {
+            max_bytes: self.max_bytes,
+        }
+        .parse(value, at)?;
+        match below_code_root(&text, self.code_root, at)? {
+            Cow::Borrowed(_) => Ok(text),
+            Cow::Owned(path) if path.is_empty() => Ok(CODE_ROOT_ADDRESS.to_owned()),
+            Cow::Owned(path) => Ok(path),
+        }
+    }
+}
+
+/// How an address spells the code root.
+const CODE_ROOT_ADDRESS: &str = ".";
+
+/// `text` as a path from the code root: an absolute path under
+/// `code_root` as the path below it, `""` for the root itself, its `.`
+/// and `..` segments read as a shell reads a path it is given; any other
+/// text as it is. Refused: an absolute path outside the code root, or one
+/// a code root not in UTF-8 cannot hold.
+fn below_code_root<'t>(
+    text: &'t str,
+    code_root: Option<&Path>,
+    at: At<'_>,
+) -> Result<Cow<'t, str>, InvalidArgument> {
+    let Some(code_root) = code_root.filter(|_| text.starts_with('/')) else {
+        return Ok(Cow::Borrowed(text));
+    };
+    let mut segments: Vec<&str> = Vec::new();
+    for segment in text.split('/') {
+        match segment {
+            "" | "." => {}
+            ".." => {
+                segments.pop();
+            }
+            segment => segments.push(segment),
+        }
+    }
+    let outside = || {
+        let root = code_root.display().to_string();
+        InvalidArgument::new(at, Fault::OutsideCodeRoot(root))
+    };
+    let root = code_root.to_str().ok_or_else(outside)?;
+    let mut below = segments.into_iter();
+    for segment in root.split('/').filter(|segment| !segment.is_empty()) {
+        if below.next() != Some(segment) {
+            return Err(outside());
+        }
+    }
+    Ok(Cow::Owned(below.collect::<Vec<_>>().join("/")))
 }
 
 /// `true` or `false`.
@@ -280,7 +360,7 @@ impl<T> Kind for Union<T> {
                 let names = self.variants.iter().map(|variant| variant.name).collect();
                 InvalidArgument::new(tag_at, Fault::NotOneOf(names))
             })?;
-        read_fields(object, at, &[self.tag], variant.declare)
+        read_fields(object, at, &[self.tag], None, variant.declare)
     }
 }
 
@@ -290,6 +370,7 @@ mod tests {
 
     use super::*;
     use crate::sources::QueryFault;
+    use crate::store::PathFault;
 
     /// Every field kind, in one spec.
     #[derive(Debug, PartialEq)]
@@ -761,5 +842,47 @@ mod tests {
 
             assert_eq!(by_schema, Query::parse(&text).is_ok(), "{:?}", at);
         }
+    }
+
+    /// Under a code root an absolute path reads as the path below the
+    /// root, its `.` and `..` segments read as a shell reads them, the
+    /// root's own as the root's address; a relative one is read as it is.
+    #[test]
+    fn an_absolute_path_under_the_code_root_reads_as_the_path_below_it() {
+        let code_root = Some(Path::new("/work/tree"));
+        let path = AnchorPath { code_root };
+        let address = Address {
+            max_bytes: 64,
+            code_root,
+        };
+        let as_path = |text: &str| path.parse(&json!(text), At::Root).unwrap();
+        let as_address = |text: &str| address.parse(&json!(text), At::Root).unwrap();
+
+        for (text, below) in [
+            ("/work/tree/src/a.rs", "src/a.rs"),
+            ("/work/tree/sub/./../src//a.rs::f", "src/a.rs::f"),
+            ("src/a.rs", "src/a.rs"),
+        ] {
+            assert_eq!(as_path(text), below, "{text}");
+            assert_eq!(as_address(text), below, "{text}");
+        }
+        assert_eq!(as_address("/work/tree/sub/.."), ".");
+    }
+
+    /// An absolute path outside the code root is refused naming the root,
+    /// and with no code root, as in a nested object, as one outside it.
+    #[test]
+    fn an_absolute_path_outside_the_code_root_is_refused_naming_the_root() {
+        let under = AnchorPath {
+            code_root: Some(Path::new("/work/tree")),
+        };
+        let outside = Fault::OutsideCodeRoot("/work/tree".into());
+
+        for text in ["/work/treehouse/a.rs", "/work/tree/../a.rs", "/work"] {
+            let refused = under.parse(&json!(text), At::Root).unwrap_err();
+            assert_eq!(refused.fault, outside, "{text}");
+        }
+        let refused = AnchorPath { code_root: None }.parse(&json!("/work/tree/a.rs"), At::Root);
+        assert_eq!(refused.unwrap_err().fault, Fault::Path(PathFault::Absolute));
     }
 }

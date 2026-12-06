@@ -440,6 +440,33 @@ fn a_data_file_no_anchor_names_is_framed_as_not_read_saying_an_anchor_reads_it()
     assert_eq!(frame["cause"], cause, "{frame}");
 }
 
+/// From a subdirectory a node and a frame are read from it, `.` naming
+/// the subdirectory, as their paths from the code root are read from the
+/// root.
+#[test]
+fn a_node_and_a_frame_from_a_subdirectory_are_read_from_it() {
+    let project = project();
+    let subdirectory = project.path().join("src/store");
+
+    for (from_root, from_store) in [
+        (&["src/store"][..], &["."][..]),
+        (&["src/store", "--decisions"], &[".", "--decisions"]),
+        (&["--frame", "src/store/disk.rs"], &["--frame", "disk.rs"]),
+    ] {
+        let expected = map(&project, from_root);
+
+        let output = trurlic(&subdirectory)
+            .args(["map", "--json"])
+            .args(from_store)
+            .output()
+            .unwrap();
+
+        assert!(output.status.success(), "{output:?}");
+        let printed: Value = serde_json::from_slice(&output.stdout).unwrap();
+        assert_eq!(printed, expected, "{from_store:?}");
+    }
+}
+
 /// Decisions are anchored on this file: its frame lists them, and the
 /// refusal names it.
 #[test]
@@ -471,18 +498,21 @@ fn the_decisions_of_two_nodes_match_golden() {
     assert_golden("map_decisions.json", &rendered);
 }
 
-/// Every spelling of a node but its path, the old kinds of address among
-/// them, names no node; nor does a `from` that is no child.
+/// A node is a path from the working directory: `./src`, `src/` and
+/// `src/../src` are `src`. The old kinds of address and a path to no node
+/// name no node, a path outside the code root is refused naming the root,
+/// and a `from` that is no child names no child.
 #[test]
 fn an_address_of_no_node_or_no_child_is_refused_as_json_naming_it() {
     let project = project();
-    let other_spellings = [
-        "./src",
-        "src/",
-        "/src",
-        "src//store",
-        "src/../src",
-        "src/./store",
+    for spelling in ["./src", "src/", "src//store/..", "src/../src"] {
+        assert_eq!(
+            map(&project, &[spelling]),
+            map(&project, &["src"]),
+            "{spelling}"
+        );
+    }
+    let no_nodes = [
         "crate:.",
         "file:src/lib.rs",
         "directory:tools",
@@ -490,9 +520,14 @@ fn an_address_of_no_node_or_no_child_is_refused_as_json_naming_it() {
         "outside_crates",
         "src/gone",
     ];
-    let nodes = other_spellings.map(|address| (vec![address], "node", address));
-    let from = (vec!["src", "--from", "src/gone.rs"], "from", "src/gone.rs");
-    for (args, field, address) in nodes.into_iter().chain([from]) {
+    let nodes = no_nodes.map(|address| (vec![address], "node", format!("`{address}`")));
+    let outside = (vec!["/src"], "node", "outside the code root".to_owned());
+    let from = (
+        vec!["src", "--from", "src/gone.rs"],
+        "from",
+        "`src/gone.rs`".to_owned(),
+    );
+    for (args, field, named) in nodes.into_iter().chain([outside, from]) {
         let output = trurlic(project.path())
             .args(["map", "--json"])
             .args(&args)
@@ -504,7 +539,7 @@ fn an_address_of_no_node_or_no_child_is_refused_as_json_naming_it() {
         assert_eq!(refusal["error"]["kind"], "invalid_argument");
         assert_eq!(refusal["error"]["field"], field);
         let message = refusal["error"]["message"].as_str().unwrap();
-        assert!(message.contains(&format!("`{address}`")), "{message}");
+        assert!(message.contains(&named), "{message}");
     }
     assert_eq!(map(&project, &["."]), map(&project, &[]));
 }

@@ -379,6 +379,12 @@ pub(super) enum Probe {
     Other,
 }
 
+/// Whether nothing is at `path` under `root`, symlinks followed: no file
+/// or directory there, nor anything [`probe`] cannot look at.
+pub(crate) fn is_absent(root: &Path, path: &str) -> bool {
+    probe(root, path) == Probe::Absent
+}
+
 pub(super) fn probe(root: &Path, path: &str) -> Probe {
     match fs::metadata(root.join(path)) {
         Ok(metadata) if metadata.is_dir() => Probe::Directory,

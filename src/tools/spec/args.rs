@@ -10,6 +10,8 @@
 //! schema stating it and the parse refusing any other count. A refusal
 //! names the field by its path, `ops[2].name`.
 
+use std::path::Path;
+
 use serde_json::{Map, Value};
 
 use super::invalid::{At, Fault, InvalidArgument};
@@ -79,6 +81,8 @@ pub(super) fn schema<const N: usize>(entries: [(&str, Value); N]) -> Map<String,
 
 struct ParseWalk<'a> {
     object: &'a Map<String, Value>,
+    /// The code root a path is read under ([`Fields::code_root`]).
+    code_root: Option<&'a Path>,
     declared: Vec<&'static str>,
     /// The first fault, in declaration order; the walk reads no further.
     fault: Option<InvalidArgument>,
@@ -90,7 +94,17 @@ enum Presence {
     Optional,
 }
 
-impl Fields<'_, '_> {
+impl<'a> Fields<'_, 'a> {
+    /// The code root an absolute path among the arguments is read under:
+    /// `None` in the walk for the schema, and in an object the arguments
+    /// nest, where no path is read.
+    pub(in crate::tools) fn code_root(&self) -> Option<&'a Path> {
+        match &self.walk {
+            Walk::Schema(_) => None,
+            Walk::Parse(walk) => walk.code_root,
+        }
+    }
+
     pub(in crate::tools) fn required<K: Kind<Out: Default>>(
         &mut self,
         name: &'static str,
@@ -200,7 +214,16 @@ pub(in crate::tools) fn parse<A: Args>(
     object: &Map<String, Value>,
     at: At<'_>,
 ) -> Result<A, InvalidArgument> {
-    read_fields(object, at, &[], A::declare)
+    read_fields(object, at, &[], None, A::declare)
+}
+
+/// A call's arguments `object` read as `A`, as [`parse`] reads them, an
+/// absolute path among them read under `code_root`.
+pub(super) fn parse_under<A: Args>(
+    object: &Map<String, Value>,
+    code_root: &Path,
+) -> Result<A, InvalidArgument> {
+    read_fields(object, At::Root, &[], Some(code_root), A::declare)
 }
 
 /// `object` read by `declare`, with `skip` (a union's tag) taken as read.
@@ -208,10 +231,12 @@ pub(super) fn read_fields<T>(
     object: &Map<String, Value>,
     at: At<'_>,
     skip: &[&'static str],
+    code_root: Option<&Path>,
     declare: impl FnOnce(&mut Fields<'_, '_>) -> T,
 ) -> Result<T, InvalidArgument> {
     let mut walk = ParseWalk {
         object,
+        code_root,
         // clone: the walk adds each field it declares to the names it skips.
         declared: skip.to_vec(),
         fault: None,

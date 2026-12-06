@@ -90,6 +90,7 @@ An arrow names the modules the module's non-test code may name, as `MAP` in `lib
 | Tool specs (schema = parser) | `tools/spec/` |
 | Refusal JSON, result fitting | `tools/result.rs`, `tools/truncate.rs` |
 | A path, name or revision in a command printed for the user to run, as one shell word | `tools/shell.rs` |
+| A code path a command is given, read from the working directory / an absolute path under the code root, as a tool reads it | `from_cwd` in `commands/mod.rs` / `below_code_root` in `tools/spec/kinds.rs` |
 | `accept`: the owner as a surface reaches them / the questions and their forms / the asking and the one write / the form as an MCP client gets it / on a terminal / the answers a surface gives as data, the page's | `tools/accept/owner.rs` / `tools/accept/question.rs`, `form.rs` / `tools/accept/answer.rs` / `mcp/form.rs` / `commands/accept.rs` / `tools/accept/given.rs` |
 | Tool registry (`brief`, `apply`, `accept`, `status`, `review`) / its MCP listing and result envelope | `tools/registry.rs` / `mcp/listing.rs`, `mcp/envelope.rs` |
 | The decisions on a set of paths, in the order a brief lists them / `brief`'s arguments, labels and pages | `store/graph/query.rs` (`decisions_on`), `Anchor::reach` in `store/model/anchor.rs` / `tools/brief/` |

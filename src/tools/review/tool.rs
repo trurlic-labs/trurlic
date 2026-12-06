@@ -17,7 +17,7 @@ use crate::store::{Decision, GraphRange, Placement, ProjectState, Reached, Store
 use crate::tools::result::ToolError;
 use crate::tools::spec::kinds::{AnchorPath, Bool, Choice, List, Position, Text};
 use crate::tools::spec::tool::{Access, Destructive, Outcome, ToolSpec};
-use crate::tools::spec::{Args, Fields, parsed};
+use crate::tools::spec::{Args, Fields, parsed_under};
 use crate::tools::status::RulesItem;
 
 use super::fit::{Fit, Items, Judged, fitted_report};
@@ -124,8 +124,9 @@ impl Args for ReviewArgs {
         let revision = Text {
             max_bytes: MAX_REVISION_BYTES,
         };
+        let code_root = fields.code_root();
         let paths = List {
-            item: AnchorPath,
+            item: AnchorPath { code_root },
             min_items: 1,
             max_items: MAX_PATHS,
         };
@@ -150,7 +151,8 @@ impl Args for ReviewArgs {
             ),
             paths: fields.optional(
                 "paths",
-                "Review only the changes at or under these paths, relative to the code root.",
+                "Review only the changes at or under these paths, relative to the code root or \
+                 absolute under it.",
                 &paths,
             ),
             origin: fields.optional(
@@ -188,8 +190,9 @@ impl Args for ReviewArgs {
             ),
             path: fields.optional(
                 "path",
-                "With `section: \"hunks\"`, which needs it: the changed file whose hunks to give.",
-                &AnchorPath,
+                "With `section: \"hunks\"`, which needs it: the changed file whose hunks to give, \
+                 relative to the code root or absolute under it.",
+                &AnchorPath { code_root },
             ),
         }
     }
@@ -204,7 +207,8 @@ fn review(store: &Store, arguments: ReviewArgs) -> Outcome<Report> {
 /// prints for a renderer.
 pub(crate) fn full_review(cwd: &Path, arguments: &Map<String, Value>) -> Outcome<Report> {
     let store = discover(cwd)?;
-    reviewed(&store, parsed::<ReviewArgs>(arguments)?, Fit::Full)
+    let arguments = parsed_under::<ReviewArgs>(store.code_root(), arguments)?;
+    reviewed(&store, arguments, Fit::Full)
 }
 
 /// The change `arguments` name, the `Compare` of its form. Refused: a

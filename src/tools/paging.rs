@@ -292,10 +292,13 @@ pub(crate) struct DecisionsPage<T> {
 /// the page leaves out, each made to fit the page alone, so a walk from
 /// `next` to `next` lists each once. A first decision that passes the
 /// page all the same, its `fitted` broken, is counted in `too_large`, so
-/// every page that leaves decisions after it moves past its first.
+/// every page that leaves decisions after it moves past its first. The
+/// room leaves `beside` bytes to the fields a result holds beside the
+/// page's own.
 pub(super) fn decisions_page<T: PagedDecision>(
     listed: Vec<T>,
     from: Option<usize>,
+    beside: usize,
 ) -> Outcome<DecisionsPage<T>> {
     let empty = DecisionsPage::<T> {
         total: listed.len(),
@@ -305,7 +308,7 @@ pub(super) fn decisions_page<T: PagedDecision>(
         too_large: usize::MAX,
         next: Some(usize::MAX),
     };
-    let room = MAX_TOOL_RESULT_BYTES.saturating_sub(json_len(&to_value(&empty)));
+    let room = MAX_TOOL_RESULT_BYTES.saturating_sub(json_len(&to_value(&empty)) + beside);
     let page = page_from(listed, from, room, T::fitted, |item, previous| {
         json_len(&to_value(item)) + usize::from(previous.is_some())
     })?;
@@ -394,7 +397,7 @@ mod tests {
             };
             let (mut met, mut from) = (0, None);
             loop {
-                let page = decisions_page(list().collect(), from).unwrap();
+                let page = decisions_page(list().collect(), from, 0).unwrap();
                 let text = ToolResult::structured(to_value(&page)).text().to_owned();
                 assert!(text.len() <= MAX_TOOL_RESULT_BYTES, "{sizes:?}");
                 met += page.decisions.len() + page.too_large;

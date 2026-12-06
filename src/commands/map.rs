@@ -4,10 +4,12 @@ use serde_json::Value;
 
 use crate::tools::{DECISIONS, FRAME, MAP, SEARCH, ToolError};
 
-use super::{arguments, json};
+use super::{arguments, from_cwd, json};
 
 /// What `trurlic map` prints, by the argument or flag that names it, with
-/// where its page starts.
+/// where its page starts. An address is read from the working directory,
+/// `.` naming it; `from`, a page's `next`, is the address as a page gives
+/// it.
 #[derive(Debug, Clone, Copy)]
 pub(crate) enum MapUnit<'a> {
     /// The level below the node at an address, the code root's for `None`,
@@ -35,21 +37,21 @@ pub(crate) enum MapUnit<'a> {
 pub(crate) fn map(cwd: &Path, unit: MapUnit<'_>) -> Result<(), ToolError> {
     match unit {
         MapUnit::Level { node, from } => {
-            let node = node.map(Value::from);
+            let node = node.map(|node| from_cwd(cwd, node));
             json(MAP.run(
                 cwd,
                 &arguments([("node", node), ("from", from.map(Value::from))]),
             ))
         }
         MapUnit::Decisions { node, from } => {
-            let node = node.map(Value::from);
+            let node = node.map(|node| from_cwd(cwd, node));
             json(DECISIONS.run(
                 cwd,
                 &arguments([("node", node), ("from_position", from.map(Value::from))]),
             ))
         }
         MapUnit::Frame { file, from } => {
-            let file = Some(Value::from(file));
+            let file = Some(from_cwd(cwd, file));
             json(FRAME.run(
                 cwd,
                 &arguments([("file", file), ("from_position", from.map(Value::from))]),

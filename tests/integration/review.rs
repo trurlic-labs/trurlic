@@ -347,7 +347,26 @@ fn paths_given_narrow_the_review() {
     );
 }
 
-/// A path no anchor could name is refused, naming the rule.
+/// From a subdirectory a path is read from it: `view.py` there narrows
+/// the review, and `--path` names the file of the hunks, as
+/// `app/view.py` from the root does.
+#[test]
+fn a_path_from_a_subdirectory_is_read_from_it() {
+    let project = on_both_functions();
+    project.source("src/store.rs", &RUST.replace("    1", "    10"));
+    project.source("app/view.py", &PYTHON.replace("return 1", "return 0"));
+    let subdirectory = project.path().join("app");
+
+    for flags in [&["--"][..], &["--section", "hunks", "--path"]] {
+        let args = |path| [&["review"][..], flags, &[path]].concat();
+        let (from_root, from_app) = (args("app/view.py"), args("view.py"));
+        let expected = trurlic_ok(project.path(), &from_root);
+
+        assert_eq!(trurlic_ok(&subdirectory, &from_app), expected);
+    }
+}
+
+/// A path outside the code root is refused, naming the root.
 #[test]
 fn a_path_outside_the_code_root_is_refused() {
     let project = on_both_functions();
@@ -355,7 +374,7 @@ fn a_path_outside_the_code_root_is_refused() {
     let refused = trurlic_refused(project.path(), &["review", "../elsewhere"]);
 
     assert!(refused.contains("`paths[0]`"), "{refused}");
-    assert!(refused.contains("`..` segment"), "{refused}");
+    assert!(refused.contains("outside the code root"), "{refused}");
 }
 
 /// A project no git work tree holds cannot be reviewed, and says so.

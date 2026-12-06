@@ -21,7 +21,7 @@ use crate::sources::{
 use crate::store::{ProjectState, StatusName, Store};
 use crate::tools::paging::{cut, fill, position};
 use crate::tools::result::ToolError;
-use crate::tools::spec::kinds::{Position, Text};
+use crate::tools::spec::kinds::{Address, Position};
 use crate::tools::spec::output::{Bool, Count, Items, Nested, Str, Tag, Texts};
 use crate::tools::spec::tool::{Access, Destructive, Outcome, ToolSpec};
 use crate::tools::spec::{Args, Fields, Output, Shown, to_value};
@@ -51,14 +51,15 @@ pub(crate) struct FrameArgs {
 
 impl Args for FrameArgs {
     fn declare(fields: &mut Fields<'_, '_>) -> Self {
-        let address = Text {
+        let address = Address {
             max_bytes: MAX_ADDRESS_BYTES,
+            code_root: fields.code_root(),
         };
         Self {
             file: fields.required(
                 "file",
                 "The address of a file node, its path from the code root, as a level gives \
-                 it.",
+                 it, or the absolute path under it.",
                 &address,
             ),
             from_position: fields.optional(

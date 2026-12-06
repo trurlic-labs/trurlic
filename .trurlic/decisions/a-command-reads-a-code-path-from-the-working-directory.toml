@@ -1,0 +1,23 @@
+component = "tools"
+choice = "A twin joins each code path it is given to the working directory, and a tool reads an absolute path under the code root as the path below it"
+reason = "A path typed in a subdirectory names the file there, as git reads it, and an agent holds absolute paths. The twin hands the tool an absolute path, so the tool's own parse makes it relative and a twin and a call read one path alike: commands::from_cwd joins, below_code_root strips, for brief's files, review's paths and path, and map's node and frame. The read is lexical: a . or .. segment is read as a shell reads it and no symlink is followed, so a file not yet written has a path. An absolute path outside the code root, or under a code root not in UTF-8, is refused naming the root. A relative path given to a tool stays relative to the code root, since a call has no working directory. map's --from is a page's next, an address as the page gives it, not a path."
+alternatives = [
+    "Resolve the paths in each command after it finds the store: a second discovery, and a copy of the rule in every command",
+    "Canonicalize a path against the file system: a file not yet written has no canonical path, and a symlink can lead out of the code root",
+    "Refuse an absolute path in a tool: an agent that holds absolute paths is refused for a path under the root",
+]
+status = "proposed"
+origin = "a brief never answers nothing for a path it misread, and a command reads a path from the working directory"
+created = "2026-12-06T08:49:22.937097346Z"
+anchors = [
+    { file = "src/commands/mod.rs", symbol = "from_cwd" },
+    { file = "src/tools/spec/args.rs", symbol = "Fields::code_root" },
+    { file = "src/tools/spec/kinds.rs", symbol = "below_code_root" },
+]
+depends_on = [
+    "an-anchor-path-has-one-spelling",
+]
+
+[proof.test]
+file = "tests/integration/brief.rs"
+symbol = "the_twin_reads_a_path_from_the_working_directory"

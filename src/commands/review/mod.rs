@@ -26,7 +26,7 @@ use crate::tools::{
 };
 
 use super::status::ruled;
-use super::{Format, answer, arguments};
+use super::{Format, answer, arguments, from_cwd};
 
 mod items;
 
@@ -44,6 +44,7 @@ pub(crate) struct ReviewFlags<'a> {
     pub(crate) since: Option<&'a str>,
     pub(crate) section: Option<&'a str>,
     pub(crate) from_position: Option<usize>,
+    /// Read from the working directory, as each of `paths` is.
     pub(crate) path: Option<&'a str>,
     /// None given is no `paths`.
     pub(crate) paths: &'a [String],
@@ -66,7 +67,8 @@ pub(crate) fn review(
     flags: ReviewFlags<'_>,
     format: ReviewFormat,
 ) -> std::result::Result<(), ToolError> {
-    let paths = (!flags.paths.is_empty()).then(|| Value::from(flags.paths));
+    let paths = flags.paths.iter().map(|path| from_cwd(cwd, path));
+    let paths = (!flags.paths.is_empty()).then(|| Value::from_iter(paths));
     let arguments = arguments([
         ("staged", flags.staged.then_some(Value::Bool(true))),
         ("base", flags.base.map(Value::from)),
@@ -76,7 +78,7 @@ pub(crate) fn review(
         ("since", flags.since.map(Value::from)),
         ("section", flags.section.map(Value::from)),
         ("from_position", flags.from_position.map(Value::from)),
-        ("path", flags.path.map(Value::from)),
+        ("path", flags.path.map(|path| from_cwd(cwd, path))),
     ]);
     match format {
         ReviewFormat::Fitted(format) => answer(REVIEW.run(cwd, &arguments), format, print),

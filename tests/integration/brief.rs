@@ -131,6 +131,50 @@ fn the_cli_twin_prints_what_the_tool_returns() {
     assert_eq!(printed.trim_end(), text);
 }
 
+/// The twin reads a path from the working directory, and an absolute one
+/// under the code root from the root, as git reads a path: from
+/// `src/store`, `load.rs`, `../store/load.rs` and the absolute path are
+/// each a brief of `src/store/load.rs`.
+#[test]
+fn the_twin_reads_a_path_from_the_working_directory() {
+    let project = project();
+    project.source("src/store/load.rs", "pub fn load() {}\n");
+    let expected = brief(&project, &["src/store/load.rs"]);
+    let absolute = project.path().join("src/store/load.rs");
+    let subdirectory = project.path().join("src/store");
+
+    for path in ["load.rs", "../store/load.rs", absolute.to_str().unwrap()] {
+        let printed = trurlic_ok(&subdirectory, &["brief", "--json", path]);
+
+        let page: Value = serde_json::from_str(&printed).unwrap();
+        assert_eq!(page, expected, "{path}");
+    }
+}
+
+/// The tool, which has no working directory, reads an absolute path under
+/// the code root as the path below the root.
+#[test]
+fn the_tool_reads_an_absolute_path_under_the_code_root_from_the_root() {
+    let project = project();
+    let (mut client, _) = McpClient::connect(&project);
+    let absolute = project.path().join("src/store/load.rs");
+
+    let text = client.call_tool_text("brief", json!({ "files": [absolute] }));
+
+    let page: Value = serde_json::from_str(&text).unwrap();
+    assert_eq!(page, brief(&project, &["src/store/load.rs"]));
+}
+
+/// A path outside the code root is refused, naming the root.
+#[test]
+fn a_path_outside_the_code_root_is_refused_naming_the_root() {
+    let project = project();
+
+    let refused = project.run_refused(&["brief", "--json", "../elsewhere.rs"]);
+
+    assert!(refused.contains("outside the code root"), "{refused}");
+}
+
 /// A file not yet written, in a directory not yet made, gets the
 /// decisions anchored at the directories above it.
 #[test]
