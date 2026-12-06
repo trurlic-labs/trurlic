@@ -1,13 +1,13 @@
 // Review: what waits for the owner. First a band: what waits for the
 // owner's answer, and a reading of the graph's errors, of the names that
 // break a rule and of the anchors and rule entries `check` fails on, each
-// a chip that jumps to its section. It reads each mark the queue carries,
-// and how many decisions the owner accepted and a rule holds.
+// a chip that jumps to its section. It reads the count of each group of
+// the queue, and how many decisions the owner accepted and a rule holds.
 // Then each decision broken with the fix for an agent; what `check` finds
 // beyond anchors and the errors of rules, each list in its order; and the
 // anchors and rule entries that do not resolve. Last the queue in its
-// order, a decision in the section of the first mark it carries, the rest
-// by each run of one change, each row with what holds its decision and
+// order, a decision in the section of the group the queue gives it, the
+// rest by each run of one change, each row with what holds its decision and
 // the owner's mark on it, a change's local proposals marked accepted
 // together. Under the revisions, each accepted decision taken away: one
 // whose removal or merge waits, with the survivor and whether it still
@@ -73,8 +73,8 @@ export async function review() {
     beyond: check.kind === 'result' ? beyondAnchors(check.results) : null,
     broken: broken(rules),
     unres: check.kind === 'result' ? notResolving(check.results) : section('unres', [stopped(check)]),
-    ask: flagged(items.filter((item) => item.asks_first && !item.removal), 'ask'),
-    rev: flagged(items.filter((item) => item.revised && !item.asks_first), 'rev'),
+    ask: flagged(items.filter((item) => item.group === 'asks_first'), 'ask'),
+    rev: flagged(items.filter((item) => item.group === 'revised'), 'rev'),
   };
   const node = h('div', { class: 'scroll', 'data-scroll': true },
     h('div', { class: 'home' },
@@ -87,8 +87,8 @@ export async function review() {
       sections.unres,
       sections.ask,
       sections.rev,
-      gone(items.filter((item) => item.removal), changed),
-      byChange(items.filter((item) => !item.asks_first && !item.revised && !item.removal))));
+      gone(items.filter((item) => item.group === 'removal'), changed),
+      byChange(items.filter((item) => item.group === 'proposed'))));
   return { where, node, keys: [['1', 'review'], ['2', 'system']] };
 }
 

@@ -1190,13 +1190,13 @@ export type ReviewResult = {
   next?: number;
   /** The owner's queue under the call's `origin`, counted. */
   queue?: {
-    /** Of them, those that ask the owner first. */
+    /** Of them, the queue's group `asks_first`: those that ask the owner first but a removal. */
     asks_first: number;
     /** Where the queue is listed. */
     more: string;
-    /** Of them, the removals and merges of accepted decisions. */
+    /** Of them, the queue's group `removal`: the removals and merges of accepted decisions. */
     removals: number;
-    /** Of them, the proposed revisions of accepted text. */
+    /** Of them, the queue's group `revised`: the proposed revisions of accepted text that do not ask first. */
     revised: number;
     /** What waits for the owner's answer: the proposed decisions, the revisions of accepted ones and the removals and merges of accepted ones, as `status` section `queue` counts them. */
     waiting: number;
@@ -1562,7 +1562,7 @@ export type StatusResult = {
     queue?: {
       /** The accepted decisions with nothing waiting for the owner: every other decision file is in the queue. */
       accepted: number;
-      /** Of the queue, those that ask the owner first. */
+      /** Of the queue, the items of `group` `asks_first`: those that ask the owner first but a removal. */
       asks_first: number;
       /** The first decision after the page: `from` lists from it. */
       next?: string;
@@ -1573,9 +1573,9 @@ export type StatusResult = {
         /** The queue's decisions whose origin it is. */
         proposed: number;
       }>;
-      /** Of the queue, the removals and merges of accepted decisions. */
+      /** Of the queue, the items of `group` `removal`: the removals and merges of accepted decisions. */
       removals: number;
-      /** Of the queue, the revisions of accepted decisions; one that also asks first is counted under each. */
+      /** Of the queue, the items of `group` `revised`: the revisions of accepted decisions that do not ask first. */
       revised: number;
     };
     /** The decisions that hold a rule by the result of the rule that governs each, under `origin` when given, when the report has the `rules` section. */
@@ -2073,6 +2073,8 @@ export type StatusResult = {
       decision: string;
       /** How many decisions name it in `depends_on`, directly. */
       dependent_count: number;
+      /** The group of the queue it ranks in, the first rule of its order: `asks_first` but a removal, then `revised`, then `removal`, then `proposed`, the rest, gathered by origin. */
+      group: "asks_first" | "revised" | "removal" | "proposed";
       /** What holds it beyond its text: the form of the proof that governs it, on a revision the one the owner accepted; absent when nothing does. */
       held_by?: "rule" | "test";
       /** The key of the text the item shows: the owner's answer names it, and is refused once the text changed. */

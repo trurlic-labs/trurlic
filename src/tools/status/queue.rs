@@ -7,11 +7,9 @@
 //! the change that proposed it. Pure over the graph: it reads no file of
 //! the tree and asks git nothing.
 //!
-//! The order: the decisions that ask the owner first
-//! ([`ProjectState::asks_first`]) but those whose removal waits, then the
-//! revisions of accepted decisions, then the removals, then the rest; each
-//! by how many decisions name it in `depends_on`, the most first, then the
-//! oldest `created` first, then by name. The rest is gathered by origin,
+//! The order: by [`Group`], then each group by how many decisions name an
+//! item in `depends_on`, the most first, then the oldest `created` first,
+//! then by name. The rest is gathered by origin,
 //! each origin at the rank of its first decision, so a reader that groups
 //! runs of one origin shows the queue in its order. Dependents are counted
 //! directly, the count a decision's own list of dependents shows; a
@@ -65,6 +63,8 @@ pub(crate) struct QueueItem {
     pub(crate) origin: Option<String>,
     pub(crate) asks_first: bool,
     pub(crate) revised: bool,
+    /// The group of the queue it ranks in, the first rule of the order.
+    pub(crate) group: Group,
     /// What holds it beyond its text, its label's.
     pub(crate) held_by: Option<ProofKind>,
     /// The removal or merge the owner's answer is about.
@@ -73,9 +73,41 @@ pub(crate) struct QueueItem {
     pub(crate) created: String,
 }
 
-/// The queue's totals under each flag, every item counted whatever the
-/// page lists, beside how many decisions are accepted with nothing
-/// waiting.
+/// The groups of the queue, in its order: an item is in the first whose
+/// rule it meets, and each but the rest is a count of [`QueueCounts`].
+#[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord)]
+pub(crate) enum Group {
+    /// The decisions that ask the owner first
+    /// ([`ProjectState::asks_first`]) but those whose removal waits.
+    AsksFirst,
+    /// The revisions of accepted decisions.
+    Revised,
+    /// The removals and merges of accepted decisions.
+    Removal,
+    /// The rest, gathered by origin.
+    Proposed,
+}
+
+impl Group {
+    const ALL: [Self; 4] = [
+        Self::AsksFirst,
+        Self::Revised,
+        Self::Removal,
+        Self::Proposed,
+    ];
+
+    const fn as_str(self) -> &'static str {
+        match self {
+            Self::AsksFirst => "asks_first",
+            Self::Revised => "revised",
+            Self::Removal => "removal",
+            Self::Proposed => "proposed",
+        }
+    }
+}
+
+/// The queue's totals of each group, every item counted whatever the page
+/// lists, beside how many decisions are accepted with nothing waiting.
 pub(crate) struct QueueCounts {
     pub(crate) accepted: usize,
     pub(crate) asks_first: usize,
@@ -113,14 +145,7 @@ struct Entry {
 }
 
 /// How the queue ranks a decision: the smallest first.
-type Rank<'s> = (
-    Reverse<bool>,
-    Reverse<bool>,
-    Reverse<bool>,
-    Reverse<usize>,
-    Timestamp,
-    &'s str,
-);
+type Rank<'s> = (Group, Reverse<usize>, Timestamp, &'s str);
 
 /// The queue of what in `state` waits for the owner whose origin is
 /// `origin`, or of all of it, from the decision named `from` on, and its
@@ -140,11 +165,12 @@ pub(super) fn queue(
 /// `accepted` decisions with nothing waiting: the one count of the queue
 /// `status` and `review` give.
 pub(in crate::tools) fn counted(items: &[QueueItem], accepted: usize) -> QueueCounts {
+    let count = |group| items.iter().filter(|item| item.group == group).count();
     QueueCounts {
         accepted,
-        asks_first: items.iter().filter(|item| item.asks_first).count(),
-        revised: items.iter().filter(|item| item.revised).count(),
-        removals: items.iter().filter(|item| item.removal.is_some()).count(),
+        asks_first: count(Group::AsksFirst),
+        revised: count(Group::Revised),
+        removals: count(Group::Removal),
         origins: Vec::new(),
         next: None,
     }
@@ -175,9 +201,7 @@ pub(in crate::tools) fn ranked(
         };
         let item = item(state, name, decision, waiting, count(name));
         let rank = (
-            Reverse(item.asks_first && item.removal.is_none()),
-            Reverse(item.revised),
-            Reverse(item.removal.is_some()),
+            item.group,
             Reverse(item.dependent_count),
             decision.created,
             name.as_str(),
@@ -192,12 +216,11 @@ pub(in crate::tools) fn ranked(
     )
 }
 
-/// Gather the rest of `ranked`, in rank, past the decisions under a flag,
-/// by origin: each origin at the rank of its first decision, its own
-/// decisions in their ranks.
+/// Gather [`Group::Proposed`] of `ranked`, in rank, by origin: each
+/// origin at the rank of its first decision, its own decisions in their
+/// ranks.
 fn by_origin(ranked: &mut [(Rank<'_>, Option<&str>, QueueItem)]) {
-    let start = ranked
-        .partition_point(|(.., item)| item.asks_first || item.revised || item.removal.is_some());
+    let start = ranked.partition_point(|(.., item)| item.group != Group::Proposed);
     let Some(rest) = ranked.get_mut(start..) else {
         return;
     };
@@ -221,6 +244,12 @@ fn item(
         Waits::Revision(accepted) => (Some(Fields::revised(accepted, decision)), None),
         Waits::Removal(removal) => (None, Some(removal)),
     };
+    let group = match (&removal, waiting.asks_first, &revised) {
+        (Some(_), ..) => Group::Removal,
+        (None, true, _) => Group::AsksFirst,
+        (None, false, Some(_)) => Group::Revised,
+        (None, false, None) => Group::Proposed,
+    };
     let accepted_choice = revised.as_ref().and_then(|fields| fields.choice);
     // clone: the report outlives the state it reads.
     QueueItem {
@@ -235,6 +264,7 @@ fn item(
         origin: waiting.origin.map(str::to_owned),
         asks_first: waiting.asks_first,
         revised: revised.is_some(),
+        group,
         held_by: decision.proofs().governing.map(Proof::kind),
         // clone: the report outlives the state; the origin is the item's,
         // which a page may cut.
@@ -441,6 +471,14 @@ impl Output for QueueItem {
         let revised = "Whether it is a revision of an accepted decision, with no removal \
                        waiting.";
         fields.required("revised", revised, &Bool, |item| &item.revised);
+        let group = "The group of the queue it ranks in, the first rule of its order: \
+                     `asks_first` but a removal, then `revised`, then `removal`, then \
+                     `proposed`, the rest, gathered by origin.";
+        let groups = Tag {
+            all: &Group::ALL,
+            name: Group::as_str,
+        };
+        fields.required("group", group, &groups, |item| &item.group);
         let removal = "The removal or merge of an accepted decision that waits for the owner: \
                        an answer that accepts it confirms it, one that rejects it keeps the \
                        decision. Unless `stopped`, the decision governs until then. Its \
@@ -466,12 +504,14 @@ impl Output for QueueCounts {
         let accepted = "The accepted decisions with nothing waiting for the owner: every other \
                         decision file is in the queue.";
         fields.required("accepted", accepted, &Count, |c| &c.accepted);
-        let asks_first = "Of the queue, those that ask the owner first.";
+        let asks_first = "Of the queue, the items of `group` `asks_first`: those that ask the \
+                          owner first but a removal.";
         fields.required("asks_first", asks_first, &Count, |c| &c.asks_first);
-        let revised = "Of the queue, the revisions of accepted decisions; one that also asks \
-                       first is counted under each.";
+        let revised = "Of the queue, the items of `group` `revised`: the revisions of \
+                       accepted decisions that do not ask first.";
         fields.required("revised", revised, &Count, |c| &c.revised);
-        let removals = "Of the queue, the removals and merges of accepted decisions.";
+        let removals = "Of the queue, the items of `group` `removal`: the removals and \
+                        merges of accepted decisions.";
         fields.required("removals", removals, &Count, |c| &c.removals);
         let origins = "Each `origin` the page's items carry, by origin, those under none \
                        first, with the whole queue's decisions whose origin it is.";
@@ -607,17 +647,26 @@ mod tests {
         assert_eq!(order(&state), ["a", "b", "q", "r", "c", "e", "d", "f"]);
     }
 
+    /// `both` is a revision that asks first and `q` a removal that asks
+    /// first: each counts once, in the group it ranks in.
     #[test]
-    fn a_decision_under_both_flags_counts_under_each_and_the_accepted_are_counted() {
+    fn each_item_counts_in_the_one_group_it_ranks_in_and_the_accepted_are_counted() {
         let mut state = ranked_once();
         state
             .decisions
             .insert("both".into(), revision("project", "2026-01-01T00:00:00Z"));
+        let mut removed = sample_decision("project");
+        removed.removal = Some(Removal {
+            origin: None,
+            stopped: false,
+            kind: RemovalKind::Remove { repoint_to: None },
+        });
+        state.decisions.insert("q".into(), removed);
 
         let (_, counts) = queue(&state, None, None).unwrap();
 
-        let flags = (counts.asks_first, counts.revised);
-        assert_eq!((flags, counts.accepted), ((2, 2), 1));
+        let groups = (counts.asks_first, counts.revised, counts.removals);
+        assert_eq!((groups, counts.accepted), ((2, 1, 2), 1));
     }
 
     #[test]

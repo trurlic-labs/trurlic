@@ -3835,7 +3835,7 @@
           "description": "The owner's queue under the call's `origin`, counted.",
           "properties": {
             "asks_first": {
-              "description": "Of them, those that ask the owner first.",
+              "description": "Of them, the queue's group `asks_first`: those that ask the owner first but a removal.",
               "minimum": 0,
               "type": "integer"
             },
@@ -3844,12 +3844,12 @@
               "type": "string"
             },
             "removals": {
-              "description": "Of them, the removals and merges of accepted decisions.",
+              "description": "Of them, the queue's group `removal`: the removals and merges of accepted decisions.",
               "minimum": 0,
               "type": "integer"
             },
             "revised": {
-              "description": "Of them, the proposed revisions of accepted text.",
+              "description": "Of them, the queue's group `revised`: the proposed revisions of accepted text that do not ask first.",
               "minimum": 0,
               "type": "integer"
             },
@@ -4918,7 +4918,7 @@
                   "type": "integer"
                 },
                 "asks_first": {
-                  "description": "Of the queue, those that ask the owner first.",
+                  "description": "Of the queue, the items of `group` `asks_first`: those that ask the owner first but a removal.",
                   "minimum": 0,
                   "type": "integer"
                 },
@@ -4949,12 +4949,12 @@
                   "type": "array"
                 },
                 "removals": {
-                  "description": "Of the queue, the removals and merges of accepted decisions.",
+                  "description": "Of the queue, the items of `group` `removal`: the removals and merges of accepted decisions.",
                   "minimum": 0,
                   "type": "integer"
                 },
                 "revised": {
-                  "description": "Of the queue, the revisions of accepted decisions; one that also asks first is counted under each.",
+                  "description": "Of the queue, the items of `group` `revised`: the revisions of accepted decisions that do not ask first.",
                   "minimum": 0,
                   "type": "integer"
                 }
@@ -6567,6 +6567,16 @@
                     "minimum": 0,
                     "type": "integer"
                   },
+                  "group": {
+                    "description": "The group of the queue it ranks in, the first rule of its order: `asks_first` but a removal, then `revised`, then `removal`, then `proposed`, the rest, gathered by origin.",
+                    "enum": [
+                      "asks_first",
+                      "revised",
+                      "removal",
+                      "proposed"
+                    ],
+                    "type": "string"
+                  },
                   "held_by": {
                     "description": "What holds it beyond its text: the form of the proof that governs it, on a revision the one the owner accepted; absent when nothing does.",
                     "enum": [
@@ -6621,6 +6631,7 @@
                   "choice",
                   "asks_first",
                   "revised",
+                  "group",
                   "dependent_count",
                   "created"
                 ],

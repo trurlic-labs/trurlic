@@ -52,4 +52,4 @@ nearby, reached by a file or a directory anchor alone:
   e-file (accepted, held by a rule; asks the owner first): Choice of e-file
   a-rule (accepted, on trust; asks the owner first): Choice of a-rule
 
-queue: 3 waiting for the owner (1 asking first, 2 revisions, 0 removals); trurlic status --section queue lists it
+queue: 3 waiting for the owner (1 asking first, 1 revision, 0 removals); trurlic status --section queue lists it

@@ -159,10 +159,10 @@
     "total": 0
   },
   "queue": {
-    "asks_first": 4,
+    "asks_first": 2,
     "more": "`status` with `section: \"queue\"` lists the queue",
     "removals": 2,
-    "revised": 1,
+    "revised": 0,
     "waiting": 4
   },
   "rules": {

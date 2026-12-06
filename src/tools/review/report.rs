@@ -507,11 +507,14 @@ impl Output for QueueCounts {
                     revisions of accepted ones and the removals and merges of accepted ones, \
                     as `status` section `queue` counts them.";
         fields.required("waiting", text, &Count, |q| &q.waiting);
-        let text = "Of them, those that ask the owner first.";
+        let text = "Of them, the queue's group `asks_first`: those that ask the owner first \
+                    but a removal.";
         fields.required("asks_first", text, &Count, |q| &q.asks_first);
-        let text = "Of them, the proposed revisions of accepted text.";
+        let text = "Of them, the queue's group `revised`: the proposed revisions of accepted \
+                    text that do not ask first.";
         fields.required("revised", text, &Count, |q| &q.revised);
-        let text = "Of them, the removals and merges of accepted decisions.";
+        let text = "Of them, the queue's group `removal`: the removals and merges of accepted \
+                    decisions.";
         fields.required("removals", text, &Count, |q| &q.removals);
         fields.required("more", "Where the queue is listed.", &Str, |q| q.more);
     }
