@@ -24,7 +24,7 @@ pub(crate) struct Ruled<'s> {
     broken: BTreeSet<&'s str>,
     /// How many entries of each decision's rule hold no file the walk
     /// takes, by name, those of a rule whose entries all hold one left out.
-    unknown_entries: BTreeMap<&'s str, usize>,
+    unresolved_entries: BTreeMap<&'s str, usize>,
     /// Each name that breaks a rule that binds, with the decisions whose
     /// rules it breaks.
     forbidden: BTreeMap<Forbidden, BTreeSet<&'s str>>,
@@ -71,8 +71,8 @@ impl<'s> Ruled<'s> {
                     let name = Forbidden { file, line, named };
                     self.forbidden.entry(name).or_default().insert(decision);
                 }
-                RuleFinding::UnknownNode(_) => {
-                    *self.unknown_entries.entry(decision).or_default() += 1;
+                RuleFinding::UnresolvedEntry(_) => {
+                    *self.unresolved_entries.entry(decision).or_default() += 1;
                 }
                 RuleFinding::Undecided(undecided) => {
                     self.undecided.insert(undecided.node);
@@ -88,8 +88,11 @@ impl<'s> Ruled<'s> {
 
     /// How many entries of the rule that binds the decision named `name`
     /// hold no file the walk takes.
-    pub(crate) fn unknown_entries(&self, name: &str) -> usize {
-        self.unknown_entries.get(name).copied().unwrap_or_default()
+    pub(crate) fn unresolved_entries(&self, name: &str) -> usize {
+        self.unresolved_entries
+            .get(name)
+            .copied()
+            .unwrap_or_default()
     }
 
     /// Each name that breaks a rule that binds, sorted, with the decisions
@@ -199,6 +202,6 @@ mod tests {
 
         let ruled = Ruled::of(&CodeTree::of(&facts, ["src/gone"]), &state);
 
-        assert_eq!(ruled.unknown_entries("d"), 1);
+        assert_eq!(ruled.unresolved_entries("d"), 1);
     }
 }

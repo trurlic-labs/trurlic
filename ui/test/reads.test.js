@@ -53,7 +53,7 @@ function levelPage(next) {
 test('each paged route is asked after a page from where that page says the next starts, and not after the last', () => {
   deepEqual(afterQueue({ section: 'queue' }, queuePage('d')), { section: 'queue', from: 'd' });
   equal(afterQueue({ section: 'queue' }, queuePage(undefined)), null);
-  const rules = { broken: 0, held: 0, undecided: 0, unknown_node: 0 };
+  const rules = { broken: 0, held: 0, undecided: 0, unresolved_entry: 0 };
   const rulesPage = { ...queuePage(undefined), counts: { ...queuePage(undefined).counts, rules: { ...rules, next: 'e' } } };
   deepEqual(afterRules({ section: 'rules' }, rulesPage), { section: 'rules', from: 'e' });
   equal(afterRules({ section: 'rules' }, { ...rulesPage, counts: { ...rulesPage.counts, rules } }), null);
@@ -219,7 +219,7 @@ test('a decision is drawn by the first of its marks in the design\'s order, an a
   ], ['broken', 'unres', 'ask', 'rev', 'prop', 'acc', 'unres', 'broken']);
 });
 
-test('an accepted decision whose rule has an entry that names no node does not resolve, its anchors all resolving', () => {
+test('an accepted decision whose rule has an unresolved entry does not resolve, its anchors all resolving', () => {
   const marks = { status: /** @type {const} */ ('accepted'), asks_first: false, revised: false, anchors_not_resolving: 0, entries_not_resolving: 1, broken: false };
   equal(stateOf(marks), 'unres');
 });

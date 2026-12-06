@@ -44,14 +44,14 @@ fn ruled(project: &Project, name: &str, status: &str, rule: &str, extra: &str) {
 /// The crate with one decision of each kind of finding: a rule that
 /// holds, a broken one on an accepted and on a proposed decision, an
 /// undecided one on an accepted and on a proposed decision, one both
-/// broken and undecided, an unknown entry on an accepted and on a
+/// broken and undecided, an unresolved entry on an accepted and on a
 /// proposed decision, and a revision whose accepted rule is broken and
-/// whose own names an unknown node.
+/// whose own rule has an unresolved entry.
 fn every_finding() -> Project {
     let project = Project::init();
     project.name("rules");
     sources(&project);
-    let unknown = r#"nodes = ["src/a.rs"], names_only = ["src/b.rs", "src/gone"]"#;
+    let unresolved = r#"nodes = ["src/a.rs"], names_only = ["src/b.rs", "src/gone"]"#;
     for (name, status, rule) in [
         ("held", "accepted", HELD),
         ("broken", "accepted", r#"nodes = ["src/c.rs"]"#),
@@ -63,8 +63,8 @@ fn every_finding() -> Project {
         ),
         ("undecided-planned", "proposed", SCRIPTS),
         ("mixed", "accepted", r#"nodes = ["scripts", "src/a.rs"]"#),
-        ("unknown", "accepted", r#"nodes = ["src/gone.rs"]"#),
-        ("unknown-proposed", "proposed", unknown),
+        ("unresolved", "accepted", r#"nodes = ["src/gone.rs"]"#),
+        ("unresolved-proposed", "proposed", unresolved),
     ] {
         ruled(&project, name, status, rule, "");
     }
@@ -119,7 +119,7 @@ fn json(project: &Project, args: &[&str]) -> Value {
     serde_json::from_slice(&output.stdout).unwrap()
 }
 
-/// The broken and unknown findings of the rule governing a decision ever
+/// The broken names and unresolved entries of the rule governing a decision ever
 /// accepted fail `check`, each an error naming its file, line and node or
 /// its entry; an undecided one warns; a revision's own rule and a
 /// decision never accepted give notes. The JSON counts them apart.
@@ -134,7 +134,7 @@ fn check_reports_every_finding_of_the_rules_by_severity() {
         &json["exit_code"],
         &counts["errors"],
         &counts["broken_errors"],
-        &counts["unknown_node_errors"],
+        &counts["unresolved_entry_errors"],
     ];
     assert_eq!(failing, [1, 5, 4, 1]);
     let rendered = serde_json::to_string_pretty(&json).unwrap() + "\n";

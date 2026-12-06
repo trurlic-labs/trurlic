@@ -188,7 +188,7 @@ mod tests {
 
         assert_eq!(
             (on_disk, staged),
-            (RuleResult::UnknownNode, RuleResult::UnknownNode)
+            (RuleResult::UnresolvedEntry, RuleResult::UnresolvedEntry)
         );
     }
 

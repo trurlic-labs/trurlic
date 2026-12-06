@@ -549,7 +549,7 @@ mod tests {
             RuleFinding::Broken(breach) => {
                 format!("{}:{} -> {}", breach.file, breach.line, breach.named)
             }
-            RuleFinding::UnknownNode(entry) => format!("unknown {entry}"),
+            RuleFinding::UnresolvedEntry(entry) => format!("unresolved {entry}"),
             RuleFinding::Undecided(causes) => format!("undecided {causes:?}"),
         });
         findings.collect()

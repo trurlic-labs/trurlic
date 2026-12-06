@@ -338,13 +338,13 @@ function where(whole, check) {
 }
 
 /** The word of each result of a rule. @type {Record<Judgment['result'], string>} */
-const RESULT = { broken: 'broken', unknown_node: 'unknown node', undecided: 'undecided', held: 'held' };
+const RESULT = { broken: 'broken', unresolved_entry: 'unresolved entry', undecided: 'undecided', held: 'held' };
 
 /**
  * The rows of what holds a decision: `proof`'s rule, its result as
  * `judgment` finds it, the names it cannot judge that the judgment lists
- * and how many more, then its `nodes` and its `names_only`, an entry
- * that names no node struck; or `proof`'s test, read as an anchor is, by
+ * and how many more, then its `nodes` and its `names_only`, an
+ * unresolved entry struck; or `proof`'s test, read as an anchor is, by
  * `check`'s finding of it in `proved` or as `tested` reads it here; an
  * open ring, `on trust`, without one.
  * @param {Proof | undefined} proof
@@ -361,11 +361,11 @@ function held(proof, judgment, tested, proved) {
     return [h('p', { class: 'srow rl' }, h('b', {}, 'test')), anchorRow(tested, proved.get(tested.anchor))];
   }
   if (rule === undefined) throw new Error('status gave a proof that is neither a rule nor a test');
-  const unknown = new Set(judgment?.unknown_nodes ?? []);
+  const unresolved = new Set(judgment?.unresolved_entries ?? []);
   const result = judgment ? RESULT[judgment.result] : '';
   /** @param {string} entry */
-  const entryRow = (entry) => (unknown.has(entry)
-    ? h('p', { class: 'srow unres' }, h('b', {}, visible(entry)), h('span', { class: 'fd' }, h('b', {}, 'unknown node')))
+  const entryRow = (entry) => (unresolved.has(entry)
+    ? h('p', { class: 'srow unres' }, h('b', {}, visible(entry)), h('span', { class: 'fd' }, h('b', {}, 'unresolved entry')))
     : h('p', { class: 'srow' }, h('b', {}, visible(entry))));
   return [
     h('p', { class: `srow rl ${judgment?.result ?? ''}` }, h('b', {}, rule.ordered ? 'rule, ordered' : 'rule'), h('span', {}, result)),

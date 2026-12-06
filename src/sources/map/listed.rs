@@ -54,7 +54,7 @@ impl Marks {
             held_by: label.held_by,
             broken: ruled.is_broken(name),
             anchors_not_resolving: anchors_not_resolving(facts, decision),
-            entries_not_resolving: ruled.unknown_entries(name),
+            entries_not_resolving: ruled.unresolved_entries(name),
         }
     }
 

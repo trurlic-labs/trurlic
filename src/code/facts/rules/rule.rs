@@ -15,10 +15,10 @@
 //! whose node is unknown, or whose files are held in part, leaves the rule
 //! undecided, at its judged node, file
 //! and line with its spelling and cause, as does a file whose names are
-//! unknown whole, at the file alone. An entry that names no node at or
-//! under which the walk took a file, such as an anchored path alone, is
-//! judged nowhere and allows nothing, so a tree with anchored paths judges
-//! as the walk's alone does.
+//! unknown whole, at the file alone. An unresolved entry, one that holds
+//! no file the walk took, such as an anchored path or a directory of
+//! images alone, is judged nowhere and allows nothing, so a tree with
+//! anchored paths judges as the walk's alone does.
 
 use std::collections::BTreeSet;
 
@@ -40,7 +40,7 @@ pub(crate) struct RuleEntries<'r, 'e> {
 }
 
 /// What a rule over the edges finds in a code tree. It holds when it
-/// finds nothing broken, nothing undecided and no unknown node.
+/// finds nothing broken, nothing undecided and no unresolved entry.
 #[derive(Debug, Clone, Default, PartialEq, Eq)]
 pub(crate) struct Judgment<'e, 'i> {
     /// Each name that breaks the rule, sorted, each once a node, file,
@@ -50,7 +50,7 @@ pub(crate) struct Judgment<'e, 'i> {
     /// file whose names are unknown whole, sorted, each once.
     pub(crate) undecided: Vec<Undecided<'i>>,
     /// The entries that hold no file the walk took, sorted, each once.
-    pub(crate) unknown_nodes: Vec<&'e str>,
+    pub(crate) unresolved_entries: Vec<&'e str>,
 }
 
 /// A name a judged node's code writes of a node the rule does not allow.
@@ -122,7 +122,7 @@ impl<'i> CodeTree<'i> {
         let mut found = |entry: &'e str| match self.node(entry) {
             Some(node) if self.walked_at_or_under(node) => Some(node),
             Some(_) | None => {
-                judgment.unknown_nodes.push(entry);
+                judgment.unresolved_entries.push(entry);
                 None
             }
         };
@@ -141,8 +141,8 @@ impl<'i> CodeTree<'i> {
         judgment.broken.dedup();
         judgment.undecided.sort_unstable();
         judgment.undecided.dedup();
-        judgment.unknown_nodes.sort_unstable();
-        judgment.unknown_nodes.dedup();
+        judgment.unresolved_entries.sort_unstable();
+        judgment.unresolved_entries.dedup();
         judgment
     }
 
@@ -258,7 +258,7 @@ mod tests {
 
     /// The judgment of the rule over `nodes` and `names_only`, ordered or
     /// not, in the tree of `files`, spelled: each offence as its file, line
-    /// and node named, each cause with its count, each unknown entry.
+    /// and node named, each cause with its count, each unresolved entry.
     fn judged(files: &[(String, String)], rule: (&[&str], &[&str], bool)) -> Vec<String> {
         let files: Vec<(&str, &str)> = files
             .iter()
@@ -287,11 +287,11 @@ mod tests {
             };
             format!("undecided {} {at} {:?}", undecided.node, undecided.cause)
         });
-        let unknown = judgment
-            .unknown_nodes
+        let unresolved = judgment
+            .unresolved_entries
             .iter()
-            .map(|entry| format!("unknown {entry}"));
-        broken.chain(undecided).chain(unknown).collect()
+            .map(|entry| format!("unresolved {entry}"));
+        broken.chain(undecided).chain(unresolved).collect()
     }
 
     /// The fixture workspace of three crates, `base`, `kit` and `app`,
@@ -483,14 +483,14 @@ mod tests {
     }
 
     #[test]
-    fn an_entry_that_names_no_node_is_unknown_and_judged_nowhere() {
+    fn an_entry_that_holds_no_file_the_walk_takes_is_unresolved_and_judged_nowhere() {
         let judged = judged_in_base(&workspace(), &["leaf.rs", "nowhere"], &["gone.rs"], false);
 
         assert_eq!(
             judged,
             [
-                "unknown crates/base/src/gone.rs",
-                "unknown crates/base/src/nowhere",
+                "unresolved crates/base/src/gone.rs",
+                "unresolved crates/base/src/nowhere",
             ]
         );
     }
@@ -516,7 +516,7 @@ mod tests {
 
         let judgment = Judge::of(&tree).judge(&rule);
 
-        assert_eq!(judgment.unknown_nodes, ["docs", "kernels", "src/gone"]);
+        assert_eq!(judgment.unresolved_entries, ["docs", "kernels", "src/gone"]);
         assert_eq!(judgment, Judge::of(&CodeTree::of(&walked, [])).judge(&rule));
     }
 

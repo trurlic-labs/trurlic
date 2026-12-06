@@ -201,7 +201,7 @@ fn ruled(
     let broken = governing.is_some_and(RuleJudgment::breaks);
     let entries_not_resolving = governing
         .filter(|_| rules::binds(decision))
-        .map_or(0, RuleJudgment::unknown_entries);
+        .map_or(0, RuleJudgment::unresolved_entries);
     let item = judged.map(|rules| RulesItem::of(rules, decision));
     (broken, entries_not_resolving, item)
 }

@@ -253,7 +253,7 @@
               "node": "app"
             }
           ],
-          "unknown_nodes": []
+          "unresolved_entries": []
         }
       }
     ],

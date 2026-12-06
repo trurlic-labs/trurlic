@@ -10,7 +10,7 @@
 //!
 //! A page lists the decisions from `from` on, those named it or after,
 //! while they fit the budget, and names in `next` the first it leaves
-//! out. An item lists at most [`MAX_LISTED`] offences, as many unknown
+//! out. An item lists at most [`MAX_LISTED`] offences, as many unresolved
 //! entries and as many undecided names of each rule, each list counting
 //! the rest apart; one past the room of a page has its longest paths cut
 //! until it fits, its fix prompt, bounded by construction (`fix.rs`),
@@ -33,7 +33,7 @@ use super::lint::is_under;
 use super::section::Section;
 use crate::tools::part::{Listed, Part};
 
-/// The offences, the unknown entries and the undecided names an item
+/// The offences, the unresolved entries and the undecided names an item
 /// lists of one rule, each.
 const MAX_LISTED: usize = 10;
 
@@ -61,8 +61,8 @@ pub(crate) struct JudgmentItem {
     pub(crate) offences: Vec<Breach>,
     pub(crate) offences_omitted: usize,
     /// The first entries that hold no file the walk takes, sorted.
-    pub(crate) unknown_nodes: Vec<String>,
-    pub(crate) unknown_nodes_omitted: usize,
+    pub(crate) unresolved_entries: Vec<String>,
+    pub(crate) unresolved_entries_omitted: usize,
     /// The first names the rule cannot judge, sorted.
     pub(crate) undecided: Vec<Undecided>,
     pub(crate) undecided_omitted: usize,
@@ -75,7 +75,7 @@ pub(crate) struct RuleCounts {
     pub(crate) held: usize,
     pub(crate) broken: usize,
     pub(crate) undecided: usize,
-    pub(crate) unknown_node: usize,
+    pub(crate) unresolved_entry: usize,
     /// The first decision after the page; `None` when none is.
     pub(crate) next: Option<String>,
 }
@@ -100,7 +100,7 @@ pub(super) fn rules(
     for governing in judged.iter().filter_map(|rules| rules.governing.as_ref()) {
         let count = match governing.result() {
             RuleResult::Broken => &mut counts.broken,
-            RuleResult::UnknownNode => &mut counts.unknown_node,
+            RuleResult::UnresolvedEntry => &mut counts.unresolved_entry,
             RuleResult::Undecided => &mut counts.undecided,
             RuleResult::Held => &mut counts.held,
         };
@@ -165,7 +165,7 @@ impl RulesItem {
     }
 
     /// The texts it lists, which a page may cut: its choice, and each
-    /// path of an offence, each unknown entry and each path and name of an
+    /// path of an offence, each unresolved entry and each path and name of an
     /// undecided name, of both rules; never its fix prompt, which its own
     /// bound holds.
     pub(in crate::tools) fn paths(&mut self) -> Vec<&mut String> {
@@ -180,7 +180,7 @@ impl RulesItem {
             });
             let undecided = undecided.flatten();
             offences
-                .chain(judged.unknown_nodes.iter_mut())
+                .chain(judged.unresolved_entries.iter_mut())
                 .chain(undecided)
         });
         std::iter::once(&mut self.choice).chain(paths).collect()
@@ -194,8 +194,8 @@ impl JudgmentItem {
             severity: judgment.result_severity(),
             offences: Vec::new(),
             offences_omitted: 0,
-            unknown_nodes: Vec::new(),
-            unknown_nodes_omitted: 0,
+            unresolved_entries: Vec::new(),
+            unresolved_entries_omitted: 0,
             undecided: Vec::new(),
             undecided_omitted: 0,
         };
@@ -204,10 +204,10 @@ impl JudgmentItem {
                 RuleFinding::Broken(breach) => {
                     listed(&mut item.offences, &mut item.offences_omitted, breach);
                 }
-                RuleFinding::UnknownNode(entry) => {
+                RuleFinding::UnresolvedEntry(entry) => {
                     listed(
-                        &mut item.unknown_nodes,
-                        &mut item.unknown_nodes_omitted,
+                        &mut item.unresolved_entries,
+                        &mut item.unresolved_entries_omitted,
                         entry,
                     );
                 }
@@ -264,7 +264,7 @@ impl Output for RulesItem {
 impl Output for JudgmentItem {
     fn declare(fields: &mut Shown<'_, Self>) {
         let result = "The first of `broken`, a name its code writes outside what the rule \
-                      allows; `unknown_node`, an entry that holds no file the walk takes; \
+                      allows; `unresolved_entry`, an entry that holds no file the walk takes; \
                       `undecided`, a name whose node the index cannot tell; else `held`.";
         fields.required("result", result, &RESULT, |item| &item.result);
         let severity = "How `trurlic check` reports `result`: `error`, which fails it, \
@@ -282,11 +282,14 @@ impl Output for JudgmentItem {
         fields.optional("offences_omitted", omitted, &Count, |item| {
             (item.offences_omitted > 0).then_some(&item.offences_omitted)
         });
-        let unknown = "The first entries of the rule that hold no file the walk takes, sorted.";
-        fields.required("unknown_nodes", unknown, &Texts, |item| &item.unknown_nodes);
-        let omitted = "The entries left out of `unknown_nodes`: `trurlic check` lists every one.";
-        fields.optional("unknown_nodes_omitted", omitted, &Count, |item| {
-            (item.unknown_nodes_omitted > 0).then_some(&item.unknown_nodes_omitted)
+        let unresolved = "The first entries of the rule that hold no file the walk takes, sorted.";
+        fields.required("unresolved_entries", unresolved, &Texts, |item| {
+            &item.unresolved_entries
+        });
+        let omitted =
+            "The entries left out of `unresolved_entries`: `trurlic check` lists every one.";
+        fields.optional("unresolved_entries_omitted", omitted, &Count, |item| {
+            (item.unresolved_entries_omitted > 0).then_some(&item.unresolved_entries_omitted)
         });
         let undecided = "The first names under the judged nodes the rule cannot judge, and \
                          files whose names are all so, by judged node, file, line and name.";
@@ -348,8 +351,10 @@ impl Output for RuleCounts {
     fn declare(fields: &mut Shown<'_, Self>) {
         let broken = "The decisions whose governing rule's `result` is `broken`.";
         fields.required("broken", broken, &Count, |c| &c.broken);
-        let unknown = "The decisions whose governing rule's `result` is `unknown_node`.";
-        fields.required("unknown_node", unknown, &Count, |c| &c.unknown_node);
+        let unresolved = "The decisions whose governing rule's `result` is `unresolved_entry`.";
+        fields.required("unresolved_entry", unresolved, &Count, |c| {
+            &c.unresolved_entry
+        });
         let undecided = "The decisions whose governing rule's `result` is `undecided`.";
         fields.required("undecided", undecided, &Count, |c| &c.undecided);
         let held = "The decisions whose governing rule's `result` is `held`.";
@@ -417,8 +422,8 @@ mod tests {
                 severity: Some(Severity::Error),
                 offences: vec![breach; MAX_LISTED],
                 offences_omitted: 0,
-                unknown_nodes: Vec::new(),
-                unknown_nodes_omitted: 0,
+                unresolved_entries: Vec::new(),
+                unresolved_entries_omitted: 0,
                 undecided: Vec::new(),
                 undecided_omitted: 0,
             }),

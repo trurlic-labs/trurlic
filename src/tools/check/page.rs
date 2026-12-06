@@ -153,9 +153,9 @@ fn texts(item: &mut Item) -> Vec<&mut String> {
                 written: Some(written),
                 ..
             }) => vec![&mut written.name],
-            RuleFinding::Broken(_) | RuleFinding::UnknownNode(_) | RuleFinding::Undecided(_) => {
-                Vec::new()
-            }
+            RuleFinding::Broken(_)
+            | RuleFinding::UnresolvedEntry(_)
+            | RuleFinding::Undecided(_) => Vec::new(),
         },
         Item::Anchor(anchor) => vec![&mut anchor.finding.cause],
         Item::Unread(unread) => {
@@ -391,7 +391,7 @@ mod tests {
             );
             let counts = json!({
                 "errors": 500, "warnings": 100, "notes": 0, "anchor_errors": 500,
-                "broken_errors": 0, "unknown_node_errors": 0, "graph_errors": 0
+                "broken_errors": 0, "unresolved_entry_errors": 0, "graph_errors": 0
             });
             assert_eq!(page["counts"], counts);
             let prompt = page["repair_prompt"].as_str().unwrap();

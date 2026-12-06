@@ -129,7 +129,7 @@ export type CheckResult = {
     /** The notes, which need no action now. */
     notes: number;
     /** Of `errors`, the entries of the rule governing a decision ever accepted that hold no file the walk takes. */
-    unknown_node_errors: number;
+    unresolved_entry_errors: number;
     /** The warnings. */
     warnings: number;
   };
@@ -195,8 +195,8 @@ export type CheckResult = {
     /** What the rule finds. */
     finding: {
       entry?: never;
-      /** `broken`: a name the code of a judged node writes outside what the rule allows, in `offence`; `unknown_node`: an entry that holds no file the walk takes, in `entry`; `undecided`: a name the rule cannot judge, or a file whose names are all so, in `undecided`. */
-      kind: "broken" | "unknown_node" | "undecided";
+      /** `broken`: a name the code of a judged node writes outside what the rule allows, in `offence`; `unresolved_entry`: an entry that holds no file the walk takes, in `entry`; `undecided`: a name the rule cannot judge, or a file whose names are all so, in `undecided`. */
+      kind: "broken" | "unresolved_entry" | "undecided";
       /** The offending name, on `broken`. */
       offence: {
         /** The file that writes it, by its path from the code root. */
@@ -208,24 +208,24 @@ export type CheckResult = {
         /** The judged node whose code writes the name, by its address. */
         node: string;
       };
-      /** `error` for `broken` and `unknown_node`, `warning` for `undecided`, of the rule that governs a decision ever accepted; else `note`. */
+      /** `error` for `broken` and `unresolved_entry`, `warning` for `undecided`, of the rule that governs a decision ever accepted; else `note`. */
       severity: "error" | "warning" | "note";
       undecided?: never;
     } | {
-      /** The entry, on `unknown_node`. */
+      /** The entry, on `unresolved_entry`. */
       entry: string;
-      /** `broken`: a name the code of a judged node writes outside what the rule allows, in `offence`; `unknown_node`: an entry that holds no file the walk takes, in `entry`; `undecided`: a name the rule cannot judge, or a file whose names are all so, in `undecided`. */
-      kind: "broken" | "unknown_node" | "undecided";
+      /** `broken`: a name the code of a judged node writes outside what the rule allows, in `offence`; `unresolved_entry`: an entry that holds no file the walk takes, in `entry`; `undecided`: a name the rule cannot judge, or a file whose names are all so, in `undecided`. */
+      kind: "broken" | "unresolved_entry" | "undecided";
       offence?: never;
-      /** `error` for `broken` and `unknown_node`, `warning` for `undecided`, of the rule that governs a decision ever accepted; else `note`. */
+      /** `error` for `broken` and `unresolved_entry`, `warning` for `undecided`, of the rule that governs a decision ever accepted; else `note`. */
       severity: "error" | "warning" | "note";
       undecided?: never;
     } | {
       entry?: never;
-      /** `broken`: a name the code of a judged node writes outside what the rule allows, in `offence`; `unknown_node`: an entry that holds no file the walk takes, in `entry`; `undecided`: a name the rule cannot judge, or a file whose names are all so, in `undecided`. */
-      kind: "broken" | "unknown_node" | "undecided";
+      /** `broken`: a name the code of a judged node writes outside what the rule allows, in `offence`; `unresolved_entry`: an entry that holds no file the walk takes, in `entry`; `undecided`: a name the rule cannot judge, or a file whose names are all so, in `undecided`. */
+      kind: "broken" | "unresolved_entry" | "undecided";
       offence?: never;
-      /** `error` for `broken` and `unknown_node`, `warning` for `undecided`, of the rule that governs a decision ever accepted; else `note`. */
+      /** `error` for `broken` and `unresolved_entry`, `warning` for `undecided`, of the rule that governs a decision ever accepted; else `note`. */
       severity: "error" | "warning" | "note";
       /** The name the rule cannot judge, on `undecided`. */
       undecided: {
@@ -1231,8 +1231,8 @@ export type ReviewResult = {
         }>;
         /** The offending names left out of `offences`: `trurlic check` lists every one. */
         offences_omitted?: number;
-        /** The first of `broken`, a name its code writes outside what the rule allows; `unknown_node`, an entry that holds no file the walk takes; `undecided`, a name whose node the index cannot tell; else `held`. */
-        result: "broken" | "unknown_node" | "undecided" | "held";
+        /** The first of `broken`, a name its code writes outside what the rule allows; `unresolved_entry`, an entry that holds no file the walk takes; `undecided`, a name whose node the index cannot tell; else `held`. */
+        result: "broken" | "unresolved_entry" | "undecided" | "held";
         /** How `trurlic check` reports `result`: `error`, which fails it, `warning` or `note`. Absent where the rule holds. */
         severity?: "error" | "warning" | "note";
         /** The first names under the judged nodes the rule cannot judge, and files whose names are all so, by judged node, file, line and name. */
@@ -1251,9 +1251,9 @@ export type ReviewResult = {
         /** The names left out of `undecided`: `trurlic check` lists every one. */
         undecided_omitted?: number;
         /** The first entries of the rule that hold no file the walk takes, sorted. */
-        unknown_nodes: Array<string>;
-        /** The entries left out of `unknown_nodes`: `trurlic check` lists every one. */
-        unknown_nodes_omitted?: number;
+        unresolved_entries: Array<string>;
+        /** The entries left out of `unresolved_entries`: `trurlic check` lists every one. */
+        unresolved_entries_omitted?: number;
       };
       /** On a revision of an accepted decision that proposes another rule: what that rule finds, which binds once the owner accepts it. */
       revised?: {
@@ -1270,8 +1270,8 @@ export type ReviewResult = {
         }>;
         /** The offending names left out of `offences`: `trurlic check` lists every one. */
         offences_omitted?: number;
-        /** The first of `broken`, a name its code writes outside what the rule allows; `unknown_node`, an entry that holds no file the walk takes; `undecided`, a name whose node the index cannot tell; else `held`. */
-        result: "broken" | "unknown_node" | "undecided" | "held";
+        /** The first of `broken`, a name its code writes outside what the rule allows; `unresolved_entry`, an entry that holds no file the walk takes; `undecided`, a name whose node the index cannot tell; else `held`. */
+        result: "broken" | "unresolved_entry" | "undecided" | "held";
         /** How `trurlic check` reports `result`: `error`, which fails it, `warning` or `note`. Absent where the rule holds. */
         severity?: "error" | "warning" | "note";
         /** The first names under the judged nodes the rule cannot judge, and files whose names are all so, by judged node, file, line and name. */
@@ -1290,9 +1290,9 @@ export type ReviewResult = {
         /** The names left out of `undecided`: `trurlic check` lists every one. */
         undecided_omitted?: number;
         /** The first entries of the rule that hold no file the walk takes, sorted. */
-        unknown_nodes: Array<string>;
-        /** The entries left out of `unknown_nodes`: `trurlic check` lists every one. */
-        unknown_nodes_omitted?: number;
+        unresolved_entries: Array<string>;
+        /** The entries left out of `unresolved_entries`: `trurlic check` lists every one. */
+        unresolved_entries_omitted?: number;
       };
     }>;
     /** Where the items left out are. */
@@ -1598,8 +1598,8 @@ export type StatusResult = {
       next?: string;
       /** The decisions whose governing rule's `result` is `undecided`. */
       undecided: number;
-      /** The decisions whose governing rule's `result` is `unknown_node`. */
-      unknown_node: number;
+      /** The decisions whose governing rule's `result` is `unresolved_entry`. */
+      unresolved_entry: number;
     };
     /** What waits for the owner's answer, every item of the queue: each proposed decision and each accepted one whose removal or merge waits, under `origin`, the change that put it there, when given. */
     waiting: number;
@@ -1815,8 +1815,8 @@ export type StatusResult = {
         }>;
         /** The offending names left out of `offences`: `trurlic check` lists every one. */
         offences_omitted?: number;
-        /** The first of `broken`, a name its code writes outside what the rule allows; `unknown_node`, an entry that holds no file the walk takes; `undecided`, a name whose node the index cannot tell; else `held`. */
-        result: "broken" | "unknown_node" | "undecided" | "held";
+        /** The first of `broken`, a name its code writes outside what the rule allows; `unresolved_entry`, an entry that holds no file the walk takes; `undecided`, a name whose node the index cannot tell; else `held`. */
+        result: "broken" | "unresolved_entry" | "undecided" | "held";
         /** How `trurlic check` reports `result`: `error`, which fails it, `warning` or `note`. Absent where the rule holds. */
         severity?: "error" | "warning" | "note";
         /** The first names under the judged nodes the rule cannot judge, and files whose names are all so, by judged node, file, line and name. */
@@ -1835,9 +1835,9 @@ export type StatusResult = {
         /** The names left out of `undecided`: `trurlic check` lists every one. */
         undecided_omitted?: number;
         /** The first entries of the rule that hold no file the walk takes, sorted. */
-        unknown_nodes: Array<string>;
-        /** The entries left out of `unknown_nodes`: `trurlic check` lists every one. */
-        unknown_nodes_omitted?: number;
+        unresolved_entries: Array<string>;
+        /** The entries left out of `unresolved_entries`: `trurlic check` lists every one. */
+        unresolved_entries_omitted?: number;
       };
       /** On a revision of an accepted decision that proposes another rule: what that rule finds, which binds once the owner accepts it. */
       revised?: {
@@ -1854,8 +1854,8 @@ export type StatusResult = {
         }>;
         /** The offending names left out of `offences`: `trurlic check` lists every one. */
         offences_omitted?: number;
-        /** The first of `broken`, a name its code writes outside what the rule allows; `unknown_node`, an entry that holds no file the walk takes; `undecided`, a name whose node the index cannot tell; else `held`. */
-        result: "broken" | "unknown_node" | "undecided" | "held";
+        /** The first of `broken`, a name its code writes outside what the rule allows; `unresolved_entry`, an entry that holds no file the walk takes; `undecided`, a name whose node the index cannot tell; else `held`. */
+        result: "broken" | "unresolved_entry" | "undecided" | "held";
         /** How `trurlic check` reports `result`: `error`, which fails it, `warning` or `note`. Absent where the rule holds. */
         severity?: "error" | "warning" | "note";
         /** The first names under the judged nodes the rule cannot judge, and files whose names are all so, by judged node, file, line and name. */
@@ -1874,9 +1874,9 @@ export type StatusResult = {
         /** The names left out of `undecided`: `trurlic check` lists every one. */
         undecided_omitted?: number;
         /** The first entries of the rule that hold no file the walk takes, sorted. */
-        unknown_nodes: Array<string>;
-        /** The entries left out of `unknown_nodes`: `trurlic check` lists every one. */
-        unknown_nodes_omitted?: number;
+        unresolved_entries: Array<string>;
+        /** The entries left out of `unresolved_entries`: `trurlic check` lists every one. */
+        unresolved_entries_omitted?: number;
       };
     };
     /** Its status. */
@@ -2137,8 +2137,8 @@ export type StatusResult = {
         }>;
         /** The offending names left out of `offences`: `trurlic check` lists every one. */
         offences_omitted?: number;
-        /** The first of `broken`, a name its code writes outside what the rule allows; `unknown_node`, an entry that holds no file the walk takes; `undecided`, a name whose node the index cannot tell; else `held`. */
-        result: "broken" | "unknown_node" | "undecided" | "held";
+        /** The first of `broken`, a name its code writes outside what the rule allows; `unresolved_entry`, an entry that holds no file the walk takes; `undecided`, a name whose node the index cannot tell; else `held`. */
+        result: "broken" | "unresolved_entry" | "undecided" | "held";
         /** How `trurlic check` reports `result`: `error`, which fails it, `warning` or `note`. Absent where the rule holds. */
         severity?: "error" | "warning" | "note";
         /** The first names under the judged nodes the rule cannot judge, and files whose names are all so, by judged node, file, line and name. */
@@ -2157,9 +2157,9 @@ export type StatusResult = {
         /** The names left out of `undecided`: `trurlic check` lists every one. */
         undecided_omitted?: number;
         /** The first entries of the rule that hold no file the walk takes, sorted. */
-        unknown_nodes: Array<string>;
-        /** The entries left out of `unknown_nodes`: `trurlic check` lists every one. */
-        unknown_nodes_omitted?: number;
+        unresolved_entries: Array<string>;
+        /** The entries left out of `unresolved_entries`: `trurlic check` lists every one. */
+        unresolved_entries_omitted?: number;
       };
       /** On a revision of an accepted decision that proposes another rule: what that rule finds, which binds once the owner accepts it. */
       revised?: {
@@ -2176,8 +2176,8 @@ export type StatusResult = {
         }>;
         /** The offending names left out of `offences`: `trurlic check` lists every one. */
         offences_omitted?: number;
-        /** The first of `broken`, a name its code writes outside what the rule allows; `unknown_node`, an entry that holds no file the walk takes; `undecided`, a name whose node the index cannot tell; else `held`. */
-        result: "broken" | "unknown_node" | "undecided" | "held";
+        /** The first of `broken`, a name its code writes outside what the rule allows; `unresolved_entry`, an entry that holds no file the walk takes; `undecided`, a name whose node the index cannot tell; else `held`. */
+        result: "broken" | "unresolved_entry" | "undecided" | "held";
         /** How `trurlic check` reports `result`: `error`, which fails it, `warning` or `note`. Absent where the rule holds. */
         severity?: "error" | "warning" | "note";
         /** The first names under the judged nodes the rule cannot judge, and files whose names are all so, by judged node, file, line and name. */
@@ -2196,9 +2196,9 @@ export type StatusResult = {
         /** The names left out of `undecided`: `trurlic check` lists every one. */
         undecided_omitted?: number;
         /** The first entries of the rule that hold no file the walk takes, sorted. */
-        unknown_nodes: Array<string>;
-        /** The entries left out of `unknown_nodes`: `trurlic check` lists every one. */
-        unknown_nodes_omitted?: number;
+        unresolved_entries: Array<string>;
+        /** The entries left out of `unresolved_entries`: `trurlic check` lists every one. */
+        unresolved_entries_omitted?: number;
       };
     }>;
     /** Where the items left out are. */

@@ -249,7 +249,7 @@ impl Answer {
 /// A tracked project with a crate, decisions anchored in it, one revised
 /// and one on a name two files define, and a stale anchor; an accepted
 /// rule its `cli` breaks, and one that leaves a script undecided and has
-/// an entry that names no node: every route has something to say of it.
+/// an unresolved entry: every route has something to say of it.
 fn project() -> Project {
     let project = Project::init();
     project.source("Cargo.toml", "[package]\nname = \"app\"\n");

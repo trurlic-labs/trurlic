@@ -19,7 +19,7 @@
       "broken": 4,
       "held": 1,
       "undecided": 2,
-      "unknown_node": 2
+      "unresolved_entry": 2
     },
     "waiting": 4
   },
@@ -48,7 +48,7 @@
           "result": "broken",
           "severity": "error",
           "undecided": [],
-          "unknown_nodes": []
+          "unresolved_entries": []
         }
       },
       {
@@ -58,7 +58,7 @@
           "offences": [],
           "result": "held",
           "undecided": [],
-          "unknown_nodes": []
+          "unresolved_entries": []
         }
       },
       {
@@ -83,7 +83,7 @@
               "node": "scripts"
             }
           ],
-          "unknown_nodes": []
+          "unresolved_entries": []
         }
       },
       {
@@ -101,7 +101,7 @@
           "result": "broken",
           "severity": "note",
           "undecided": [],
-          "unknown_nodes": []
+          "unresolved_entries": []
         }
       },
       {
@@ -126,14 +126,14 @@
           "result": "broken",
           "severity": "error",
           "undecided": [],
-          "unknown_nodes": []
+          "unresolved_entries": []
         },
         "revised": {
           "offences": [],
-          "result": "unknown_node",
+          "result": "unresolved_entry",
           "severity": "note",
           "undecided": [],
-          "unknown_nodes": [
+          "unresolved_entries": [
             "src/nowhere"
           ]
         }
@@ -159,7 +159,7 @@
               "node": "src/d.rs"
             }
           ],
-          "unknown_nodes": []
+          "unresolved_entries": []
         }
       },
       {
@@ -176,31 +176,31 @@
               "node": "scripts"
             }
           ],
-          "unknown_nodes": []
+          "unresolved_entries": []
         }
       },
       {
-        "choice": "Rule unknown",
-        "decision": "unknown",
+        "choice": "Rule unresolved",
+        "decision": "unresolved",
         "governing": {
           "offences": [],
-          "result": "unknown_node",
+          "result": "unresolved_entry",
           "severity": "error",
           "undecided": [],
-          "unknown_nodes": [
+          "unresolved_entries": [
             "src/gone.rs"
           ]
         }
       },
       {
-        "choice": "Rule unknown-proposed",
-        "decision": "unknown-proposed",
+        "choice": "Rule unresolved-proposed",
+        "decision": "unresolved-proposed",
         "governing": {
           "offences": [],
-          "result": "unknown_node",
+          "result": "unresolved_entry",
           "severity": "note",
           "undecided": [],
-          "unknown_nodes": [
+          "unresolved_entries": [
             "src/gone"
           ]
         }

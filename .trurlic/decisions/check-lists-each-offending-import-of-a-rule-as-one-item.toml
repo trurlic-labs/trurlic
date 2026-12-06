@@ -1,14 +1,13 @@
 component = "tools"
-choice = "check gives one item per offending import of a rule, with its file and line, one per unknown entry, and one per name the rule cannot judge, with its file, line and cause"
+choice = "check gives one item per offending import of a rule, with its file and line, one per unresolved entry, and one per name the rule cannot judge, with its file, line and cause"
 reason = "An owner fixes a broken rule one import at a time, and a reader goes to the line of each. A name the rule cannot judge is found the same way, so each is one item at its file and line with its spelling and cause, and a file whose names are all unknown is one item at the file. Each item says whether the governing rule or a revision's rule found it. A page cuts no field of an item but the spelling of an undecided name, which only its source text bounds; the file system and the path grammar bound the others."
 alternatives = [
     "One item per rule, its offences listed inside it: a rule broken at hundreds of lines would be too large for a page",
     "One item per judged file: a file that names three forbidden nodes is three fixes, and the item would need a list of its own",
     "One item per rule that counts its undecided names by cause: no item says which file and line keep the rule undecided",
 ]
-status = "accepted"
-accepted_via = "ui"
-origin = "an undecided rule lists each name it cannot judge at its file and line, and a name whose every cfg twin a rule forbids breaks it"
+status = "proposed"
+origin = "a rule's entry that holds no file the walk takes has one name, unresolved_entry"
 created = "2026-12-02T16:51:39.511894250Z"
 anchors = [
     { file = "src/tools/check/page.rs", symbol = "CheckPage" },
@@ -20,5 +19,19 @@ depends_on = [
 ]
 
 [proof.test]
+file = "tests/integration/rules.rs"
+symbol = "check_reports_every_finding_of_the_rules_by_severity"
+
+[accepted_text]
+choice = "check gives one item per offending import of a rule, with its file and line, one per unknown entry, and one per name the rule cannot judge, with its file, line and cause"
+reason = "An owner fixes a broken rule one import at a time, and a reader goes to the line of each. A name the rule cannot judge is found the same way, so each is one item at its file and line with its spelling and cause, and a file whose names are all unknown is one item at the file. Each item says whether the governing rule or a revision's rule found it. A page cuts no field of an item but the spelling of an undecided name, which only its source text bounds; the file system and the path grammar bound the others."
+alternatives = [
+    "One item per rule, its offences listed inside it: a rule broken at hundreds of lines would be too large for a page",
+    "One item per judged file: a file that names three forbidden nodes is three fixes, and the item would need a list of its own",
+    "One item per rule that counts its undecided names by cause: no item says which file and line keep the rule undecided",
+]
+accepted_via = "ui"
+
+[accepted_text.proof.test]
 file = "tests/integration/rules.rs"
 symbol = "check_reports_every_finding_of_the_rules_by_severity"

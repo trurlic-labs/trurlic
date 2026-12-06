@@ -404,7 +404,7 @@
               "minimum": 0,
               "type": "integer"
             },
-            "unknown_node_errors": {
+            "unresolved_entry_errors": {
               "description": "Of `errors`, the entries of the rule governing a decision ever accepted that hold no file the walk takes.",
               "minimum": 0,
               "type": "integer"
@@ -421,7 +421,7 @@
             "notes",
             "anchor_errors",
             "broken_errors",
-            "unknown_node_errors",
+            "unresolved_entry_errors",
             "graph_errors"
           ],
           "type": "object"
@@ -691,14 +691,14 @@
                 ],
                 "properties": {
                   "entry": {
-                    "description": "The entry, on `unknown_node`.",
+                    "description": "The entry, on `unresolved_entry`.",
                     "type": "string"
                   },
                   "kind": {
-                    "description": "`broken`: a name the code of a judged node writes outside what the rule allows, in `offence`; `unknown_node`: an entry that holds no file the walk takes, in `entry`; `undecided`: a name the rule cannot judge, or a file whose names are all so, in `undecided`.",
+                    "description": "`broken`: a name the code of a judged node writes outside what the rule allows, in `offence`; `unresolved_entry`: an entry that holds no file the walk takes, in `entry`; `undecided`: a name the rule cannot judge, or a file whose names are all so, in `undecided`.",
                     "enum": [
                       "broken",
-                      "unknown_node",
+                      "unresolved_entry",
                       "undecided"
                     ],
                     "type": "string"
@@ -734,7 +734,7 @@
                     "type": "object"
                   },
                   "severity": {
-                    "description": "`error` for `broken` and `unknown_node`, `warning` for `undecided`, of the rule that governs a decision ever accepted; else `note`.",
+                    "description": "`error` for `broken` and `unresolved_entry`, `warning` for `undecided`, of the rule that governs a decision ever accepted; else `note`.",
                     "enum": [
                       "error",
                       "warning",
@@ -3947,10 +3947,10 @@
                         "type": "integer"
                       },
                       "result": {
-                        "description": "The first of `broken`, a name its code writes outside what the rule allows; `unknown_node`, an entry that holds no file the walk takes; `undecided`, a name whose node the index cannot tell; else `held`.",
+                        "description": "The first of `broken`, a name its code writes outside what the rule allows; `unresolved_entry`, an entry that holds no file the walk takes; `undecided`, a name whose node the index cannot tell; else `held`.",
                         "enum": [
                           "broken",
-                          "unknown_node",
+                          "unresolved_entry",
                           "undecided",
                           "held"
                         ],
@@ -4006,15 +4006,15 @@
                         "minimum": 0,
                         "type": "integer"
                       },
-                      "unknown_nodes": {
+                      "unresolved_entries": {
                         "description": "The first entries of the rule that hold no file the walk takes, sorted.",
                         "items": {
                           "type": "string"
                         },
                         "type": "array"
                       },
-                      "unknown_nodes_omitted": {
-                        "description": "The entries left out of `unknown_nodes`: `trurlic check` lists every one.",
+                      "unresolved_entries_omitted": {
+                        "description": "The entries left out of `unresolved_entries`: `trurlic check` lists every one.",
                         "minimum": 0,
                         "type": "integer"
                       }
@@ -4022,7 +4022,7 @@
                     "required": [
                       "result",
                       "offences",
-                      "unknown_nodes",
+                      "unresolved_entries",
                       "undecided"
                     ],
                     "type": "object"
@@ -4070,10 +4070,10 @@
                         "type": "integer"
                       },
                       "result": {
-                        "description": "The first of `broken`, a name its code writes outside what the rule allows; `unknown_node`, an entry that holds no file the walk takes; `undecided`, a name whose node the index cannot tell; else `held`.",
+                        "description": "The first of `broken`, a name its code writes outside what the rule allows; `unresolved_entry`, an entry that holds no file the walk takes; `undecided`, a name whose node the index cannot tell; else `held`.",
                         "enum": [
                           "broken",
-                          "unknown_node",
+                          "unresolved_entry",
                           "undecided",
                           "held"
                         ],
@@ -4129,15 +4129,15 @@
                         "minimum": 0,
                         "type": "integer"
                       },
-                      "unknown_nodes": {
+                      "unresolved_entries": {
                         "description": "The first entries of the rule that hold no file the walk takes, sorted.",
                         "items": {
                           "type": "string"
                         },
                         "type": "array"
                       },
-                      "unknown_nodes_omitted": {
-                        "description": "The entries left out of `unknown_nodes`: `trurlic check` lists every one.",
+                      "unresolved_entries_omitted": {
+                        "description": "The entries left out of `unresolved_entries`: `trurlic check` lists every one.",
                         "minimum": 0,
                         "type": "integer"
                       }
@@ -4145,7 +4145,7 @@
                     "required": [
                       "result",
                       "offences",
-                      "unknown_nodes",
+                      "unresolved_entries",
                       "undecided"
                     ],
                     "type": "object"
@@ -5022,15 +5022,15 @@
                   "minimum": 0,
                   "type": "integer"
                 },
-                "unknown_node": {
-                  "description": "The decisions whose governing rule's `result` is `unknown_node`.",
+                "unresolved_entry": {
+                  "description": "The decisions whose governing rule's `result` is `unresolved_entry`.",
                   "minimum": 0,
                   "type": "integer"
                 }
               },
               "required": [
                 "broken",
-                "unknown_node",
+                "unresolved_entry",
                 "undecided",
                 "held"
               ],
@@ -5689,10 +5689,10 @@
                       "type": "integer"
                     },
                     "result": {
-                      "description": "The first of `broken`, a name its code writes outside what the rule allows; `unknown_node`, an entry that holds no file the walk takes; `undecided`, a name whose node the index cannot tell; else `held`.",
+                      "description": "The first of `broken`, a name its code writes outside what the rule allows; `unresolved_entry`, an entry that holds no file the walk takes; `undecided`, a name whose node the index cannot tell; else `held`.",
                       "enum": [
                         "broken",
-                        "unknown_node",
+                        "unresolved_entry",
                         "undecided",
                         "held"
                       ],
@@ -5748,15 +5748,15 @@
                       "minimum": 0,
                       "type": "integer"
                     },
-                    "unknown_nodes": {
+                    "unresolved_entries": {
                       "description": "The first entries of the rule that hold no file the walk takes, sorted.",
                       "items": {
                         "type": "string"
                       },
                       "type": "array"
                     },
-                    "unknown_nodes_omitted": {
-                      "description": "The entries left out of `unknown_nodes`: `trurlic check` lists every one.",
+                    "unresolved_entries_omitted": {
+                      "description": "The entries left out of `unresolved_entries`: `trurlic check` lists every one.",
                       "minimum": 0,
                       "type": "integer"
                     }
@@ -5764,7 +5764,7 @@
                   "required": [
                     "result",
                     "offences",
-                    "unknown_nodes",
+                    "unresolved_entries",
                     "undecided"
                   ],
                   "type": "object"
@@ -5812,10 +5812,10 @@
                       "type": "integer"
                     },
                     "result": {
-                      "description": "The first of `broken`, a name its code writes outside what the rule allows; `unknown_node`, an entry that holds no file the walk takes; `undecided`, a name whose node the index cannot tell; else `held`.",
+                      "description": "The first of `broken`, a name its code writes outside what the rule allows; `unresolved_entry`, an entry that holds no file the walk takes; `undecided`, a name whose node the index cannot tell; else `held`.",
                       "enum": [
                         "broken",
-                        "unknown_node",
+                        "unresolved_entry",
                         "undecided",
                         "held"
                       ],
@@ -5871,15 +5871,15 @@
                       "minimum": 0,
                       "type": "integer"
                     },
-                    "unknown_nodes": {
+                    "unresolved_entries": {
                       "description": "The first entries of the rule that hold no file the walk takes, sorted.",
                       "items": {
                         "type": "string"
                       },
                       "type": "array"
                     },
-                    "unknown_nodes_omitted": {
-                      "description": "The entries left out of `unknown_nodes`: `trurlic check` lists every one.",
+                    "unresolved_entries_omitted": {
+                      "description": "The entries left out of `unresolved_entries`: `trurlic check` lists every one.",
                       "minimum": 0,
                       "type": "integer"
                     }
@@ -5887,7 +5887,7 @@
                   "required": [
                     "result",
                     "offences",
-                    "unknown_nodes",
+                    "unresolved_entries",
                     "undecided"
                   ],
                   "type": "object"
@@ -6755,10 +6755,10 @@
                         "type": "integer"
                       },
                       "result": {
-                        "description": "The first of `broken`, a name its code writes outside what the rule allows; `unknown_node`, an entry that holds no file the walk takes; `undecided`, a name whose node the index cannot tell; else `held`.",
+                        "description": "The first of `broken`, a name its code writes outside what the rule allows; `unresolved_entry`, an entry that holds no file the walk takes; `undecided`, a name whose node the index cannot tell; else `held`.",
                         "enum": [
                           "broken",
-                          "unknown_node",
+                          "unresolved_entry",
                           "undecided",
                           "held"
                         ],
@@ -6814,15 +6814,15 @@
                         "minimum": 0,
                         "type": "integer"
                       },
-                      "unknown_nodes": {
+                      "unresolved_entries": {
                         "description": "The first entries of the rule that hold no file the walk takes, sorted.",
                         "items": {
                           "type": "string"
                         },
                         "type": "array"
                       },
-                      "unknown_nodes_omitted": {
-                        "description": "The entries left out of `unknown_nodes`: `trurlic check` lists every one.",
+                      "unresolved_entries_omitted": {
+                        "description": "The entries left out of `unresolved_entries`: `trurlic check` lists every one.",
                         "minimum": 0,
                         "type": "integer"
                       }
@@ -6830,7 +6830,7 @@
                     "required": [
                       "result",
                       "offences",
-                      "unknown_nodes",
+                      "unresolved_entries",
                       "undecided"
                     ],
                     "type": "object"
@@ -6878,10 +6878,10 @@
                         "type": "integer"
                       },
                       "result": {
-                        "description": "The first of `broken`, a name its code writes outside what the rule allows; `unknown_node`, an entry that holds no file the walk takes; `undecided`, a name whose node the index cannot tell; else `held`.",
+                        "description": "The first of `broken`, a name its code writes outside what the rule allows; `unresolved_entry`, an entry that holds no file the walk takes; `undecided`, a name whose node the index cannot tell; else `held`.",
                         "enum": [
                           "broken",
-                          "unknown_node",
+                          "unresolved_entry",
                           "undecided",
                           "held"
                         ],
@@ -6937,15 +6937,15 @@
                         "minimum": 0,
                         "type": "integer"
                       },
-                      "unknown_nodes": {
+                      "unresolved_entries": {
                         "description": "The first entries of the rule that hold no file the walk takes, sorted.",
                         "items": {
                           "type": "string"
                         },
                         "type": "array"
                       },
-                      "unknown_nodes_omitted": {
-                        "description": "The entries left out of `unknown_nodes`: `trurlic check` lists every one.",
+                      "unresolved_entries_omitted": {
+                        "description": "The entries left out of `unresolved_entries`: `trurlic check` lists every one.",
                         "minimum": 0,
                         "type": "integer"
                       }
@@ -6953,7 +6953,7 @@
                     "required": [
                       "result",
                       "offences",
-                      "unknown_nodes",
+                      "unresolved_entries",
                       "undecided"
                     ],
                     "type": "object"

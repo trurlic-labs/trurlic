@@ -1577,7 +1577,7 @@
         "readOnlyHint": true,
         "title": "Status"
       },
-      "description": "The decision graph at a glance: its counts, the `[quality]` rules (counted), its validation issues, what a shared graph's history lacks, the decisions of each component, and `lint`: each rule of the quality bar a stored decision breaks, the decisions with only file anchors, and the best pairs of likely duplicate decisions, counted by kind. The call judges the bar's limits and compares no pair. `section: \"lint\"` also compares the pairs within a work bound (`counts.lint.pairs`) and judges the bar's patterns, `warn` ones too, by decision name within a byte bound (`counts.lint.patterns.next`: where `from` reads on). A list past the budget gives `omitted` and `more`, where the rest is; `section` gives one section the whole budget. `origin` narrows counts and findings to its decisions. `section: \"anchors\"` alone reads the code tree: the anchors unresolved here (stale or pending; see `trurlic check`), malformed, not_test (a proof's test is none), ambiguous, unverified (an unread file or test) or weak (a bare name ten or more files define), each with its `part`, `anchor` or `proof`. `section: \"queue\"` alone: the proposed decisions in the owner's order, totals by flag and origin, paged by `from`. `section: \"rules\"` alone reads the code tree: each decision a rule holds, the result of its governing rule and apart a revised one (`broken`, by offending name; `unknown_node`; `undecided`, by name; `held`) and its `check` severity, paged by `from`. A rule reads each `cfg` branch and target apart, no file no resolver reads. It misses macro output, `self`/`super` in `macro_rules!`, 2015 paths, methods, fields, the target-to-library link and registry crates; reads a value a `use` binds outside the crate or file as a type, falsely held where a glob or outer scope binds it as one; and reads past an outside glob or a block macro's `use`: either may break, never hold. `section: \"decision\"` with `name`: that decision whole with its edges and anchors; `truncated` names each cut past the budget, the file holding all.",
+      "description": "The decision graph at a glance: its counts, the `[quality]` rules (counted), its validation issues, what a shared graph's history lacks, the decisions of each component, and `lint`: each rule of the quality bar a stored decision breaks, the decisions with only file anchors, and the best pairs of likely duplicate decisions, counted by kind. The call judges the bar's limits and compares no pair. `section: \"lint\"` also compares the pairs within a work bound (`counts.lint.pairs`) and judges the bar's patterns, `warn` ones too, by decision name within a byte bound (`counts.lint.patterns.next`: where `from` reads on). A list past the budget gives `omitted` and `more`, where the rest is; `section` gives one section the whole budget. `origin` narrows counts and findings to its decisions. `section: \"anchors\"` alone reads the code tree: the anchors unresolved here (stale or pending; see `trurlic check`), malformed, not_test (a proof's test is none), ambiguous, unverified (an unread file or test) or weak (a bare name ten or more files define), each with its `part`, `anchor` or `proof`. `section: \"queue\"` alone: the proposed decisions in the owner's order, totals by flag and origin, paged by `from`. `section: \"rules\"` alone reads the code tree: each decision a rule holds, the result of its governing rule and apart a revised one (`broken`, by offending name; `unresolved_entry`; `undecided`, by name; `held`) and its `check` severity, paged by `from`. A rule reads each `cfg` branch and target apart, no file no resolver reads. It misses macro output, `self`/`super` in `macro_rules!`, 2015 paths, methods, fields, the target-to-library link and registry crates; reads a value a `use` binds outside the crate or file as a type, falsely held where a glob or outer scope binds it as one; and reads past an outside glob or a block macro's `use`: either may break, never hold. `section: \"decision\"` with `name`: that decision whole with its edges and anchors; `truncated` names each cut past the budget, the file holding all.",
       "inputSchema": {
         "additionalProperties": false,
         "properties": {
@@ -2174,15 +2174,15 @@
                     "minimum": 0,
                     "type": "integer"
                   },
-                  "unknown_node": {
-                    "description": "The decisions whose governing rule's `result` is `unknown_node`.",
+                  "unresolved_entry": {
+                    "description": "The decisions whose governing rule's `result` is `unresolved_entry`.",
                     "minimum": 0,
                     "type": "integer"
                   }
                 },
                 "required": [
                   "broken",
-                  "unknown_node",
+                  "unresolved_entry",
                   "undecided",
                   "held"
                 ],
@@ -2841,10 +2841,10 @@
                         "type": "integer"
                       },
                       "result": {
-                        "description": "The first of `broken`, a name its code writes outside what the rule allows; `unknown_node`, an entry that holds no file the walk takes; `undecided`, a name whose node the index cannot tell; else `held`.",
+                        "description": "The first of `broken`, a name its code writes outside what the rule allows; `unresolved_entry`, an entry that holds no file the walk takes; `undecided`, a name whose node the index cannot tell; else `held`.",
                         "enum": [
                           "broken",
-                          "unknown_node",
+                          "unresolved_entry",
                           "undecided",
                           "held"
                         ],
@@ -2900,15 +2900,15 @@
                         "minimum": 0,
                         "type": "integer"
                       },
-                      "unknown_nodes": {
+                      "unresolved_entries": {
                         "description": "The first entries of the rule that hold no file the walk takes, sorted.",
                         "items": {
                           "type": "string"
                         },
                         "type": "array"
                       },
-                      "unknown_nodes_omitted": {
-                        "description": "The entries left out of `unknown_nodes`: `trurlic check` lists every one.",
+                      "unresolved_entries_omitted": {
+                        "description": "The entries left out of `unresolved_entries`: `trurlic check` lists every one.",
                         "minimum": 0,
                         "type": "integer"
                       }
@@ -2916,7 +2916,7 @@
                     "required": [
                       "result",
                       "offences",
-                      "unknown_nodes",
+                      "unresolved_entries",
                       "undecided"
                     ],
                     "type": "object"
@@ -2964,10 +2964,10 @@
                         "type": "integer"
                       },
                       "result": {
-                        "description": "The first of `broken`, a name its code writes outside what the rule allows; `unknown_node`, an entry that holds no file the walk takes; `undecided`, a name whose node the index cannot tell; else `held`.",
+                        "description": "The first of `broken`, a name its code writes outside what the rule allows; `unresolved_entry`, an entry that holds no file the walk takes; `undecided`, a name whose node the index cannot tell; else `held`.",
                         "enum": [
                           "broken",
-                          "unknown_node",
+                          "unresolved_entry",
                           "undecided",
                           "held"
                         ],
@@ -3023,15 +3023,15 @@
                         "minimum": 0,
                         "type": "integer"
                       },
-                      "unknown_nodes": {
+                      "unresolved_entries": {
                         "description": "The first entries of the rule that hold no file the walk takes, sorted.",
                         "items": {
                           "type": "string"
                         },
                         "type": "array"
                       },
-                      "unknown_nodes_omitted": {
-                        "description": "The entries left out of `unknown_nodes`: `trurlic check` lists every one.",
+                      "unresolved_entries_omitted": {
+                        "description": "The entries left out of `unresolved_entries`: `trurlic check` lists every one.",
                         "minimum": 0,
                         "type": "integer"
                       }
@@ -3039,7 +3039,7 @@
                     "required": [
                       "result",
                       "offences",
-                      "unknown_nodes",
+                      "unresolved_entries",
                       "undecided"
                     ],
                     "type": "object"
@@ -3907,10 +3907,10 @@
                           "type": "integer"
                         },
                         "result": {
-                          "description": "The first of `broken`, a name its code writes outside what the rule allows; `unknown_node`, an entry that holds no file the walk takes; `undecided`, a name whose node the index cannot tell; else `held`.",
+                          "description": "The first of `broken`, a name its code writes outside what the rule allows; `unresolved_entry`, an entry that holds no file the walk takes; `undecided`, a name whose node the index cannot tell; else `held`.",
                           "enum": [
                             "broken",
-                            "unknown_node",
+                            "unresolved_entry",
                             "undecided",
                             "held"
                           ],
@@ -3966,15 +3966,15 @@
                           "minimum": 0,
                           "type": "integer"
                         },
-                        "unknown_nodes": {
+                        "unresolved_entries": {
                           "description": "The first entries of the rule that hold no file the walk takes, sorted.",
                           "items": {
                             "type": "string"
                           },
                           "type": "array"
                         },
-                        "unknown_nodes_omitted": {
-                          "description": "The entries left out of `unknown_nodes`: `trurlic check` lists every one.",
+                        "unresolved_entries_omitted": {
+                          "description": "The entries left out of `unresolved_entries`: `trurlic check` lists every one.",
                           "minimum": 0,
                           "type": "integer"
                         }
@@ -3982,7 +3982,7 @@
                       "required": [
                         "result",
                         "offences",
-                        "unknown_nodes",
+                        "unresolved_entries",
                         "undecided"
                       ],
                       "type": "object"
@@ -4030,10 +4030,10 @@
                           "type": "integer"
                         },
                         "result": {
-                          "description": "The first of `broken`, a name its code writes outside what the rule allows; `unknown_node`, an entry that holds no file the walk takes; `undecided`, a name whose node the index cannot tell; else `held`.",
+                          "description": "The first of `broken`, a name its code writes outside what the rule allows; `unresolved_entry`, an entry that holds no file the walk takes; `undecided`, a name whose node the index cannot tell; else `held`.",
                           "enum": [
                             "broken",
-                            "unknown_node",
+                            "unresolved_entry",
                             "undecided",
                             "held"
                           ],
@@ -4089,15 +4089,15 @@
                           "minimum": 0,
                           "type": "integer"
                         },
-                        "unknown_nodes": {
+                        "unresolved_entries": {
                           "description": "The first entries of the rule that hold no file the walk takes, sorted.",
                           "items": {
                             "type": "string"
                           },
                           "type": "array"
                         },
-                        "unknown_nodes_omitted": {
-                          "description": "The entries left out of `unknown_nodes`: `trurlic check` lists every one.",
+                        "unresolved_entries_omitted": {
+                          "description": "The entries left out of `unresolved_entries`: `trurlic check` lists every one.",
                           "minimum": 0,
                           "type": "integer"
                         }
@@ -4105,7 +4105,7 @@
                       "required": [
                         "result",
                         "offences",
-                        "unknown_nodes",
+                        "unresolved_entries",
                         "undecided"
                       ],
                       "type": "object"
@@ -5201,10 +5201,10 @@
                           "type": "integer"
                         },
                         "result": {
-                          "description": "The first of `broken`, a name its code writes outside what the rule allows; `unknown_node`, an entry that holds no file the walk takes; `undecided`, a name whose node the index cannot tell; else `held`.",
+                          "description": "The first of `broken`, a name its code writes outside what the rule allows; `unresolved_entry`, an entry that holds no file the walk takes; `undecided`, a name whose node the index cannot tell; else `held`.",
                           "enum": [
                             "broken",
-                            "unknown_node",
+                            "unresolved_entry",
                             "undecided",
                             "held"
                           ],
@@ -5260,15 +5260,15 @@
                           "minimum": 0,
                           "type": "integer"
                         },
-                        "unknown_nodes": {
+                        "unresolved_entries": {
                           "description": "The first entries of the rule that hold no file the walk takes, sorted.",
                           "items": {
                             "type": "string"
                           },
                           "type": "array"
                         },
-                        "unknown_nodes_omitted": {
-                          "description": "The entries left out of `unknown_nodes`: `trurlic check` lists every one.",
+                        "unresolved_entries_omitted": {
+                          "description": "The entries left out of `unresolved_entries`: `trurlic check` lists every one.",
                           "minimum": 0,
                           "type": "integer"
                         }
@@ -5276,7 +5276,7 @@
                       "required": [
                         "result",
                         "offences",
-                        "unknown_nodes",
+                        "unresolved_entries",
                         "undecided"
                       ],
                       "type": "object"
@@ -5324,10 +5324,10 @@
                           "type": "integer"
                         },
                         "result": {
-                          "description": "The first of `broken`, a name its code writes outside what the rule allows; `unknown_node`, an entry that holds no file the walk takes; `undecided`, a name whose node the index cannot tell; else `held`.",
+                          "description": "The first of `broken`, a name its code writes outside what the rule allows; `unresolved_entry`, an entry that holds no file the walk takes; `undecided`, a name whose node the index cannot tell; else `held`.",
                           "enum": [
                             "broken",
-                            "unknown_node",
+                            "unresolved_entry",
                             "undecided",
                             "held"
                           ],
@@ -5383,15 +5383,15 @@
                           "minimum": 0,
                           "type": "integer"
                         },
-                        "unknown_nodes": {
+                        "unresolved_entries": {
                           "description": "The first entries of the rule that hold no file the walk takes, sorted.",
                           "items": {
                             "type": "string"
                           },
                           "type": "array"
                         },
-                        "unknown_nodes_omitted": {
-                          "description": "The entries left out of `unknown_nodes`: `trurlic check` lists every one.",
+                        "unresolved_entries_omitted": {
+                          "description": "The entries left out of `unresolved_entries`: `trurlic check` lists every one.",
                           "minimum": 0,
                           "type": "integer"
                         }
@@ -5399,7 +5399,7 @@
                       "required": [
                         "result",
                         "offences",
-                        "unknown_nodes",
+                        "unresolved_entries",
                         "undecided"
                       ],
                       "type": "object"

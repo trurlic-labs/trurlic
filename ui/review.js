@@ -41,7 +41,7 @@ import { cuts, stopped } from './shell.js';
 const FAILING = 'anchors fail check';
 
 /** What the band says of the rule entries `check` fails on: entries, not decisions. */
-const ENTRIES_FAILING = 'rule entries hold no file the walk takes';
+const ENTRIES_FAILING = 'unresolved rule entries';
 
 /** What the band says of the names `check` fails on as breaking a rule: names, not decisions. */
 const BREAKING = 'names break a rule';
@@ -132,7 +132,7 @@ function band(graph, counts, failing, sections) {
   const present = [
     ['broken', failing?.broken_errors ?? 0, BREAKING, sections.broken],
     ['unres', failing?.anchor_errors ?? 0, FAILING, sections.unres],
-    ['unres', failing?.unknown_node_errors ?? 0, ENTRIES_FAILING, sections.unres],
+    ['unres', failing?.unresolved_entry_errors ?? 0, ENTRIES_FAILING, sections.unres],
     ['ask', counts.groups.asks_first, COUNTED.ask, sections.ask], ['rev', counts.groups.revision, COUNTED.rev, sections.rev]];
   const graphErrors = failing?.graph_errors ?? 0;
   const readings = [
@@ -281,8 +281,8 @@ function card(item, prompt) {
 
 /**
  * What `check` fails on that does not resolve: each anchor with its
- * finding and repair, and each entry of a rule that names no node, which
- * no repair fixes; the prompt that has an agent apply the repairs;
+ * finding and repair, and each unresolved entry of a rule, one that holds
+ * no file the walk takes, which no repair fixes; the prompt that has an agent apply the repairs;
  * nothing when none.
  * @param {[CheckResult, ...CheckResult[]]} pages
  * @returns {HTMLElement | null}
@@ -297,7 +297,7 @@ function notResolving(pages) {
     .flatMap((rule) => (rule.finding.entry !== undefined && rule.finding.severity === 'error' ? [{ decision: rule.decision, entry: rule.finding.entry }] : []))
     .map(({ decision, entry }) => h('a', { class: 'ql', href: href({ place: 'decision', name: decision }) },
       glyph('unres'),
-      h('span', { class: 'tx' }, h('span', { class: 'ch mono' }, h('s', {}, visible(entry))), h('span', { class: 'fd' }, h('b', {}, 'unknown node'))),
+      h('span', { class: 'tx' }, h('span', { class: 'ch mono' }, h('s', {}, visible(entry))), h('span', { class: 'fd' }, h('b', {}, 'unresolved entry'))),
       h('span', { class: 'meta' }, h('span', { class: 'cp mono' }, visible(decision)))));
   const rows = [...anchors, ...entries];
   if (rows.length === 0) return null;
