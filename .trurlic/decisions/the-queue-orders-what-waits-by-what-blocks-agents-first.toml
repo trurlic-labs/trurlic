@@ -1,6 +1,6 @@
 component = "tools"
 choice = "status section queue lists what waits in one total order: asks first, revisions, removals, then the rest by origin, each origin at the rank of its first decision"
-reason = "The page computes no rank, group or count, so each is a field of one call and j and k step through the queue as Review draws it. The order puts first what blocks agents: a decision that asks first, then a change of a rule already followed, then a removal, whether or not it asks first. Each item names its group, the order's first rule, and the counts are the groups', so a chip's number is the rows of its section. The owner answers a change's proposals together, so the rest is gathered by origin. Within a group the most direct dependents come first, then the oldest created, then the name. A dependent count is direct, matching the dependents a decision's own page lists. A revision ranks by the created time of its first record, because the queue runs no git."
+reason = "The page computes no rank, group or count, so j and k step through the queue as Review draws it. The order puts first what blocks agents: a decision that asks first, then a change of a rule already followed, then a removal, whether or not it asks first. Each item names its group, and the queue counts each group under its name, the counts adding up to what waits, so a chip's number is the rows of its section; no other count takes a group's name, as accepted_changes.revised counts every revision. The owner answers a change's proposals together, so the rest is gathered by origin. Within a group the most direct dependents come first, then the oldest created, then the name. A dependent count is direct, as a decision's list of dependents is. A revision ranks by its first record's created time: the queue runs no git."
 alternatives = [
     "Order only by created: a decision that blocks agents would wait behind every older local proposal",
     "Count dependents through the transitive closure of depends_on: the count would differ from the dependents that a page lists",
@@ -8,14 +8,13 @@ alternatives = [
     "A removal that asks first ranks with the decisions that ask first: Review draws every removal in one section, so j and k would leave that section and come back",
     "The page sorts the items, or groups and counts them by their flags: its rank or count can differ from what the CLI and an agent get, and a revision that asks first would count under two chips",
 ]
-status = "accepted"
-accepted_via = "ui"
-origin = "each item of the queue names the group it ranks in, and the queue's counts are its groups'"
+status = "proposed"
+origin = "the queue counts one total per group under the group's name, adding up to what waits, and the text labels each row by its group"
 created = "2026-11-30T22:06:19.383811788Z"
 anchors = [
     { file = "src/store/graph/query.rs", symbol = "ProjectState::dependents" },
     { file = "src/tools/status/queue.rs", symbol = "Group" },
-    { file = "src/tools/status/queue.rs", symbol = "QueueCounts" },
+    { file = "src/tools/status/queue.rs", symbol = "GroupCounts" },
     { file = "src/tools/status/queue.rs", symbol = "QueueItem" },
     { file = "src/tools/status/queue.rs", symbol = "by_origin" },
     { file = "src/tools/status/queue.rs", symbol = "queue" },
@@ -30,5 +29,21 @@ depends_on = [
 ]
 
 [proof.test]
+file = "tests/integration/status.rs"
+symbol = "the_queue_ranks_each_decision_by_one_rule_of_its_order"
+
+[accepted_text]
+choice = "status section queue lists what waits in one total order: asks first, revisions, removals, then the rest by origin, each origin at the rank of its first decision"
+reason = "The page computes no rank, group or count, so each is a field of one call and j and k step through the queue as Review draws it. The order puts first what blocks agents: a decision that asks first, then a change of a rule already followed, then a removal, whether or not it asks first. Each item names its group, the order's first rule, and the counts are the groups', so a chip's number is the rows of its section. The owner answers a change's proposals together, so the rest is gathered by origin. Within a group the most direct dependents come first, then the oldest created, then the name. A dependent count is direct, matching the dependents a decision's own page lists. A revision ranks by the created time of its first record, because the queue runs no git."
+alternatives = [
+    "Order only by created: a decision that blocks agents would wait behind every older local proposal",
+    "Count dependents through the transitive closure of depends_on: the count would differ from the dependents that a page lists",
+    "The page gathers the rest by origin itself: it would order what the command did not, and j and k would step through another order than Review draws",
+    "A removal that asks first ranks with the decisions that ask first: Review draws every removal in one section, so j and k would leave that section and come back",
+    "The page sorts the items, or groups and counts them by their flags: its rank or count can differ from what the CLI and an agent get, and a revision that asks first would count under two chips",
+]
+accepted_via = "ui"
+
+[accepted_text.proof.test]
 file = "tests/integration/status.rs"
 symbol = "the_queue_ranks_each_decision_by_one_rule_of_its_order"

@@ -75,45 +75,91 @@ pub(crate) struct QueueItem {
 }
 
 /// The groups of the queue, in its order: an item is in the first whose
-/// rule it meets, and each but the rest is a count of [`QueueCounts`].
+/// rule it meets, and [`GroupCounts`] counts each.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord)]
 pub(crate) enum Group {
     /// The decisions that ask the owner first
     /// ([`ProjectState::asks_first`]) but those whose removal waits.
     AsksFirst,
-    /// The revisions of accepted decisions.
-    Revised,
+    /// The revisions of accepted decisions that do not ask first.
+    Revision,
     /// The removals and merges of accepted decisions.
     Removal,
-    /// The rest, gathered by origin.
-    Proposed,
+    /// The rest, gathered by origin: the proposed decisions that are no
+    /// revision and do not ask first.
+    Proposal,
 }
 
 impl Group {
-    const ALL: [Self; 4] = [
+    pub(crate) const ALL: [Self; 4] = [
         Self::AsksFirst,
-        Self::Revised,
+        Self::Revision,
         Self::Removal,
-        Self::Proposed,
+        Self::Proposal,
     ];
 
     const fn as_str(self) -> &'static str {
         match self {
             Self::AsksFirst => "asks_first",
-            Self::Revised => "revised",
+            Self::Revision => "revision",
             Self::Removal => "removal",
-            Self::Proposed => "proposed",
+            Self::Proposal => "proposal",
+        }
+    }
+
+    /// What its count in [`GroupCounts`] counts.
+    const fn counted(self) -> &'static str {
+        match self {
+            Self::AsksFirst => "The items that ask the owner first but a removal.",
+            Self::Revision => "The revisions of accepted decisions that do not ask first.",
+            Self::Removal => "The removals and merges of accepted decisions.",
+            Self::Proposal => "The rest: proposed decisions, no revision, that do not ask first.",
         }
     }
 }
 
-/// The queue's totals of each group, every item counted whatever the page
-/// lists, beside how many decisions are accepted with nothing waiting.
+/// The queue's items in each [`Group`], every item counted whatever a page
+/// lists: together they are the queue.
+#[derive(Default)]
+pub(crate) struct GroupCounts {
+    asks_first: usize,
+    revision: usize,
+    removal: usize,
+    proposal: usize,
+}
+
+impl GroupCounts {
+    /// The queue `items` counted by group.
+    pub(in crate::tools) fn of(items: &[QueueItem]) -> Self {
+        let mut counts = Self::default();
+        for item in items {
+            let count = match item.group {
+                Group::AsksFirst => &mut counts.asks_first,
+                Group::Revision => &mut counts.revision,
+                Group::Removal => &mut counts.removal,
+                Group::Proposal => &mut counts.proposal,
+            };
+            *count += 1;
+        }
+        counts
+    }
+
+    /// The items of `group`.
+    pub(crate) const fn count(&self, group: Group) -> &usize {
+        match group {
+            Group::AsksFirst => &self.asks_first,
+            Group::Revision => &self.revision,
+            Group::Removal => &self.removal,
+            Group::Proposal => &self.proposal,
+        }
+    }
+}
+
+/// The queue's totals of each group, beside how many decisions are
+/// accepted with nothing waiting.
 pub(crate) struct QueueCounts {
     pub(crate) accepted: usize,
-    pub(crate) asks_first: usize,
-    pub(crate) revised: usize,
-    pub(crate) removals: usize,
+    pub(crate) groups: GroupCounts,
     /// Each `origin` of the page's items, by origin, the decisions under
     /// none first.
     pub(crate) origins: Vec<OriginCount>,
@@ -157,24 +203,14 @@ pub(super) fn queue(
     from: Option<&str>,
 ) -> Outcome<(Queue, QueueCounts)> {
     let (items, accepted) = ranked(state, origin);
-    let counts = counted(&items, accepted);
-    let start = start(&items, from)?;
-    Ok((Queue::of(items, start), counts))
-}
-
-/// The totals of the queue `items`, in [`ranked`]'s order, beside the
-/// `accepted` decisions with nothing waiting: the one count of the queue
-/// `status` and `review` give.
-pub(in crate::tools) fn counted(items: &[QueueItem], accepted: usize) -> QueueCounts {
-    let count = |group| items.iter().filter(|item| item.group == group).count();
-    QueueCounts {
+    let counts = QueueCounts {
         accepted,
-        asks_first: count(Group::AsksFirst),
-        revised: count(Group::Revised),
-        removals: count(Group::Removal),
+        groups: GroupCounts::of(&items),
         origins: Vec::new(),
         next: None,
-    }
+    };
+    let start = start(&items, from)?;
+    Ok((Queue::of(items, start), counts))
 }
 
 /// What in `state` waits for the owner whose origin is `origin`, or all
@@ -217,11 +253,11 @@ pub(in crate::tools) fn ranked(
     )
 }
 
-/// Gather [`Group::Proposed`] of `ranked`, in rank, by origin: each
+/// Gather [`Group::Proposal`] of `ranked`, in rank, by origin: each
 /// origin at the rank of its first decision, its own decisions in their
 /// ranks.
 fn by_origin(ranked: &mut [(Rank<'_>, Option<&str>, QueueItem)]) {
-    let start = ranked.partition_point(|(.., item)| item.group != Group::Proposed);
+    let start = ranked.partition_point(|(.., item)| item.group != Group::Proposal);
     let Some(rest) = ranked.get_mut(start..) else {
         return;
     };
@@ -248,8 +284,8 @@ fn item(
     let group = match (&removal, waiting.asks_first, &revised) {
         (Some(_), ..) => Group::Removal,
         (None, true, _) => Group::AsksFirst,
-        (None, false, Some(_)) => Group::Revised,
-        (None, false, None) => Group::Proposed,
+        (None, false, Some(_)) => Group::Revision,
+        (None, false, None) => Group::Proposal,
     };
     let accepted_choice = revised.as_ref().and_then(|fields| fields.choice);
     // clone: the report outlives the state it reads.
@@ -494,8 +530,8 @@ fn declare_group(fields: &mut Shown<'_, QueueItem>) {
     let revised = "Whether it is a revision of an accepted decision, with no removal waiting.";
     fields.required("revised", revised, &Bool, |item| &item.revised);
     let group = "The group of the queue it ranks in, the first rule of its order: \
-                 `asks_first` but a removal, then `revised`, then `removal`, then `proposed`, \
-                 the rest, gathered by origin.";
+                 `asks_first` but a removal, then `revision`, then `removal`, then `proposal`, \
+                 the rest, gathered by origin. `counts.queue.groups` counts each.";
     let groups = Tag {
         all: &Group::ALL,
         name: Group::as_str,
@@ -508,15 +544,10 @@ impl Output for QueueCounts {
         let accepted = "The accepted decisions with nothing waiting for the owner: every other \
                         decision file is in the queue.";
         fields.required("accepted", accepted, &Count, |c| &c.accepted);
-        let asks_first = "Of the queue, the items of `group` `asks_first`: those that ask the \
-                          owner first but a removal.";
-        fields.required("asks_first", asks_first, &Count, |c| &c.asks_first);
-        let revised = "Of the queue, the items of `group` `revised`: the revisions of \
-                       accepted decisions that do not ask first.";
-        fields.required("revised", revised, &Count, |c| &c.revised);
-        let removals = "Of the queue, the items of `group` `removal`: the removals and \
-                        merges of accepted decisions.";
-        fields.required("removals", removals, &Count, |c| &c.removals);
+        let groups = "The queue's items by the `group` each ranks in, every item counted \
+                      whatever the page lists: together they are `waiting` and the section's `total`.";
+        let kind = Nested::<GroupCounts>::new();
+        fields.required("groups", groups, &kind, |c| &c.groups);
         let origins = "Each `origin` the page's items carry, by origin, those under none \
                        first, with the whole queue's decisions whose origin it is.";
         let kind = Items {
@@ -525,6 +556,16 @@ impl Output for QueueCounts {
         fields.required("origins", origins, &kind, |c| &c.origins);
         let next = "The first decision after the page: `from` lists from it.";
         fields.optional("next", next, &Str, |c| c.next.as_deref());
+    }
+}
+
+impl Output for GroupCounts {
+    fn declare(fields: &mut Shown<'_, Self>) {
+        for group in Group::ALL {
+            fields.required(group.as_str(), group.counted(), &Count, move |counts| {
+                counts.count(group)
+            });
+        }
     }
 }
 
@@ -669,8 +710,8 @@ mod tests {
 
         let (_, counts) = queue(&state, None, None).unwrap();
 
-        let groups = (counts.asks_first, counts.revised, counts.removals);
-        assert_eq!((groups, counts.accepted), ((2, 1, 2), 1));
+        let groups = Group::ALL.map(|group| *counts.groups.count(group));
+        assert_eq!((groups, counts.accepted), ([2, 1, 2, 4], 1));
     }
 
     #[test]

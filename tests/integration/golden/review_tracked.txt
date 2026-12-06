@@ -57,4 +57,4 @@ depending on a touched decision:
   src/new.rs (added)
     function extra (3-3, written)
 
-queue: 1 waiting for the owner (0 asking first, 0 revisions, 0 removals); trurlic status --section queue lists it
+queue: 1 waiting for the owner (ask first 0, revision 0, removal 0, proposal 1); trurlic status --section queue lists it

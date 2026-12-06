@@ -2085,10 +2085,38 @@
                     "minimum": 0,
                     "type": "integer"
                   },
-                  "asks_first": {
-                    "description": "Of the queue, the items of `group` `asks_first`: those that ask the owner first but a removal.",
-                    "minimum": 0,
-                    "type": "integer"
+                  "groups": {
+                    "additionalProperties": false,
+                    "description": "The queue's items by the `group` each ranks in, every item counted whatever the page lists: together they are `waiting` and the section's `total`.",
+                    "properties": {
+                      "asks_first": {
+                        "description": "The items that ask the owner first but a removal.",
+                        "minimum": 0,
+                        "type": "integer"
+                      },
+                      "proposal": {
+                        "description": "The rest: proposed decisions, no revision, that do not ask first.",
+                        "minimum": 0,
+                        "type": "integer"
+                      },
+                      "removal": {
+                        "description": "The removals and merges of accepted decisions.",
+                        "minimum": 0,
+                        "type": "integer"
+                      },
+                      "revision": {
+                        "description": "The revisions of accepted decisions that do not ask first.",
+                        "minimum": 0,
+                        "type": "integer"
+                      }
+                    },
+                    "required": [
+                      "asks_first",
+                      "revision",
+                      "removal",
+                      "proposal"
+                    ],
+                    "type": "object"
                   },
                   "next": {
                     "description": "The first decision after the page: `from` lists from it.",
@@ -2115,23 +2143,11 @@
                       "type": "object"
                     },
                     "type": "array"
-                  },
-                  "removals": {
-                    "description": "Of the queue, the items of `group` `removal`: the removals and merges of accepted decisions.",
-                    "minimum": 0,
-                    "type": "integer"
-                  },
-                  "revised": {
-                    "description": "Of the queue, the items of `group` `revised`: the revisions of accepted decisions that do not ask first.",
-                    "minimum": 0,
-                    "type": "integer"
                   }
                 },
                 "required": [
                   "accepted",
-                  "asks_first",
-                  "revised",
-                  "removals",
+                  "groups",
                   "origins"
                 ],
                 "type": "object"
@@ -3736,12 +3752,12 @@
                       "type": "integer"
                     },
                     "group": {
-                      "description": "The group of the queue it ranks in, the first rule of its order: `asks_first` but a removal, then `revised`, then `removal`, then `proposed`, the rest, gathered by origin.",
+                      "description": "The group of the queue it ranks in, the first rule of its order: `asks_first` but a removal, then `revision`, then `removal`, then `proposal`, the rest, gathered by origin. `counts.queue.groups` counts each.",
                       "enum": [
                         "asks_first",
-                        "revised",
+                        "revision",
                         "removal",
-                        "proposed"
+                        "proposal"
                       ],
                       "type": "string"
                     },
@@ -5073,24 +5089,42 @@
             "additionalProperties": false,
             "description": "The owner's queue under the call's `origin`, counted.",
             "properties": {
-              "asks_first": {
-                "description": "Of them, the queue's group `asks_first`: those that ask the owner first but a removal.",
-                "minimum": 0,
-                "type": "integer"
+              "groups": {
+                "additionalProperties": false,
+                "description": "Of them, the items of each group of the queue, as `status` section `queue` counts them: together they are `waiting`.",
+                "properties": {
+                  "asks_first": {
+                    "description": "The items that ask the owner first but a removal.",
+                    "minimum": 0,
+                    "type": "integer"
+                  },
+                  "proposal": {
+                    "description": "The rest: proposed decisions, no revision, that do not ask first.",
+                    "minimum": 0,
+                    "type": "integer"
+                  },
+                  "removal": {
+                    "description": "The removals and merges of accepted decisions.",
+                    "minimum": 0,
+                    "type": "integer"
+                  },
+                  "revision": {
+                    "description": "The revisions of accepted decisions that do not ask first.",
+                    "minimum": 0,
+                    "type": "integer"
+                  }
+                },
+                "required": [
+                  "asks_first",
+                  "revision",
+                  "removal",
+                  "proposal"
+                ],
+                "type": "object"
               },
               "more": {
                 "description": "Where the queue is listed.",
                 "type": "string"
-              },
-              "removals": {
-                "description": "Of them, the queue's group `removal`: the removals and merges of accepted decisions.",
-                "minimum": 0,
-                "type": "integer"
-              },
-              "revised": {
-                "description": "Of them, the queue's group `revised`: the proposed revisions of accepted text that do not ask first.",
-                "minimum": 0,
-                "type": "integer"
               },
               "waiting": {
                 "description": "What waits for the owner's answer: the proposed decisions, the revisions of accepted ones and the removals and merges of accepted ones, as `status` section `queue` counts them.",
@@ -5100,9 +5134,7 @@
             },
             "required": [
               "waiting",
-              "asks_first",
-              "revised",
-              "removals",
+              "groups",
               "more"
             ],
             "type": "object"

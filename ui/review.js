@@ -74,7 +74,7 @@ export async function review() {
     broken: broken(rules),
     unres: check.kind === 'result' ? notResolving(check.results) : section('unres', [stopped(check)]),
     ask: flagged(items.filter((item) => item.group === 'asks_first'), 'ask'),
-    rev: flagged(items.filter((item) => item.group === 'revised'), 'rev'),
+    rev: flagged(items.filter((item) => item.group === 'revision'), 'rev'),
   };
   const node = h('div', { class: 'scroll', 'data-scroll': true },
     h('div', { class: 'home' },
@@ -88,7 +88,7 @@ export async function review() {
       sections.ask,
       sections.rev,
       gone(items.filter((item) => item.group === 'removal'), changed),
-      byChange(items.filter((item) => item.group === 'proposed'))));
+      byChange(items.filter((item) => item.group === 'proposal'))));
   return { where, node, keys: [['1', 'review'], ['2', 'system']] };
 }
 
@@ -133,7 +133,7 @@ function band(graph, counts, failing, sections) {
     ['broken', failing?.broken_errors ?? 0, BREAKING, sections.broken],
     ['unres', failing?.anchor_errors ?? 0, FAILING, sections.unres],
     ['unres', failing?.unknown_node_errors ?? 0, ENTRIES_FAILING, sections.unres],
-    ['ask', counts.asks_first, COUNTED.ask, sections.ask], ['rev', counts.revised, COUNTED.rev, sections.rev]];
+    ['ask', counts.groups.asks_first, COUNTED.ask, sections.ask], ['rev', counts.groups.revision, COUNTED.rev, sections.rev]];
   const graphErrors = failing?.graph_errors ?? 0;
   const readings = [
     graphErrors > 0 ? chip('bc', [], graphErrors, GRAPH_FAILING, sections.beyond) : null,

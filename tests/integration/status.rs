@@ -183,7 +183,7 @@ fn a_removal_of_an_accepted_decision_waits_in_the_queue_with_its_key() {
     let counts = &report["counts"];
     assert_eq!(
         (
-            counts["queue"]["removals"].clone(),
+            counts["queue"]["groups"]["removal"].clone(),
             counts["queue"]["accepted"].clone()
         ),
         (2.into(), 0.into())
@@ -200,6 +200,54 @@ fn a_removal_of_an_accepted_decision_waits_in_the_queue_with_its_key() {
         .find(|item| item["decision"] == "user")
         .unwrap();
     assert_eq!(keyed["key"], user["key"]);
+}
+
+/// Over an item of each group, `g` a revision that asks first and `rule`
+/// a removal that asks first: the text heads each row with the group its
+/// item ranks in and counts the queue by group, the counts adding up to
+/// what waits.
+#[test]
+fn the_queue_s_text_heads_each_row_with_its_group_and_counts_each_group() {
+    fn word(group: &str) -> &str {
+        match group {
+            "asks_first" => "ask first",
+            other => other,
+        }
+    }
+    let project = review(&[
+        ("a", "project", "proposed", NEW, "", ""),
+        ("b", "store", "proposed", NEW, "", REVISED),
+        ("g", "project", "proposed", NEW, "", REVISED),
+        ("p", "store", "proposed", NEW, "", ""),
+        ("rule", "project", "accepted", OLD, "", ""),
+        ("user", "store", "accepted", OLD, "", ""),
+    ]);
+    let batch = serde_json::json!({ "origin": "retire two", "ops": [
+        { "op": "remove", "name": "rule" },
+        { "op": "remove", "name": "user" },
+    ]});
+    assert!(project.apply(&batch, &["--json"]).status.success());
+
+    let text = trurlic_ok(project.path(), &["status", "--section", "queue"]);
+    let json = trurlic_ok(project.path(), &["status", "--section", "queue", "--json"]);
+
+    let report: Value = serde_json::from_str(&json).unwrap();
+    for item in report["queue"]["items"].as_array().unwrap() {
+        let name = format!("`{}` (", item["decision"].as_str().unwrap());
+        let row = text.lines().find(|line| line.contains(&name)).unwrap();
+        let head = format!("  {}", word(item["group"].as_str().unwrap()));
+        assert!(row.starts_with(&head), "{row}");
+    }
+    let groups = &report["counts"]["queue"]["groups"];
+    let all = ["asks_first", "revision", "removal", "proposal"];
+    let counts = all.map(|group| groups[group].as_u64().unwrap());
+    let waiting = report["counts"]["waiting"].as_u64().unwrap();
+    assert_eq!(counts.iter().sum::<u64>(), waiting, "{groups}");
+    let counted: Vec<String> = (all.iter().zip(counts))
+        .map(|(group, count)| format!("{} {count}", word(group)))
+        .collect();
+    let line = format!("queue: {waiting} waiting ({})", counted.join(", "));
+    assert!(text.contains(&line), "{text}");
 }
 
 /// The JSON of `trurlic status --section queue` in `dir`, from `from`.

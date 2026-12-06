@@ -13,8 +13,8 @@ use crate::Result;
 use crate::console::out;
 use crate::store::{PROJECT_COMPONENT, Removal, RemovalKind, visible};
 use crate::tools::{
-    AnchorCounts, ComponentItem, Cut, LintItem, OriginCount, PairCounts, Part, PatternCounts,
-    QualityCounts, QueueCounts, QueueItem, Report, STATUS, ToolError, shell,
+    AnchorCounts, ComponentItem, Cut, Group, GroupCounts, LintItem, OriginCount, PairCounts, Part,
+    PatternCounts, QualityCounts, QueueCounts, QueueItem, Report, STATUS, ToolError, shell,
 };
 
 use super::{Format, answer};
@@ -153,16 +153,14 @@ fn queue(report: &Report, origin: Option<&str>) -> Result<()> {
     };
     let QueueCounts {
         accepted,
-        asks_first,
-        revised,
-        removals,
+        groups,
         origins,
         next,
     } = counts;
     out!(
-        "queue: {} waiting ({asks_first} ask first, {revised} revised, {removals} removal(s)); \
-         {accepted} accepted with nothing waiting",
+        "queue: {} waiting ({}); {accepted} accepted with nothing waiting",
         section.total,
+        by_group(groups),
     )?;
     for item in &section.items {
         queued(item)?;
@@ -188,21 +186,38 @@ pub(super) fn read_on(section: &str, origin: Option<&str>, next: Option<&str>) -
     out!("  `trurlic status --section {section}{under} --from {from}` lists on from `{next}`")
 }
 
-/// One item of the queue: its flags, name, component, when it was
-/// recorded, how many depend on it and its origin, then its choice, beside
-/// a revision the accepted choice where it changes it and the fields it
-/// changes, beside a removal what it does, then the key the owner's answer
-/// names.
+/// Each group of the queue by its word, with how many of the queue it
+/// holds, in the queue's order.
+pub(super) fn by_group(groups: &GroupCounts) -> String {
+    let counted = Group::ALL.map(|group| format!("{} {}", group_word(group), groups.count(group)));
+    counted.join(", ")
+}
+
+/// A group of the queue in words.
+const fn group_word(group: Group) -> &'static str {
+    match group {
+        Group::AsksFirst => "ask first",
+        Group::Revision => "revision",
+        Group::Removal => "removal",
+        Group::Proposal => "proposal",
+    }
+}
+
+/// One item of the queue: its group, beside it a removal that asks first
+/// or a revision that does, its name, component, when it was recorded,
+/// how many depend on it and its origin, then its choice, beside a
+/// revision the accepted choice where it changes it and the fields it
+/// changes, beside a removal what it does, then the key the owner's
+/// answer names.
 fn queued(item: &QueueItem) -> Result<()> {
-    let change = match (&item.removal, item.revised) {
-        (Some(_), _) => "removal",
-        (None, true) => "revised",
-        (None, false) => "proposed",
+    let beside = match item.group {
+        Group::AsksFirst if item.revised => ", revision",
+        Group::Removal if item.asks_first => ", ask first",
+        // The flags of every other item are its group's: a revision or a
+        // proposal that asks first ranks in `AsksFirst`.
+        Group::AsksFirst | Group::Revision | Group::Removal | Group::Proposal => "",
     };
-    let flag = match item.asks_first {
-        true => format!("ask first, {change}"),
-        false => change.to_owned(),
-    };
+    let flag = format!("{}{beside}", group_word(item.group));
     let origin = item.origin.as_ref().map_or_else(String::new, |origin| {
         format!(", origin `{}`", visible(origin))
     });

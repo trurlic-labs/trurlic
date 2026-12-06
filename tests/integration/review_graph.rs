@@ -265,7 +265,7 @@ fn a_tracked_graph_lists_each_accepted_change_with_its_restore() {
         "{report}"
     );
     // The queue counts the two removals that wait, as `status` does.
-    assert_eq!(report["queue"]["removals"], 2, "{report}");
+    assert_eq!(report["queue"]["groups"]["removal"], 2, "{report}");
     assert_eq!(report["queue"]["waiting"], 2, "{report}");
     let refused = trurlic_refused(project.path(), &["review", "--since", "HEAD"]);
     assert!(refused.contains("`--since`"), "{refused}");

@@ -25,7 +25,7 @@ use crate::tools::{
     to_value,
 };
 
-use super::status::ruled;
+use super::status::{by_group, ruled};
 use super::{Format, answer, arguments, from_cwd, list_from_cwd};
 
 mod items;
@@ -162,12 +162,9 @@ fn queue(report: &ReviewReport) -> Result<()> {
         return Ok(());
     };
     out!(
-        "\nqueue: {} waiting for the owner ({} asking first, {}, {}); trurlic status --section \
-         queue lists it",
+        "\nqueue: {} waiting for the owner ({}); trurlic status --section queue lists it",
         queue.waiting,
-        queue.asks_first,
-        count(queue.revised, "revision"),
-        count(queue.removals, "removal"),
+        by_group(&queue.groups),
     )
 }
 

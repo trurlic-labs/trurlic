@@ -45,4 +45,4 @@ the decisions the change changed:
     choice now: The revised choice
     changed: status
 
-queue: 4 waiting for the owner (2 asking first, 0 revisions, 2 removals); trurlic status --section queue lists it
+queue: 4 waiting for the owner (ask first 2, revision 0, removal 2, proposal 0); trurlic status --section queue lists it

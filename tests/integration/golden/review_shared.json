@@ -159,10 +159,13 @@
     "total": 0
   },
   "queue": {
-    "asks_first": 2,
+    "groups": {
+      "asks_first": 2,
+      "proposal": 0,
+      "removal": 2,
+      "revision": 0
+    },
     "more": "`status` with `section: \"queue\"` lists the queue",
-    "removals": 2,
-    "revised": 0,
     "waiting": 4
   },
   "rules": {
