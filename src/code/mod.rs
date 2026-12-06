@@ -70,12 +70,12 @@ pub(crate) mod tests {
 
     pub(crate) use super::facts::tests as facts;
 
-    /// What the code index may name: the store's value type an anchor is,
-    /// a few items of `std` that hold no path, its parser, its grammars, its
-    /// hash and the TOML reader.
+    /// What the code index may name: the store's value type an anchor is
+    /// and how a path spells the code root, a few items of `std` that hold
+    /// no path, its parser, its grammars, its hash and the TOML reader.
     pub(crate) const CODE: AllowList = AllowList {
         modules: &["code"],
-        store_items: &["Anchor"],
+        store_items: &["Anchor", "CODE_ROOT"],
         std_items: &[
             ("io", "ErrorKind"),
             ("sync", "LazyLock"),

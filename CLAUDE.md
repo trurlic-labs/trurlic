@@ -46,7 +46,7 @@ sources    → code, lint, review, store,  the shell, in parts one way: code-roo
                                          graph sides and code of both sides, the rules and the
                                          coverage judged on its side after, and for a commit in
                                          the code tree of the staged side (`diff/`)
-code       → store (types)               pure code index: its values (`index/`), resolvers (`parse/`,
+code       → store (values)              pure code index: its values (`index/`), resolvers (`parse/`,
                                          `lexical/`) and the one reader of Rust paths, facts over a
                                          whole tree (`facts/`), in parts one way: crates, places,
                                          anchors' resolution, imports and what a path names, the

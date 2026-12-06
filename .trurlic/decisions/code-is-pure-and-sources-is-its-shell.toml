@@ -1,13 +1,12 @@
 component = "code"
 choice = "code takes a file's kind and bytes, or the facts that sources gathered for a tree, and returns values; only sources walks, reads and caches files"
-reason = "A pure index is tested only on bytes, and one function indexes a file on disk and a blob at a git revision. The test the_index_names_nothing_but_what_its_allow_list_holds refuses each path in code's non-test code that is outside its allow list. The only build-time read it admits is an include_str! of a query file inside src/code. Of the store, the allow list admits only Anchor, but the rule on src/code admits all of src/store, because a rule entry cannot name one item."
+reason = "A pure index is tested only on bytes, and one function indexes a file on disk and a blob at a git revision. The test the_index_names_nothing_but_what_its_allow_list_holds refuses each path in code's non-test code that is outside its allow list. The only build-time read it admits is an include_str! of a query file inside src/code. Of the store, the allow list admits only Anchor and CODE_ROOT, the one spelling of the code root, but the rule on src/code admits all of src/store, because a rule entry cannot name one item."
 alternatives = [
     "Let code read files as it resolves: its rules could then be tested only on a tree on disk, and a git blob would need a second path",
     "Put the shell in commands: the tools also need it, and tools does not import commands",
 ]
-status = "accepted"
-accepted_via = "elicitation"
-origin = "decision cleanup"
+status = "proposed"
+origin = "the code tree spells the code root by the store's one constant"
 created = "2026-11-24T09:45:08.417022803Z"
 anchors = [
     { file = "src/code" },
@@ -23,6 +22,24 @@ anchors = [
 ]
 
 [proof.rule]
+nodes = [
+    "src/code",
+]
+names_only = [
+    "src/store",
+    "vendor/tree-sitter",
+]
+
+[accepted_text]
+choice = "code takes a file's kind and bytes, or the facts that sources gathered for a tree, and returns values; only sources walks, reads and caches files"
+reason = "A pure index is tested only on bytes, and one function indexes a file on disk and a blob at a git revision. The test the_index_names_nothing_but_what_its_allow_list_holds refuses each path in code's non-test code that is outside its allow list. The only build-time read it admits is an include_str! of a query file inside src/code. Of the store, the allow list admits only Anchor, but the rule on src/code admits all of src/store, because a rule entry cannot name one item."
+alternatives = [
+    "Let code read files as it resolves: its rules could then be tested only on a tree on disk, and a git blob would need a second path",
+    "Put the shell in commands: the tools also need it, and tools does not import commands",
+]
+accepted_via = "elicitation"
+
+[accepted_text.proof.rule]
 nodes = [
     "src/code",
 ]

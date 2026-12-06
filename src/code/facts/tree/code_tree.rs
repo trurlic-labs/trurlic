@@ -28,13 +28,11 @@ use crate::code::facts::imports::{
 use crate::code::facts::modules::{ModulePath, ModulePaths, Place, places};
 use crate::code::facts::path::ancestors;
 use crate::code::index::FileIndex;
+use crate::store::CODE_ROOT;
 
 /// What stands for the index of a walked file that has none: it holds no
 /// declaration to follow and no manifest to read.
 static NO_INDEX: FileIndex = FileIndex::EMPTY;
-
-/// How an address spells the code root.
-const CODE_ROOT: &str = ".";
 
 /// The nodes of a tree, the places of its walked files, the module paths
 /// they hold, the crates of their manifests, the links between them and
