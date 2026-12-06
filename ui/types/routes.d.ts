@@ -480,7 +480,7 @@ export type MapResult = {
     };
     /** The imports of the files the walk reaches at or below it. */
     imports?: {
-      /** The files whose imports the index does not read: of Python, TypeScript, JavaScript, C or C++, and a Rust file or a `Cargo.toml` with no index. `unresolved` leaves their imports out and `edges` do not show them. A file of no kind the index reads, of data or of prose imports nothing. */
+      /** The files whose imports the index does not read: of Python, TypeScript, JavaScript, C or C++, and a Rust file or a `Cargo.toml` with no index. `unresolved` leaves their imports out and `edges` do not show them. A file of data, of prose or of a kind no resolver reads is not counted: the index counts no import of it and no rule judges it, and one none of whose bytes were read counts in `lines.unread_files`. */
       unread_files: number;
       /** The Rust imports that resolve to no file, re-exports included; a file's frame lists each. */
       unresolved: number;
@@ -491,7 +491,7 @@ export type MapResult = {
     lines?: {
       /** The lines of the files whose bytes were read. */
       counted: number;
-      /** The files none of whose bytes were read (of a kind no resolver reads, data or prose no anchor names, past the size a source file may have, unreadable), whose lines `counted` leaves out. */
+      /** The files none of whose bytes were read (of a kind no resolver reads, data or prose no anchor names, past the size a source file may have, unreadable), whose lines `counted` leaves out. A file of a kind no resolver reads counts here and never in `imports.unread_files`. */
       unread_files: number;
     };
     /** Present on a Rust module alone: a file at its module path, or the directory whose files its mod declarations name. */
@@ -797,7 +797,7 @@ export type MapFrameResult = {
   total: number;
   /** Present only when the result was cut to fit the result budget: each cut, by JSON pointer, with what it omitted. */
   truncated?: Array<{ [key: string]: unknown }>;
-  /** Its Rust imports that resolve to no file, those its level counts in `imports`, re-exports included. By line, then path. Absent where the index does not read its imports: a file of a language whose imports it does not read, of a kind no resolver reads, or with no index. */
+  /** Its Rust imports that resolve to no file, those its level counts in `imports`, re-exports included. By line, then path. Absent where the index does not read the imports of its code: a file of a language whose imports it does not read, or with no index. Empty for a file of data, of prose or of a kind no resolver reads, of which the index counts no import. */
   unresolved_imports?: Array<{
     /** The line of its path's last segment. */
     line: number;

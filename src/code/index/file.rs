@@ -101,8 +101,8 @@ impl FileKind {
     }
 
     /// Whether the index reads the imports of a file of this kind that it
-    /// holds an index of: Rust's, and data's and prose's, which import
-    /// nothing; no other language's.
+    /// holds an index of: Rust's, and data's and prose's, of which it
+    /// holds no import and counts none; no other language's.
     pub(crate) const fn imports_are_read(self) -> bool {
         match self {
             Self::Rust | Self::Toml | Self::Json | Self::Make | Self::Markdown => true,

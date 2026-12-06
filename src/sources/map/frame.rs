@@ -323,7 +323,7 @@ fn index_state(tree: &CodeTree<'_>, path: &str) -> (Option<usize>, IndexState, O
 }
 
 /// The imports of the file at `path` of `tree` that resolve to no file;
-/// `None` where the index does not read its imports.
+/// `None` for code whose imports the index does not read.
 fn unresolved_imports(tree: &CodeTree<'_>, path: &str) -> Option<Vec<UnresolvedImport>> {
     let imports = tree.unresolved_imports(path)?.into_iter();
     let imports = imports.map(|import| UnresolvedImport {

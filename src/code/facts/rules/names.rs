@@ -139,10 +139,10 @@ impl<'i> CodeTree<'i> {
     }
 
     /// Why the names of `file`, a walked file of `kind`, are unknown
-    /// whole: where the index does not read its imports
-    /// ([`CodeTree::imports_are_read`]).
+    /// whole: where it is code whose imports the index does not read
+    /// ([`CodeTree::is_code_with_unread_imports`]).
     fn unknown_whole(&self, file: &str, kind: FileKind) -> Option<Cause> {
-        if self.imports_are_read(file) {
+        if !self.is_code_with_unread_imports(file) {
             return None;
         }
         let cause = match (kind.imports_are_read(), kind) {

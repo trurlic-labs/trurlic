@@ -144,7 +144,7 @@ $ trurlic check
 error: 1 consistency error(s) found
 ```
 
-A rule reads the paths Rust code writes and the dependencies a `Cargo.toml` states. It does not see macro output, method calls or fields, and a file of another language leaves it undecided. `trurlic status --section rules` lists what every rule finds.
+A rule reads the paths Rust code writes and the dependencies a `Cargo.toml` states. It does not see macro output, method calls or fields. A file of Python, TypeScript, JavaScript, C or C++ leaves it undecided, and a file of a kind no resolver reads, such as a `.cu` kernel, is not read and not judged. `trurlic status --section rules` lists what every rule finds.
 
 The other proof names a test, `proof = { test = { file = "tests/store.rs", symbol = "a_write_is_one_commit" } }`. `check` verifies that it names a test; Trurlic never runs it.
 

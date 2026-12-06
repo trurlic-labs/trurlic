@@ -2,8 +2,8 @@
 //! its unresolved imports, listed as a file's frame gives them
 //! ([`CodeTree::unresolved_imports`]): each read again by the rule its
 //! edges were read by (`imports/resolver.rs`), so the list holds what the
-//! count counts. None is known of a file whose imports the index does not
-//! read ([`CodeTree::imports_are_read`]).
+//! count counts. None is known of code whose imports the index does not
+//! read ([`CodeTree::is_code_with_unread_imports`]).
 
 use super::code_tree::CodeTree;
 use crate::code::facts::anchors::Entry;
@@ -23,10 +23,11 @@ pub(crate) struct UnresolvedImport {
 
 impl CodeTree<'_> {
     /// The imports of the file at `path` that resolve to no file, by line,
-    /// then path: none of a file of data or prose, and none in a tree that
-    /// reads no edge. `None` where the index does not read its imports.
+    /// then path: none of a file of data, prose or a kind no resolver
+    /// reads, and none in a tree that reads no edge. `None` for code whose
+    /// imports the index does not read.
     pub(crate) fn unresolved_imports(&self, path: &str) -> Option<Vec<UnresolvedImport>> {
-        if !self.imports_are_read(path) {
+        if self.is_code_with_unread_imports(path) {
             return None;
         }
         let (Some(held), Some((&file, &(_, index)))) =
@@ -41,24 +42,27 @@ impl CodeTree<'_> {
         Some(resolver.unresolved(file, index))
     }
 
-    /// Whether the index reads the imports of the file at `path`, so which
-    /// of them resolve is known: the one answer of a level's count and of
-    /// a rule's names (`rules/names.rs`). A source file or a manifest the
-    /// walk takes is read where it holds an index of it and its language's
-    /// imports ([`FileKind::imports_are_read`]). Data, prose and a file of
-    /// no kind import nothing; code an anchor brings from outside the walk
-    /// is read with no edge followed, so its imports are not.
-    pub(crate) fn imports_are_read(&self, path: &str) -> bool {
+    /// Whether the file at `path` is code whose imports the index does not
+    /// read, so which of them resolve is unknown: the one answer of a
+    /// level's count of such files and of the files a rule's names leave
+    /// unknown whole (`rules/names.rs`). Source and manifests are code; the
+    /// imports of one the walk takes are read where the index holds it and
+    /// reads its language's imports ([`FileKind::imports_are_read`]). Code
+    /// an anchor brings from outside the walk is read with no edge
+    /// followed, so its imports are not. A file of data, prose or a kind no
+    /// resolver reads is no code: the index holds no import of it and
+    /// counts none, and no rule judges a name in it.
+    pub(crate) fn is_code_with_unread_imports(&self, path: &str) -> bool {
         let is_code = |kind: FileKind| kind.is_code() || file_name(path) == MANIFEST;
         let Some(&(kind, _)) = self.files.get(path).filter(|(kind, _)| is_code(*kind)) else {
-            return !FileKind::of(path).is_some_and(is_code);
+            return FileKind::of(path).is_some_and(is_code);
         };
         let indexed = match self.facts.entries.get(path) {
             Some(Entry::File { index, .. }) => index.is_ok(),
             // A file the walk takes has a file's entry.
             Some(Entry::Directory | Entry::Unreached | Entry::Unindexed) | None => false,
         };
-        indexed && kind.imports_are_read()
+        !(indexed && kind.imports_are_read())
     }
 }
 

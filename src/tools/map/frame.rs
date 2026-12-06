@@ -320,8 +320,10 @@ fn declare_code(fields: &mut Shown<'_, FramePage>) {
     });
     let unresolved = "Its Rust imports that resolve to no file, those its level counts in \
                       `imports`, re-exports included. By line, then path. Absent where the \
-                      index does not read its imports: a file of a language whose imports it \
-                      does not read, of a kind no resolver reads, or with no index.";
+                      index does not read the imports of its code: a file of a language whose \
+                      imports it does not read, or with no index. Empty for a file of data, \
+                      of prose or of a kind no resolver reads, of which the index counts no \
+                      import.";
     let kind = Items {
         item: Nested::<UnresolvedImport>::new(),
     };

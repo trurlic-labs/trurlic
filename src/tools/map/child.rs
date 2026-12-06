@@ -347,7 +347,8 @@ impl Output for Lines {
         fields.required("counted", counted, &Count, |lines| &lines.counted);
         let unread = "The files none of whose bytes were read (of a kind no resolver reads, \
                       data or prose no anchor names, past the size a source file may have, \
-                      unreadable), whose lines `counted` leaves out.";
+                      unreadable), whose lines `counted` leaves out. A file of a kind no \
+                      resolver reads counts here and never in `imports.unread_files`.";
         fields.required("unread_files", unread, &Count, |lines| &lines.unread_files);
     }
 }
@@ -362,8 +363,9 @@ impl Output for Imports {
         let unread = "The files whose imports the index does not read: of Python, \
                       TypeScript, JavaScript, C or C++, and a Rust file or a `Cargo.toml` \
                       with no index. `unresolved` leaves their imports out and `edges` do \
-                      not show them. A file of no kind the index reads, of data or of prose \
-                      imports nothing.";
+                      not show them. A file of data, of prose or of a kind no resolver reads \
+                      is not counted: the index counts no import of it and no rule judges it, \
+                      and one none of whose bytes were read counts in `lines.unread_files`.";
         fields.required("unread_files", unread, &Count, |imports| {
             &imports.unread_files
         });

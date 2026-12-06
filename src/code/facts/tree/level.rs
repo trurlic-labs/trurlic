@@ -49,8 +49,8 @@ pub(crate) struct Sums {
     pub(crate) non_test: usize,
     /// Those with no index.
     pub(crate) unindexed_files: usize,
-    /// Those whose imports the index does not read
-    /// ([`CodeTree::imports_are_read`]).
+    /// Those of code whose imports the index does not read
+    /// ([`CodeTree::is_code_with_unread_imports`]).
     pub(crate) unread_imports: usize,
 }
 
@@ -147,7 +147,7 @@ impl<'i> CodeTree<'i> {
 
     /// Add what the file the walk reached at `path` holds to `sums`.
     fn add_file(&self, path: &str, sums: &mut Sums) {
-        sums.unread_imports += usize::from(!self.imports_are_read(path));
+        sums.unread_imports += usize::from(self.is_code_with_unread_imports(path));
         let Some(Entry::File { lines, index, .. }) = self.facts.entries.get(path) else {
             sums.unread_files += 1;
             sums.unindexed_files += 1;
@@ -522,13 +522,13 @@ mod tests {
         }
     }
 
-    /// A kernel of no kind the index reads and a README no anchor names
+    /// A kernel of a kind no resolver reads and a README no anchor names
     /// are files the walk reaches and does not take: their lines and
-    /// definitions are unknown, and they import nothing. The imports of
-    /// the header and of the script, of languages whose imports the index
-    /// does not read, are unknown.
+    /// definitions are unknown, and no file's unread imports count them.
+    /// The imports of the header and of the script, of languages whose
+    /// imports the index does not read, are unknown.
     #[test]
-    fn a_file_the_walk_does_not_take_is_summed_as_unread_and_imports_nothing() {
+    fn a_file_the_walk_does_not_take_is_summed_unread_and_its_imports_are_counted_nowhere() {
         let files = [
             ("kernels/add.h", "int add(int a, int b);\n"),
             ("tools/run.py", "import os\n"),
