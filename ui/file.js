@@ -9,7 +9,7 @@
 // the change under review wrote, amber and hatched where no decision covers
 // them, and with its changes only every other stretch folded into one row.
 // An accepted decision whose code the change touched is drawn `~`. A file
-// the index refused or no read took is shown unread, with why.
+// the index refused or nothing reads is shown unread, with why.
 
 /** @import { MapFrameResult } from './types/routes.js' */
 /** @import { Run } from './logic/fold.js' */

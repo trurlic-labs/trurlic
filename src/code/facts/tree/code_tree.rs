@@ -1,7 +1,8 @@
 //! The code tree: the directory tree of the code root, read from the code
 //! index and the anchored paths alone. Its nodes are the files the walk
-//! took, the paths an anchor names and every directory above one of them,
-//! each by its path from the code root; the code root holds them all. A
+//! reached, taken or not, the paths an anchor names and every directory
+//! above one of them, each by its path from the code root; the code root
+//! holds them all. A
 //! node is a directory, a file or missing ([`Shape`]); what it is beside
 //! that, the root of a crate, a Rust module or the root of a cargo target,
 //! is a role of it (`node.rs`). A file's crate and module come from the
@@ -194,9 +195,9 @@ impl<'i> CodeTree<'i> {
         Some(Node { path })
     }
 
-    /// Whether the walk took the file at `path`, read or not.
-    pub(crate) fn is_walked(&self, path: &str) -> bool {
-        self.facts.walked.contains(path)
+    /// Whether the walk reached the file at `path`, taken or not.
+    pub(crate) fn is_reached(&self, path: &str) -> bool {
+        self.facts.walked.contains(path) || self.facts.untaken.contains(path)
     }
 
     /// What is at `node`'s path.
@@ -279,9 +280,9 @@ pub(super) fn deepest_common_directory<'p>(a: &'p str, b: &str) -> &'p str {
     end.and_then(|end| a.get(..end)).unwrap_or("")
 }
 
-/// The nodes of `facts`' walked files and of `anchored`, with every
-/// directory above one: a directory above a node that exists exists too,
-/// and one the facts hold nothing at and that only missing nodes lie
+/// The nodes of the files `facts`' walk reached and of `anchored`, with
+/// every directory above one: a directory above a node that exists exists
+/// too, and one the facts hold nothing at and that only missing nodes lie
 /// below is missing. A walked file gone before its read is no node.
 fn nodes<'i>(
     facts: &'i CodeFacts,
@@ -292,7 +293,7 @@ fn nodes<'i>(
         .entries
         .keys()
         .filter(|path| facts.walked.contains(*path));
-    for path in walked {
+    for path in walked.chain(&facts.untaken) {
         insert(&mut nodes, facts, path, Shape::File);
     }
     for path in anchored {
@@ -353,9 +354,8 @@ const fn shape_of(entry: &Entry) -> Shape {
     }
 }
 
-/// The walked files of `facts` the walk or an anchor read, each with its
-/// kind and index, one with no index with an index of nothing; and those
-/// with no index.
+/// The walked files of `facts`, each with its kind and index, one with no
+/// index with an index of nothing; and those with no index.
 fn walked_files(facts: &CodeFacts) -> (Files<'_>, BTreeSet<&str>) {
     let mut files = Files::new();
     let mut unread = BTreeSet::new();
@@ -381,9 +381,7 @@ fn walked_files(facts: &CodeFacts) -> (Files<'_>, BTreeSet<&str>) {
                 files.insert(path, (*kind, &NO_INDEX));
                 unread.insert(path);
             }
-            // A file no read took, of a kind no resolver reads or data or
-            // prose no anchor names: it holds nothing to follow. The walk
-            // takes no directory.
+            // The walk takes files of a kind with a resolver alone.
             Entry::Directory | Entry::Unreached | Entry::Unindexed => {}
         }
     }

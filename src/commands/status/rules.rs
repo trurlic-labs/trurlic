@@ -68,9 +68,12 @@ fn judged(label: &str, judged: &JudgmentItem) -> Result<()> {
     }
     more(judged.offences_omitted, "offending names")?;
     for entry in &judged.unknown_nodes {
-        out!("    `{}` is no node of the code tree", visible(entry))?;
+        out!("    `{}` holds no file the walk takes", visible(entry))?;
     }
-    more(judged.unknown_nodes_omitted, "entries that name no node")?;
+    more(
+        judged.unknown_nodes_omitted,
+        "entries that hold no file the walk takes",
+    )?;
     for undecided in &judged.undecided {
         let (file, cause) = (visible(&undecided.file), undecided.cause);
         match &undecided.written {

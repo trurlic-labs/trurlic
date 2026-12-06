@@ -1,6 +1,6 @@
 //! One level of the code tree as a reader takes it in: the nodes one node
-//! holds, what the walked files below each hold summed, the edges between
-//! them, and which of them an anchored path lies in.
+//! holds, what the files the walk reached below each hold summed, the
+//! edges between them, and which of them an anchored path lies in.
 //!
 //! The edges are the links (`links.rs`) whose ends' deepest common
 //! directory is the level's holder, summed by the two children the ends
@@ -21,8 +21,8 @@ use crate::code::facts::anchors::Entry;
 use crate::code::facts::path::is_below;
 use crate::code::index::{DependencyKind, Role};
 
-/// The nodes one node of a code tree holds, with the walked files below
-/// them.
+/// The nodes one node of a code tree holds, with the files the walk
+/// reached below them.
 #[derive(Debug)]
 pub(crate) struct Level<'t, 'i> {
     tree: &'t CodeTree<'i>,
@@ -33,7 +33,7 @@ pub(crate) struct Level<'t, 'i> {
     at: BTreeMap<&'i str, usize>,
 }
 
-/// What the walked files below a node hold, summed.
+/// What the files the walk reached below a node hold, summed.
 #[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]
 pub(crate) struct Sums {
     /// The [`line_count`](crate::code::index::line_count)s of those whose
@@ -49,8 +49,8 @@ pub(crate) struct Sums {
     pub(crate) non_test: usize,
     /// Those with no index.
     pub(crate) unindexed_files: usize,
-    /// Those of source code whose imports the index does not read
-    /// ([`CodeTree::imports_are_read`]), or of a kind no resolver reads.
+    /// Those whose imports the index does not read
+    /// ([`CodeTree::imports_are_read`]).
     pub(crate) unread_imports: usize,
 }
 
@@ -145,7 +145,7 @@ impl<'i> CodeTree<'i> {
         }
     }
 
-    /// Add what the walked file at `path` holds to `sums`.
+    /// Add what the file the walk reached at `path` holds to `sums`.
     fn add_file(&self, path: &str, sums: &mut Sums) {
         sums.unread_imports += usize::from(!self.imports_are_read(path));
         let Some(Entry::File { lines, index, .. }) = self.facts.entries.get(path) else {
@@ -181,16 +181,16 @@ impl<'i> Level<'_, 'i> {
         self.at.get(child_of(self.holder.path(), path)).copied()
     }
 
-    /// Each walked file below the level, with the place of the child it
-    /// lies in.
+    /// Each file the walk reached below the level, with the place of the
+    /// child it lies in.
     fn files(&self) -> impl Iterator<Item = (&'i str, usize)> + '_ {
         let walked = self.tree.subtree(self.holder);
-        let walked = walked.filter(|(path, _)| self.tree.is_walked(path));
+        let walked = walked.filter(|(path, _)| self.tree.is_reached(path));
         walked.filter_map(|(&path, _)| Some((path, self.lies_in(path)?)))
     }
 
-    /// What the walked files at or below each child hold, in the level's
-    /// order; `None` for a child no walked file is at or below, whose
+    /// What the files the walk reached at or below each child hold, in the
+    /// level's order; `None` for a child no such file is at or below, whose
     /// lines and definitions are unknown rather than none.
     pub(crate) fn sums(&self) -> Vec<Option<Sums>> {
         let mut sums = vec![None; self.children.len()];
@@ -522,24 +522,19 @@ mod tests {
         }
     }
 
-    /// A kernel of a kind no resolver reads and a README no anchor names
-    /// are walked files no read took: their lines and definitions are
-    /// unknown, and so are the kernel's imports, while prose imports
-    /// nothing. The imports of the header and of the script, languages
-    /// whose imports the index does not read, are unknown too.
+    /// A kernel of no kind the index reads and a README no anchor names
+    /// are files the walk reaches and does not take: their lines and
+    /// definitions are unknown, and they import nothing. The imports of
+    /// the header and of the script, of languages whose imports the index
+    /// does not read, are unknown.
     #[test]
-    fn a_walked_file_no_read_took_is_summed_as_unread_and_so_are_unread_imports() {
+    fn a_file_the_walk_does_not_take_is_summed_as_unread_and_imports_nothing() {
         let files = [
             ("kernels/add.h", "int add(int a, int b);\n"),
             ("tools/run.py", "import os\n"),
         ];
-        let unread = [
-            ("kernels/add.cu", Entry::Unindexed),
-            ("kernels/README.md", Entry::Unindexed),
-        ];
-        let entries = facts(&files, &unread).entries;
-        let walked: BTreeSet<String> = entries.keys().cloned().collect();
-        let facts = CodeFacts::new(entries, walked);
+        let untaken = ["kernels/add.cu", "kernels/README.md"].map(str::to_owned);
+        let facts = facts(&files, &[]).reaching(BTreeSet::from(untaken));
         let tree = CodeTree::of(&facts, []);
 
         let sums = tree.level(CodeTree::root()).sums();
@@ -547,7 +542,7 @@ mod tests {
         assert_eq!(
             sums,
             [
-                Some(sum([1, 2], [1, 1, 2], 2)),
+                Some(sum([1, 2], [1, 1, 2], 1)),
                 Some(sum([1, 0], [0, 0, 0], 1))
             ]
         );

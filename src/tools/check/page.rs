@@ -245,7 +245,7 @@ fn declare_tree_lists(fields: &mut Shown<'_, CheckPage>) {
     fields.required("anchors", anchors, &kind, |page| &page.anchors);
     let rules = "The findings of the rules the decisions hold, each decision's governing \
                  rule judged and a revision's rule apart: one item an offending name, an \
-                 entry that names no node or a rule's undecided names; by severity, then \
+                 entry that holds no file the walk takes or a rule's undecided names; by severity, then \
                  decision, the governing rule first.";
     let kind = list::<RuleItem>();
     fields.required("rules", rules, &kind, |page| &page.rules);

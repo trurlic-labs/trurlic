@@ -152,9 +152,9 @@ fn status_lists_each_decision_that_holds_a_rule_with_what_its_rules_find() {
     assert_golden("status_rules.json", &rendered);
 }
 
-/// An entry naming a directory that holds no file of the walk is no node
-/// of the code tree, whatever a decision anchors there: another
-/// decision's anchor on it does not silence the accepted rule's error.
+/// An entry naming a directory that holds no file the walk takes allows
+/// nothing, whatever a decision anchors there: another decision's anchor
+/// on it does not silence the accepted rule's error.
 #[test]
 fn an_anchor_on_an_empty_directory_does_not_make_it_a_node_a_rule_can_name() {
     let project = Project::init();
@@ -173,7 +173,7 @@ fn an_anchor_on_an_empty_directory_does_not_make_it_a_node_a_rule_can_name() {
 
     assert_eq!(output.status.code(), Some(1));
     let stderr = String::from_utf8(output.stderr).unwrap();
-    let error = "  error: rule of `only` names `emptydir`, which is no node of the code tree\n";
+    let error = "  error: rule of `only` names `emptydir`, which holds no file the walk takes\n";
     assert!(stderr.starts_with(error), "{stderr}");
 }
 

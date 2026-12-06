@@ -41,7 +41,7 @@ import { cuts, stopped } from './shell.js';
 const FAILING = 'anchors fail check';
 
 /** What the band says of the rule entries `check` fails on: entries, not decisions. */
-const ENTRIES_FAILING = 'rule entries name no node';
+const ENTRIES_FAILING = 'rule entries hold no file the walk takes';
 
 /** What the band says of the names `check` fails on as breaking a rule: names, not decisions. */
 const BREAKING = 'names break a rule';

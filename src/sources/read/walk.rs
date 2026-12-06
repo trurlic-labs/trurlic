@@ -1,14 +1,14 @@
 //! Which files are the tree's sources, and what is at an anchor's path.
 //!
-//! The walk goes down from the code root and takes every file it reaches,
-//! and of them reads every source file of a language the index reads
-//! ([`FileKind::is_code`]) and every `Cargo.toml`: a count of the tree's
-//! definitions needs every source file, and a Rust file's role needs its
-//! crate's manifest and the module declarations that reach it, so the
-//! tree's facts hold all of them. A file it reads nothing of, data or
-//! prose no anchor names or of a kind no resolver reads, is still a file
-//! of the tree, whose lines are unknown. The walk never leaves the tree
-//! the call comes from,
+//! The walk goes down from the code root and takes every source file of a
+//! language the index reads ([`FileKind::is_code`]) and every
+//! `Cargo.toml`: a count of the tree's definitions needs every source
+//! file, and a Rust file's role needs its crate's manifest and the module
+//! declarations that reach it, so the tree's facts hold all of them. A
+//! data or prose file is read when an anchor names it. A file the walk
+//! reaches and does not take, data, prose or of no kind the index reads,
+//! only `map` lists, by its path alone ([`reached_files`]). The walk never
+//! leaves the tree the call comes from,
 //! and passes over what no one writes source in, each by a stated rule:
 //! every place the repository that holds the code root ignores, asked of
 //! git once a walk ([`ignored`]); every entry whose name starts with `.`
@@ -39,9 +39,8 @@ use crate::code::{FileKind, MANIFEST};
 use crate::console::diag;
 use crate::git::{self, DotGit, Held};
 
-/// A file the walk takes: its path from the root, and the kind it reads
-/// it as; `None` for a file it reads nothing of.
-pub(crate) type Source = (String, Option<FileKind>);
+/// A file the walk takes: its path from the root and its kind.
+pub(crate) type Source = (String, FileKind);
 
 /// The directories the walk passes over by name: each holds what a
 /// language's tool installs or compiles, never a file a person wrote
@@ -71,21 +70,37 @@ const KEY_EXTENSIONS: [&str; 2] = ["pem", "key"];
 /// `conda-meta` at the top of a conda environment.
 const SKIPPED_MARKERS: [&str; 4] = [".git", "CACHEDIR.TAG", "pyvenv.cfg", "conda-meta"];
 
-/// The files under `root`, by the rule above, git asked what it ignores
-/// there ([`ignored`]).
-pub(crate) fn tree_sources(root: &Path) -> Vec<Source> {
-    walked_sources(root, &ignored(root))
+/// Hand `on_file` the path of each file under `root` the walk reaches, by
+/// the rule above, git asked what it ignores there ([`ignored`]), with the
+/// kind it takes the file as, `None` for one it does not take.
+pub(crate) fn tree_files(root: &Path, on_file: impl FnMut(String, Option<FileKind>)) {
+    reached_files(root, &ignored(root), on_file);
 }
 
-/// The files under `root`, by the rule above, `ignored` the places git
-/// ignores there.
-pub(super) fn walked_sources(root: &Path, ignored: &BTreeSet<String>) -> Vec<Source> {
-    let mut found = Vec::new();
+/// Hand `on_file` the path of each file under `root` the walk reaches, by
+/// the rule above, `ignored` the places git ignores there, with the kind
+/// it takes the file as, `None` for one it does not take.
+pub(super) fn reached_files(
+    root: &Path,
+    ignored: &BTreeSet<String>,
+    mut on_file: impl FnMut(String, Option<FileKind>),
+) {
     // The visitor never breaks.
     let _ = walk(root, "", ignored, |path| {
         let kind = tree_wide_kind(name_of(&path));
-        found.push((path, kind));
+        on_file(path, kind);
         ControlFlow::Continue(())
+    });
+}
+
+/// The source files and manifests under `root`, by the rule above,
+/// `ignored` the places git ignores there.
+pub(super) fn walked_sources(root: &Path, ignored: &BTreeSet<String>) -> Vec<Source> {
+    let mut found = Vec::new();
+    reached_files(root, ignored, |path, kind| {
+        if let Some(kind) = kind {
+            found.push((path, kind));
+        }
     });
     found
 }
@@ -329,8 +344,8 @@ pub(in crate::sources) fn is_walked_place(root: &Path, relative: &Path) -> bool 
     names.is_some_and(|names| reaches_along(root, names))
 }
 
-/// Whether the walk reads a file at `path` under `root`, what is on disk
-/// there aside: a place it reaches with a name of a kind it reads.
+/// Whether the walk takes a file at `path` under `root`, what is on disk
+/// there aside: a place it reaches with a name of a kind it takes.
 pub(super) fn takes(root: &Path, path: &str) -> bool {
     tree_wide_kind(name_of(path)).is_some() && is_walked_place(root, Path::new(path))
 }
@@ -349,7 +364,7 @@ fn name_of(path: &str) -> &str {
 /// Each `Cargo.toml` of a directory above `path` under `root`, the root's
 /// included: the manifests an anchored Rust file outside the walk takes
 /// its crate and workspace from.
-pub(super) fn manifests_above(root: &Path, path: &str) -> Vec<(String, FileKind)> {
+pub(super) fn manifests_above(root: &Path, path: &str) -> Vec<Source> {
     let mut found = Vec::new();
     let mut dir = path;
     while let Some((above, _)) = dir.rsplit_once('/') {
@@ -409,7 +424,7 @@ mod tests {
     }
 
     #[test]
-    fn the_walk_takes_every_file_by_its_rule_and_reads_its_sources_and_manifests() {
+    fn the_walk_reaches_every_file_by_its_rule_and_takes_its_sources_and_manifests() {
         let tmp = TempDir::new().unwrap();
         let root = tmp.path();
         for path in [
@@ -457,7 +472,8 @@ mod tests {
                 .unwrap();
         }
 
-        let mut found = tree_sources(root);
+        let mut found = Vec::new();
+        reached_files(root, &ignored(root), |path, kind| found.push((path, kind)));
         found.sort();
 
         let found: Vec<(&str, Option<FileKind>)> = found
@@ -488,7 +504,7 @@ mod tests {
 
     /// The paths of the sources the walk takes under `root`, sorted.
     fn walked(root: &Path) -> Vec<String> {
-        let mut walked: Vec<String> = tree_sources(root)
+        let mut walked: Vec<String> = walked_sources(root, &ignored(root))
             .into_iter()
             .map(|(path, _)| path)
             .collect();
@@ -657,7 +673,7 @@ mod tests {
             write(tmp.path(), path);
         }
 
-        let walked: Vec<String> = tree_sources(tmp.path())
+        let walked: Vec<String> = walked_sources(tmp.path(), &ignored(tmp.path()))
             .into_iter()
             .map(|(path, _)| path)
             .collect();

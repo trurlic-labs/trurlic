@@ -22,8 +22,8 @@ decision `rule` (store, proposed, revised, 2026-06-01T00:00:00Z, origin `change 
   anchor `src/lib.rs::gone`: unresolved: its file defines nothing its symbol names in this tree
   anchor `src/lib.rs::same`: ambiguous: its symbol names definitions of 2 paths, `a::same` and `b::same`
   unknown_node `rule` (error)
-    `src/a` is no node of the code tree
-    `src/b` is no node of the code tree
+    `src/a` holds no file the walk takes
+    `src/b` holds no file the walk takes
   unknown_node `rule`, revised rule (note)
-    `src/a` is no node of the code tree
-    `src/b` is no node of the code tree
+    `src/a` holds no file the walk takes
+    `src/b` holds no file the walk takes

@@ -482,7 +482,7 @@ mod tests {
         (
             "discovery-names-only-the-store-and-git-under-every-call-it-starts",
             "src/discovery.rs",
-            "crate::sources::tree_sources",
+            "crate::sources::tree_files",
             "src/sources/mod.rs",
         ),
         (
@@ -565,9 +565,9 @@ mod tests {
         let (_, walked) = crate::sources::testing::this_repository();
         let root = Path::new(env!("CARGO_MANIFEST_DIR"));
         let mut seeded: BTreeMap<&str, Vec<String>> = BTreeMap::new();
-        let judged_files = walked.iter().filter(|path| {
-            path.starts_with("src/") && path.ends_with(".rs") || path.ends_with("Cargo.toml")
-        });
+        let judged_files = walked
+            .iter()
+            .filter(|path| path.starts_with("src/") || path.ends_with("Cargo.toml"));
         let files: Vec<(&str, String)> = judged_files
             .map(|path| {
                 let mut text = std::fs::read_to_string(root.join(path)).unwrap();

@@ -156,7 +156,8 @@ fn spelled(level: &Value) -> Vec<String> {
 /// The code root's level, which the golden holds too, as a reader checks
 /// it by hand: the crates' directories with no crate hop, a `src` that
 /// holds a target's root and is no module, the imports unread of the
-/// file not UTF-8 and of the two Python files, the missing README an
+/// file not UTF-8, of the manifest that does not parse and of the two
+/// Python files, the missing README an
 /// anchor names with no sums, and the dependency of `app` on `core` drawn
 /// from its manifest to the directory that holds `core`.
 #[test]
@@ -171,7 +172,7 @@ fn a_level_holds_the_hand_checked_sums_decisions_roles_and_edges() {
             "holder 7/3 !3 M0 ?2 {\"crate\":{\"dependencies\":{\"build\":[],\"dev\":[{\"endpoint\":\
              \"unwalked\",\"value\":\"../far\"}],\"normal\":[{\"endpoint\":\"crate\",\"value\":\
              \"crates/core\"}]},\"name\":\"app\",\"standing\":\"member\"},\"kind\":\"directory\"}",
-            "crates: lines 5+0 definitions 3/3+1 imports 0+0 decisions 1/0 !0 M0 ?0 \
+            "crates: lines 5+0 definitions 3/3+1 imports 0+1 decisions 1/0 !0 M0 ?0 \
              {\"kind\":\"directory\"} {\"outside\":[],\"siblings\":[]}",
             "src: lines 31+0 definitions 13/11+1 imports 1+1 decisions 5/2 !2 M0 ?1 \
              {\"kind\":\"directory\"} {\"outside\":[],\"siblings\":[]}",

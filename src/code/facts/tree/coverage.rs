@@ -3,8 +3,8 @@
 //! directory above it with no symbol; on the lines of the spans a symbol
 //! on the file resolves to; or on no line, a symbol that resolves to no
 //! span, missing, ambiguous, malformed or on a file with no index, and an
-//! anchor on a path below the file, where nothing can be. A file no read
-//! took has no lines here.
+//! anchor on a path below the file, where nothing can be. A file nothing
+//! reads has no lines here.
 //! An ambiguous symbol's candidates cover nothing. A key on the whole file
 //! covers every line, so no range holds it, whatever its symbols cover.
 //! The file's lines are cut into maximal ranges, each covered by one set

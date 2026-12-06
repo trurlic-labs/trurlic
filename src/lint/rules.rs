@@ -7,8 +7,8 @@
 //! proof that governs is a rule; a revision of an accepted decision that
 //! proposes another rule has that one judged apart. A test as a proof is
 //! no rule: it is judged as an anchor is (`anchors`). What the governing rule of a decision ever accepted finds binds:
-//! a name that breaks it and an entry that names no node are errors, its
-//! undecided names a warning. Everything a rule of a decision never
+//! a name that breaks it and an entry that holds no file the walk takes
+//! are errors, its undecided names a warning. Everything a rule of a decision never
 //! accepted finds, and everything a revision's rule finds, is a note.
 
 use crate::code::{Judge, RuleEntries};
@@ -35,7 +35,7 @@ pub(crate) struct RuleJudgment {
     /// accepted.
     binds: bool,
     /// Each name that breaks it, sorted by judged node, file, line and
-    /// node named; each entry that names no node of the tree, sorted;
+    /// node named; each entry that holds no file the walk took, sorted;
     /// then each name it cannot judge, sorted by judged node, file, line
     /// and name.
     pub(crate) findings: Vec<RuleFinding>,
@@ -45,7 +45,7 @@ pub(crate) struct RuleJudgment {
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub(crate) enum RuleFinding {
     Broken(Breach),
-    /// An entry of the rule that names no node of the tree.
+    /// An entry of the rule that holds no file the walk took.
     UnknownNode(String),
     /// A name under its judged nodes it cannot judge.
     Undecided(Undecided),
@@ -145,7 +145,7 @@ impl RuleJudgment {
         self.result() == RuleResult::Broken && self.result_severity() == Some(Severity::Error)
     }
 
-    /// How many of its entries name no node.
+    /// How many of its entries hold no file the walk took.
     pub(crate) fn unknown_entries(&self) -> usize {
         let unknown = self.findings.iter().filter(|finding| match finding {
             RuleFinding::UnknownNode(_) => true,

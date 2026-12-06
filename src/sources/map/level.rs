@@ -1,11 +1,11 @@
 //! One level of the code tree as `map` shows it. Each node one node holds
 //! is listed by its address, with what it is beside its path, the sums of
-//! the walked files below it, the decisions anchored in it, and its edges.
-//! The level also gives what its holder is and counts the decisions
-//! anchored at or below it. Its nodes are those of the one code tree every
-//! unit reads ([`with_code_tree`]), its anchors judged against the walk and
-//! every file one names, and git is asked nothing but what the walk
-//! passes over.
+//! the files the walk reaches below it, the decisions anchored in it, and
+//! its edges. The level also gives what its holder is and counts the
+//! decisions anchored at or below it. Its nodes are those of the one code
+//! tree every unit reads ([`with_code_tree`]), its anchors judged against
+//! the walk and every file one names, and git is asked nothing but what
+//! the walk passes over.
 //!
 //! What a level sums, tallies and lays on its children is read over the
 //! whole level, by the place of each child; a child's record, its roles,
@@ -68,8 +68,8 @@ pub(crate) struct Child {
     /// Its address ([`Node::address`]).
     pub(crate) address: String,
     pub(crate) roles: Roles,
-    /// `None`, as `definitions` and `imports` are, where no walked file is
-    /// at or below it.
+    /// `None`, as `definitions` and `imports` are, where no file the walk
+    /// reaches is at or below it.
     pub(crate) lines: Option<Lines>,
     pub(crate) definitions: Option<Definitions>,
     pub(crate) decisions: DecisionCounts,
@@ -199,7 +199,7 @@ impl Weights {
     }
 }
 
-/// The lines of the walked files below a node.
+/// The lines of the files the walk reaches below a node.
 #[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]
 pub(crate) struct Lines {
     /// Of the files whose bytes were read.
@@ -208,7 +208,7 @@ pub(crate) struct Lines {
     pub(crate) unread_files: usize,
 }
 
-/// The definitions of the walked files below a node.
+/// The definitions of the files the walk reaches below a node.
 #[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]
 pub(crate) struct Definitions {
     /// Test code included.
@@ -218,7 +218,7 @@ pub(crate) struct Definitions {
     pub(crate) unindexed_files: usize,
 }
 
-/// The imports of the walked files below a node.
+/// The imports of the files the walk reaches below a node.
 #[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]
 pub(crate) struct Imports {
     /// Those that resolve to no file, re-exports included.
@@ -239,7 +239,8 @@ pub(crate) struct DecisionCounts {
     /// Of the proposed, the revisions of accepted decisions.
     pub(crate) revised: usize,
     /// Those with an anchor that does not resolve in the calling tree, or
-    /// whose rule that binds has an entry that names no node, each once.
+    /// whose rule that binds has an entry that holds no file the walk
+    /// takes, each once.
     pub(crate) decisions_not_resolving: usize,
     /// Those broken: ever accepted, a name breaks the rule that governs.
     pub(crate) broken: usize,
@@ -362,16 +363,17 @@ pub(crate) struct LevelFacts<'t, 'i, 's> {
     outside: BTreeMap<(usize, Node<'i>), (Option<Weights>, Option<Weights>)>,
 }
 
-/// A child of a level, with what the walked files at or below it hold.
+/// A child of a level, with what the files the walk reaches at or below
+/// it hold.
 #[derive(Clone, Copy)]
 struct Row<'i> {
     node: Node<'i>,
-    /// Their lines, definitions and imports; `None` where no walked file
+    /// Their lines, definitions and imports; `None` where no such file
     /// is.
     sums: Option<(Lines, Definitions, Imports)>,
 }
 
-/// What `sums`, of the walked files below a child, and `unresolved`, their
+/// What `sums`, of the files the walk reaches below a child, and `unresolved`, their
 /// imports that resolve to no file, are as the child shows them.
 const fn child_sums(sums: code::Sums, unresolved: usize) -> (Lines, Definitions, Imports) {
     let lines = Lines {
@@ -1050,8 +1052,9 @@ mod tests {
         [expected, found]
     }
 
-    /// Each node's sums are those of the walked files at or below it, as
-    /// the levels list each file's, and none where no walked file is.
+    /// Each node's sums are those of the files the walk reaches at or
+    /// below it, as the levels list each file's, and none where no such
+    /// file is.
     fn assert_sums_of_files_below(tree: &CodeTree<'_>) {
         let mut files = BTreeMap::new();
         let mut nodes = Vec::new();

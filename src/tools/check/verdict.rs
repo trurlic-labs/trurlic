@@ -452,7 +452,7 @@ impl Output for Counts {
             &counts.broken_errors
         });
         let unknown = "Of `errors`, the entries of the rule governing a decision ever accepted \
-                       that name no node of the code tree.";
+                       that hold no file the walk takes.";
         fields.required("unknown_node_errors", unknown, &Count, |counts| {
             &counts.unknown_node_errors
         });

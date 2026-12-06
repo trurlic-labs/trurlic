@@ -19,14 +19,14 @@ rules: 9 decision(s) hold one; governing: 4 broken, 2 with an unknown node, 2 un
     `src/a.rs:1` names `src/b.rs`, outside what `src/a.rs` may name
     `src/c.rs:2` names `src/b.rs`, outside what `src/c.rs` may name
   unknown_node `revised`, revised rule (note)
-    `src/nowhere` is no node of the code tree
+    `src/nowhere` holds no file the walk takes
   undecided `undecided` (warning)
     what `scripts/tool.py` names is unknown, `unread_language`
     what `src/d.rs:3` names by `crate::$m::run` is unknown, `unknown_name`
   undecided `undecided-planned` (note)
     what `scripts/tool.py` names is unknown, `unread_language`
   unknown_node `unknown` (error)
-    `src/gone.rs` is no node of the code tree
+    `src/gone.rs` holds no file the walk takes
   unknown_node `unknown-proposed` (note)
-    `src/gone` is no node of the code tree
+    `src/gone` holds no file the walk takes
 --- stderr

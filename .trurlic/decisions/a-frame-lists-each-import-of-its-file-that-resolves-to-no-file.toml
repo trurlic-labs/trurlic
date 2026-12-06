@@ -1,6 +1,6 @@
 component = "tools"
 choice = "A file's frame lists each of its imports that resolves to no file, none where the index does not read its imports, and a level's child counts them and the files whose imports are unread"
-reason = "A count alone cannot tell a name the resolver cannot place from one a macro makes, so the user cannot judge the edges a level leaves out. The frame reads the file's imports again by the rule its edges were read by, so its list holds exactly what the level counts, re-exports included. A glob ends its path with ::* and a macro invoked by name alone with !. The list is the frame's last kind of item, paged by position with the rest. A directory's child keeps the count, so a level's page stays bounded by its children. A file of a language whose imports the index does not read, of a kind no resolver reads, or with no index lists none and counts in imports.unread_files, as an empty list or a zero reads as none unresolved. FileKind::imports_are_read lists those languages, for the rules too."
+reason = "A count alone cannot tell a name the resolver cannot place from one a macro makes, so the user cannot judge the edges a level leaves out. The frame reads the file's imports again by the rule its edges were read by, so its list holds exactly what the level counts, re-exports included. The list is the frame's last kind of item, paged by position with the rest. A directory's child keeps the count, so a level's page stays bounded by its children. A file of Python, TypeScript, JavaScript, C or C++, and a Rust file or a manifest with no index, lists none and counts in imports.unread_files, as an empty list or a zero reads as none unresolved. A file of no kind the index reads, of data or of prose, imports nothing. CodeTree::imports_are_read is the one answer of the frame, the level and a rule's names."
 alternatives = [
     "List them on every child of a level: a page of children would carry every import below each, past the result budget",
     "Keep each unresolved import beside the edges when the tree is read: a second holder of the count, built on every call though one frame reads it",
@@ -8,7 +8,7 @@ alternatives = [
     "null for such a child's count: a directory that mixes languages loses the count of the imports it reads, and no output schema holds null",
 ]
 status = "proposed"
-origin = "map says which files and which imports it does not read"
+origin = "only map lists the files the walk reaches and does not take, which import nothing"
 created = "2026-12-05T20:08:30.744740427Z"
 anchors = [
     { file = "src/code/facts/tree/unresolved.rs", symbol = "CodeTree::imports_are_read" },

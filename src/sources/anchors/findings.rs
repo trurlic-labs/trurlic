@@ -207,16 +207,18 @@ pub(crate) fn calling_facts(store: &Store, decisions: &Decisions<'_>) -> CodeFac
 }
 
 /// What `read` makes of the code tree of the tree at `store`'s code root,
-/// whose nodes are its walked files and every path an anchor of `state`
-/// names: the one tree every unit of `map` reads, so a node one names is a
-/// node of every other. It reads every source file the walk takes and
-/// every file an anchor names, and fills the index's cache.
+/// whose nodes are the files its walk reaches and every path an anchor of
+/// `state` names: the one tree every unit of `map` reads, so a node one
+/// names is a node of every other. It reads every source file the walk
+/// takes and every file an anchor names, and fills the index's cache.
 pub(crate) fn with_code_tree<R>(
     store: &Store,
     state: &ProjectState,
     read: impl FnOnce(&CodeTree<'_>) -> R,
 ) -> R {
-    let facts = calling_facts(store, &anchored(&state.decisions));
+    let mut reads = Reads::of_map(store);
+    let facts = calling_tree(store, &anchored(&state.decisions), &mut reads);
+    reads.write(store);
     read(&CodeTree::of(&facts, anchor_paths(state)))
 }
 
@@ -250,9 +252,10 @@ pub(in crate::sources) fn named<'s>(
         .collect()
 }
 
-/// The facts of the calling tree: every source the walk takes, and the
-/// paths `decisions` anchor, the files of the tests their proofs name
-/// among them.
+/// The facts of the calling tree: every source the walk takes, the paths
+/// `decisions` anchor, the files of the tests their proofs name among
+/// them, and the files the walk reaches and does not take that `reads`
+/// holds.
 pub(super) fn calling_tree(
     store: &Store,
     decisions: &Decisions<'_>,
@@ -263,7 +266,7 @@ pub(super) fn calling_tree(
         .flat_map(|(_, decision)| anchors::named(decision))
         .map(|named| named.anchor.file());
     let (entries, walked) = read_tree(store, store.code_root(), Scope::Tree, anchored, reads);
-    CodeFacts::new(entries, walked)
+    CodeFacts::new(entries, walked).reaching(reads.take_untaken())
 }
 
 /// Read the other worktrees into `asked` for its stale anchors, those of

@@ -27,7 +27,6 @@
 
 use std::collections::BTreeMap;
 
-use crate::code::facts::anchors::Entry;
 use crate::code::facts::crates::{Endpoint, MANIFEST, Packages, Required, is_judged};
 use crate::code::facts::imports::{Invoked, Named, NamedNode, Resolver};
 use crate::code::facts::path::{file_name, parent};
@@ -110,7 +109,7 @@ impl<'i> CodeTree<'i> {
         if file_role == Role::Test {
             return;
         }
-        if let Some(cause) = unknown_whole(file, kind, self.facts.entries.get(file)) {
+        if let Some(cause) = self.unknown_whole(file, kind) {
             names.unknown.insert(file, cause);
             return;
         }
@@ -138,6 +137,23 @@ impl<'i> CodeTree<'i> {
             names.written.insert(file, written);
         }
     }
+
+    /// Why the names of `file`, a walked file of `kind`, are unknown
+    /// whole: where the index does not read its imports
+    /// ([`CodeTree::imports_are_read`]).
+    fn unknown_whole(&self, file: &str, kind: FileKind) -> Option<Cause> {
+        if self.imports_are_read(file) {
+            return None;
+        }
+        let cause = match (kind.imports_are_read(), kind) {
+            (false, _) => Cause::UnreadLanguage,
+            (true, FileKind::Rust) => Cause::RefusedFile,
+            // A file the walk takes, of no language but Rust whose imports
+            // are read, that has no index: a manifest.
+            (true, _) => Cause::UnknownCrate,
+        };
+        Some(cause)
+    }
 }
 
 /// The name `invocation`, a macro invoked by its name alone, makes,
@@ -162,38 +178,6 @@ fn invoked_name<'i>(invocation: &Invocation, invoked: Invoked<'i>) -> Option<Nam
         line: invocation.line,
         node,
     })
-}
-
-/// Why the names of `file`, a walked file of `kind` at `entry`, are
-/// unknown whole; `None` where its index tells them, or it names none.
-fn unknown_whole(file: &str, kind: FileKind, entry: Option<&Entry>) -> Option<Cause> {
-    if !kind.imports_are_read() {
-        return Some(Cause::UnreadLanguage);
-    }
-    let unread = is_unread(entry);
-    match kind {
-        FileKind::Rust => unread.then_some(Cause::RefusedFile),
-        FileKind::Toml => (unread && file_name(file) == MANIFEST).then_some(Cause::UnknownCrate),
-        // A file of data or prose names nothing, read or not; one of a
-        // language whose imports are unread is unknown whole above.
-        FileKind::Json
-        | FileKind::Make
-        | FileKind::Markdown
-        | FileKind::Python
-        | FileKind::TypeScript
-        | FileKind::TypeScriptDeclarations
-        | FileKind::Tsx
-        | FileKind::C
-        | FileKind::Cpp => None,
-    }
-}
-
-/// Whether `entry`, a walked file's, has no index.
-const fn is_unread(entry: Option<&Entry>) -> bool {
-    match entry {
-        Some(Entry::File { index, .. }) => index.is_err(),
-        Some(Entry::Directory | Entry::Unreached | Entry::Unindexed) | None => false,
-    }
 }
 
 /// What a dependency's endpoint names, `spelled` as the name that leads

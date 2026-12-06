@@ -1,6 +1,6 @@
 component = "code"
 choice = "A search matches addresses and definition paths, ASCII case alike, and ranks an exact name, then a prefix, then a substring, the shorter path first"
-reason = "A search text most likely names a thing whole, else starts its name, else is part of its path. In one class the shorter path is the nearer match, and the path breaks a tie, so every page reads in one order. Every node is searched, anchored paths included, so a hit names a node that a level lists, and the definitions of every file the index read, an anchored one outside the walk included, so a key an anchor resolves is a hit. A file no read took is found by its path alone, as the search's description and its frame say. Each definition is a hit of its own, so cfg twins are two hits. A search reads the code tree, never the decisions."
+reason = "A search text most likely names a thing whole, else starts its name, else is part of its path. In one class the shorter path is the nearer match, and the path breaks a tie, so every page reads in one order. Every node is searched, anchored paths included, so a hit names a node that a level lists, and the definitions of every file the index read, an anchored one outside the walk included, so a key an anchor resolves is a hit. A file nothing reads is found by its path alone, as the search's description and its frame say. Each definition is a hit of its own, so cfg twins are two hits. A search reads the code tree, never the decisions."
 alternatives = [
     "A fuzzy score over subsequences: no reader can predict its order, and ties still need a rule",
     "Unicode case folding: a folded name can change length, so a byte prefix stops being a prefix of the name",
@@ -8,7 +8,7 @@ alternatives = [
     "The definitions of the walked files alone: a key an anchor resolves in a file outside the walk is found by no search",
 ]
 status = "proposed"
-origin = "map frames and searches every file the index read"
+origin = "only map lists the files the walk reaches and does not take, which import nothing"
 created = "2026-11-28T02:57:55.156109733Z"
 anchors = [
     { file = "src/code/facts/tree/search.rs", symbol = "CodeTree::search" },

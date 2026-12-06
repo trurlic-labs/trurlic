@@ -104,11 +104,13 @@ fn declare_role_keys<T>(fields: &mut Shown<'_, T>, roles: impl Fn(&T) -> &Roles 
 
 /// The fields of a [`Child`] that sum what lies in and under it.
 fn declare_sums(fields: &mut Shown<'_, Child>) {
-    let lines = "The lines of the walked files at or below it; absent, as `definitions` and \
-                 `imports` are, where no walked file is, whose lines are unknown.";
+    let lines = "The lines of the files the walk reaches at or below it; absent, as \
+                 `definitions` and `imports` are, where no such file is, whose lines are \
+                 unknown.";
     let kind = Nested::<Lines>::new();
     fields.optional("lines", lines, &kind, |child| child.lines.as_ref());
-    let definitions = "The definitions the index holds of the walked files at or below it.";
+    let definitions = "The definitions the index holds of the files the walk reaches at or \
+                       below it.";
     let kind = Nested::<Definitions>::new();
     fields.optional("definitions", definitions, &kind, |child| {
         child.definitions.as_ref()
@@ -117,7 +119,7 @@ fn declare_sums(fields: &mut Shown<'_, Child>) {
                      path or a path below it.";
     let kind = Nested::<DecisionCounts>::new();
     fields.required("decisions", decisions, &kind, |child| &child.decisions);
-    let imports = "The imports of the walked files at or below it.";
+    let imports = "The imports of the files the walk reaches at or below it.";
     let kind = Nested::<Imports>::new();
     fields.optional("imports", imports, &kind, |child| child.imports.as_ref());
 }
@@ -357,10 +359,11 @@ impl Output for Imports {
         fields.required("unresolved", unresolved, &Count, |imports| {
             &imports.unresolved
         });
-        let unread = "The files whose imports the index does not read (of a language whose \
-                      imports it does not read, of a kind no resolver reads, or with no \
-                      index), whose imports `unresolved` leaves out and `edges` do not \
-                      show.";
+        let unread = "The files whose imports the index does not read: of Python, \
+                      TypeScript, JavaScript, C or C++, and a Rust file or a `Cargo.toml` \
+                      with no index. `unresolved` leaves their imports out and `edges` do \
+                      not show them. A file of no kind the index reads, of data or of prose \
+                      imports nothing.";
         fields.required("unread_files", unread, &Count, |imports| {
             &imports.unread_files
         });
@@ -400,7 +403,7 @@ impl Output for DecisionCounts {
         let not_resolving = "Of them, the decisions with an anchor that does not resolve in this \
                              tree, whatever their status: missing on a decision ever accepted, \
                              malformed or ambiguous; or with an entry of the rule that governs \
-                             one ever accepted that names no node. A count of decisions, each \
+                             one ever accepted that holds no file the walk takes. A count of decisions, each \
                              once, as the counts beside it are.";
         fields.required("decisions_not_resolving", not_resolving, &Count, |counts| {
             &counts.decisions_not_resolving

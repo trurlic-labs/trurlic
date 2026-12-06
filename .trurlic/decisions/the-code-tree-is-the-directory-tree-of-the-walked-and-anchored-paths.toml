@@ -1,13 +1,13 @@
 component = "code"
-choice = "The code tree's nodes are the walked files, the anchored paths and the directories above them; crate, module and target are roles of a node, never levels"
-reason = "The owner reads a project as an editor shows it, so the tree comes from the code index and the anchors, never from text that an agent wrote. A walked file is every file the walk reaches, read or not, so a file no resolver reads is a node, an unread file of its directory and a hit of a search. Every anchored path is a node, so every decision lies in a node. An anchored path with nothing on disk, or a directory that holds no file the walk reaches, is a node of Shape::Missing, and a directory above it is missing only when no node below it is present. CodeTree::of takes the anchored paths as data, so code stays pure."
+choice = "The code tree's nodes are the files the walk reaches, the anchored paths and the directories above them; crate, module and target are roles of a node, never levels"
+reason = "The owner reads a project as an editor shows it, so the tree comes from the code index and the anchors, never from text that an agent wrote. A file the walk reaches and does not take is a node too, so a file no resolver reads is an unread file of its directory and a hit of a search. Every anchored path is a node, so every decision lies in a node. An anchored path with nothing on disk, or a directory that holds no file the walk reaches, is a node of Shape::Missing, and a directory above it is missing only when no node below it is present. CodeTree::of takes the anchored paths as data, so code stays pure."
 alternatives = [
     "Crate, module, file and definition as levels: the top of one crate is a level of one tile, and two nodes of one level can both be named tests",
     "Only the walked files: a decision on a README or a Makefile would lie in no node",
-    "Only the files the walk reads: a directory of kernels no resolver reads beside one header counts the header's lines as all of it, and no search finds a kernel",
+    "Only the files the walk takes: a directory of kernels no resolver reads beside one header counts the header's lines as all of it, and no search finds a kernel",
 ]
 status = "proposed"
-origin = "map says which files and which imports it does not read"
+origin = "only map lists the files the walk reaches and does not take, which import nothing"
 created = "2026-11-27T21:24:16.080164756Z"
 anchors = [
     { file = "src/code/facts/tree/code_tree.rs", symbol = "CodeTree::of" },

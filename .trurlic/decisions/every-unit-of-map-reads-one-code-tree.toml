@@ -1,6 +1,6 @@
 component = "sources"
 choice = "Every unit of map reads one code tree of the walk and every anchored path, so each address one unit gives opens in every other unit"
-reason = "A search hit opens the level that lists it, and a level's child opens its frame or its own level. with_code_tree is the only function that builds CodeTree::of for map. Every file node has a frame: one the index read, walked or brought by an anchor, with its lines and definitions, so a frame agrees with what an anchor on it resolves to; one no read took marked not_read, with why, and its decisions listed. The frame gives text_given from is_text_given, the judgement of the text route, so the page requests no text that is refused."
+reason = "A search hit opens the level that lists it, and a level's child opens its frame or its own level. with_code_tree is the only function that builds CodeTree::of for map, and the only one whose reads list the files the walk does not take. Every file node has a frame: one the index read, walked or brought by an anchor, with its lines and definitions, so a frame agrees with what an anchor on it resolves to; one nothing reads marked not_read, with why, and its decisions listed. The frame gives text_given from is_text_given, the judgement of the text route, so the page requests no text that is refused."
 alternatives = [
     "A search over only the walk: a hit's address and a level's address then disagree on an anchored file",
     "No frame for a file the walk does not take: a level then lists a node that no unit opens",
@@ -8,7 +8,7 @@ alternatives = [
     "A frame of the walked files' index alone: a key an anchor resolves in a TOML file outside the walk is in no frame, as the frame says the file is not read",
 ]
 status = "proposed"
-origin = "map frames and searches every file the index read"
+origin = "only map lists the files the walk reaches and does not take, which import nothing"
 created = "2026-12-01T12:24:03.038450987Z"
 anchors = [
     { file = "src/sources/anchors/findings.rs", symbol = "with_code_tree" },

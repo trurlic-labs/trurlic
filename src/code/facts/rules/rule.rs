@@ -49,7 +49,7 @@ pub(crate) struct Judgment<'e, 'i> {
     /// Each name under the judged nodes the rule cannot judge, and each
     /// file whose names are unknown whole, sorted, each once.
     pub(crate) undecided: Vec<Undecided<'i>>,
-    /// The entries that name no node of the tree, sorted, each once.
+    /// The entries that hold no file the walk took, sorted, each once.
     pub(crate) unknown_nodes: Vec<&'e str>,
 }
 
@@ -231,8 +231,8 @@ impl<'i> CodeTree<'i> {
         own.into_iter().chain(claim).chain(under)
     }
 
-    /// Whether the walk took a file at or under `node` and read it: one
-    /// probe of the nodes under it, stopped at the first such file.
+    /// Whether the walk took a file at or under `node`: one probe of the
+    /// nodes under it, stopped at the first walked file.
     fn walked_at_or_under(&self, node: Node<'_>) -> bool {
         self.files.contains_key(node.path())
             || self
@@ -495,26 +495,29 @@ mod tests {
         );
     }
 
+    /// A node of an anchored path alone, or of files the walk reached and
+    /// did not take alone, holds no file the walk took.
     #[test]
-    fn a_path_only_an_anchor_names_is_no_node_a_rule_judges_or_allows() {
+    fn a_node_of_anchored_paths_or_untaken_files_alone_is_one_no_rule_judges_or_allows() {
         let files = [
             ("Cargo.toml", "[package]\nname = \"a\"\n"),
             ("src/lib.rs", "mod x;\n"),
             ("src/x.rs", "pub fn f() {}\n"),
         ];
         let unwalked = [("docs", Entry::Directory), ("docs/a.md", Entry::Unindexed)];
-        let facts = facts(&files, &unwalked);
-        let anchored = CodeTree::of(&facts, ["docs/a.md", "src/gone"]);
+        let walked = facts(&files, &unwalked);
+        let reached = facts(&files, &unwalked).reaching(["kernels/a.cu".to_owned()].into());
+        let tree = CodeTree::of(&reached, ["docs/a.md", "src/gone"]);
         let rule = RuleEntries {
-            nodes: &["docs", "src/x.rs"],
+            nodes: &["docs", "kernels", "src/x.rs"],
             names_only: &["src/gone"],
             ordered: false,
         };
 
-        let judgment = Judge::of(&anchored).judge(&rule);
+        let judgment = Judge::of(&tree).judge(&rule);
 
-        assert_eq!(judgment.unknown_nodes, ["docs", "src/gone"]);
-        assert_eq!(judgment, Judge::of(&CodeTree::of(&facts, [])).judge(&rule));
+        assert_eq!(judgment.unknown_nodes, ["docs", "kernels", "src/gone"]);
+        assert_eq!(judgment, Judge::of(&CodeTree::of(&walked, [])).judge(&rule));
     }
 
     #[test]

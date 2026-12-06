@@ -81,14 +81,14 @@ struct Named<'i> {
 }
 
 impl<'i> CodeTree<'i> {
-    /// What the shell found of the walked file at `path` that the walk or
-    /// an anchor read; `None` for any other path.
+    /// What the shell found of the walked file at `path`; `None` for a
+    /// path no walked file is at.
     pub(crate) fn entry(&self, path: &str) -> Option<&'i Entry> {
         self.places.get(path)?;
         self.facts.entries.get(path)
     }
 
-    /// What the shell found of the file node at `path`, one the walk took
+    /// What the shell found of the file node at `path`, one the walk reached
     /// or an anchor names; `None` for a path no file node is at.
     pub(crate) fn file_entry(&self, path: &str) -> Option<&'i Entry> {
         let node = self.node(path)?;

@@ -4,7 +4,7 @@
 //! the decisions' anchors lie in it.
 //! Read as a level is, from the one code tree, so every file node has a
 //! frame, one an anchor brings from outside the walk with its lines and
-//! definitions as one the walk took: a file no read took has no lines and
+//! definitions as one the walk takes: a file nothing reads has no lines and
 //! no definitions, and its decisions are listed all the same. An
 //! anchor resolves against the walk and every file one names, and git is
 //! asked nothing but what the walk passes over.
@@ -81,7 +81,7 @@ pub(crate) struct UnresolvedImport {
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub(crate) enum IndexState {
     Indexed,
-    /// A file no read took: of a kind no resolver reads, or data or prose
+    /// A file nothing reads: of a kind no resolver reads, or data or prose
     /// no anchor names.
     NotRead,
     /// Past the size a source file may have or its kind is indexed within.
@@ -302,7 +302,7 @@ pub(crate) fn frame_in(
 }
 
 /// The line count of the file node at `path` of `tree`, whether the index
-/// holds it, and why not as a sentence: a fault, or why no read took it,
+/// holds it, and why not as a sentence: a fault, or why nothing reads it,
 /// data or prose no anchor names or a kind no resolver reads.
 fn index_state(tree: &CodeTree<'_>, path: &str) -> (Option<usize>, IndexState, Option<String>) {
     match tree.file_entry(path) {
@@ -311,7 +311,7 @@ fn index_state(tree: &CodeTree<'_>, path: &str) -> (Option<usize>, IndexState, O
             let state = fault.map_or(IndexState::Indexed, |fault| IndexState::of(*fault));
             (*lines, state, fault.map(ToString::to_string))
         }
-        // A file no read took: a file node's entry is a file's.
+        // A file nothing reads: a file node's entry is a file's.
         Some(Entry::Directory | Entry::Unreached | Entry::Unindexed) | None => {
             let cause = match FileKind::of(path) {
                 Some(_) => "is data or prose, which is read only where an anchor names it",

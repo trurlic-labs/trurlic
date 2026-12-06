@@ -2569,7 +2569,7 @@
                 "type": "array"
               },
               "entries_not_resolving": {
-                "description": "The entries of the rule that governs it, where it was ever accepted, that name no node of this tree, counted as a `map` list counts them.",
+                "description": "The entries of the rule that governs it, where it was ever accepted, that hold no file the walk of this tree takes, counted as a `map` list counts them.",
                 "minimum": 0,
                 "type": "integer"
               },
@@ -2826,7 +2826,7 @@
                         "type": "integer"
                       },
                       "result": {
-                        "description": "The first of `broken`, a name its code writes outside what the rule allows; `unknown_node`, an entry that names no node of the code tree; `undecided`, a name whose node the index cannot tell; else `held`.",
+                        "description": "The first of `broken`, a name its code writes outside what the rule allows; `unknown_node`, an entry that holds no file the walk takes; `undecided`, a name whose node the index cannot tell; else `held`.",
                         "enum": [
                           "broken",
                           "unknown_node",
@@ -2886,7 +2886,7 @@
                         "type": "integer"
                       },
                       "unknown_nodes": {
-                        "description": "The first entries of the rule that name no node of the code tree, sorted.",
+                        "description": "The first entries of the rule that hold no file the walk takes, sorted.",
                         "items": {
                           "type": "string"
                         },
@@ -2949,7 +2949,7 @@
                         "type": "integer"
                       },
                       "result": {
-                        "description": "The first of `broken`, a name its code writes outside what the rule allows; `unknown_node`, an entry that names no node of the code tree; `undecided`, a name whose node the index cannot tell; else `held`.",
+                        "description": "The first of `broken`, a name its code writes outside what the rule allows; `unknown_node`, an entry that holds no file the walk takes; `undecided`, a name whose node the index cannot tell; else `held`.",
                         "enum": [
                           "broken",
                           "unknown_node",
@@ -3009,7 +3009,7 @@
                         "type": "integer"
                       },
                       "unknown_nodes": {
-                        "description": "The first entries of the rule that name no node of the code tree, sorted.",
+                        "description": "The first entries of the rule that hold no file the walk takes, sorted.",
                         "items": {
                           "type": "string"
                         },
@@ -3892,7 +3892,7 @@
                           "type": "integer"
                         },
                         "result": {
-                          "description": "The first of `broken`, a name its code writes outside what the rule allows; `unknown_node`, an entry that names no node of the code tree; `undecided`, a name whose node the index cannot tell; else `held`.",
+                          "description": "The first of `broken`, a name its code writes outside what the rule allows; `unknown_node`, an entry that holds no file the walk takes; `undecided`, a name whose node the index cannot tell; else `held`.",
                           "enum": [
                             "broken",
                             "unknown_node",
@@ -3952,7 +3952,7 @@
                           "type": "integer"
                         },
                         "unknown_nodes": {
-                          "description": "The first entries of the rule that name no node of the code tree, sorted.",
+                          "description": "The first entries of the rule that hold no file the walk takes, sorted.",
                           "items": {
                             "type": "string"
                           },
@@ -4015,7 +4015,7 @@
                           "type": "integer"
                         },
                         "result": {
-                          "description": "The first of `broken`, a name its code writes outside what the rule allows; `unknown_node`, an entry that names no node of the code tree; `undecided`, a name whose node the index cannot tell; else `held`.",
+                          "description": "The first of `broken`, a name its code writes outside what the rule allows; `unknown_node`, an entry that holds no file the walk takes; `undecided`, a name whose node the index cannot tell; else `held`.",
                           "enum": [
                             "broken",
                             "unknown_node",
@@ -4075,7 +4075,7 @@
                           "type": "integer"
                         },
                         "unknown_nodes": {
-                          "description": "The first entries of the rule that name no node of the code tree, sorted.",
+                          "description": "The first entries of the rule that hold no file the walk takes, sorted.",
                           "items": {
                             "type": "string"
                           },
@@ -5171,7 +5171,7 @@
                           "type": "integer"
                         },
                         "result": {
-                          "description": "The first of `broken`, a name its code writes outside what the rule allows; `unknown_node`, an entry that names no node of the code tree; `undecided`, a name whose node the index cannot tell; else `held`.",
+                          "description": "The first of `broken`, a name its code writes outside what the rule allows; `unknown_node`, an entry that holds no file the walk takes; `undecided`, a name whose node the index cannot tell; else `held`.",
                           "enum": [
                             "broken",
                             "unknown_node",
@@ -5231,7 +5231,7 @@
                           "type": "integer"
                         },
                         "unknown_nodes": {
-                          "description": "The first entries of the rule that name no node of the code tree, sorted.",
+                          "description": "The first entries of the rule that hold no file the walk takes, sorted.",
                           "items": {
                             "type": "string"
                           },
@@ -5294,7 +5294,7 @@
                           "type": "integer"
                         },
                         "result": {
-                          "description": "The first of `broken`, a name its code writes outside what the rule allows; `unknown_node`, an entry that names no node of the code tree; `undecided`, a name whose node the index cannot tell; else `held`.",
+                          "description": "The first of `broken`, a name its code writes outside what the rule allows; `unknown_node`, an entry that holds no file the walk takes; `undecided`, a name whose node the index cannot tell; else `held`.",
                           "enum": [
                             "broken",
                             "unknown_node",
@@ -5354,7 +5354,7 @@
                           "type": "integer"
                         },
                         "unknown_nodes": {
-                          "description": "The first entries of the rule that name no node of the code tree, sorted.",
+                          "description": "The first entries of the rule that hold no file the walk takes, sorted.",
                           "items": {
                             "type": "string"
                           },

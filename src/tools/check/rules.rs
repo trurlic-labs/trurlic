@@ -1,9 +1,9 @@
 //! What the rules the decisions hold find, as `check` lists it: one item a
-//! finding, an offending name, an entry that names no node or a name the
-//! rule cannot judge, by decision and by which of its rules found it, the
-//! finding one object under `finding` with its severity, as an anchor's
-//! is. `status` lists the same findings grouped by decision, the offence
-//! and the undecided name of one shape in both.
+//! finding, an offending name, an entry that holds no file the walk takes
+//! or a name the rule cannot judge, by decision and by which of its rules
+//! found it, the finding one object under `finding` with its severity, as
+//! an anchor's is. `status` lists the same findings grouped by decision,
+//! the offence and the undecided name of one shape in both.
 
 use std::fmt;
 
@@ -81,7 +81,7 @@ impl fmt::Display for RuleItem {
             ),
             RuleFinding::UnknownNode(entry) => write!(
                 f,
-                "{rule} of `{decision}` names `{entry}`, which is no node of the code tree"
+                "{rule} of `{decision}` names `{entry}`, which holds no file the walk takes"
             ),
             RuleFinding::Undecided(undecided) => {
                 let (file, cause) = (&undecided.file, undecided.cause);
@@ -134,8 +134,8 @@ impl Output for RuleItem {
 impl Output for FoundItem {
     fn declare(fields: &mut Shown<'_, Self>) {
         let kind = "`broken`: a name the code of a judged node writes outside what the rule \
-                    allows, in `offence`; `unknown_node`: an entry that names no node of the \
-                    code tree, in `entry`; `undecided`: a name the rule cannot judge, or a \
+                    allows, in `offence`; `unknown_node`: an entry that holds no file the \
+                    walk takes, in `entry`; `undecided`: a name the rule cannot judge, or a \
                     file whose names are all so, in `undecided`.";
         fields.required("kind", kind, &FOUND, |item| item.found.result());
         let severity = "`error` for `broken` and `unknown_node`, `warning` for `undecided`, \

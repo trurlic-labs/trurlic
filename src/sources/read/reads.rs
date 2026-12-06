@@ -77,19 +77,8 @@ pub(in crate::sources) fn read_tree<'a>(
     // clone: the facts tell the files the walk took from those an anchor
     // brought in.
     let walked_paths: BTreeSet<String> = walked.keys().cloned().collect();
-    let mut to_read = anchored;
-    for (path, kind) in walked {
-        match kind {
-            Some(kind) => {
-                to_read.insert(path, kind);
-            }
-            // A file the walk reads nothing of, unless an anchor names it.
-            None if to_read.contains_key(&path) => {}
-            None => {
-                entries.entry(path).or_insert(Entry::Unindexed);
-            }
-        }
-    }
+    let mut to_read = walked;
+    to_read.extend(anchored);
     let to_read: Vec<(String, FileKind)> = to_read.into_iter().collect();
     let cached = Cached {
         store,
@@ -126,7 +115,7 @@ pub(in crate::sources) fn read_tree<'a>(
 fn probe_anchored<'a>(
     root: &Path,
     anchored: impl Iterator<Item = &'a str>,
-    walked: &BTreeMap<String, Option<FileKind>>,
+    walked: &BTreeMap<String, FileKind>,
     ignored: &BTreeSet<String>,
     scope: Scope<'_>,
 ) -> (BTreeMap<String, Entry>, BTreeMap<String, FileKind>) {
@@ -209,7 +198,7 @@ impl Probed {
     fn judge(
         &mut self,
         at: &At<'_>,
-        walked: &BTreeMap<String, Option<FileKind>>,
+        walked: &BTreeMap<String, FileKind>,
         scope: Scope<'_>,
     ) -> Probe {
         let (root, path) = (at.root, at.path);
@@ -245,8 +234,11 @@ impl Probed {
 /// with the keys of every tree it read, so a few paths of another worktree
 /// never prune the entries of the calling tree.
 pub(in crate::sources) struct Reads {
-    /// Each file the walk took, with the kind it reads it as ([`walk::Source`]).
-    walked: BTreeMap<String, Option<FileKind>>,
+    walked: BTreeMap<String, FileKind>,
+    /// The files the walk of the calling tree reaches and does not take,
+    /// by path, until the facts take them: none but for `map`
+    /// ([`Reads::of_map`]).
+    untaken: BTreeSet<String>,
     /// The places git ignores in the calling tree, by their paths from its
     /// root: none where the reads walk no tree.
     ignored: BTreeSet<String>,
@@ -262,15 +254,53 @@ impl Reads {
     pub(in crate::sources) fn of_tree(store: &Store) -> Self {
         let root = store.code_root();
         let ignored = walk::ignored(root);
+        let walked = walk::walked_sources(root, &ignored).into_iter().collect();
+        Self::of_walk(store, ignored, walked, BTreeSet::new())
+    }
+
+    /// The reads of a `map` call: as [`Reads::of_tree`], with the path of
+    /// each file the walk reaches and does not take, which no other call
+    /// holds.
+    pub(in crate::sources) fn of_map(store: &Store) -> Self {
+        let root = store.code_root();
+        let ignored = walk::ignored(root);
+        let (mut walked, mut untaken) = (BTreeMap::new(), BTreeSet::new());
+        walk::reached_files(root, &ignored, |path, kind| match kind {
+            Some(kind) => {
+                walked.insert(path, kind);
+            }
+            None => {
+                untaken.insert(path);
+            }
+        });
+        Self::of_walk(store, ignored, walked, untaken)
+    }
+
+    /// The reads of a walk of the tree at `store`'s code root, `ignored`
+    /// the places git ignores there, that took `walked` and reached
+    /// `untaken` besides, with its headers read.
+    fn of_walk(
+        store: &Store,
+        ignored: BTreeSet<String>,
+        walked: BTreeMap<String, FileKind>,
+        untaken: BTreeSet<String>,
+    ) -> Self {
         let mut reads = Self {
-            walked: walk::walked_sources(root, &ignored).into_iter().collect(),
+            walked,
+            untaken,
             ignored,
             indexer: Indexer::new(),
             misses: BTreeMap::new(),
             live: BTreeSet::new(),
         };
-        read_headers(store, &mut reads, root);
+        read_headers(store, &mut reads, store.code_root());
         reads
+    }
+
+    /// The files the walk reaches and does not take, taken out of the
+    /// reads: none but for [`Reads::of_map`].
+    pub(in crate::sources) fn take_untaken(&mut self) -> BTreeSet<String> {
+        std::mem::take(&mut self.untaken)
     }
 
     /// The reads of a call that reads a few files of the tree at `store`'s
@@ -286,6 +316,7 @@ impl Reads {
         }
         Self {
             walked: BTreeMap::new(),
+            untaken: BTreeSet::new(),
             ignored: BTreeSet::new(),
             indexer: Indexer::new(),
             misses: BTreeMap::new(),
@@ -295,18 +326,16 @@ impl Reads {
 
     /// Take out of the walk every file the index holds otherwise than the
     /// disk under `root`, or does not hold, as `staged` says, a file inside
-    /// a submodule, which the disk stands for, kept, and every file it
-    /// reads nothing of, which no judgment of a side reads; and give the
-    /// path and the index's blob of each file the walk would read there
+    /// a submodule, which the disk stands for, kept; and give the
+    /// path and the index's blob of each file the walk would take there
     /// that the index holds otherwise, a file gone from disk among them.
     pub(in crate::sources) fn stage<'s>(
         &mut self,
         root: &Path,
         staged: &'s Held,
     ) -> Vec<(&'s str, &'s str)> {
-        self.walked.retain(|path, kind| {
-            kind.is_some() && staged.holds(path) && !staged.differ.contains_key(path)
-        });
+        self.walked
+            .retain(|path, _| staged.holds(path) && !staged.differ.contains_key(path));
         let files = staged.differ.iter().filter_map(|(path, id)| {
             let id = id.as_deref().filter(|_| walk::takes(root, path))?;
             Some((path.as_str(), id))
@@ -406,10 +435,9 @@ fn read_headers(store: &Store, reads: &mut Reads, root: &Path) {
     let headers: Vec<(String, FileKind)> = reads
         .walked
         .iter()
-        .filter_map(|(path, kind)| Some((path, (*kind)?)))
         .filter(|(path, kind)| kind.blanks_macros() && code::is_header(path))
         // clone: the sets name each header by its path apart from the walk.
-        .map(|(path, kind)| (path.clone(), kind))
+        .map(|(path, kind)| (path.clone(), *kind))
         .collect();
     let cached = Cached {
         store,

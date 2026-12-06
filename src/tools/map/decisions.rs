@@ -167,7 +167,7 @@ fn declare_held<T>(fields: &mut Shown<'_, T>, of: fn(&T) -> &ListedDecision) {
         &of(t).marks.anchors_not_resolving
     });
     let entries = "The entries of the rule that governs it, where it was ever accepted, that \
-                   name no node of this tree.";
+                   hold no file the walk of this tree takes.";
     fields.required("entries_not_resolving", entries, &Count, move |t| {
         &of(t).marks.entries_not_resolving
     });

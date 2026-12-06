@@ -80,8 +80,8 @@ pub(crate) struct WholeDecision {
     pub(crate) anchors: Vec<AnchorReading>,
     /// Of `anchors`, those that do not resolve in this tree.
     pub(crate) anchors_not_resolving: usize,
-    /// The entries of the rule that binds it that name no node of this
-    /// tree.
+    /// The entries of the rule that binds it that hold no file the walk
+    /// of this tree takes.
     pub(crate) entries_not_resolving: usize,
     /// What its rules find, where it holds one.
     pub(crate) rules: Option<RulesItem>,
@@ -188,7 +188,8 @@ pub(super) fn whole(store: &Store, state: &ProjectState, name: &str) -> Outcome<
 
 /// What the rules of `decision`, named `name`, find in the tree at
 /// `store`'s code root: whether it is broken, how many entries of the
-/// rule that binds it name no node, and its item, where it holds a rule.
+/// rule that binds it hold no file the walk takes, and its item, where it
+/// holds a rule.
 fn ruled(
     store: &Store,
     (name, decision): (&String, &Decision),

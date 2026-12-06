@@ -60,7 +60,7 @@ pub(crate) struct JudgmentItem {
     /// The first offences, sorted.
     pub(crate) offences: Vec<Breach>,
     pub(crate) offences_omitted: usize,
-    /// The first entries that name no node, sorted.
+    /// The first entries that hold no file the walk takes, sorted.
     pub(crate) unknown_nodes: Vec<String>,
     pub(crate) unknown_nodes_omitted: usize,
     /// The first names the rule cannot judge, sorted.
@@ -264,7 +264,7 @@ impl Output for RulesItem {
 impl Output for JudgmentItem {
     fn declare(fields: &mut Shown<'_, Self>) {
         let result = "The first of `broken`, a name its code writes outside what the rule \
-                      allows; `unknown_node`, an entry that names no node of the code tree; \
+                      allows; `unknown_node`, an entry that holds no file the walk takes; \
                       `undecided`, a name whose node the index cannot tell; else `held`.";
         fields.required("result", result, &RESULT, |item| &item.result);
         let severity = "How `trurlic check` reports `result`: `error`, which fails it, \
@@ -282,8 +282,7 @@ impl Output for JudgmentItem {
         fields.optional("offences_omitted", omitted, &Count, |item| {
             (item.offences_omitted > 0).then_some(&item.offences_omitted)
         });
-        let unknown = "The first entries of the rule that name no node of the code tree, \
-                       sorted.";
+        let unknown = "The first entries of the rule that hold no file the walk takes, sorted.";
         fields.required("unknown_nodes", unknown, &Texts, |item| &item.unknown_nodes);
         let omitted = "The entries left out of `unknown_nodes`: `trurlic check` lists every one.";
         fields.optional("unknown_nodes_omitted", omitted, &Count, |item| {

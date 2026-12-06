@@ -36,7 +36,7 @@ pub(crate) static SEARCH: ToolSpec<SearchArgs, SearchPage> = ToolSpec {
 const DESCRIPTION: &str = "The nodes and definitions of the code tree whose name or path holds \
 `query`: an exact name first, then a name's prefix, then a path's substring, the shorter path \
 first, then by path; paged from `from_position`. The definitions are those of the files the index \
-read: the walk's sources and manifests and each file an anchor names; a file no read took, of \
+read: the walk's sources and manifests and each file an anchor names; a file nothing reads, of \
 data or prose no anchor names or of a kind no resolver reads, is found by its path alone, as its \
 frame says.";
 

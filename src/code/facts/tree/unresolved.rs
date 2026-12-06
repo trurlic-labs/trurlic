@@ -7,7 +7,9 @@
 
 use super::code_tree::CodeTree;
 use crate::code::facts::anchors::Entry;
+use crate::code::facts::crates::MANIFEST;
 use crate::code::facts::imports::{Reader, Resolver};
+use crate::code::facts::path::file_name;
 use crate::code::index::{FileIndex, FileKind};
 
 /// An import of a file that resolves to no file: the line of its last
@@ -40,24 +42,23 @@ impl CodeTree<'_> {
     }
 
     /// Whether the index reads the imports of the file at `path`, so which
-    /// of them resolve is known: a file of data or prose, which imports
-    /// nothing, or a walked one of a language whose imports it reads that
-    /// it holds an index of. A file of any other language, one of a kind
-    /// no resolver reads, one it holds no index of, and one an anchor
-    /// brings from outside the walk, whose imports no edge follows, may
-    /// import anything.
+    /// of them resolve is known: the one answer of a level's count and of
+    /// a rule's names (`rules/names.rs`). A source file or a manifest the
+    /// walk takes is read where it holds an index of it and its language's
+    /// imports ([`FileKind::imports_are_read`]). Data, prose and a file of
+    /// no kind import nothing; code an anchor brings from outside the walk
+    /// is read with no edge followed, so its imports are not.
     pub(crate) fn imports_are_read(&self, path: &str) -> bool {
-        match self.facts.entries.get(path) {
-            Some(Entry::File { kind, index, .. }) if kind.is_code() => {
-                kind.imports_are_read() && index.is_ok() && self.is_walked(path)
-            }
-            // Data or prose, read.
-            Some(Entry::File { .. }) => true,
-            // Data or prose no anchor names, or a file of a kind no
-            // resolver reads.
-            Some(Entry::Unindexed) => FileKind::of(path).is_some_and(|kind| !kind.is_code()),
-            Some(Entry::Directory | Entry::Unreached) | None => false,
-        }
+        let is_code = |kind: FileKind| kind.is_code() || file_name(path) == MANIFEST;
+        let Some(&(kind, _)) = self.files.get(path).filter(|(kind, _)| is_code(*kind)) else {
+            return !FileKind::of(path).is_some_and(is_code);
+        };
+        let indexed = match self.facts.entries.get(path) {
+            Some(Entry::File { index, .. }) => index.is_ok(),
+            // A file the walk takes has a file's entry.
+            Some(Entry::Directory | Entry::Unreached | Entry::Unindexed) | None => false,
+        };
+        indexed && kind.imports_are_read()
     }
 }
 

@@ -119,7 +119,8 @@ fn declare_edges(fields: &mut Shown<'_, WholeDecision>) {
         &d.anchors_not_resolving
     });
     let entries = "The entries of the rule that governs it, where it was ever accepted, that \
-                   name no node of this tree, counted as a `map` list counts them.";
+                   hold no file the walk of this tree takes, counted as a `map` list counts \
+                   them.";
     fields.required("entries_not_resolving", entries, &Count, |d| {
         &d.entries_not_resolving
     });

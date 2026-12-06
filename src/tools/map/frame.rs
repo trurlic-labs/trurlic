@@ -259,7 +259,7 @@ fn declare_index(fields: &mut Shown<'_, FramePage>) {
         name: IndexState::as_str,
     };
     let about = "`indexed`, or why the index holds none of it, so it lists no definition: \
-                 `not_read` (a file no read took, of a kind no resolver reads or data or \
+                 `not_read` (a file nothing reads, of a kind no resolver reads or data or \
                  prose no anchor names, its lines not read either), `too_large` (past the size a source file may have, or its \
                  kind is indexed within), `not_a_file`, `unreadable`, `no_thread` (no thread \
                  to index it on started), `not_utf8`, `syntax` (TOML or JSON that does not parse), \

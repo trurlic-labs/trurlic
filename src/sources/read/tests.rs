@@ -621,6 +621,29 @@ fn lines(store: &Store, anchored: &[&str]) -> BTreeMap<String, (Option<usize>, O
         .collect()
 }
 
+/// A read of the calling tree for any call but `map` holds a file the walk
+/// reaches and does not take nowhere, neither as an entry nor as a path
+/// the walk took, so a tree of assets costs such a call its walk alone.
+#[test]
+fn a_read_of_the_tree_holds_no_file_the_walk_does_not_take() {
+    let (tmp, store) = tree_of(&[("src/lib.rs", "pub fn f() {}\n")]);
+    fs::write(tmp.path().join("logo.png"), b"").unwrap();
+    fs::write(tmp.path().join("README.md"), "# a\n").unwrap();
+    let mut reads = Reads::of_tree(&store);
+
+    let (entries, walked) = read_tree(
+        &store,
+        store.code_root(),
+        Scope::Tree,
+        std::iter::empty(),
+        &mut reads,
+    );
+
+    let entries: Vec<&str> = entries.keys().map(String::as_str).collect();
+    assert_eq!(entries, ["src/lib.rs"]);
+    assert_eq!(walked, BTreeSet::from(["src/lib.rs".to_owned()]));
+}
+
 #[test]
 fn a_file_read_has_its_line_count_cold_and_warm_refused_or_not_and_one_unread_has_none() {
     let (tmp, store) = tree_of(&[("final.rs", "fn a() {}\nfn b() {}\n"), ("empty.rs", "")]);
@@ -1582,9 +1605,8 @@ fn a_directory_that_reaches_no_file_is_unreached_and_a_path_with_nothing_missing
     );
 }
 
-/// An anchored path where nothing is: under a directory the walk lists
-/// a file of prose in, under a directory that is not there either, and
-/// under a file.
+/// An anchored path where nothing is: under a directory the walk did not
+/// list, under a directory that is not there either, and under a file.
 #[test]
 fn an_absent_anchored_path_is_missing_below_the_nearest_directory_that_exists() {
     let tmp = TempDir::new().unwrap();
@@ -1602,7 +1624,6 @@ fn an_absent_anchored_path_is_missing_below_the_nearest_directory_that_exists() 
         tree.spelled_subtree(CodeTree::root()),
         [
             "docs directory",
-            "  docs/guide.md file",
             "  docs/gone.md missing",
             "src directory",
             "  src/lib.rs file",
