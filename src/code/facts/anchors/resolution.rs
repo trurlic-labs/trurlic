@@ -80,10 +80,7 @@ impl fmt::Display for Resolution {
             ),
             Self::Ambiguous(paths) => paths.fmt(f),
             Self::SymbolOnDirectory => f.write_str("its symbol is on a directory"),
-            Self::NoResolver(declarations) => write!(
-                f,
-                "its symbol is on a kind of file no resolver reads{declarations}"
-            ),
+            Self::NoResolver(declarations) => write!(f, "{}{declarations}", Self::NO_RESOLVER),
             Self::Unindexable(fault) => write!(f, "its file {fault}"),
             Self::Malformed(fault) => write!(f, "its symbol {fault}"),
         }
@@ -100,6 +97,9 @@ pub(crate) struct Code {
 }
 
 impl Resolution {
+    /// What [`Resolution::NoResolver`] says before the anchors it lists.
+    pub(crate) const NO_RESOLVER: &str = "its symbol is on a kind of file no resolver reads";
+
     /// Whether this and `other` each resolve to the definitions of one
     /// path whose set hash is the same: the same code, wherever it is.
     pub(crate) fn same_code(&self, other: &Self) -> bool {

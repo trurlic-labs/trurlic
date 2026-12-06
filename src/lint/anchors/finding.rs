@@ -184,8 +184,8 @@ impl fmt::Display for Unread {
         match self {
             Self::File(Resolution::NoResolver(declarations)) => write!(
                 f,
-                "its symbol is on a kind of file no resolver reads, so what it names is not \
-                 verified{declarations}"
+                "{}, so what it names is not verified{declarations}",
+                Resolution::NO_RESOLVER
             ),
             Self::File(resolution) => write!(f, "{resolution}, so what it names is not verified"),
             Self::Test(TestMark::UnreadAttribute) => f.write_str(
