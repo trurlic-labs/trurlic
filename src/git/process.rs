@@ -50,23 +50,10 @@ const MAX_STDERR_BYTES: u64 = 64 * 1024;
 /// sets it for an alias's command and reads it nowhere. A read of what the
 /// index stages sets `GIT_INDEX_FILE` again ([`with_index`]), to the index
 /// of the commit a hook judges.
-const CLEARED: [&str; 15] = [
-    "GIT_DIR",
-    "GIT_WORK_TREE",
-    "GIT_INDEX_FILE",
-    "GIT_COMMON_DIR",
-    "GIT_OBJECT_DIRECTORY",
-    "GIT_ALTERNATE_OBJECT_DIRECTORIES",
-    "GIT_QUARANTINE_PATH",
-    "GIT_NAMESPACE",
-    "GIT_CONFIG_PARAMETERS",
-    "GIT_CONFIG_COUNT",
-    "GIT_LITERAL_PATHSPECS",
-    "GIT_GLOB_PATHSPECS",
-    "GIT_NOGLOB_PATHSPECS",
-    "GIT_ICASE_PATHSPECS",
-    "GIT_DIFF_OPTS",
-];
+///
+/// The list is `cleared.txt`, a name a line, which the integration tests'
+/// harness clears from each git it runs too.
+const CLEARED: &str = include_str!("cleared.txt");
 
 /// The stdout of `command` with `args` appended and `input` on its stdin,
 /// which must exit with status 0; `dir` is the directory a failure names.
@@ -89,7 +76,7 @@ pub(super) fn run(
 pub(super) fn command(dir: &Path) -> Command {
     let mut command = Command::new("git");
     command.arg("-C").arg(dir);
-    for variable in CLEARED {
+    for variable in CLEARED.lines() {
         command.env_remove(variable);
     }
     command

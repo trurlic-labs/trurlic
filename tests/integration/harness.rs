@@ -276,15 +276,19 @@ pub fn isolated_git(dir: &Path) -> Command {
     isolated("git", dir)
 }
 
+/// The variables that redirect git, which the crate's own git clears: its
+/// one list, a name a line.
+const CLEARED: &str = include_str!("../../src/git/cleared.txt");
+
 /// `program` run in `dir` with the environment of [`isolated_git`], so a
 /// shell's script runs every git of its own as that one runs.
 pub fn isolated(program: &str, dir: &Path) -> Command {
     let mut command = Command::new(program);
+    command.current_dir(dir);
+    for variable in CLEARED.lines() {
+        command.env_remove(variable);
+    }
     command
-        .current_dir(dir)
-        .env_remove("GIT_DIR")
-        .env_remove("GIT_INDEX_FILE")
-        .env_remove("GIT_WORK_TREE")
         .env("GIT_CONFIG_NOSYSTEM", "1")
         .env("GIT_CONFIG_GLOBAL", "/dev/null");
     command
@@ -723,5 +727,21 @@ impl Drop for McpClient {
         // Closing stdin is the server's shutdown signal (EOF).
         drop(self.stdin.take());
         let _ = self.child.wait();
+    }
+}
+
+/// A variable the crate's own git clears reaches no git a test runs, as a
+/// hook that runs the tests sets it: each is removed from the
+/// environment [`isolated`] gives.
+#[test]
+fn a_test_s_git_takes_no_variable_the_crate_s_git_clears() {
+    let git = isolated_git(Path::new("."));
+
+    let removed: Vec<&std::ffi::OsStr> = git
+        .get_envs()
+        .filter_map(|(name, value)| value.is_none().then_some(name))
+        .collect();
+    for variable in CLEARED.lines() {
+        assert!(removed.contains(&variable.as_ref()), "{variable}");
     }
 }
