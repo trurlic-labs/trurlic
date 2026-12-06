@@ -20,11 +20,11 @@ use crate::tools::spec::{Output, to_value};
 use crate::tools::status::{AnchorItem, RulesItem};
 use crate::tools::truncate::json_len;
 
+use super::args::Section;
 use super::code::{CoverageReport, HunkItem, UncoveredItem};
 use super::report::{
     AcceptedItem, DependentItem, FileItem, QueueCounts, Report, RevisionItem, Summary, TouchedItem,
 };
-use super::tool::Section;
 
 /// The bytes of a report with no `section` that the decisions touched and
 /// the accepted decisions changed are served from before any other

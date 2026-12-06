@@ -367,6 +367,7 @@ src/tools/paging.rs: . src > tools::paging
 src/tools/part.rs: . src > tools::part
 src/tools/registry.rs: . src > tools::registry
 src/tools/result.rs: . src > tools::result
+src/tools/review/args.rs: . src > tools::review::args
 src/tools/review/code.rs: . src > tools::review::code
 src/tools/review/fit.rs: . src > tools::review::fit
 src/tools/review/items.rs: . src > tools::review::items
@@ -387,6 +388,7 @@ src/tools/status/counts.rs: . src > tools::status::counts
 src/tools/status/decision.rs: . src > tools::status::decision
 src/tools/status/fit.rs: . src > tools::status::fit
 src/tools/status/fix.rs: . src > tools::status::fix
+src/tools/status/group.rs: . src > tools::status::group
 src/tools/status/history.rs: . src > tools::status::history
 src/tools/status/issues.rs: . src > tools::status::issues
 src/tools/status/lint/finding.rs: . src > tools::status::lint::finding

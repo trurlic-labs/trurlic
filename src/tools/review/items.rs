@@ -438,7 +438,7 @@ pub(super) fn queue(state: &ProjectState, origin: Option<&str>) -> QueueCounts {
     let (items, _) = ranked(state, origin);
     QueueCounts {
         waiting: items.len(),
-        groups: GroupCounts::of(&items),
+        groups: GroupCounts::of(items.iter().map(|item| item.group)),
         more: QUEUE_MORE,
     }
 }
