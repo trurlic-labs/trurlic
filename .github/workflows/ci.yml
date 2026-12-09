@@ -74,7 +74,7 @@ jobs:
           toolchain: "1.100"
       # The cargo-deny release this commit of the action names, its archive
       # checked against the SHA-256 the action records.
-      - uses: taiki-e/install-action@b581dad4aab2de49d9f6c9a8dfadeeef765c8960 # v2.90.13
+      - uses: taiki-e/install-action@ba5e746c23a7afe3397118297613968c6e2d46e6 # v2.90.16
         with:
           tool: cargo-deny
       - run: make audit
@@ -88,7 +88,7 @@ jobs:
       # from its own manifest and checked, fetches lychee 0.24.2 from lychee's
       # release without a checksum; BINSTALL_STRATEGIES keeps it from falling
       # back to QuickInstall or a build.
-      - uses: taiki-e/install-action@b581dad4aab2de49d9f6c9a8dfadeeef765c8960 # v2.90.13
+      - uses: taiki-e/install-action@ba5e746c23a7afe3397118297613968c6e2d46e6 # v2.90.16
         env:
           BINSTALL_STRATEGIES: crate-meta-data
         with:
