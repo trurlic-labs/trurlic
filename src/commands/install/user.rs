@@ -1,9 +1,6 @@
-//! The user scope of `install`, Claude Code's profile: the MCP entry,
-//! kept through the `claude` CLI, and the skill files. All are judged
-//! before any is written or removed, the profile's directories are made
-//! only to write a skill, the skills are written before the entry is
-//! added, and the entry is added only when the user scope holds none, so
-//! a refusal changes nothing and a failed write registers nothing.
+//! Both `--skills` and Claude Code's profile check every skill before
+//! writing or removing any. Only the profile needs the home directory
+//! and the `claude` CLI. Registration follows the writes.
 
 use std::fs;
 use std::io;
@@ -11,10 +8,10 @@ use std::path::{Path, PathBuf};
 
 use crate::Error;
 use crate::console::out;
-use crate::store::replace_file;
+use crate::store::{is_dir_at, make_dir, replace_file, visible};
 
 use super::claude::{Claude, Entry};
-use super::protocol::{self, PROTOCOL_SKILL, SKILLS, Skill};
+use super::protocol::{self, PROTOCOL_SKILL, SKILLS};
 use super::{InstallError, read};
 
 /// The client's file in a skill's directory.
@@ -25,7 +22,7 @@ const SKILL_FILE: &str = "SKILL.md";
 /// and not empty, as Claude Code reads it, else `~/.claude`.
 struct Profile {
     home: PathBuf,
-    dir: PathBuf,
+    skills: Skills,
 }
 
 impl Profile {
@@ -48,16 +45,18 @@ impl Profile {
         if !dir.is_absolute() {
             return Err(InstallError::NotAbsolute(dir));
         }
-        Ok(Self { home, dir })
+        let skills = read_skills(dir.join("skills"))?;
+        Ok(Self { home, skills })
     }
 
-    /// The directory of `skill`, `skills/<name>/`.
-    fn skill_dir(&self, skill: &Skill) -> PathBuf {
-        self.dir.join("skills").join(skill.name)
-    }
-
-    fn skill(&self, skill: &Skill) -> PathBuf {
-        self.skill_dir(skill).join(SKILL_FILE)
+    /// The profile owns its empty skills directory. A directory explicitly
+    /// named by `--skills` always stays.
+    fn remove_skills(&self) -> Result<(), InstallError> {
+        self.skills.remove()?;
+        if self.skills.found.iter().any(Option::is_some) {
+            remove_if_empty(&self.skills.root)?;
+        }
+        Ok(())
     }
 }
 
@@ -65,7 +64,6 @@ impl Profile {
 /// holds no entry; an entry of another command is refused first.
 pub(super) fn install(binary: &str) -> Result<(), InstallError> {
     let profile = Profile::find()?;
-    let found = read_skills(&profile)?;
     let claude = Claude::find(&profile.home).ok_or(InstallError::ClaudeCliNotFound)?;
     let entry = claude.entry(binary)?;
     if entry == Entry::Owners {
@@ -73,41 +71,30 @@ pub(super) fn install(binary: &str) -> Result<(), InstallError> {
             binary: binary.to_owned(),
         });
     }
-    for (skill, found) in SKILLS.iter().zip(&found) {
-        write_skill(&profile, skill, found.as_deref())?;
-    }
+    profile.skills.write()?;
     if entry == Entry::This {
         return Ok(out!(
             "the MCP server trurlic is registered already: `{binary} serve`"
         )?);
     }
-    claude.register(binary, &profile.skill(&PROTOCOL_SKILL))?;
+    let protocol = profile
+        .skills
+        .root
+        .join(PROTOCOL_SKILL.name)
+        .join(SKILL_FILE);
+    claude.register(binary, &protocol)?;
     Ok(out!(
         "registered the MCP server trurlic with Claude Code at user scope: `{binary} serve`"
     )?)
-}
-
-/// Write the file of `skill` unless `found`, its bytes, are current.
-fn write_skill(profile: &Profile, skill: &Skill, found: Option<&[u8]>) -> Result<(), InstallError> {
-    let path = profile.skill(skill);
-    let text = skill.file();
-    if found == Some(text.as_bytes()) {
-        return Ok(out!("{}: current", path.display())?);
-    }
-    let dir = profile.skill_dir(skill);
-    fs::create_dir_all(&dir).map_err(Error::io(&dir))?;
-    replace_file(&dir, SKILL_FILE, text.as_bytes())?;
-    Ok(out!("{}: written", path.display())?)
 }
 
 /// Remove the entry when it is this binary's, then the skills. With no
 /// `claude` CLI the entry is not checked and the skills are removed alone.
 pub(super) fn uninstall(binary: &str) -> Result<(), InstallError> {
     let profile = Profile::find()?;
-    let found = read_skills(&profile)?;
     let Some(claude) = Claude::find(&profile.home) else {
         out!("the MCP server trurlic is not checked: no `claude` CLI")?;
-        return remove_skills(&profile, &found);
+        return profile.remove_skills();
     };
     match claude.entry(binary)? {
         Entry::This => {
@@ -121,58 +108,94 @@ pub(super) fn uninstall(binary: &str) -> Result<(), InstallError> {
         }
         Entry::Absent => out!("no MCP server trurlic at user scope to remove")?,
     }
-    remove_skills(&profile, &found)
+    profile.remove_skills()
 }
 
-/// The bytes of each skill's file, in the order of [`SKILLS`], each
-/// judged before any is written or removed.
-fn read_skills(profile: &Profile) -> Result<Vec<Option<Vec<u8>>>, InstallError> {
-    let skills = SKILLS.iter();
-    skills
-        .map(|skill| read_skill(&profile.skill(skill)))
-        .collect()
+/// A directory checked for install or removal. Each entry holds the bytes
+/// of the corresponding file in `SKILLS`, or `None` if absent.
+pub(super) struct Skills {
+    root: PathBuf,
+    found: Vec<Option<Vec<u8>>>,
 }
 
-/// Remove each skill's file that `found` says is there.
-fn remove_skills(profile: &Profile, found: &[Option<Vec<u8>>]) -> Result<(), InstallError> {
-    for (skill, found) in SKILLS.iter().zip(found) {
-        remove_skill(&profile.skill(skill), found.is_some())?;
+pub(super) fn read_skills(root: PathBuf) -> Result<Skills, InstallError> {
+    let found = SKILLS
+        .iter()
+        .map(|skill| read_skill(&root.join(skill.name)))
+        .collect::<Result<_, _>>()?;
+    Ok(Skills { root, found })
+}
+
+/// The owner chooses the root, which may itself be a link. Neither a
+/// skill directory below it nor the file in that directory may be one.
+fn read_skill(dir: &Path) -> Result<Option<Vec<u8>>, InstallError> {
+    if !is_dir_at(dir).map_err(skill_directory_error)? {
+        return Ok(None);
     }
-    Ok(())
-}
-
-/// The skill file's bytes, `None` when there is none, refused when the
-/// owner wrote it.
-fn read_skill(path: &Path) -> Result<Option<Vec<u8>>, InstallError> {
-    let found = read(path, InstallError::SkillNotAFile)?;
+    let path = dir.join(SKILL_FILE);
+    let found = read(&path, InstallError::SkillNotAFile)?;
     match found {
-        Some(bytes) if !protocol::is_generated_skill(&bytes) => Err(InstallError::SkillOwned {
-            path: path.to_path_buf(),
-        }),
+        Some(bytes) if !protocol::is_generated_skill(&bytes) => {
+            Err(InstallError::SkillOwned { path })
+        }
         Some(_) | None => Ok(found),
     }
 }
 
-/// Delete the skill file when there is one, then its directory and the
-/// profile's `skills/` each when nothing else is left in it; a `skills`
-/// that is a symlink stays.
-fn remove_skill(path: &Path, exists: bool) -> Result<(), InstallError> {
-    const KEPT: [io::ErrorKind; 2] = [
-        io::ErrorKind::DirectoryNotEmpty,
-        io::ErrorKind::NotADirectory,
-    ];
-    if !exists {
-        return Ok(out!("{}: none to remove", path.display())?);
+/// Name a refused skill directory as such in place of a graph directory.
+fn skill_directory_error(error: Error) -> InstallError {
+    match error {
+        Error::NotADirectory { path } => InstallError::SkillNotADirectory(path),
+        other => other.into(),
     }
-    fs::remove_file(path).map_err(Error::io(path))?;
-    for dir in path.ancestors().skip(1).take(2) {
-        match fs::remove_dir(dir) {
-            Ok(()) => {}
-            Err(error) if KEPT.contains(&error.kind()) => break,
-            Err(error) => return Err(Error::io(dir)(error).into()),
+}
+
+impl Skills {
+    /// Write only missing or outdated files.
+    pub(super) fn write(&self) -> Result<(), InstallError> {
+        fs::create_dir_all(&self.root).map_err(Error::io(&self.root))?;
+        for (skill, found) in SKILLS.iter().zip(&self.found) {
+            let dir = self.root.join(skill.name);
+            let path = dir.join(SKILL_FILE);
+            let text = skill.file();
+            if found.as_deref() == Some(text.as_bytes()) {
+                out!("{}: current", visible(&path.to_string_lossy()))?;
+                continue;
+            }
+            make_dir(&dir).map_err(skill_directory_error)?;
+            replace_file(&dir, SKILL_FILE, text.as_bytes())?;
+            out!("{}: written", visible(&path.to_string_lossy()))?;
         }
+        Ok(())
     }
-    Ok(out!("{}: removed", path.display())?)
+
+    /// Keep each skill directory that holds anything else.
+    pub(super) fn remove(&self) -> Result<(), InstallError> {
+        for (skill, found) in SKILLS.iter().zip(&self.found) {
+            let dir = self.root.join(skill.name);
+            let path = dir.join(SKILL_FILE);
+            if found.is_none() {
+                out!("{}: none to remove", visible(&path.to_string_lossy()))?;
+                continue;
+            }
+            is_dir_at(&dir).map_err(skill_directory_error)?;
+            fs::remove_file(&path).map_err(Error::io(&path))?;
+            remove_if_empty(&dir)?;
+            out!("{}: removed", visible(&path.to_string_lossy()))?;
+        }
+        Ok(())
+    }
+}
+
+/// A symlink to a skills directory stays, even when its target is empty.
+fn remove_if_empty(dir: &Path) -> Result<(), InstallError> {
+    use io::ErrorKind::{DirectoryNotEmpty, NotADirectory};
+
+    match fs::remove_dir(dir) {
+        Ok(()) => Ok(()),
+        Err(error) if matches!(error.kind(), DirectoryNotEmpty | NotADirectory) => Ok(()),
+        Err(error) => Err(Error::io(dir)(error).into()),
+    }
 }
 
 fn home_dir() -> Result<PathBuf, InstallError> {

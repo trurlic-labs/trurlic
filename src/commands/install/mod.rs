@@ -1,9 +1,10 @@
 //! `trurlic install`: the protocol and the MCP server delivered to an
 //! agent, one scope a call. At user scope, for Claude Code, the MCP entry
 //! through the `claude` CLI and the skills `trurlic-protocol` and
-//! `trurlic-design` as files of the profile; at project scope, the protocol's block in the project's
-//! instruction file; with `--git-hook`, the git hooks that run the commit
-//! gate. A file `install` writes says so in its first lines,
+//! `trurlic-design` as files of the profile. With `--skills`, just the
+//! skills in a directory of the owner's choice. At project scope, the
+//! protocol's block in the project's instruction file. With `--git-hook`,
+//! the hooks that run the commit gate. Each file has a marker,
 //! so `--remove` deletes exactly that and no manifest is kept; a file or
 //! an entry of the owner's where `install` would write is refused, never
 //! replaced. A second run writes nothing that is current.
@@ -32,9 +33,11 @@ const MAX_FILE_BYTES: usize = 1 << 20;
 
 /// What one call of `install` writes or removes.
 #[derive(Debug, Clone, Copy)]
-pub(crate) enum Scope {
+pub(crate) enum Scope<'a> {
     /// Claude Code's user profile: the MCP entry and the skills.
     User,
+    /// The skills alone, under the directory the owner named.
+    Skills(&'a Path),
     /// The protocol's block in the instruction file of the project the
     /// call is made in.
     Project(InstructionFile),
@@ -153,6 +156,12 @@ pub(crate) enum InstallError {
     )]
     SkillNotAFile(PathBuf),
 
+    #[error(
+        "{}: a skill directory cannot be a symlink or a file. Move it away and run install again",
+        .0.display()
+    )]
+    SkillNotADirectory(PathBuf),
+
     /// No regular file is where `install --project` writes the block;
     /// `file` is the instruction file the call names.
     #[error(
@@ -231,20 +240,21 @@ pub(crate) enum InstallError {
     Io(#[from] Error),
 }
 
-/// Write what `scope` holds: at user scope the skills and the MCP entry
-/// `<this binary> serve`, at project scope the block.
-pub(crate) fn install(cwd: &Path, scope: Scope) -> Result<(), InstallError> {
+/// Only the project and hook scopes require a graph.
+pub(crate) fn install(cwd: &Path, scope: Scope<'_>) -> Result<(), InstallError> {
     match scope {
         Scope::User => user::install(&binary()?),
+        Scope::Skills(dir) => user::read_skills(cwd.join(dir))?.write(),
         Scope::Project(file) => write_block(&code_root(cwd)?, file),
         Scope::GitHook => hook::install(&code_root(cwd)?),
     }
 }
 
 /// Remove what `install` wrote in `scope` and nothing else.
-pub(crate) fn uninstall(cwd: &Path, scope: Scope) -> Result<(), InstallError> {
+pub(crate) fn uninstall(cwd: &Path, scope: Scope<'_>) -> Result<(), InstallError> {
     match scope {
         Scope::User => user::uninstall(&binary()?),
+        Scope::Skills(dir) => user::read_skills(cwd.join(dir))?.remove(),
         Scope::Project(file) => remove_block(&code_root(cwd)?, file),
         Scope::GitHook => hook::uninstall(&code_root(cwd)?),
     }

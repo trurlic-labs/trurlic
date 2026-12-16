@@ -1,11 +1,12 @@
 //! `trurlic install`: the scope its arguments name, and its run.
 
+use std::path::PathBuf;
+
 use crate::{Error, commands};
 
-/// The scope `trurlic install` writes, named by a client, `--project` or
-/// both, or by `--git-hook` alone, and whether it removes instead.
+/// Only `--project` can combine with a client. Each call names one scope.
 #[derive(clap::Args, Debug)]
-#[command(group(clap::ArgGroup::new("scope").args(["client", "project", "git_hook"]).required(true).multiple(true)))]
+#[command(group(clap::ArgGroup::new("scope").args(["client", "project", "skills", "git_hook"]).required(true).multiple(true)))]
 pub(super) struct InstallCommand {
     /// The agent: without `--project`, its user profile gets the MCP entry
     /// `trurlic serve` and the skills; with it, its instruction file gets
@@ -18,6 +19,11 @@ pub(super) struct InstallCommand {
     /// with no client, replacing the block it holds.
     #[arg(long)]
     project: bool,
+
+    /// Write trurlic-protocol/SKILL.md and trurlic-design/SKILL.md
+    /// under DIR without a project, client profile or MCP registration.
+    #[arg(long, value_name = "DIR", conflicts_with_all = ["client", "project", "git_hook"])]
+    skills: Option<PathBuf>,
 
     /// Write the git hooks `pre-commit` and `pre-merge-commit` that run the
     /// commit gate, where git runs this work tree's hooks from; refused
@@ -32,7 +38,10 @@ pub(super) struct InstallCommand {
 }
 
 impl InstallCommand {
-    fn scope(&self) -> commands::Scope {
+    fn scope(&self) -> commands::Scope<'_> {
+        if let Some(dir) = self.skills.as_deref() {
+            return commands::Scope::Skills(dir);
+        }
         match (self.client, self.project, self.git_hook) {
             // `--git-hook` conflicts with the other two.
             (_, _, true) => commands::Scope::GitHook,
@@ -61,7 +70,7 @@ pub(super) fn run_install(
 /// The agents `install` delivers to.
 #[derive(Debug, Clone, Copy, clap::ValueEnum)]
 enum Client {
-    /// Claude Code: the MCP entry through `claude mcp add`, a skill and
+    /// Claude Code: the MCP entry through `claude mcp add`, two skills and
     /// `CLAUDE.md`
     ClaudeCode,
 }

@@ -1,21 +1,23 @@
 component = "commands"
-choice = "install writes protocol.md as the skill trurlic-protocol and as the instruction file's block, and design.md as the skill trurlic-design, each text as the binary contains it"
-reason = "One protocol text serves every client, so the skill and the block cannot drift. The design steps are a second skill, so a task that designs nothing does not load them. Neither text restates a schema, a limit or an argument list. Each points to the tool description, the --help or [quality] instead. Tests check each backticked tool name against the registry, each backticked trurlic command against the CLI parser, and every text for ASCII."
+choice = "Embed skills/trurlic-protocol/SKILL.md and skills/trurlic-design/SKILL.md in the binary. Install each with an ownership marker and use the protocol body alone for project instructions."
+reason = "Each skill works directly from the repository. Only the installed copy carries the marker that lets install replace or remove it. One protocol covers setup and the first proposal for every client, including those that read only AGENTS.md. A caller or test is evidence for an existing contract. The owner confirms the choice and its alternative before the agent records it. Keeping the full design procedure separate saves context on routine tasks. Tests check the tool and command names against the registry and parser."
 alternatives = [
     "A template filled from the tool specs: it repeats what tools/list gives every client, and a template engine is code for one text",
     "A text per client: the texts drift, and an agent of one client follows rules that another never reads",
     "The design steps inside the protocol: every task reads them at its start, also a task that designs nothing",
+    "A separate skill for the first decision would leave clients that only read the instruction file without those steps.",
 ]
 status = "accepted"
-accepted_via = "elicitation"
-origin = "decision cleanup"
+accepted_via = "ui"
+origin = "Starting Trurlic in an existing project"
 created = "2026-12-02T10:12:01.160946546Z"
 anchors = [
+    { file = "skills/trurlic-design/SKILL.md" },
+    { file = "skills/trurlic-protocol/SKILL.md" },
     { file = "src/cli/entry.rs", symbol = "tests::every_command_the_protocol_names_parses" },
-    { file = "src/commands/install/design.md" },
-    { file = "src/commands/install/protocol.md" },
     { file = "src/commands/install/protocol.rs", symbol = "SKILLS" },
     { file = "src/commands/install/protocol.rs", symbol = "Skill::file" },
+    { file = "src/commands/install/protocol.rs", symbol = "Skill::parts" },
     { file = "src/commands/install/protocol.rs", symbol = "block_lines" },
 ]
 

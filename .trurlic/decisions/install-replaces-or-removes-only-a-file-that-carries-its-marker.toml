@@ -1,20 +1,23 @@
 component = "commands"
-choice = "install replaces or removes a skill file or a git hook only if one of its first ten lines is install's marker, and refuses any other file at that path"
-reason = "install writes where the owner also writes: Claude Code's skills directory and the git hooks. The marker in the file is the only record of what install wrote, so no manifest can go stale. install refuses a file without the marker as SkillOwned or HookOwned. It refuses a symlink, a directory, a FIFO, a device or a socket at a path it writes, and never follows a link. install reads every file of a scope before it writes or removes any, so a refusal changes nothing."
+choice = "Replace or remove only skill and hook files bearing an install marker in the first ten lines. Check every target in the scope before making changes."
+reason = "An owner's files may occupy any of the installation paths. A marker travels with the file and needs no manifest. Recognize the original Claude Code marker too, so upgrading does not strand installed skills. Refuse unmarked files, symlinks at a target, special files and linked skill directories below the chosen root. A symlinked skill folder can point to the source used by several clients. A conflict at the second skill must leave the first one untouched."
 alternatives = [
     "A manifest of the files install wrote: it goes stale when the owner edits, moves or deletes a file",
     "Overwrite any file at the path: the owner's skill or hook is lost without a message",
     "Follow a symlink at the path: the write lands in the file the link names, possibly outside the profile or the project",
 ]
 status = "accepted"
-accepted_via = "elicitation"
-origin = "decision cleanup"
+accepted_via = "ui"
+origin = "Starting Trurlic in an existing project"
 created = "2026-12-02T10:12:01.160946546Z"
 anchors = [
     { file = "src/commands/install/hook.rs", symbol = "read_hooks" },
     { file = "src/commands/install/mod.rs", symbol = "read" },
     { file = "src/commands/install/protocol.rs", symbol = "has_marker" },
+    { file = "src/commands/install/protocol.rs", symbol = "is_generated_skill" },
     { file = "src/commands/install/user.rs", symbol = "Profile::find" },
+    { file = "src/commands/install/user.rs", symbol = "Skills::remove" },
+    { file = "src/commands/install/user.rs", symbol = "Skills::write" },
     { file = "src/commands/install/user.rs", symbol = "read_skill" },
     { file = "src/commands/install/user.rs", symbol = "read_skills" },
 ]

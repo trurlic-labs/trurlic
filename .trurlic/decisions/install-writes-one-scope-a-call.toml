@@ -1,19 +1,24 @@
 component = "commands"
-choice = "trurlic install writes one scope a call, claude-code the user profile, --project the instruction file, --git-hook the git hooks, and --remove deletes that scope"
-reason = "Claude Code is the only client whose user profile install writes: its MCP entry and its skills. Every other client takes the MCP entry trurlic serve from the README and the protocol block in AGENTS.md. With claude-code, --project writes CLAUDE.md. One scope a call keeps a project's setup out of the user profile, and a removal undoes one scope. install writes at the code root that discovery finds, and refuses where it finds no graph."
+choice = "Install one scope per call. Use --skills DIR for standalone skills, --project for instructions, --git-hook for hooks or claude-code for its profile. --remove acts on the same scope."
+reason = "Any client that loads SKILL.md can use the two embedded skills before a graph exists. The caller supplies its skills directory. This scope needs no user profile, client CLI, MCP registration or project discovery. Removal leaves the chosen directory intact. A project install writes the protocol at the discovered code root in AGENTS.md, or CLAUDE.md with claude-code. The Claude Code profile combines its skills with MCP registration through its own CLI. Keeping scopes separate lets owners adopt one integration without changing their other settings."
 alternatives = [
     "A target for each MCP client that merges an entry into its config: each target guesses a config path and format with no test",
     "claude-code --project writes both scopes: a project's setup rewrites the owner's user profile, and a removal cannot undo one scope",
     "The calling directory as the project: a call from a subdirectory writes an instruction file that no agent reads",
 ]
 status = "accepted"
-accepted_via = "elicitation"
-origin = "decision cleanup"
+accepted_via = "ui"
+origin = "Starting Trurlic in an existing project"
 created = "2026-11-23T19:44:19.727447441Z"
 anchors = [
     { file = "src/cli/install.rs", symbol = "Client" },
     { file = "src/cli/install.rs", symbol = "InstallCommand::scope" },
+    { file = "src/commands/install/mod.rs", symbol = "Scope" },
     { file = "src/commands/install/mod.rs", symbol = "code_root" },
     { file = "src/commands/install/mod.rs", symbol = "install" },
     { file = "src/commands/install/mod.rs", symbol = "uninstall" },
 ]
+
+[proof.test]
+file = "tests/integration/install.rs"
+symbol = "skills_installs_both_files_without_a_graph_or_profile"

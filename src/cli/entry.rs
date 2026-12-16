@@ -23,10 +23,11 @@ use super::tool::{ToolCommand, run_tool};
     propagate_version = true,
     disable_help_subcommand = true,
     about = "Structured architectural decisions that constrain AI code generation.",
-    long_about = "Trurlic captures architectural decisions and serves them to AI coding agents\n\
-                  via MCP.\n\n\
-                  Start with `trurlic init --placement tracked`, then record decisions\n\
-                  with `trurlic apply <file>` or the `apply` tool, and run `trurlic check`."
+    long_about = "Record and check architecture decisions from the CLI, with or without MCP.\n\n\
+                  In a git work tree, run `trurlic init --placement tracked`, then `git add .trurlic`.\n\
+                  Use `trurlic install --project` for AGENTS.md or `trurlic install --skills <DIR>`\n\
+                  for an agent's skills directory.\n\
+                  Record decisions with `trurlic apply <file>` or the `apply` tool, then run `trurlic check`."
 )]
 struct Cli {
     #[command(subcommand)]
@@ -41,11 +42,7 @@ enum Command {
     #[command(flatten)]
     Tool(ToolCommand),
 
-    /// Deliver the protocol and the MCP server to an agent: for Claude
-    /// Code, the MCP entry and the skills `trurlic-protocol` and
-    /// `trurlic-design` of your user; with `--project`, the protocol as a
-    /// marked block of the project's instruction file; with `--git-hook`,
-    /// the commit gate as the repository's git hooks.
+    /// Install agent skills, project instructions, a client profile or git hooks.
     Install(InstallCommand),
 
     /// What the git hooks `trurlic install --git-hook` writes run.
@@ -110,6 +107,18 @@ mod tests {
 
     use super::Cli;
     use crate::commands::code_spans;
+
+    #[test]
+    fn skills_conflicts_with_every_other_scope() {
+        for other in ["claude-code", "--project", "--git-hook"] {
+            let parsed = Cli::try_parse_from(["trurlic", "install", "--skills", "dir", other]);
+
+            assert_eq!(
+                parsed.unwrap_err().kind(),
+                clap::error::ErrorKind::ArgumentConflict
+            );
+        }
+    }
 
     #[test]
     fn apply_requires_a_batch_or_schema_and_refuses_batch_arguments_with_schema() {

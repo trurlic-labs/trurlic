@@ -43,6 +43,7 @@ pub(crate) use format::{
 pub(crate) use format::{Overlay, parse_decision};
 pub(crate) use format::{PlacementDoubt, StorePathFault};
 pub(crate) use format::{ReadFailure, read_regular, read_regular_nofollow};
+pub(crate) use format::{is_dir_at, make_dir};
 pub use graph::ProjectState;
 pub(crate) use graph::{
     ASKS_FIRST, HELD_BY, Issue, IssueKind, Label, LinkedGraph, MainWorktree, PlacementFacts,
