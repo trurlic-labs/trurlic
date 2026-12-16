@@ -362,6 +362,8 @@ fn placement(project: &Project) -> String {
 #[test]
 fn a_graph_git_tracks_whole_is_tracked() {
     let project = tracked_fixture();
+    project.write(".gitignore", ".state/\n");
+    git(project.path(), &["add", ".trurlic/.gitignore"]);
 
     let output = migrate_reading_git(&project);
 
@@ -389,6 +391,45 @@ fn a_graph_git_does_not_track_is_shared() {
         "{report}"
     );
     assert_eq!(placement(&project), "placement = \"shared\"");
+}
+
+#[test]
+fn migration_refuses_index_entries_that_name_no_graph_file() {
+    for (mode, file, object, named) in [
+        ("160000", ".trurlic", "HEAD", "the graph directory itself"),
+        (
+            "100644",
+            ".trurlic/.gitignore",
+            "HEAD:README.md",
+            ".gitignore",
+        ),
+    ] {
+        let project = untracked_fixture("0.4.1");
+        let before = render(&project.graph());
+        git(project.path(), &["init", "--quiet"]);
+        git(project.path(), &["add", "README.md"]);
+        git(project.path(), &["commit", "--quiet", "-m", "first"]);
+        let hash = git(project.path(), &["rev-parse", object]);
+        let hash = String::from_utf8(hash.stdout).unwrap();
+        git(
+            project.path(),
+            &[
+                "update-index",
+                "--add",
+                "--cacheinfo",
+                &format!("{mode},{},{file}", hash.trim()),
+            ],
+        );
+
+        let output = migrate_reading_git(&project);
+
+        let stderr = refused_untouched(&project, &output);
+        assert!(
+            stderr.contains(&format!("git tracks {named} but no graph file")),
+            "{stderr}"
+        );
+        assert_eq!(render(&project.graph()), before);
+    }
 }
 
 /// `migrate` refused before anything is written: the store is as it was,

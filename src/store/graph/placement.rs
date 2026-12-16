@@ -1,16 +1,16 @@
 //! Whether git agrees with the placement a graph states. The caller runs
 //! git and hands over its answers as [`PlacementFacts`]; the store judges
 //! them here and spawns no process, as the migration judges the listing it
-//! is given. Both read a listing by one rule, [`partition`]: a file of the
-//! graph is in it when the listing holds its path under the graph
-//! directory.
+//! is given. A tracked graph needs a graph file in the index. A shared
+//! one needs the whole directory out of the index, a gitlink included.
 
+use std::borrow::Cow;
 use std::collections::BTreeSet;
 use std::path::{Path, PathBuf};
 
 use super::issue::{Issue, IssueKind, issue, sort};
 use super::state::ProjectState;
-use crate::store::model::Placement;
+use crate::store::model::{Placement, visible};
 
 /// The names a list of files shows before it counts the rest.
 const SHOWN_FILES: usize = 5;
@@ -28,7 +28,7 @@ pub(crate) enum PlacementFacts {
 /// graph's, such as those under `.state/`.
 #[derive(Debug)]
 pub(crate) struct WorkTreeFacts {
-    /// The files the index holds.
+    /// The paths the index holds. An empty path names the directory itself.
     pub(crate) tracked: BTreeSet<PathBuf>,
     /// The files the index does not hold and an ignore rule matches.
     pub(crate) ignored: BTreeSet<PathBuf>,
@@ -78,10 +78,9 @@ impl ProjectState {
             )),
             (Placement::Shared, PlacementFacts::NoWorkTree) => {}
             (placement, PlacementFacts::WorkTree(facts)) => {
-                let files = self.files();
                 match placement {
-                    Placement::Tracked => tracked_issues(&at, &files, facts, &mut issues),
-                    Placement::Shared => shared_issues(&at, &files, facts, &mut issues),
+                    Placement::Tracked => tracked_issues(&at, &self.files(), facts, &mut issues),
+                    Placement::Shared => shared_issues(&at, facts, &mut issues),
                 }
                 second_graphs(&at, placement, &facts.main, &mut issues);
             }
@@ -123,21 +122,18 @@ fn tracked_issues(at: &str, files: &[String], facts: &WorkTreeFacts, issues: &mu
     }
 }
 
-/// A shared graph: git tracks no file of it, and it is the main
-/// worktree's, where every linked worktree finds it.
-fn shared_issues(at: &str, files: &[String], facts: &WorkTreeFacts, issues: &mut Vec<Issue>) {
-    let (tracked, _) = partition(files.iter().map(String::as_str), &facts.tracked);
-    if !tracked.is_empty() {
+/// A shared graph stays out of the project's index and belongs to the
+/// main worktree, where every linked worktree finds it.
+fn shared_issues(at: &str, facts: &WorkTreeFacts, issues: &mut Vec<Issue>) {
+    if !facts.tracked.is_empty() {
         issues.push(issue(
             IssueKind::SharedVersioned,
             at,
             format!(
-                "{at}: placement = \"shared\", but git tracks {} of its {} files: {}; take them \
-                 out of the index with `git rm -r --cached`, or state placement = \"tracked\" \
-                 in project.toml",
-                tracked.len(),
-                files.len(),
-                listed(&tracked)
+                "{at}: placement = \"shared\", but the project's git tracks {}. \
+                 In the worktree that holds this directory, review the staged changes \
+                 and remove the graph from the project's index, keeping its files on disk",
+                indexed(&facts.tracked)
             ),
         ));
     }
@@ -217,11 +213,30 @@ pub(in crate::store) fn partition<S: AsRef<str>>(
         .partition(|file| listing.contains(Path::new(file.as_ref())))
 }
 
+/// Index paths are relative to the graph directory. A gitlink to the
+/// graph loses its whole path when the directory prefix is stripped.
+pub(in crate::store) fn indexed(paths: &BTreeSet<PathBuf>) -> String {
+    listed(paths.iter().map(|path| {
+        if path.as_os_str().is_empty() {
+            Cow::Borrowed("the graph directory itself")
+        } else {
+            path.to_string_lossy()
+        }
+    }))
+}
+
 /// `files` comma-separated, the first [`SHOWN_FILES`] named and the rest
-/// counted.
-pub(in crate::store) fn listed<S: AsRef<str>>(files: &[S]) -> String {
-    let shown: Vec<&str> = files.iter().take(SHOWN_FILES).map(AsRef::as_ref).collect();
-    match files.len().saturating_sub(SHOWN_FILES) {
+/// counted. A line break in a git path must stay on the path's line.
+pub(in crate::store) fn listed(
+    files: impl IntoIterator<Item: AsRef<str>, IntoIter: ExactSizeIterator>,
+) -> String {
+    let mut files = files.into_iter();
+    let shown: Vec<_> = files
+        .by_ref()
+        .take(SHOWN_FILES)
+        .map(|file| visible(file.as_ref()).into_owned())
+        .collect();
+    match files.len() {
         0 => shown.join(", "),
         more => format!("{} and {more} more", shown.join(", ")),
     }
@@ -317,7 +332,7 @@ mod tests {
         assert!(
             issues[0]
                 .message
-                .contains("git tracks 2 of its 3 files: project.toml, components/auth.toml;"),
+                .contains("git tracks components/auth.toml, project.toml."),
             "{issues:?}"
         );
     }
@@ -428,5 +443,10 @@ mod tests {
              decisions/d5.toml and 2 more"
         );
         assert_eq!(listed(&files[..1]), "decisions/d1.toml");
+    }
+
+    #[test]
+    fn an_index_path_cannot_start_a_second_line_of_the_report() {
+        assert_eq!(indexed(&paths(&["gone\nfile"])), "gone<U+000A>file");
     }
 }

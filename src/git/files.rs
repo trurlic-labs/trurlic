@@ -55,6 +55,32 @@ pub(crate) fn ignored_places(dir: &Path) -> Result<Vec<PathBuf>> {
     Ok(paths(&run(command(dir), dir, &args, None)?))
 }
 
+/// Whether git ignores the empty directory `name` in a temporary work
+/// tree `probe` directly under the real one. Read the latter's ignore
+/// file in place. Where it is absent, leave git its usual name so a
+/// skip-worktree entry in the index still supplies the rules.
+pub(crate) fn ignores_directory(probe: &Path, name: &str, ignore: Option<&str>) -> Result<bool> {
+    let mut args = vec![
+        "--git-dir=../.git".as_ref(),
+        "--work-tree=.".as_ref(),
+        "ls-files".as_ref(),
+        "-z".as_ref(),
+        "--others".as_ref(),
+        "--ignored".as_ref(),
+        "--directory".as_ref(),
+        "--exclude-standard".as_ref(),
+    ];
+    let option;
+    if let Some(ignore) = ignore {
+        option = format!("--exclude-per-directory=../{ignore}");
+        args.push(option.as_ref());
+    }
+    args.push("--".as_ref());
+    args.push(name.as_ref());
+    let ignored = paths(&run(command(probe), probe, &args, None)?);
+    Ok(ignored == [Path::new(name)])
+}
+
 /// The ignore rule that makes git ignore `path`, relative to `dir`,
 /// whether or not the file exists, as `git check-ignore` names it:
 /// `<file>:<line>:<pattern>`; `None` when git does not ignore it. Its exit

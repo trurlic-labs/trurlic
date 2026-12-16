@@ -863,9 +863,24 @@ fn check_refuses_a_tracked_graph_in_no_work_tree() {
     );
 }
 
-/// The same graph, the same issue, from the main and the linked worktree.
-/// `git add` passes over a file of the graph's own repository, so the
-/// project's index takes it through `update-index`.
+#[test]
+fn check_refuses_a_shared_graph_tracked_as_a_gitlink() {
+    let trees = Trees::repository();
+    trurlic_ok(&trees.main, &["init", "--placement", "shared"]);
+    git(&trees.main, &["add", "-f", ".trurlic"]);
+
+    let stderr = trurlic_refused(&trees.main, &["check"]);
+    assert!(
+        stderr.contains("git tracks the graph directory itself"),
+        "{stderr}"
+    );
+    git(&trees.main, &["restore", "--staged", "--", ".trurlic"]);
+    trurlic_ok(&trees.main, &["check"]);
+}
+
+/// Even a file gone from disk can return on checkout. `git add` passes
+/// over the graph's own repository, so the project's index takes the
+/// file through `update-index`.
 #[test]
 fn check_refuses_a_shared_graph_git_tracks_from_every_tree() {
     let trees = Trees::shared();
@@ -877,7 +892,7 @@ fn check_refuses_a_shared_graph_git_tracks_from_every_tree() {
             "update-index",
             "--add",
             "--cacheinfo",
-            &format!("100644,{},.trurlic/project.toml", object.trim()),
+            &format!("100644,{},.trurlic/decisions/gone.toml", object.trim()),
         ],
     );
 
@@ -885,7 +900,7 @@ fn check_refuses_a_shared_graph_git_tracks_from_every_tree() {
         let stderr = trurlic_refused(tree, &["check"]);
         assert!(
             stderr.contains(&format!(
-                "{}: placement = \"shared\", but git tracks 1 of its 3 files: project.toml;",
+                "{}: placement = \"shared\", but the project's git tracks decisions/gone.toml.",
                 trees.graph().display()
             )),
             "{stderr}"
@@ -958,6 +973,29 @@ fn check_refuses_a_shared_graph_off_the_top_of_the_main_worktree() {
 // -- init refuses a placement git cannot hold -------------------------------
 
 #[test]
+fn init_refuses_a_fifo_before_git_reads_the_project_s_ignore_file() {
+    let trees = Trees::repository();
+    let path = trees.main.join(".gitignore");
+    crate::harness::fifo(&path);
+    for (dir, placement) in [
+        (&trees.main, "shared"),
+        (&trees.main.join("src"), "tracked"),
+    ] {
+        let output = crate::harness::output_within_bound(trurlic(dir).args([
+            "init",
+            "--placement",
+            placement,
+        ]));
+        assert_eq!(output.status.code(), Some(1));
+        let stderr = String::from_utf8(output.stderr).unwrap();
+        assert!(
+            stderr.contains(&format!("{}: not a regular file", path.display())),
+            "{stderr}"
+        );
+    }
+}
+
+#[test]
 fn init_tracked_needs_a_work_tree_whose_git_does_not_ignore_the_graph() {
     let plain = TempDir::new().unwrap();
     let stderr = trurlic_refused(plain.path(), &["init", "--placement", "tracked"]);
@@ -968,16 +1006,113 @@ fn init_tracked_needs_a_work_tree_whose_git_does_not_ignore_the_graph() {
 
     let ignoring = TempDir::new().unwrap();
     git(ignoring.path(), &["init", "--quiet"]);
-    fs::write(ignoring.path().join(".gitignore"), ".trurlic/\n").unwrap();
-    let stderr = trurlic_refused(ignoring.path(), &["init", "--placement", "tracked"]);
+    for pattern in [".trurlic/", "*.toml", ".gitignore"] {
+        fs::write(ignoring.path().join(".gitignore"), format!("{pattern}\n")).unwrap();
+        let stderr = trurlic_refused(ignoring.path(), &["init", "--placement", "tracked"]);
+        assert!(
+            stderr.contains(&format!(
+                "by the rule `.gitignore:1:{pattern}` (file, line and pattern)"
+            )),
+            "{stderr}"
+        );
+        assert!(!ignoring.path().join(".trurlic").exists());
+    }
+    assert!(!plain.path().join(".trurlic").exists());
+}
+
+/// A refused shared init must leave new decisions of a tracked graph
+/// visible to git, even where the graph is incomplete.
+#[test]
+fn init_shared_at_an_existing_graph_leaves_the_exclude_file_alone() {
+    let tracked = Project::init_uncommitted();
+    let empty = Trees::repository();
+    fs::create_dir(empty.graph()).unwrap();
+
+    for dir in [tracked.path(), &empty.main] {
+        let exclude = dir.join(".git/info/exclude");
+        fs::write(&exclude, "/target/\n").unwrap();
+        let graph = dir.join(".trurlic").canonicalize().unwrap();
+        let stderr = trurlic_refused(dir, &["init", "--placement", "shared"]);
+        assert_eq!(
+            stderr,
+            format!("error: .trurlic/ already exists at {}\n", graph.display())
+        );
+        assert_eq!(fs::read_to_string(&exclude).unwrap(), "/target/\n");
+    }
+}
+
+#[test]
+fn init_shared_refuses_a_graph_in_the_index_but_absent_from_disk() {
+    let trees = Trees::repository();
+    trees.add_linked();
+    for tree in [&trees.linked, &trees.main] {
+        let graph = tree.join(".trurlic");
+        fs::create_dir(&graph).unwrap();
+        fs::write(graph.join("old\nname.toml"), "").unwrap();
+        git(tree, &["add", ".trurlic"]);
+        fs::rename(graph, tree.join("backup")).unwrap();
+        let stderr = trurlic_refused(&trees.main, &["init", "--placement", "shared"]);
+        assert!(
+            stderr.contains(&format!(
+                "git already tracks .trurlic/old<U+000A>name.toml in the worktree at {}",
+                tree.display()
+            )),
+            "{stderr}"
+        );
+        assert!(!trees.graph().exists());
+    }
+}
+
+#[test]
+fn init_shared_honours_the_ignore_file_git_reads_from_the_index() {
+    let trees = Trees::repository();
+    let ignore = trees.main.join(".gitignore");
+    fs::write(&ignore, "!/.trurlic/\n").unwrap();
+    git(&trees.main, &["add", ".gitignore"]);
+    git(
+        &trees.main,
+        &["update-index", "--skip-worktree", ".gitignore"],
+    );
+    fs::remove_file(ignore).unwrap();
+    let stderr = trurlic_refused(&trees.main, &["init", "--placement", "shared"]);
+    assert!(stderr.contains("git still sees .trurlic/"), "{stderr}");
+    assert!(!trees.graph().exists());
+}
+
+#[test]
+fn init_shared_refuses_a_graph_an_ignore_rule_would_expose_to_git() {
+    let trees = Trees::repository();
+    for rules in [
+        "*\n!/.trurlic/\n",
+        "!/.trurlic/\n/.trurlic/*\n",
+        "!/.trurlic/\n",
+    ] {
+        fs::write(trees.main.join(".gitignore"), rules).unwrap();
+        let stderr = trurlic_refused(&trees.main, &["init", "--placement", "shared"]);
+        assert!(stderr.contains("git still sees .trurlic/"), "{stderr}");
+        assert!(!trees.graph().exists());
+    }
+    trurlic_ok(&trees.main, &["init", "--placement", "tracked"]);
+    git(&trees.main, &["add", ".trurlic"]);
+    trurlic_ok(&trees.main, &["check"]);
+}
+
+#[test]
+fn init_shared_refuses_a_linked_worktree_with_its_own_graph() {
+    let trees = Trees::repository();
+    trees.add_linked();
+    trurlic_ok(&trees.linked, &["init", "--placement", "tracked"]);
+    let stderr = trurlic_refused(&trees.main, &["init", "--placement", "shared"]);
     assert!(
-        stderr.contains("by the rule `.gitignore:1:.trurlic/` (file, line and pattern)"),
+        stderr.contains(&format!(
+            "a linked worktree already has a graph at {}",
+            trees.linked.join(".trurlic").display()
+        )),
         "{stderr}"
     );
+    assert!(!trees.graph().exists());
 
-    for dir in [plain.path(), ignoring.path()] {
-        assert!(!dir.join(".trurlic").exists());
-    }
+    git(&trees.linked, &["add", ".trurlic"]);
 }
 
 /// Only the top of the main worktree takes a shared graph; once it has
@@ -990,7 +1125,7 @@ fn init_shared_belongs_at_the_top_of_the_main_worktree() {
         let stderr = trurlic_refused(&dir, &["init", "--placement", "shared"]);
         assert!(
             stderr.contains(&format!(
-                "a shared graph lives at the top of the main worktree, {}",
+                "a shared graph lives at the top of the main worktree, which git lists as {}",
                 trees.main.display()
             )),
             "{stderr}"

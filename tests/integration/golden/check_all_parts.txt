@@ -2,7 +2,7 @@ exit status: Some(1)
 --- stdout
 --- stderr
   error: decisions/orphan-rule.toml: component `nowhere` does not exist
-  error: <project>/.trurlic: placement = "shared", but git tracks 1 of its 10 files: project.toml; take them out of the index with `git rm -r --cached`, or state placement = "tracked" in project.toml
+  error: <project>/.trurlic: placement = "shared", but the project's git tracks project.toml. In the worktree that holds this directory, review the staged changes and remove the graph from the project's index, keeping its files on disk
   error: <project>/.trurlic/project.toml: `[quality] patterns[0].pattern` does not compile: regex parse error:
     (
     ^

@@ -7,7 +7,7 @@
 
 use std::fs;
 use std::io::ErrorKind;
-use std::path::Path;
+use std::path::{Path, PathBuf};
 
 use crate::{Error, Result};
 
@@ -21,7 +21,15 @@ use crate::store::model::{Placement, Project};
 /// lock, the journal and the index's cache, and the rename probe a stopped
 /// write leaves in the graph directory or a node directory, out of the
 /// project's git in every clone.
-const GITIGNORE: &str = ".gitignore";
+pub(crate) const GITIGNORE: &str = ".gitignore";
+
+/// Make a directory beside the graph for one step of `init`. Its caller
+/// alone may remove it or rename it into place.
+pub(crate) fn stage_init(project_dir: &Path) -> Result<PathBuf> {
+    let staging = project_dir.join(format!("{STORE_DIR}.init.{}", temp_name()));
+    fs::create_dir(&staging).map_err(Error::io(&staging))?;
+    Ok(staging)
+}
 
 impl Store {
     /// Create `.trurlic/` in `project_dir` for a project named `name`, laid
@@ -36,8 +44,7 @@ impl Store {
         if is_taken(&root)? {
             return Err(Error::StoreExists(root));
         }
-        let staging = Self::at(project_dir.join(format!("{STORE_DIR}.init.{}", temp_name())));
-        fs::create_dir(staging.root()).map_err(Error::io(staging.root()))?;
+        let staging = Self::at(stage_init(project_dir)?);
         let placed = staging
             .lay_out(name, placement)
             .and_then(|()| staging.place_at(&root));

@@ -9,7 +9,7 @@ use crate::{Error, Result};
 
 use super::report::PlacementBasis;
 use crate::store::format::Store;
-use crate::store::graph::{listed, partition};
+use crate::store::graph::{indexed, listed, partition};
 use crate::store::model::Placement;
 
 /// How the step to format 0.5 is told the placement it writes.
@@ -34,6 +34,9 @@ pub enum PlacementDoubt {
         tracked: Vec<String>,
         untracked: Vec<String>,
     },
+    /// The index holds paths at or under the graph directory but none of
+    /// the graph files on disk.
+    OtherPaths(BTreeSet<PathBuf>),
     /// No git work tree holds the store directory.
     NoWorkTree,
     /// Git could not list what it tracks.
@@ -56,6 +59,9 @@ impl fmt::Display for PlacementDoubt {
                     tracked.len(),
                     listed(files)
                 )
+            }
+            Self::OtherPaths(paths) => {
+                write!(f, "git tracks {} but no graph file", indexed(paths))
             }
             Self::NoWorkTree => f.write_str("no git work tree holds it"),
             Self::Git(error) => write!(f, "{error}"),
@@ -86,22 +92,24 @@ impl Store {
     }
 
     /// The placement `source` gives a store of `files`, paths under
-    /// `.trurlic/`: git tracks all of them, or none, or the owner stated it.
+    /// `.trurlic/`. Only an empty index at and under that path implies
+    /// shared placement.
     pub(super) fn placement(
         &self,
         source: PlacementSource,
         files: impl Iterator<Item = String>,
     ) -> Result<(Placement, PlacementBasis)> {
-        let tracked = match source {
+        let index = match source {
             PlacementSource::Stated(placement) => return Ok((placement, PlacementBasis::Stated)),
             PlacementSource::NoWorkTree => return Err(self.doubt(PlacementDoubt::NoWorkTree)),
             PlacementSource::Git(tracked) => {
                 tracked.map_err(|e| self.doubt(PlacementDoubt::Git(Box::new(e))))?
             }
         };
-        let (tracked, untracked) = partition(files, &tracked);
+        let (tracked, untracked) = partition(files, &index);
         match (tracked.len(), untracked.len()) {
             (files, 0) => Ok((Placement::Tracked, PlacementBasis::AllTracked { files })),
+            (0, _) if !index.is_empty() => Err(self.doubt(PlacementDoubt::OtherPaths(index))),
             (0, files) => Ok((Placement::Shared, PlacementBasis::NoneTracked { files })),
             _ => Err(self.doubt(PlacementDoubt::Mixed { tracked, untracked })),
         }

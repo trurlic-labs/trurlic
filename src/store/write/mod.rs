@@ -22,6 +22,7 @@ mod waiters;
 
 pub(crate) use access::Writer;
 pub(in crate::store) use commit::PendingWrite;
+pub(crate) use create::{GITIGNORE, stage_init};
 pub(crate) use durable::{replace_file, replace_program};
 pub(crate) use history::HistoryFinding;
 pub(super) use lock::StoreLock;

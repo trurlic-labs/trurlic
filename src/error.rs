@@ -11,7 +11,7 @@ use std::path::{Path, PathBuf};
 use std::process::ExitStatus;
 
 use crate::store::{
-    FormatVersion, Placement, PlacementDoubt, Refusal, StorePathFault, TimestampError,
+    FormatVersion, Placement, PlacementDoubt, Refusal, StorePathFault, TimestampError, visible,
 };
 
 pub(crate) type Result<T> = std::result::Result<T, Error>;
@@ -254,17 +254,40 @@ pub enum Error {
     #[error(
         "git ignores {} by the rule `{rule}` (file, line and pattern), so it cannot version a \
          tracked graph; remove that line, or run `trurlic init --placement shared`",
-        graph.display()
+        visible(&path.to_string_lossy())
     )]
-    GraphIgnored { graph: PathBuf, rule: String },
+    GraphIgnored { path: PathBuf, rule: String },
+
+    #[error(
+        "git already tracks {} in the worktree at {}. Inspect `git status -- .trurlic` \
+         there before choosing a placement",
+        visible(&path.to_string_lossy()), visible(&worktree.to_string_lossy())
+    )]
+    SharedTracked { path: PathBuf, worktree: PathBuf },
+
+    #[error(
+        "git still sees .trurlic/. Check .gitignore and {} \
+         for a rule that overrides /.trurlic/ before retrying",
+        visible(&exclude.to_string_lossy())
+    )]
+    SharedNotIgnored { exclude: PathBuf },
+
+    #[error(
+        "a linked worktree already has a graph at {}. It would hide the shared graph. \
+         Use `trurlic init --placement tracked` for separate graphs",
+        visible(&graph.to_string_lossy())
+    )]
+    LinkedGraph { graph: PathBuf },
 
     /// `init --placement shared` in a work tree, away from the top of its
     /// repository's main worktree, `main`.
     #[error(
-        "a shared graph lives at the top of the main worktree, {}, where every linked \
-         worktree finds it; run `trurlic init --placement shared` there, not in {}",
-        main.display(),
-        dir.display()
+        "a shared graph lives at the top of the main worktree, which git lists as {}. \
+         If git lists its metadata directory instead, use `trurlic init --placement tracked` \
+         in the project root. Otherwise run `trurlic init --placement shared` at that top \
+         instead of {}",
+        visible(&main.to_string_lossy()),
+        visible(&dir.to_string_lossy())
     )]
     SharedOffMain { dir: PathBuf, main: PathBuf },
 
@@ -286,8 +309,9 @@ pub enum Error {
 
     #[error(
         "not a trurlic project (no .trurlic/ in {0} or any parent directory, and no \
-         shared graph in the main worktree of its repository); run \
-         `trurlic init --placement tracked|shared` in the project root"
+         shared graph in the main worktree of its repository). In the project root, run \
+         `trurlic init --placement tracked` to commit the graph with the project or \
+         `trurlic init --placement shared` to keep its history separate"
     )]
     StoreNotFound(PathBuf),
 

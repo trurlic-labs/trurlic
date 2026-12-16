@@ -10,7 +10,12 @@ use crate::{Error, Result, commands};
 /// working directory.
 #[derive(Subcommand, Debug)]
 pub(super) enum ProjectCommand {
-    /// Initialize a new `.trurlic/` directory in the current project.
+    /// Create an empty `.trurlic/` graph in the current directory.
+    ///
+    /// Run this in the project root. With `tracked`, run `git add .trurlic`
+    /// before `trurlic check` and commit the graph with the project.
+    /// With `shared`, the graph keeps its own history. In a git repository
+    /// create it at the top of the main worktree for all worktrees to use.
     Init {
         /// Whether the project's git versions `.trurlic/` (`tracked`) or
         /// `.trurlic/` stays out of it (`shared`).

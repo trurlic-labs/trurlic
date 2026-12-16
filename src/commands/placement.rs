@@ -63,22 +63,9 @@ fn main_worktree(graph: &Path, worktrees: Vec<Worktree>) -> Result<MainWorktree>
     }
     let main_graph = worktree_graph(&main.path)?;
     if main_graph.as_deref() == Some(graph) {
-        let mut others = Vec::new();
-        for worktree in worktrees.filter(|w| !w.prunable && w.head != Head::Bare) {
-            if let Some(other) = worktree_graph(&worktree.path)?
-                && other != graph
-            {
-                others.push(LinkedGraph {
-                    graph: other,
-                    worktree: worktree.path,
-                    branch: match worktree.head {
-                        Head::Branch(branch) => Some(branch),
-                        Head::Detached | Head::Bare => None,
-                    },
-                });
-            }
-        }
-        return Ok(MainWorktree::Here { linked: others });
+        return Ok(MainWorktree::Here {
+            linked: linked_graphs(graph, worktrees)?,
+        });
     }
     let shared = match main_graph {
         // clone: `Store::at` keeps the path it is given and gives none
@@ -92,4 +79,32 @@ fn main_worktree(graph: &Path, worktrees: Vec<Worktree>) -> Result<MainWorktree>
         top: main.path,
         shared,
     })
+}
+
+/// Worktrees git lists with a checkout it has not marked for pruning.
+pub(super) fn is_active(worktree: &Worktree) -> bool {
+    !worktree.prunable && worktree.head != Head::Bare
+}
+
+/// The graphs that hide `graph` in a linked worktree.
+fn linked_graphs(
+    graph: &Path,
+    worktrees: impl Iterator<Item = Worktree>,
+) -> Result<Vec<LinkedGraph>> {
+    let mut others = Vec::new();
+    for worktree in worktrees.filter(is_active) {
+        if let Some(other) = worktree_graph(&worktree.path)?
+            && other != graph
+        {
+            others.push(LinkedGraph {
+                graph: other,
+                worktree: worktree.path,
+                branch: match worktree.head {
+                    Head::Branch(branch) => Some(branch),
+                    Head::Detached | Head::Bare => None,
+                },
+            });
+        }
+    }
+    Ok(others)
 }

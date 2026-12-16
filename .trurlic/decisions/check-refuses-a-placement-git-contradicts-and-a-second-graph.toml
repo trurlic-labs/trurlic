@@ -1,6 +1,6 @@
 component = "store"
 choice = "check fails on a placement that git contradicts and on a second graph beside a shared one, and the store judges both from facts that commands gather"
-reason = "The placement says how the graph is found and versioned, and a contradiction breaks it without a message. A tracked graph needs a work tree, at least one file in the index, and no file that an ignore rule matches. A shared graph has no file in the index, and in a work tree it is at the top of the main worktree. ProjectState::placement_issues is pure over PlacementFacts, so each rule is a unit test without a repository. The store runs no git command on the project's repository, and only check gathers the facts, so status and the reads start no git process for the placement."
+reason = "A tracked graph needs a work tree, at least one graph file in the index and no ignored graph file. A shared graph in a work tree belongs at the top of the main worktree. The project's index must hold nothing at or under its path. A gitlink versions the repository itself. An indexed file absent on disk can return on checkout. Neither is found by intersecting the index with the files loaded from disk. ProjectState::placement_issues judges the facts without running git. Among the reads only check gathers them, so status and brief start no git process for placement."
 alternatives = [
     "Warn and pass: a contradicted placement breaks how the graph is found or versioned, and no other check reports it",
     "Make placement faults validation issues: every read and every write would start a git process",
@@ -8,8 +8,8 @@ alternatives = [
     "Require every file tracked: a decision written and checked before git add would fail check",
 ]
 status = "accepted"
-accepted_via = "elicitation"
-origin = "decision cleanup"
+accepted_via = "ui"
+origin = "Starting Trurlic in an existing project"
 created = "2026-11-24T03:00:00Z"
 anchors = [
     { file = "src/commands/placement.rs", symbol = "facts" },

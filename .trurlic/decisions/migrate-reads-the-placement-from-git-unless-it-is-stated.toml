@@ -1,13 +1,13 @@
 component = "commands"
 choice = "migrate reads the placement from git only for a store before format 0.5 when --placement does not state it, and refuses --placement for a later store"
-reason = "A store before 0.5 has no placement, and 0.5 requires one. migrate runs git ls-files in the directory that contains .trurlic/, never inside it, because inside a graph with its own repository git reports that repository. All files tracked is tracked, and no file tracked is shared. A mix, or a directory that is no work tree, is Error::PlacementUnknown, and migrate writes nothing. A store of 0.5 or later states its placement, so migrate runs no git, and --placement is Error::PlacementStated."
+reason = "A store before format 0.5 has no placement. Unless the owner supplies one, migrate runs git ls-files in the directory that holds the graph. Inside it, git could report the graph's own repository. All graph files tracked means tracked. Only an empty index at and under the graph's path means shared. A gitlink or files still in the index but absent on disk would make check refuse shared. A partial match, unrelated entries alone or no work tree leaves the placement unknown and migrate writes nothing. From format 0.5 the graph states its placement, so migrate runs no git and refuses --placement."
 alternatives = [
     "Default to tracked when git cannot tell: a guess sets how the graph is versioned",
     "Read the placement from git for every store and let --placement override the stated placement: a store that states its placement is refused for a mix that git reports",
 ]
 status = "accepted"
-accepted_via = "elicitation"
-origin = "decision cleanup"
+accepted_via = "ui"
+origin = "Starting Trurlic in an existing project"
 created = "2026-11-24T01:30:00Z"
 anchors = [
     { file = "src/commands/migrate.rs", symbol = "migrate" },

@@ -1,6 +1,6 @@
 component = "commands"
 choice = "init requires --placement tracked or shared with no default, and refuses before it writes any placement that check would refuse"
-reason = "The placement states whether the project's git versions .trurlic/, so a default is wrong for one of the two cases. Project.placement has no default, so a load refuses a project.toml without it. init refuses a tracked graph outside a work tree or under an ignore rule, naming the rule's file, line and pattern as git check-ignore gives them, so the owner knows the line to remove, the one a shared init left included. It refuses a shared graph in a work tree off the main worktree's top, because linked worktrees look for it only there."
+reason = "The owner chooses whether git versions the graph. Project.placement has no default. A tracked graph needs a work tree where git ignores neither project.toml nor the graph's .gitignore, so a clone also leaves .state/ out. An ignore refusal names the file, line and pattern git reports. A shared graph in a work tree belongs at the top of the main worktree, where linked worktrees look for it. A graph in a linked worktree would hide it there. Before writing the common exclusion, init checks the main and active linked checkouts for index entries at or under .trurlic, even if the files disappeared. The exclusion must take effect before creation, or git add --all can stage the whole graph as a gitlink."
 alternatives = [
     "Default to tracked: trurlic chooses how the graph is versioned without the owner",
     "Detect it from git at init: a new graph has no files whose tracking git can report",
@@ -8,10 +8,12 @@ alternatives = [
 ]
 status = "accepted"
 accepted_via = "ui"
-origin = "a shared init excludes its graph from the project's git before it makes it"
+origin = "Starting Trurlic in an existing project"
 created = "2026-11-24T03:00:00Z"
 anchors = [
     { file = "src/cli/project.rs", symbol = "PlacementArg" },
+    { file = "src/commands/init.rs", symbol = "check_untracked" },
+    { file = "src/commands/init.rs", symbol = "ignore_file" },
     { file = "src/commands/init.rs", symbol = "init" },
     { file = "src/commands/init.rs", symbol = "shared_exclude" },
     { file = "src/commands/init.rs", symbol = "tracked_allowed" },

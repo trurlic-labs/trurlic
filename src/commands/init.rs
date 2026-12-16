@@ -12,9 +12,12 @@ use std::io::{self, Write};
 use std::path::{Path, PathBuf};
 
 use crate::console::out;
-use crate::discovery::{discover, same_dir};
-use crate::git::{self, Head};
-use crate::store::{PROJECT_FILE, Placement, ReadFailure, STORE_DIR, Store, read_regular};
+use crate::discovery::{discover, same_dir, worktree_graph};
+use crate::git::{self, DotGit, Head};
+use crate::store::{
+    GITIGNORE, PROJECT_FILE, Placement, ReadFailure, STORE_DIR, Store, read_regular, stage_init,
+    visible,
+};
 use crate::{Error, Result};
 
 /// The `info/exclude` entry of a shared graph, anchored at the top of the
@@ -29,19 +32,13 @@ const MAX_IGNORE_FILE_BYTES: usize = 1 << 20;
 pub(crate) fn init(cwd: &Path, placement: Placement) -> Result<()> {
     let dir = cwd.canonicalize().map_err(Error::io(cwd))?;
     check_no_graph_serves(&dir)?;
-    let in_work_tree = git::toplevel(&dir)?.is_some();
+    let top = git::toplevel(&dir)?;
     let exclude = match placement {
         Placement::Tracked => {
-            tracked_allowed(&dir, in_work_tree)?;
+            tracked_allowed(&dir, top.as_deref())?;
             None
         }
-        // Before the graph: a stop after it would leave a graph git sees,
-        // and a line no graph follows excludes nothing.
-        Placement::Shared if in_work_tree => {
-            let path = shared_exclude(&dir)?;
-            exclude_graph(&path)?;
-            Some(path)
-        }
+        Placement::Shared if top.is_some() => Some(shared_exclude(&dir)?),
         Placement::Shared => None,
     };
     let name = dir
@@ -51,8 +48,8 @@ pub(crate) fn init(cwd: &Path, placement: Placement) -> Result<()> {
     Store::create(&dir, name, placement)?;
     match (placement, exclude) {
         (Placement::Tracked, _) => out!(
-            "Initialized .trurlic/ (tracked), its .state/ ignored by .trurlic/.gitignore: \
-             commit it with the project"
+            "Initialized .trurlic/ (tracked). Run `git add .trurlic` before `trurlic check` \
+             and commit the graph with the project."
         ),
         (Placement::Shared, None) => {
             out!("Initialized .trurlic/ (shared), its history in .trurlic/.git")
@@ -60,65 +57,123 @@ pub(crate) fn init(cwd: &Path, placement: Placement) -> Result<()> {
         (Placement::Shared, Some(path)) => out!(
             "Initialized .trurlic/ (shared), its history in .trurlic/.git: kept out of the \
              project's git by {}",
-            path.display()
+            visible(&path.to_string_lossy())
         ),
+    }
+}
+
+/// Git skips a symlink at `.gitignore` but waits on a FIFO there.
+/// The file can still change before git opens it.
+fn ignore_file(dir: &Path) -> Result<Option<&'static str>> {
+    let path = dir.join(GITIGNORE);
+    match fs::symlink_metadata(&path) {
+        Ok(found) if found.is_file() => Ok(Some(GITIGNORE)),
+        Ok(found) if found.is_symlink() => Ok(None),
+        Ok(_) => Err(Error::NotAFile { path }),
+        Err(e) if e.kind() == io::ErrorKind::NotFound => Ok(None),
+        Err(source) => Err(Error::Io { path, source }),
     }
 }
 
 /// Refuse a graph in `dir` where discovery finds one already, which it
 /// names: a graph above, or the main worktree's shared graph that serves
 /// this linked worktree. Every call from `dir` would read the nearer graph
-/// and none of that one's decisions. A `.trurlic` in `dir` itself is left
-/// to [`Store::create`], which refuses it as existing.
+/// and none of that one's decisions. Refuse even a local directory before
+/// a shared init can hide it from git.
 fn check_no_graph_serves(dir: &Path) -> Result<()> {
     match discover(dir) {
-        Ok(graph) if graph.root() != dir.join(STORE_DIR) => Err(Error::GraphServes {
+        Ok(graph) if graph.root() == dir.join(STORE_DIR) => {
+            Err(Error::StoreExists(graph.root().to_path_buf()))
+        }
+        Ok(graph) => Err(Error::GraphServes {
             graph: graph.root().to_path_buf(),
         }),
-        Ok(_) | Err(Error::StoreNotFound(_)) => Ok(()),
+        Err(Error::StoreNotFound(_)) => Ok(()),
         Err(e) => Err(e),
     }
 }
 
 /// Refuse a tracked graph in `dir` that no git can version: no work tree
 /// holds `dir`, or an ignore rule matches the graph.
-fn tracked_allowed(dir: &Path, in_work_tree: bool) -> Result<()> {
-    if !in_work_tree {
+fn tracked_allowed(dir: &Path, top: Option<&Path>) -> Result<()> {
+    let Some(top) = top else {
         return Err(Error::NoWorkTree {
             dir: dir.to_path_buf(),
         });
+    };
+    for ancestor in dir.ancestors().take_while(|path| path.starts_with(top)) {
+        ignore_file(ancestor)?;
     }
-    let project = Path::new(STORE_DIR).join(PROJECT_FILE);
-    match git::ignoring_rule(dir, &project)? {
-        Some(rule) => Err(Error::GraphIgnored {
-            graph: dir.join(STORE_DIR),
-            rule,
-        }),
-        None => Ok(()),
-    }
-}
-
-/// The `info/exclude` that keeps a shared graph in `dir` out of git,
-/// refused unless `dir` is the top of the main worktree.
-fn shared_exclude(dir: &Path) -> Result<PathBuf> {
-    match git::worktrees(dir)?.into_iter().next() {
-        Some(main) if main.head != Head::Bare => {
-            if !same_dir(&main.path, dir) {
-                return Err(Error::SharedOffMain {
-                    dir: dir.to_path_buf(),
-                    main: main.path,
-                });
-            }
-        }
-        // A bare repository lists itself first, and only a bare one lists
-        // nothing.
-        Some(_) | None => {
-            return Err(Error::SharedInBare {
-                dir: dir.to_path_buf(),
+    for file in [PROJECT_FILE, GITIGNORE] {
+        let path = Path::new(STORE_DIR).join(file);
+        if let Some(rule) = git::ignoring_rule(dir, &path)? {
+            return Err(Error::GraphIgnored {
+                path: dir.join(path),
+                rule,
             });
         }
     }
-    Ok(git::common_dir(dir)?.join("info").join("exclude"))
+    Ok(())
+}
+
+/// Exclude the graph before creating it, so even a stop after the rename
+/// leaves a graph that git ignores.
+fn shared_exclude(dir: &Path) -> Result<PathBuf> {
+    let mut worktrees = git::worktrees(dir)?.into_iter();
+    let Some(main) = worktrees.next().filter(|main| main.head != Head::Bare) else {
+        return Err(Error::SharedInBare {
+            dir: dir.to_path_buf(),
+        });
+    };
+    if !same_dir(&main.path, dir) {
+        return Err(Error::SharedOffMain {
+            dir: dir.to_path_buf(),
+            main: main.path,
+        });
+    }
+    check_untracked(dir)?;
+    for linked in worktrees.filter(super::placement::is_active) {
+        if let Some(graph) = worktree_graph(&linked.path)? {
+            return Err(Error::LinkedGraph { graph });
+        }
+        // A locked worktree can be offline. Never ask a parent repository
+        // for its index when the worktree has no checkout here.
+        if git::dot_git_in(&linked.path)? != DotGit::Absent {
+            check_untracked(&linked.path)?;
+        }
+    }
+    let ignore = ignore_file(dir)?;
+    let exclude = git::common_dir(dir)?.join("info").join("exclude");
+    exclude_graph(&exclude)?;
+    if !probe_exclusion(dir, ignore)? {
+        return Err(Error::SharedNotIgnored { exclude });
+    }
+    Ok(exclude)
+}
+
+/// The common exclude file applies even in a checkout where the indexed
+/// graph has disappeared from disk.
+fn check_untracked(dir: &Path) -> Result<()> {
+    if let Some(path) = git::tracked(dir, Path::new(STORE_DIR))?.into_iter().next() {
+        return Err(Error::SharedTracked {
+            path,
+            worktree: dir.to_path_buf(),
+        });
+    }
+    Ok(())
+}
+
+/// Probe with a real directory before placing the graph. For a missing
+/// `.trurlic/`, `git check-ignore` can match a rule on its contents even
+/// when a negation exposes the directory itself.
+fn probe_exclusion(dir: &Path, ignore: Option<&str>) -> Result<bool> {
+    let probe = stage_init(dir)?;
+    let graph = probe.join(STORE_DIR);
+    let ignored = fs::create_dir(&graph)
+        .map_err(Error::io(&graph))
+        .and_then(|()| git::ignores_directory(&probe, STORE_DIR, ignore));
+    fs::remove_dir_all(&probe).map_err(Error::io(&probe))?;
+    ignored
 }
 
 /// Append [`SHARED_ENTRY`] as a line of the `info/exclude` at `path`,
