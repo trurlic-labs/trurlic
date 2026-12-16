@@ -1,15 +1,16 @@
 component = "tools"
-choice = "After it releases the lock, apply lists the accepted decisions a batch changed, the anchors it gave that other decisions have or that git ignores, and the likely duplicates"
-reason = "An agent records a design before it reads every decision on its code, so the result names what the batch shares with the graph. The handler reads the graph after the lock, so a slow lookup blocks no other writer. An anchor is shared when another decision already has the same file and symbol. An anchor on a path git ignores only warns, as no clone holds it: a file at or below an ignored place, and a directory whose files git ignores, which resolves nowhere. The walk's own ignore listing judges both, so the warning says what check then says, one process and none when the batch gives no anchor. Likely duplicates are the three nearest decisions of each decision whose choice or reason the batch wrote. The lists fill the room the result leaves, in that order, and count what they leave out."
+choice = "After releasing the lock, apply lists accepted decisions changed, shared anchors, likely duplicates and Git-ignored paths of newly assigned anchors and named tests."
+reason = "An ignored file can enforce a local decision. Other checkouts may lack it, whether the decision names it as an anchor or as a test. Warn once per new reference and allow the write. A directory with only ignored files resolves nowhere. Use the walk's ignore listing once after the lock so other writers never wait on Git. Skip it when no new anchor or test needs checking. Compare the final decision with its original, including across renames. Only ordinary anchors participate in shared-anchor collisions by exact file and symbol. Likely duplicates are the three nearest decisions for each choice or reason written. Fit the lists in order and count omissions."
 alternatives = [
     "Collide by reach, a directory or a file above another anchor: every new decision of an area would list every decision of it",
     "Resolve each anchor to its symbol, so two spellings of one symbol collide: every write would read the code tree",
     "Look for duplicates in Writer::apply: store would import lint, and the lookup would keep the lock past LOCK_TIMEOUT",
     "Refuse an anchor on a path git ignores: a local, ignored file can be a real anchor in a shared graph, which serves one machine",
+    "Report ignored anchors alone. A decision can name a tracked implementation but rely entirely on a test local to one checkout.",
 ]
 status = "accepted"
 accepted_via = "ui"
-origin = "an anchor's verdict agrees across checkouts"
+origin = "Starting Trurlic in an existing project"
 created = "2026-12-03T10:42:05.212719431Z"
 anchors = [
     { file = "src/store/apply/edit.rs", symbol = "Edit::given_anchors" },

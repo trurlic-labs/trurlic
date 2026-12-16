@@ -2,8 +2,8 @@
 //! beside what it did: each anchor it gave a decision that another
 //! decision holds spelled alike, the likely duplicates of each choice or
 //! reason it wrote, each accepted decision whose text it changed, and each
-//! anchor it gave on a path git ignores, which no clone and no other
-//! worktree holds. The anchors are compared as spelled, never resolved: a
+//! new anchor or named test on a path git ignores. Other checkouts may
+//! lack it. The anchors are compared as spelled, never resolved: a
 //! write reads no code tree, so two spellings of one symbol never collide.
 //! They are looked for in the graph the write left, its lock released:
 //! warnings, never refusals.
@@ -11,7 +11,7 @@
 use std::collections::{BTreeMap, BTreeSet};
 
 use crate::sources::IgnoredPath;
-use crate::store::{Anchor, Done, Field, OpKind, ProjectState};
+use crate::store::{Anchor, Done, Field, GivenAnchors, OpKind, ProjectState};
 use crate::tools::spec::output::{Count, Items, Nested, Str, Tag, Texts};
 use crate::tools::spec::{Output, Shown};
 
@@ -95,8 +95,7 @@ pub(crate) struct SharedAnchor {
     pub(crate) more_with: usize,
 }
 
-/// An anchor the batch gave a decision on a path git ignores in the
-/// calling tree.
+/// A new anchor or named test on a path git ignores in the calling tree.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub(crate) struct IgnoredAnchor {
     /// Its name after the batch.
@@ -111,14 +110,14 @@ pub(crate) struct IgnoredAnchor {
 /// ignore rules make of those anchors' paths, every one listed.
 pub(super) fn found(
     ops: &[Done],
-    given: &BTreeMap<String, BTreeSet<Anchor>>,
+    given: &GivenAnchors,
     state: &ProjectState,
     ignored: &BTreeMap<&str, IgnoredPath>,
 ) -> Collisions {
     let written = written(ops);
     Collisions {
         accepted_changed: accepted_changed(ops, &written, state),
-        shared_anchors: shared_anchors(&written, given, state),
+        shared_anchors: shared_anchors(&written, &given.anchors, state),
         likely_duplicates: likely_duplicates(&written, state),
         ignored_anchors: ignored_anchors(&written, given, ignored),
         ..Collisions::default()
@@ -258,16 +257,17 @@ fn shared_anchors(
     shared
 }
 
-/// Each anchor of `given` that the batch gave a decision of `written` on a
-/// path of `ignored`, in the order of the ops.
+/// Each new reference to an ignored path in op order, a decision's
+/// anchors before its test.
 fn ignored_anchors(
     written: &[Written],
-    given: &BTreeMap<String, BTreeSet<Anchor>>,
+    given: &GivenAnchors,
     ignored: &BTreeMap<&str, IgnoredPath>,
 ) -> Vec<IgnoredAnchor> {
     let mut found = Vec::new();
     for held in written {
-        for anchor in given.get(&held.name).into_iter().flatten() {
+        let anchors = given.anchors.get(&held.name).into_iter().flatten();
+        for anchor in anchors.chain(given.tests.get(&held.name)) {
             let Some(&path) = ignored.get(anchor.file()) else {
                 continue;
             };
@@ -381,14 +381,13 @@ fn declare_ignored(fields: &mut Shown<'_, Collisions>) {
     let ignored = Items {
         item: Nested::<IgnoredAnchor>::new(),
     };
-    let about = "Each anchor a decision a record, a revise or a merge of the batch wrote \
-                 holds after the batch and lacked before it, whose path git's ignore rules \
-                 keep out of every commit, as the walk of this tree judges them, in the order \
-                 of the ops.";
+    let about = "New anchors and named tests (`proof.test`) on paths Git ignores in this \
+                 checkout. A record, revision or merge lists each reference once per decision, \
+                 in op order, comparing the end of the batch with its start.";
     fields.optional("ignored_anchors", about, &ignored, |found| {
         (!found.ignored_anchors.is_empty()).then_some(&found.ignored_anchors)
     });
-    let more = "Anchors on paths git ignores not listed.";
+    let more = "References to ignored paths omitted from the list.";
     fields.optional("more_ignored_anchors", more, &Count, |found| {
         (found.more_ignored_anchors > 0).then_some(&found.more_ignored_anchors)
     });
@@ -432,15 +431,13 @@ impl Output for AcceptedChange {
 
 impl Output for IgnoredAnchor {
     fn declare(fields: &mut Shown<'_, Self>) {
-        let decision = "The decision the batch gave the anchor, by its name after the batch.";
+        let decision = "The decision by its name after the batch.";
         fields.required("decision", decision, &Str, |ignored| &ignored.decision);
-        let anchor = "The anchor, `file` or `file::symbol`.";
+        let anchor = "The anchor or named test, `file` or `file::symbol`.";
         fields.required("anchor", anchor, &Str, |ignored| &ignored.anchor);
-        let path = "`file`: its path is a file at or below a place git ignores, which no \
-                    clone holds and only the worktree that made it does: `check` in another \
-                    worktree calls the anchor pending while one holds the file, and stale once \
-                    none does. `directory`: its path is a directory whose files git ignores, so \
-                    it holds no file the walk reaches and the anchor resolves in no tree.";
+        let path = "`file` means Git ignores the file or a directory above it. Other checkouts \
+                    may lack it. Run `trurlic check` there. `directory` means Git ignores all \
+                    files the walk would reach, so the reference cannot resolve here.";
         fields.required("path", path, &IGNORED_PATH, |ignored| &ignored.path);
     }
 }
@@ -504,18 +501,21 @@ mod tests {
     }
 
     /// Each decision named, with the anchors spelled beside it.
-    fn anchored(decisions: &[(&str, &[&str])]) -> BTreeMap<String, BTreeSet<Anchor>> {
-        let anchored = decisions
+    fn anchored(decisions: &[(&str, &[&str])]) -> GivenAnchors {
+        let anchors = decisions
             .iter()
             .map(|&(name, spelled)| (name.into(), anchors(spelled)));
-        anchored.collect()
+        GivenAnchors {
+            anchors: anchors.collect(),
+            ..GivenAnchors::default()
+        }
     }
 
     /// A state of project-wide decisions, each holding the anchors spelled
     /// beside it.
     fn holding(decisions: &[(&str, &[&str])]) -> ProjectState {
         let mut state = empty_state();
-        for (name, anchors) in anchored(decisions) {
+        for (name, anchors) in anchored(decisions).anchors {
             let mut decision = sample_decision("project");
             decision.anchors = anchors;
             state.decisions.insert(name, decision);
@@ -700,7 +700,7 @@ mod tests {
             revise("moved", &[Field::Anchors]),
         ];
 
-        let found = found(&ops, &BTreeMap::new(), &state, &BTreeMap::new());
+        let found = found(&ops, &GivenAnchors::default(), &state, &BTreeMap::new());
 
         let changed = AcceptedChange {
             decision: "revised".into(),
@@ -743,7 +743,7 @@ mod tests {
             merge("never"),
         ];
 
-        let found = found(&ops, &BTreeMap::new(), &state, &BTreeMap::new());
+        let found = found(&ops, &GivenAnchors::default(), &state, &BTreeMap::new());
 
         let changed = |decision: &str, change: Change| AcceptedChange {
             decision: decision.into(),

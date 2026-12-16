@@ -1330,7 +1330,7 @@ mod tests {
             ("expire".to_owned(), files(&["src/lib.rs"])),
             ("signing".to_owned(), files(&["src/c.rs", "src/d.rs"])),
         ]);
-        assert_eq!(applied.given, expected);
+        assert_eq!(applied.given.anchors, expected);
     }
 
     #[test]

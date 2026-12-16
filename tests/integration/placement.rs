@@ -94,11 +94,15 @@ impl Trees {
         trurlic_ok(&self.main, &["fmt"]);
     }
 
-    fn add_linked(&self) {
+    fn link_at_head(&self) {
         git(
             &self.main,
             &["worktree", "add", "--quiet", "-b", "feature", "../linked"],
         );
+    }
+
+    fn add_linked(&self) {
+        self.link_at_head();
         fs::write(self.linked.join("src/branch.rs"), "").unwrap();
         git(&self.linked, &["add", "src/branch.rs"]);
         git(&self.linked, &["commit", "--quiet", "-m", "branch"]);
@@ -416,6 +420,50 @@ fn an_anchor_on_a_file_git_ignores_is_pending_where_another_worktree_holds_it() 
     assert_eq!(code, Some(0), "{stderr}");
     assert_eq!(stderr, pending);
     assert_eq!(checked(&main).0, Some(0));
+}
+
+/// At the same HEAD, a shared graph can anchor a skill kept out of the
+/// project's git. The commit gate must find it in either checkout too.
+#[test]
+fn a_shared_skill_anchor_is_pending_only_in_the_checkout_without_the_skill() {
+    let trees = Trees::repository();
+    fs::write(trees.main.join(".git/info/exclude"), "/.claude/\n").unwrap();
+    trurlic_ok(&trees.main, &["init", "--placement", "shared"]);
+    trees.link_at_head();
+    let skill = ".claude/skills/auth/SKILL.md";
+    let anchor = format!("anchors = [\n    {{ file = \"{skill}\" }},\n]\n");
+    fs::write(
+        trees.graph().join("decisions/login.toml"),
+        decision("project", "Login", &anchor),
+    )
+    .unwrap();
+    accept_in_history(&trees.graph());
+    for dir in [&trees.main, &trees.linked] {
+        fs::create_dir_all(dir.join(".claude/skills/auth")).unwrap();
+        fs::write(dir.join("src/lib.rs"), "pub fn login() {}\n").unwrap();
+        git(dir, &["add", "src/lib.rs"]);
+    }
+
+    for (here, there) in [(&trees.main, &trees.linked), (&trees.linked, &trees.main)] {
+        fs::write(here.join(skill), "# Login\n").unwrap();
+        let (code, _, pending) = checked(there);
+        assert_eq!(code, Some(0), "{pending}");
+        assert!(
+            pending.contains(&format!("anchor `{skill}` of `login` is pending")),
+            "{pending}"
+        );
+        let staged = trurlic(there)
+            .args(["hook", "pre-commit"])
+            .output()
+            .unwrap();
+        let report = String::from_utf8(staged.stderr).unwrap();
+        assert!(
+            staged.status.success() && report.contains(&pending),
+            "{report}"
+        );
+        assert_eq!(checked(here).2, "");
+        fs::remove_file(here.join(skill)).unwrap();
+    }
 }
 
 /// A deletion the calling tree committed is never hidden by a worktree

@@ -383,11 +383,13 @@ fn a_likely_duplicate_warns_over_both_surfaces() {
     );
 }
 
+const LOCAL_TEST: &str = ".claude/skills/auth/tests.rs";
+
 /// Four accepted decisions, each with a reason of its own: `sign-tokens`
 /// on `src/auth.rs::sign`, `rotate-keys` on `src/keys.rs`, `log-access` on
 /// `src/log.rs` and `expire-sessions` on `src/session.rs`; git ignores
 /// `gen/`, which holds `gen/keys.rs`, and `logs/run.log`, all `logs/`
-/// holds.
+/// holds. A local exclude rule keeps the test out of other checkouts.
 fn accepted_four() -> Project {
     let project = Project::init();
     for (name, choice, reason, anchor) in [
@@ -426,21 +428,22 @@ fn accepted_four() -> Project {
     project.source(".gitignore", "gen/\n*.log\n");
     project.source("gen/keys.rs", "");
     project.source("logs/run.log", "");
+    project.source(".git/info/exclude", "/.claude/\n");
+    project.source(LOCAL_TEST, "#[test] fn rejects_forgery() {}\n");
     project.run_ok(&["fmt"]);
     project
 }
 
-/// A batch with one collision of each kind on [`accepted_four`]: a record
-/// on the symbol `sign-tokens` holds, a revision of that accepted
-/// decision's choice, a record restating `rotate-keys` on a file of its
-/// own, on a file git ignores and on a directory whose files it ignores,
-/// and a remove and a merge of the other two accepted decisions.
+/// A batch on [`accepted_four`] that shares a symbol, names a local test
+/// and restates `rotate-keys` on a new set of anchors. The other ops
+/// revise, remove and merge accepted decisions.
 fn colliding() -> Value {
     json!({ "origin": "token checks", "ops": [
         {
             "op": "record", "name": "verify-tokens", "component": "project",
             "choice": "Verify every token before use", "reason": "A forged token is refused early",
             "alternatives": ["Trust the caller: rejected"],
+            "proof": { "test": { "file": LOCAL_TEST, "symbol": "rejects_forgery" } },
             "anchors": [
                 { "file": "src/auth.rs", "symbol": "sign" },
                 { "file": "src/auth.rs", "symbol": "verify" },
@@ -460,11 +463,8 @@ fn colliding() -> Value {
     ]})
 }
 
-/// `apply` lists one collision of each kind, over MCP as JSON and from a
-/// file as warnings on stderr: an anchor another decision holds spelled
-/// alike, an accepted decision revised, removed and merged, a likely
-/// duplicate, and an anchor on a file git ignores and one on a directory
-/// whose files it ignores.
+/// `apply` lists each kind of collision, over MCP as JSON and from a
+/// file as warnings on stderr.
 #[test]
 fn the_collisions_of_a_batch_match_golden_over_both_surfaces() {
     let over_mcp = accepted_four();
@@ -493,6 +493,50 @@ fn the_collisions_of_a_batch_match_golden_over_both_surfaces() {
         String::from_utf8(output.stderr).unwrap()
     );
     assert_golden("apply_collisions.txt", &rendered);
+}
+
+#[test]
+fn a_local_test_warns_once_per_new_reference_and_never_as_a_shared_anchor() {
+    let project = accepted_four();
+    let (mut client, _) = McpClient::connect(&project);
+    let mut apply = |ops| client.call_tool("apply", json!({ "ops": ops }));
+    let test = json!({ "file": LOCAL_TEST, "symbol": "rejects_forgery" });
+    let warning = |name: &str| {
+        json!([{
+            "decision": name, "anchor": format!("{LOCAL_TEST}::rejects_forgery"), "path": "file",
+        }])
+    };
+    let mut both = record("both", "project", "Reject forged tokens");
+    both["anchors"] = json!([test]);
+    both["proof"] = json!({ "test": test });
+    let answer = apply(json!([
+        both,
+        record("guard", "project", "Check credentials before reading"),
+        record("fold", "project", "Validate the signature"),
+    ]));
+    assert_eq!(answer["collisions"]["ignored_anchors"], warning("both"));
+
+    let answer = apply(json!([
+        { "op": "revise", "name": "guard", "proof": { "test": test } },
+        { "op": "revise", "name": "fold", "proof": { "test": test } },
+        { "op": "merge", "survivor": "guard", "absorbed": "fold" },
+        { "op": "rename", "name": "guard", "to": "verify" },
+    ]));
+    assert_eq!(answer["collisions"]["ignored_anchors"], warning("verify"));
+    assert!(
+        answer["collisions"].get("shared_anchors").is_none(),
+        "{answer}"
+    );
+
+    let answer = apply(json!([
+        { "op": "remove_proof", "name": "verify" },
+        { "op": "rename", "name": "verify", "to": "verify-tokens" },
+        { "op": "revise", "name": "verify-tokens", "proof": { "test": test } },
+    ]));
+    assert!(
+        answer["collisions"].get("ignored_anchors").is_none(),
+        "{answer}"
+    );
 }
 
 fn input_schema<'a>(listed: &'a Value, name: &str) -> &'a Value {

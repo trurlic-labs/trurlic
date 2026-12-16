@@ -34,11 +34,16 @@ pub(crate) struct Applied {
     /// Each repair of an op with no `repairs` that the bar did not admit,
     /// in the order they were judged.
     pub(crate) left: Vec<LeftRepair>,
-    /// The anchors the batch gave each decision it gave one, by the
-    /// decision's name after the batch: those it holds after the batch and
-    /// lacked as the batch began. A decision the batch recorded began with
-    /// none.
-    pub(crate) given: BTreeMap<String, BTreeSet<Anchor>>,
+    pub(crate) given: GivenAnchors,
+}
+
+/// References each decision holds after the batch and lacked at its
+/// start, by its final name. Only ordinary anchors can be shared.
+#[derive(Debug, Clone, Default, PartialEq, Eq)]
+pub(crate) struct GivenAnchors {
+    pub(crate) anchors: BTreeMap<String, BTreeSet<Anchor>>,
+    /// A newly named test, unless the batch gave the same anchor too.
+    pub(crate) tests: BTreeMap<String, Anchor>,
 }
 
 /// An anchor a `repair_anchors` op replaced in a decision: `from` was held

@@ -25,10 +25,10 @@ mod write;
 
 pub(crate) use apply::Effect;
 pub(crate) use apply::{
-    AddComponent, AnchorInput, Answer, Answered, Applied, Batch, Done, Field, LeftRepair, ListEdit,
-    Merge, MergeExpects, Op, OpKind, PatternNote, Pending, Record, Refusal, Remove,
-    RemoveComponent, RemoveProof, Rename, Repair, RepairAnchors, Repaired, Revise, ReviseComponent,
-    Unanswered, Verdict, Warning, WarningName,
+    AddComponent, AnchorInput, Answer, Answered, Applied, Batch, Done, Field, GivenAnchors,
+    LeftRepair, ListEdit, Merge, MergeExpects, Op, OpKind, PatternNote, Pending, Record, Refusal,
+    Remove, RemoveComponent, RemoveProof, Rename, Repair, RepairAnchors, Repaired, Revise,
+    ReviseComponent, Unanswered, Verdict, Warning, WarningName,
 };
 #[cfg(test)]
 pub(crate) use apply::{WarnMatch, WarningKind};

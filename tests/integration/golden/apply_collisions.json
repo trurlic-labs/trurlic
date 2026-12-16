@@ -16,6 +16,11 @@
     ],
     "ignored_anchors": [
       {
+        "anchor": ".claude/skills/auth/tests.rs::rejects_forgery",
+        "decision": "verify-tokens",
+        "path": "file"
+      },
+      {
         "anchor": "gen/keys.rs",
         "decision": "rotate-keys-weekly",
         "path": "file"

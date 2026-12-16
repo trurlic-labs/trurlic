@@ -146,25 +146,24 @@ fn print_collisions(answer: &Answer) {
     print_ignored(found);
 }
 
-/// Print each anchor the batch gave on a path git ignores on stderr, with
-/// the count of those not listed.
+/// Print new references to ignored paths on stderr and count omissions.
 fn print_ignored(found: &Collisions) {
     for ignored in &found.ignored_anchors {
         let (decision, anchor) = (&ignored.decision, &ignored.anchor);
         match ignored.path {
             IgnoredPath::File => diag!(
-                "warning: `{decision}` anchors `{anchor}`, on a file git ignores: no clone holds \
-                 it, and `check` in another worktree calls it pending while this one holds it"
+                "warning: `{decision}` references `{anchor}`. Git ignores this path. Other \
+                 checkouts may lack it. Run `trurlic check` there."
             ),
             IgnoredPath::Directory => diag!(
-                "warning: `{decision}` anchors `{anchor}`, a directory whose files git ignores: \
-                 it holds no file the walk reaches, so it resolves in no tree"
+                "warning: `{decision}` references `{anchor}`. Git ignores every file the walk \
+                 would reach in this directory, so the reference cannot resolve here."
             ),
         }
     }
     if found.more_ignored_anchors > 0 {
         diag!(
-            "warning: and {} more anchor(s) on paths git ignores",
+            "warning: and {} more reference(s) to paths Git ignores",
             found.more_ignored_anchors
         );
     }

@@ -12,5 +12,6 @@ warning: `log-access` was accepted: its removal waits for the owner's answer
 warning: `expire-sessions` was accepted: its merge waits for the owner's answer
 warning: `verify-tokens` shares `src/auth.rs::sign` with `sign-tokens`
 warning: `rotate-keys-weekly` is a likely duplicate of `rotate-keys` (1.000000)
-warning: `rotate-keys-weekly` anchors `gen/keys.rs`, on a file git ignores: no clone holds it, and `check` in another worktree calls it pending while this one holds it
-warning: `rotate-keys-weekly` anchors `logs`, a directory whose files git ignores: it holds no file the walk reaches, so it resolves in no tree
+warning: `verify-tokens` references `.claude/skills/auth/tests.rs::rejects_forgery`. Git ignores this path. Other checkouts may lack it. Run `trurlic check` there.
+warning: `rotate-keys-weekly` references `gen/keys.rs`. Git ignores this path. Other checkouts may lack it. Run `trurlic check` there.
+warning: `rotate-keys-weekly` references `logs`. Git ignores every file the walk would reach in this directory, so the reference cannot resolve here.

@@ -40,9 +40,8 @@ impl Output for Answer {
             &answer.applied.ops
         });
         declare_warnings(fields);
-        let collisions = "What the batch shares with the graph it joined, and its anchors on \
-                          paths git ignores, looked for once it is written: warnings, never \
-                          refusals.";
+        let collisions = "Warnings after the write about changes to accepted decisions, \
+                          shared anchors, likely duplicates and references to ignored paths.";
         let kind = Nested::<Collisions>::new();
         fields.optional("collisions", collisions, &kind, |answer| {
             (!answer.collisions.is_empty()).then_some(&answer.collisions)
@@ -284,14 +283,12 @@ impl Output for Done {
 
 #[cfg(test)]
 mod tests {
-    use std::collections::BTreeMap;
-
     use super::*;
     use crate::budget::MAX_TOOL_RESULT_BYTES;
     use crate::store::limits::{
         MAX_ALTERNATIVE_BYTES, MAX_BATCH_OPS, MAX_LIST_ITEMS, MAX_NAME_BYTES, MAX_TEXT_FIELD_BYTES,
     };
-    use crate::store::{Anchor, WarnMatch, WarningKind};
+    use crate::store::{Anchor, GivenAnchors, WarnMatch, WarningKind};
     use crate::tools::apply::collisions::{
         AcceptedChange, Change, HOLDERS, IgnoredAnchor, SharedAnchor,
     };
@@ -318,7 +315,7 @@ mod tests {
     /// a batch gives thousands. The accepted decisions changed, one per op
     /// at most (revised, removed or merged), the repairs written and the
     /// stale anchors left take more still, and so does an anchor on a path
-    /// git ignores, one per anchor given. So these lists fill what room is
+    /// git ignores, one per anchor or test given. So these lists fill what room is
     /// left, in that order, and six counts of at most 20 digits, four in
     /// the collisions' object, count the others, about 270 bytes. About
     /// 24.4 KB of the 24 KiB: the room left holds no item of these lists,
@@ -417,7 +414,7 @@ mod tests {
             removed: usize::MAX,
             repaired: Vec::new(),
             left: Vec::new(),
-            given: BTreeMap::new(),
+            given: GivenAnchors::default(),
         };
         let anchor = || {
             let file = "f".repeat(MAX_ANCHOR_PATH_BYTES);
@@ -456,13 +453,14 @@ mod tests {
             anchor: anchor().to_string(),
             path: crate::sources::IgnoredPath::Directory,
         };
-        // Each op gives its decision a whole list of anchors.
+        // Each op gives its decision a whole list of anchors and a test.
         let given = MAX_BATCH_OPS * MAX_LIST_ITEMS;
+        let references = given + MAX_BATCH_OPS;
         let found = Collisions {
             accepted_changed: vec![changed; MAX_BATCH_OPS],
             shared_anchors: vec![shared; given],
             likely_duplicates: vec![warned; MAX_BATCH_OPS],
-            ignored_anchors: vec![ignored; given],
+            ignored_anchors: vec![ignored; references],
             ..Collisions::default()
         };
         // An op with no `repairs` repairs every decision that holds
@@ -487,7 +485,14 @@ mod tests {
         ];
         assert_eq!(
             accounted,
-            [MAX_BATCH_OPS, given, MAX_BATCH_OPS, given, repairs, repairs]
+            [
+                MAX_BATCH_OPS,
+                given,
+                MAX_BATCH_OPS,
+                references,
+                repairs,
+                repairs
+            ]
         );
     }
 

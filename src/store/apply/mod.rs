@@ -33,7 +33,7 @@ mod run;
 mod warning;
 
 pub(crate) use answer::{Answer, Answered, Effect, Unanswered, Verdict};
-pub(crate) use applied::{Applied, Done, LeftRepair, Pending, Repaired};
+pub(crate) use applied::{Applied, Done, GivenAnchors, LeftRepair, Pending, Repaired};
 pub(crate) use ops::{
     AddComponent, AnchorInput, Batch, Field, ListEdit, Merge, MergeExpects, Op, OpKind, Record,
     Remove, RemoveComponent, RemoveProof, Rename, Repair, RepairAnchors, Revise, ReviseComponent,
