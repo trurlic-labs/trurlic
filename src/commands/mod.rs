@@ -15,7 +15,7 @@ mod status;
 mod ui;
 
 pub(crate) use accept::accept;
-pub(crate) use apply::apply;
+pub(crate) use apply::{apply, apply_schema};
 pub(crate) use brief::{BriefFlags, brief};
 pub(crate) use check::{check, check_decision};
 pub(crate) use fmt::fmt;

@@ -495,6 +495,28 @@ fn the_collisions_of_a_batch_match_golden_over_both_surfaces() {
     assert_golden("apply_collisions.txt", &rendered);
 }
 
+fn input_schema<'a>(listed: &'a Value, name: &str) -> &'a Value {
+    let tool = listed["tools"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .find(|tool| tool["name"] == name)
+        .unwrap();
+    &tool["inputSchema"]
+}
+
+#[test]
+fn apply_schema_prints_the_tool_s_input_schema_without_a_graph() {
+    let project = Project::without_store();
+    let (mut client, _) = McpClient::connect(&project);
+    let listed = client.request("tools/list", json!({}));
+
+    let output = project.run_ok(&["apply", "--schema"]);
+
+    let schema: Value = serde_json::from_slice(&output.stdout).unwrap();
+    assert_eq!(&schema, input_schema(&listed, "apply"));
+}
+
 /// `--section` takes exactly the sections the tool's schema lists: each
 /// one prints what the call returns, and any other is refused naming them.
 #[test]
@@ -502,13 +524,8 @@ fn the_section_flag_takes_the_tools_sections() {
     let project = Project::init();
     let (mut client, _) = McpClient::connect(&project);
     let listed = client.request("tools/list", json!({}));
-    let status = listed["tools"]
-        .as_array()
-        .unwrap()
-        .iter()
-        .find(|tool| tool["name"] == "status")
-        .unwrap();
-    let sections: Vec<&str> = status["inputSchema"]["properties"]["section"]["enum"]
+    let schema = input_schema(&listed, "status");
+    let sections: Vec<&str> = schema["properties"]["section"]["enum"]
         .as_array()
         .unwrap()
         .iter()

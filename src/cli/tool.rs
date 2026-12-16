@@ -15,18 +15,22 @@ use crate::{Error, commands};
 /// no tool returns.
 #[derive(Subcommand, Debug)]
 pub(super) enum ToolCommand {
-    /// Print, as JSON, the decisions that bind files, or those of one
-    /// component, those that ask the owner first first, paged within the
-    /// result budget.
+    /// List decisions for files or one component in pages of JSON,
+    /// starting with those that ask the owner first.
     Brief(BriefCommand),
 
     /// Apply a batch of ops to the graph, all or none, in one commit.
     ///
     /// The file holds the JSON object the `apply` tool takes: `ops`, and an
     /// optional `origin`.
+    #[command(group(clap::ArgGroup::new("batch").args(["file", "schema"]).required(true)))]
     Apply {
         /// The batch file, or `-` for stdin.
-        file: PathBuf,
+        file: Option<PathBuf>,
+
+        /// Print the batch's JSON Schema without reading a batch or a graph.
+        #[arg(long, conflicts_with = "json")]
+        schema: bool,
 
         /// Print the tool's JSON result instead of a line per op.
         #[arg(long)]
@@ -340,7 +344,13 @@ pub(super) fn run_tool(command: ToolCommand) -> std::result::Result<(), ToolErro
                 false => commands::ReviewFormat::Fitted(format(json)),
             },
         ),
-        ToolCommand::Apply { file, json } => commands::apply(&cwd, &file, format(json)),
+        // The required group admits no missing file except with --schema.
+        ToolCommand::Apply { file: None, .. } => Ok(commands::apply_schema()?),
+        ToolCommand::Apply {
+            file: Some(file),
+            json,
+            ..
+        } => commands::apply(&cwd, &file, format(json)),
         ToolCommand::Accept {
             names,
             origin,

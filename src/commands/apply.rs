@@ -10,11 +10,16 @@ use crate::console::{diag, out};
 use crate::sources::IgnoredPath;
 use crate::store::{Applied, Done, Field, OpKind, Warning};
 use crate::tools::{
-    APPLY, AcceptedChange, Answer, Change, Collisions, Duplicates, PAIRS_MORE, SharedAnchor,
+    APPLY, AcceptedChange, Answer, Change, Collisions, Duplicates, PAIRS_MORE, SharedAnchor, Tool,
     ToolError,
 };
 
 use super::{Format, answer};
+
+/// The batch format of this binary, available before `init` and without MCP.
+pub(crate) fn apply_schema() -> Result<()> {
+    out!("{}", Value::Object(APPLY.input_schema()))
+}
 
 /// `trurlic apply <file>`: the `apply` tool on the batch `file` holds, the
 /// JSON object the tool takes as its arguments, or on stdin for `-`. It

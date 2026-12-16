@@ -111,6 +111,21 @@ mod tests {
     use super::Cli;
     use crate::commands::code_spans;
 
+    #[test]
+    fn apply_requires_a_batch_or_schema_and_refuses_batch_arguments_with_schema() {
+        use clap::error::ErrorKind;
+
+        for (args, kind) in [
+            (vec![], ErrorKind::MissingRequiredArgument),
+            (vec!["--schema", "-"], ErrorKind::ArgumentConflict),
+            (vec!["--schema", "--json"], ErrorKind::ArgumentConflict),
+        ] {
+            let parsed = Cli::try_parse_from(["trurlic", "apply"].into_iter().chain(args));
+
+            assert_eq!(parsed.unwrap_err().kind(), kind);
+        }
+    }
+
     /// Every command the protocol tells an agent to run parses, each
     /// placeholder such as `<file>` filled, so a command renamed or a flag
     /// dropped fails here until the protocol follows.

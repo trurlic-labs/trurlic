@@ -1,0 +1,22 @@
+component = "commands"
+choice = "trurlic apply --schema prints the apply tool's inputSchema without reading a graph or a batch, and takes neither a file nor --json"
+reason = "A CLI client needs the batch format before it can record the first decision. Reading the same declaration as tools/list keeps the two clients in step. A file with --schema could make a command that should write a batch succeed without writing it."
+alternatives = [
+    "A sample batch in the help text omits the other operations and drifts from the parser",
+    "Starting an MCP server to discover the batch format requires a protocol exchange for a local read",
+]
+status = "accepted"
+accepted_via = "ui"
+origin = "Starting Trurlic in an existing project"
+created = "2026-12-16T17:09:58.610990084Z"
+anchors = [
+    { file = "src/cli/tool.rs", symbol = "ToolCommand" },
+    { file = "src/commands/apply.rs", symbol = "apply_schema" },
+]
+depends_on = [
+    "each-tool-declares-its-arguments-and-result-once-in-tools-spec",
+]
+
+[proof.test]
+file = "tests/integration/apply.rs"
+symbol = "apply_schema_prints_the_tool_s_input_schema_without_a_graph"

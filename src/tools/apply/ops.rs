@@ -105,10 +105,15 @@ fn record(fields: &mut Fields<'_, '_>) -> Op {
         alternatives: list(
             fields,
             Field::Alternatives,
-            "Rejected options, one line each.",
+            "Give at least one rejected option, one line each.",
             &ALTERNATIVES,
         ),
-        anchors: list(fields, Field::Anchors, "Where it applies.", &ANCHORS),
+        anchors: list(
+            fields,
+            Field::Anchors,
+            "Give at least one anchor where the decision applies.",
+            &ANCHORS,
+        ),
         depends_on: list(fields, Field::DependsOn, "Decisions it depends on.", &NAMES),
         proof: fields.optional(
             Field::Proof.as_str(),

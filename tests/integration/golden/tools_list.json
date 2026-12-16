@@ -276,7 +276,7 @@
                   "additionalProperties": false,
                   "properties": {
                     "alternatives": {
-                      "description": "Rejected options, one line each.",
+                      "description": "Give at least one rejected option, one line each.",
                       "items": {
                         "maxLength": 1000,
                         "type": "string"
@@ -285,7 +285,7 @@
                       "type": "array"
                     },
                     "anchors": {
-                      "description": "Where it applies.",
+                      "description": "Give at least one anchor where the decision applies.",
                       "items": {
                         "additionalProperties": false,
                         "properties": {
