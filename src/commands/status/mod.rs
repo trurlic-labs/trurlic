@@ -68,8 +68,8 @@ fn print(report: &Report, origin: Option<&str>) -> Result<()> {
     let (all, wide, proposed) = (counts.decisions, counts.project_wide, counts.proposed);
     let (by_rule, by_test, on_trust) = (counts.by_rule, counts.by_test, counts.on_trust);
     out!(
-        "decisions{under}: {all} ({wide} project-wide, {proposed} proposed; {by_rule} held by a \
-         rule, {by_test} by a test, {on_trust} on trust)"
+        "decisions{under}: {all} ({wide} project-wide, {proposed} proposed; {by_rule} with a \
+         rule, {by_test} with a named test, {on_trust} on trust)"
     )?;
     out!("edges: {}", counts.edges)?;
     let changes = &counts.accepted_changes;

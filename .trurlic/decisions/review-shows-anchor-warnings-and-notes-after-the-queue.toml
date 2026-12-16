@@ -1,0 +1,23 @@
+component = "commands"
+choice = "Review shows the proof counts from status as declarations, the anchor and test errors from check before the queue, and its warnings and notes after the queue"
+reason = "A decision can name a test the index cannot verify. Omitting that warning makes the count look like a verification result. A long list of notes before the queue hides the decisions waiting for the owner. The page uses the severity of each finding without assigning a new one. The order and wording are presentation choices checked in a browser."
+alternatives = [
+    "Subtract unverified tests from the count. The count would disagree with status and a default status would have to index the code to report it.",
+    "Leave warnings on the individual decision page. An owner with an empty queue has no reason to open the affected decisions.",
+]
+status = "accepted"
+accepted_via = "ui"
+origin = "Starting Trurlic in an existing project"
+created = "2026-12-16T17:17:55.683252857Z"
+anchors = [
+    { file = "src/commands/status/mod.rs", symbol = "print" },
+    { file = "src/tools/status/counts.rs", symbol = "declare_decisions" },
+    { file = "ui/review.js", symbol = "anchorNotes" },
+    { file = "ui/review.js", symbol = "band" },
+    { file = "ui/review.js", symbol = "notResolving" },
+    { file = "ui/review.js", symbol = "review" },
+]
+depends_on = [
+    "check-gathers-one-verdict-for-its-text-and-its-json",
+    "the-accepted-proof-governs-a-proposed-revision",
+]

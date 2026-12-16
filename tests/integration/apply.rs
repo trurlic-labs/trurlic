@@ -288,8 +288,8 @@ fn status_on_the_command_line_is_the_tool() {
     let text = String::from_utf8(project.run_ok(&["status"]).stdout).unwrap();
     assert!(
         text.contains(
-            "decisions: 3 (3 project-wide, 3 proposed; 0 held by a rule, 0 by a test, 3 on \
-             trust)\n"
+            "decisions: 3 (3 project-wide, 3 proposed; 0 with a rule, 0 with a named test, \
+             3 on trust)\n"
         ),
         "{text}"
     );

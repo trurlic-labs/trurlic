@@ -1487,9 +1487,9 @@ export type StatusResult = {
       /** Weak anchors. */
       weak: number;
     };
-    /** Of them, those a rule holds: the proof that governs each, on a revision the one the owner accepted. */
+    /** Decisions with a rule as their governing proof, even if broken. A revision counts by its accepted proof. */
     by_rule: number;
-    /** Of them, those a named test holds, as `by_rule` counts them. */
+    /** Decisions whose governing proof names a test, even if unverified. Trurlic never runs the test. */
     by_test: number;
     /** Components. */
     components: number;

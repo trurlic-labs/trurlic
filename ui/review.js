@@ -2,10 +2,10 @@
 // owner's answer, and a reading of the graph's errors, of the names that
 // break a rule and of the anchors and rule entries `check` fails on, each
 // a chip that jumps to its section. It reads the count of each group of
-// the queue, and how many decisions the owner accepted and a rule holds.
+// the queue, and how many decisions the owner accepted or have a proof.
 // Then each decision broken with the fix for an agent; what `check` finds
 // beyond anchors and the errors of rules, each list in its order; and the
-// anchors and rule entries that do not resolve. Last the queue in its
+// anchors and rule entries that do not resolve. Then the queue in its
 // order, a decision in the section of the group the queue gives it, the
 // rest by each run of one change, each row with what holds its decision and
 // the owner's mark on it, a change's local proposals marked accepted
@@ -13,7 +13,8 @@
 // whose removal or merge waits, with the survivor and whether it still
 // governs, answered on its Decision place, and one the change under
 // review removed, merged away or deleted, with the command that restores
-// it, a decision both read drawn once. Above all, what the answers last
+// it, a decision both read drawn once. Anchor and proof warnings and
+// notes follow the queue. Above all, what the answers last
 // sent wrote. `check` is asked each time the place opens, as other
 // worktrees are no part of the change stamp.
 
@@ -88,7 +89,8 @@ export async function review() {
       sections.ask,
       sections.rev,
       gone(items.filter((item) => item.group === 'removal'), changed),
-      byChange(items.filter((item) => item.group === 'proposal'))));
+      byChange(items.filter((item) => item.group === 'proposal')),
+      check.kind === 'result' ? anchorNotes(check.results) : null));
   return { where, node, keys: [['1', 'review'], ['2', 'system']] };
 }
 
@@ -119,8 +121,9 @@ function chip(kind, glyph, count, word, target) {
 /**
  * The band: what waits for the owner's answer, a reading of the errors
  * `check` fails on and of each mark present, each a chip that jumps to
- * its section; how many decisions of all the owner accepted, how many a
- * rule holds, and how many a test holds against those nothing holds.
+ * its section. The meters show how many decisions the owner accepted,
+ * how many have a rule and how many name a test.
+ * With no decisions, a link to the code replaces the meters.
  * @param {StatusResult['counts']} graph what `status` counts of the graph
  * @param {NonNullable<StatusResult['counts']['queue']>} counts
  * @param {CheckResult['counts'] | null} failing what `check` counts, `null` when it gave no result
@@ -144,10 +147,14 @@ function band(graph, counts, failing, sections) {
     h('div', { class: 'hero' },
       h('p', { class: 'hh' }, h('span', { class: 'hn' }, String(graph.waiting)), WAITING),
       readings.length > 0 ? h('ul', { class: 'hchips' }, readings) : null),
-    h('div', { class: 'hread' },
-      reading(counts.accepted, 'accepted by you', `of ${graph.decisions}`, graph.decisions),
-      reading(graph.by_rule, 'held by a rule', `of ${graph.decisions}`, graph.decisions),
-      reading(graph.by_test, 'held by a test', `${graph.on_trust} on trust`, graph.decisions)));
+    h('div', { class: 'hread' }, graph.decisions === 0
+      ? h('p', {}, h('strong', {}, 'No decisions yet. '), 'Pick a file in ',
+        h('a', { href: href({ place: 'system', node: null }) }, 'System'),
+        ' and ask your agent which contract the file defines and which test checks it.')
+      : [
+        reading(counts.accepted, 'accepted by you', `of ${graph.decisions}`, graph.decisions),
+        reading(graph.by_rule, 'with a rule', `of ${graph.decisions}`, graph.decisions),
+        reading(graph.by_test, 'with a named test', `${graph.on_trust} on trust`, graph.decisions)]));
 }
 
 /**
@@ -156,12 +163,12 @@ function band(graph, counts, failing, sections) {
  * @param {number} count
  * @param {string} word
  * @param {string} against
- * @param {number} of
+ * @param {number} of the nonzero decision count
  * @returns {HTMLElement}
  */
 function reading(count, word, against, of) {
   const fill = h('i', {});
-  fill.style.width = `${of === 0 ? 0 : (100 * count) / of}%`;
+  fill.style.width = `${(100 * count) / of}%`;
   return h('p', { class: 'ri' }, h('b', {}, String(count)), h('span', {}, word), h('em', {}, against),
     h('span', { class: 'mt', 'aria-hidden': 'true' }, fill));
 }
@@ -280,6 +287,30 @@ function card(item, prompt) {
 }
 
 /**
+ * An anchor or a test named as proof, linked to its decision.
+ * @param {CheckResult['anchors'][number]} anchor
+ * @returns {HTMLElement}
+ */
+function anchorRow({ decision, anchor, part, finding }) {
+  return h('a', { class: 'ql', href: href({ place: 'decision', name: decision }) },
+    finding.severity === 'error' ? glyph('unres') : null,
+    h('span', { class: 'tx' }, h('span', { class: 'ch mono' }, visible(anchor)),
+      h('span', { class: 'fd' }, part, h('span', { class: 'mono' }, visible(decision))), findingOf(finding)),
+    h('span', { class: 'meta' }, finding.severity));
+}
+
+/**
+ * Nonblocking findings follow the queue so a long list leaves proposals in view.
+ * @param {[CheckResult, ...CheckResult[]]} pages
+ * @returns {HTMLElement | null}
+ */
+function anchorNotes(pages) {
+  const rows = pages.flatMap((page) => page.anchors).filter((anchor) => anchor.finding.severity !== 'error').map(anchorRow);
+  if (rows.length === 0) return null;
+  return h('section', { class: 'sec' }, h('h2', { class: 'sh' }, 'Anchor and proof warnings and notes'), h('div', { class: 'rows' }, rows));
+}
+
+/**
  * What `check` fails on that does not resolve: each anchor with its
  * finding and repair, and each unresolved entry of a rule, one that holds
  * no file the walk takes, which no repair fixes; the prompt that has an agent apply the repairs;
@@ -288,11 +319,7 @@ function card(item, prompt) {
  * @returns {HTMLElement | null}
  */
 function notResolving(pages) {
-  const anchors = pages.flatMap((page) => page.anchors).filter((anchor) => anchor.finding.severity === 'error')
-    .map((anchor) => h('a', { class: 'ql', href: href({ place: 'decision', name: anchor.decision }) },
-      glyph('unres'),
-      h('span', { class: 'tx' }, h('span', { class: 'ch mono' }, visible(anchor.anchor)), findingOf(anchor.finding)),
-      h('span', { class: 'meta' }, h('span', { class: 'cp mono' }, visible(anchor.decision)))));
+  const anchors = pages.flatMap((page) => page.anchors).filter((anchor) => anchor.finding.severity === 'error').map(anchorRow);
   const entries = pages.flatMap((page) => page.rules)
     .flatMap((rule) => (rule.finding.entry !== undefined && rule.finding.severity === 'error' ? [{ decision: rule.decision, entry: rule.finding.entry }] : []))
     .map(({ decision, entry }) => h('a', { class: 'ql', href: href({ place: 'decision', name: decision }) },

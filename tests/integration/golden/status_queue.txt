@@ -1,6 +1,6 @@
 project: review (tracked)
 components: 1
-decisions: 8 (2 project-wide, 6 proposed; 0 held by a rule, 1 by a test, 7 on trust)
+decisions: 8 (2 project-wide, 6 proposed; 0 with a rule, 1 with a named test, 7 on trust)
 edges: 1
 accepted, waiting for the owner: 1 revised, 0 removed, 0 merged
 quality: the built-in rules

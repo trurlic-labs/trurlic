@@ -22,9 +22,9 @@ pub(crate) struct Counts {
     pub(crate) proposed: usize,
     /// What waits for the owner's answer: every item of the queue.
     pub(crate) waiting: usize,
-    /// Of the decisions, those a rule holds: the proof that governs each.
+    /// Decisions whose governing proof is a rule.
     pub(crate) by_rule: usize,
-    /// Of the decisions, those a named test holds, as `by_rule` counts.
+    /// Decisions whose governing proof names a test.
     pub(crate) by_test: usize,
     /// Of the decisions, those no proof holds.
     pub(crate) on_trust: usize,
@@ -204,10 +204,11 @@ fn declare_decisions(fields: &mut Shown<'_, Counts>) {
                    proposed decision and each accepted one whose removal or merge waits, \
                    under `origin`, the change that put it there, when given.";
     fields.required("waiting", waiting, &Count, |counts| &counts.waiting);
-    let by_rule = "Of them, those a rule holds: the proof that governs each, on a revision \
-                   the one the owner accepted.";
+    let by_rule = "Decisions with a rule as their governing proof, even if broken. A revision \
+                   counts by its accepted proof.";
     fields.required("by_rule", by_rule, &Count, |counts| &counts.by_rule);
-    let by_test = "Of them, those a named test holds, as `by_rule` counts them.";
+    let by_test = "Decisions whose governing proof names a test, even if unverified. Trurlic \
+                   never runs the test.";
     fields.required("by_test", by_test, &Count, |counts| &counts.by_test);
     let on_trust = "Of them, those no proof holds.";
     fields.required("on_trust", on_trust, &Count, |counts| &counts.on_trust);
