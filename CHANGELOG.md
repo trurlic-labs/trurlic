@@ -9,6 +9,20 @@ This project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.htm
 
 ## [Unreleased]
 
+### Fixed
+
+- A failed `init --placement shared` at an existing graph no longer hides future decisions from Git. Shared initialization checks the project index, linked worktrees and the effective Git exclusion. Tracked initialization checks that Git ignores neither `project.toml` nor the graph's `.gitignore`.
+- `check` now detects a shared graph staged as an embedded repository or with entries still in the index after their files disappeared. For graphs older than format 0.5, `migrate` no longer infers shared placement from these ambiguous cases.
+- Review now shows anchor and test warnings and notes after the queue. The counts in Review and `status` describe the proofs decisions specify. A named test can still be unverified.
+- `apply` also warns when a decision names a new test in a file Git ignores. Local scripts can stay outside Git.
+
+### Added
+
+- `trurlic apply --schema` prints the MCP tool's input schema without a graph or an MCP connection.
+- `trurlic install --skills <directory>` installs both skills for Codex or any client that reads `SKILL.md`, independently of MCP and project setup.
+- [trurlic-protocol](skills/trurlic-protocol/SKILL.md) and [trurlic-design](skills/trurlic-design/SKILL.md) are available as standalone skills. The same protocol guides installed clients from setup to a first proposal. Repeat your `trurlic install` commands to refresh the instructions and skills.
+- An empty Review links to System so you can pick the first file to document.
+
 ## [0.4.1] — 2026-12-06
 
 0.4.1 fixes defects found in 0.4.0. The store format stays 0.6.0, so no graph migrates, and the code index's cache rebuilds itself. Some fields of the JSON results have new names (below, under Changed). Each command's `--help` and each tool's schema hold the detail.
